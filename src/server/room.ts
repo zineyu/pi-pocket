@@ -148,17 +148,10 @@ export interface Client {
     orderCount?: number;
     /** The JSON of each slow-changing view field this client last got, so updates repeat only those that changed. */
     sentFields?: Map<string, string>;
-    /**
-     * What the tab's code understands of updates (`PROTOCOL` in `web/store.js`): 2 keeps the queue an update leaves out;
-     * 3 also takes the live message as what changed (`liveMessageDelta`); 4 also takes a full view with only the newest
-     * entries (`firstEntries`); 5 also takes them light at first (`lightEntry`), whole in the update after. A tab below
-     * 3 gets the whole live message with each update; older code, which names none, also gets the queue.
-     */
-    readonly protocol?: number;
-    /** The blocks of the live message this tab has, for protocol 3: undefined when it has none. */
+    /** The blocks of the live message this tab has: undefined when it has none. */
     liveBlocks?: ClientBlock[];
     /**
-     * What a tab of protocol 6 kept of the session it opens, from an earlier visit or before a reconnect (`haveOf` in
+     * What a tab kept of the session it opens, from an earlier visit or before a reconnect (`haveOf` in
      * `web/view-cache.js`): the first `count` ids of the order, which join to `key` (`fingerprint`), and the entries from
      * `from` to `count` whole, as a server of build `build` (`serverBuild`) sent them. Its first full view (`Room.push`)
      * then leaves those out, with that part of the order. Used once, then cleared.
@@ -671,11 +664,9 @@ export class Room {
     }
 
     /**
-     * Send this client what changed since its last update, or everything with `full`. A tab of protocol 4 gets the
-     * whole order but, in full, only the entries of the newest rows (`firstEntries`): it asks for earlier ones
-     * (`entriesBefore`) as it shows them. A long session's every entry, in one event, made opening it slow. A tab of
-     * protocol 5 gets those entries light (`lightEntry`), so the rows show at once, and whole in an update right after:
-     * what shows only when a step is opened was most of what it waited for.
+     * Send this client what changed since its last update, or everything with `full`. A full view has the whole order
+     * but only the entries of the newest rows (`firstEntries`), which it asks for earlier (`entriesBefore`) as it shows
+     * them; those entries come light (`lightEntry`), so the rows show at once, and whole in an update right after.
      */
     push(client: Client, full: boolean): void {
         const view = this.#view;
@@ -697,8 +688,8 @@ export class Room {
         const order = projected.map((entry) => entry.id);
         // What the tab kept from before, when it is what this server would send it: those entries count as sent.
         const kept = full ? this.#kept(client, order) : 0;
-        const from = full && (client.protocol ?? 1) >= 4 ? firstEntries(projected) : 0;
-        const light = full && (client.protocol ?? 1) >= 5;
+        const from = full ? firstEntries(projected) : 0;
+        const light = full;
         const entries: ClientEntry[] = [];
         let partial = false;
 
@@ -737,14 +728,13 @@ export class Room {
 
         const orderKey = order.join(",");
         const orderChanged = orderKey !== client.orderKey;
-        // A tab of protocol 6 that has the start of the order gets the rest of it, with `orderFrom` where it goes on:
-        // what it kept (`have`), or, in an update, the order it had when entries were only added. A long session's order
-        // has thousands of ids, and every entry added sent them all again.
+        // A tab that has the start of the order gets the rest of it, with `orderFrom` where it goes on: what it kept
+        // (`have`), or, in an update, the order it had when entries were only added. A long session's order has
+        // thousands of ids, and every entry added sent them all again.
         const goesOn =
             kept > 0
                 ? kept
                 : !full &&
-                    (client.protocol ?? 1) >= 6 &&
                     client.orderKey !== "" &&
                     orderKey.startsWith(`${client.orderKey},`)
                   ? (client.orderCount ?? 0)
@@ -918,11 +908,6 @@ export class Room {
             fields.surfacesGone = surfaceChanges.gone;
         }
 
-        // Older browser code drops a queue that an update leaves out: it gets the queue with each update, as before.
-        if ((client.protocol ?? 1) < 2) {
-            fields.inbox = queue;
-        }
-
         client.send("view", {
             full,
             conversation: this.#app.conversationInfo(this),
@@ -987,7 +972,6 @@ export class Room {
 
         if (
             have === undefined ||
-            (client.protocol ?? 1) < 6 ||
             have.build !== this.#app.build ||
             have.count <= 0 ||
             have.count > order.length ||
@@ -1111,10 +1095,7 @@ export class Room {
         return this.#live.projected;
     }
 
-    /**
-     * The live run for this client. One whose code takes protocol 3 gets the message as what changed since its last
-     * update; older code, the whole message each time.
-     */
+    /** The live run for this client, with the message as what changed since its last update. */
     #liveFor(client: Client, state: LiveState | undefined): ClientLiveUpdate {
         const live = this.#projectLive(state);
         const generation = live.generation;
@@ -1122,7 +1103,7 @@ export class Room {
 
         client.liveBlocks = generation?.message?.blocks;
 
-        if (generation?.message === undefined || sent === undefined || (client.protocol ?? 1) < 3) {
+        if (generation?.message === undefined || sent === undefined) {
             return live;
         }
 

@@ -695,47 +695,50 @@ test("a tab gets the queue when it changes, not with each update of a turn, and 
     }
 });
 
-test("a tab of protocol 3 gets the answer being written as what changed, an older tab whole", async () => {
+test("the answer being written is sent as what changed", async () => {
     const { liveMessage } = (await import(new URL("../web/live.js", import.meta.url).href)) as {
         liveMessage: (current: unknown, update: unknown) => unknown;
     };
     const id = await newSession();
-    const tab = fakeTab(id, owner(), 3);
-    const old = fakeTab(id, owner(), 2);
+    const tab = fakeTab(id, owner());
 
     type Live = { generation?: { message?: { keep?: number } } };
     const lives = (of: typeof tab) =>
         of.events.flatMap((each) => (each.event === "view" ? [each.data.live as Live] : []));
-    const size = (of: typeof tab) => JSON.stringify(lives(of)).length;
 
     await app.attach(tab.client);
-    await app.attach(old.client);
 
     try {
         await app.commands.submit(id, owner(), {
             text: "stream a long answer",
             requestId: crypto.randomUUID(),
         });
-        await until(() => size(old) > 200_000, "the answer to stream a while");
-        // Both tabs get each update at once: the new one's changes add up to the old one's whole message.
+        await until(
+            () => lives(tab).filter((live) => live.generation?.message?.keep !== undefined).length >= 3,
+            "the answer to stream a while",
+        );
+        const updates = lives(tab);
+        const delta = updates.findLast((live) => live.generation?.message?.keep !== undefined)!;
+
+        assert.ok(delta.generation?.message?.keep !== undefined);
+        assert.ok(
+            JSON.stringify(delta).length < 50_000,
+            `a delta is small: ${JSON.stringify(delta).length} bytes`,
+        );
+        // Rebuilding from the deltas gives the message as the first view would.
         let shown: unknown = undefined;
 
-        for (const live of lives(tab)) {
+        for (const live of updates) {
             shown = liveMessage(shown, live.generation?.message);
         }
 
-        assert.deepEqual(shown, lives(old).at(-1)!.generation?.message);
-        assert.ok(lives(tab).some((live) => live.generation?.message?.keep !== undefined));
-        assert.ok(lives(old).every((live) => live.generation?.message?.keep === undefined));
-        assert.ok(size(tab) * 5 < size(old), `${size(tab)} bytes, against ${size(old)}`);
+        assert.ok(JSON.stringify(shown).includes("word word"));
         await app.commands.abort(id, owner());
     } finally {
         app.detach(tab.client);
-        app.detach(old.client);
     }
 });
-
-test("a tab of protocol 4 opens a long session with its newest rows, and asks for earlier ones", async () => {
+test("a tab opens a long session with its newest rows, and asks for earlier ones", async () => {
     const id = await newSession();
 
     // 90 messages and 90 answers: more rows than a view brings.
@@ -743,8 +746,7 @@ test("a tab of protocol 4 opens a long session with its newest rows, and asks fo
         await say(id, `message ${n}`);
     }
 
-    const tab = fakeTab(id, owner(), 4);
-    const old = fakeTab(id, owner(), 3);
+    const tab = fakeTab(id, owner());
 
     type Entry = { id: number; kind: string; text?: string };
     const view = (of: typeof tab) =>
@@ -755,28 +757,24 @@ test("a tab of protocol 4 opens a long session with its newest rows, and asks fo
     const isRow = (entry: Entry) => entry.kind === "user" || entry.kind === "assistant";
 
     await app.attach(tab.client);
-    await app.attach(old.client);
 
     try {
-        await until(
-            () => tab.last("view") !== undefined && old.last("view") !== undefined,
-            "the views",
-        );
-        const all = view(old).entries;
+        await until(() => tab.last("view") !== undefined, "the view");
         const first = view(tab).entries;
-
-        // Older code gets every entry; the new, the order of all of them and the entries of the newest 80 rows, with the
-        // turn before the oldest, which says what was open there (`turnStart`).
-        assert.equal(all.filter(isRow).length, 180);
-        assert.deepEqual(view(tab).order, view(old).order);
-        assert.equal(first.filter(isRow).length, 82);
-        assert.deepEqual(first, all.slice(-first.length));
-        assert.equal(first[0]!.kind, "user");
-
-        // Earlier ones as asked: some rows (from a message on), up to an entry, or all of them.
         const room = await app.room(id);
 
         try {
+            const all = [...room.entriesBefore(first[0]!.id), ...first];
+
+            // The view has the order of all entries, and the entries of the newest 80 rows, with the turn before the
+            // oldest, which says what was open there (`turnStart`).
+            assert.equal(all.filter(isRow).length, 180);
+            assert.deepEqual(view(tab).order, all.map((entry) => entry.id));
+            assert.equal(first.filter(isRow).length, 82);
+            assert.deepEqual(first, all.slice(-first.length));
+            assert.equal(first[0]!.kind, "user");
+
+            // Earlier ones as asked: some rows (from a message on), up to an entry, or all of them.
             const rows = room.entriesBefore(first[0]!.id, { rows: 20 });
 
             assert.equal(rows.filter(isRow).length, 22);
@@ -805,16 +803,13 @@ test("a tab of protocol 4 opens a long session with its newest rows, and asks fo
         assert.deepEqual(sent(), ["one more", "assistant"]);
     } finally {
         app.detach(tab.client);
-        app.detach(old.client);
     }
 });
-
-test("a tab of protocol 5 gets a session's newest entries light first, and whole right after", async () => {
+test("a tab gets a session's newest entries light first, and whole right after", async () => {
     const id = await newSession();
 
     await say(id, "think and write a big file");
-    const tab = fakeTab(id, owner(), 5);
-    const old = fakeTab(id, owner(), 4);
+    const tab = fakeTab(id, owner());
 
     type Block = { type: string; text?: string; args?: { content?: string }; partial?: boolean };
     type Entry = {
@@ -830,24 +825,18 @@ test("a tab of protocol 5 gets a session's newest entries light first, and whole
             .map((each) => each.data as { full: boolean; entries: Entry[] });
 
     await app.attach(tab.client);
-    await app.attach(old.client);
 
     try {
-        await until(() => views(tab).length >= 2 && views(old).length >= 1, "the views");
-        const whole = views(old)[0]!.entries;
+        await until(() => views(tab).length >= 2, "the views");
         const [first, next] = views(tab);
-        const call = whole.find((entry) =>
-            entry.blocks?.some((block) => block.type === "thinking"),
+        const entry = first!.entries.find((each) =>
+            each.blocks?.some((block) => block.type === "thinking"),
         )!;
-        const result = whole.find((entry) => entry.kind === "toolResult")!;
-        const light = first!.entries.find((entry) => entry.id === call.id)!;
+        const result = first!.entries.find((each) => each.kind === "toolResult")!;
+        const light = first!.entries.find((each) => each.id === entry.id)!;
 
-        // The first view has the same entries, the thought without its words and the file cut short, marked partial.
+        // The first view has the thought without its words and the file cut short, marked partial.
         assert.equal(first!.full, true);
-        assert.deepEqual(
-            first!.entries.map((entry) => entry.id),
-            whole.map((entry) => entry.id),
-        );
         assert.equal(light.partial, true);
         assert.deepEqual(
             light.blocks!.map((block) => [block.type, block.partial]),
@@ -859,32 +848,38 @@ test("a tab of protocol 5 gets a session's newest entries light first, and whole
         assert.equal(light.blocks![0]!.text, "");
         assert.equal(light.blocks![1]!.args!.content!.length, 300);
         // A short result is whole already, and words are never cut.
-        assert.equal(first!.entries.find((entry) => entry.id === result.id)!.partial, undefined);
-        assert.ok(first!.entries.every((entry) => entry.kind !== "user" || !entry.partial));
+        assert.equal(first!.entries.find((each) => each.id === result.id)!.partial, undefined);
+        assert.ok(first!.entries.every((each) => each.kind !== "user" || !each.partial));
 
-        // The next update brings the light ones whole, and nothing else.
+        // The next update brings the light one whole, and nothing else.
         assert.equal(next!.full, false);
-        assert.deepEqual(next!.entries, [call]);
+        assert.deepEqual(next!.entries.map((each) => each.id), [entry.id]);
+        const whole = next!.entries[0]!;
+
+        assert.equal(whole.partial, undefined);
+        assert.ok((whole.blocks?.find((block) => block.type === "thinking")?.text?.length ?? 0) > 100);
+        assert.ok(
+            (whole.blocks?.find((block) => block.type === "toolCall")?.args?.content?.length ?? 0) >
+                300,
+        );
 
         // And later updates do not bring them again.
         await say(id, "one more");
         await until(
             () =>
-                views(tab).some((each) => each.entries.some((entry) => entry.text === "one more")),
+                views(tab).some((each) => each.entries.some((each) => each.text === "one more")),
             "the update with the message",
         );
         assert.ok(
             views(tab)
                 .slice(2)
-                .every((each) => each.entries.every((entry) => entry.id !== call.id)),
+                .every((each) => each.entries.every((one) => one.id !== entry.id)),
         );
     } finally {
         app.detach(tab.client);
-        app.detach(old.client);
     }
 });
-
-test("a tab of protocol 6 that kept a session gets only what came after, and the end of the order", async () => {
+test("a tab that kept a session gets only what came after, and the end of the order", async () => {
     const { fingerprint } = (await import(
         new URL("../web/text-hash.js", import.meta.url).href
     )) as {
@@ -908,7 +903,7 @@ test("a tab of protocol 6 that kept a session gets only what came after, and the
     };
 
     // A tab opens the session as any does, and keeps what it got.
-    const first = fakeTab(id, owner(), 6);
+    const first = fakeTab(id, owner());
 
     await app.attach(first.client);
     await settled(first, 1);
@@ -922,7 +917,7 @@ test("a tab of protocol 6 that kept a session gets only what came after, and the
     });
 
     // Nothing new since: the view names where the order goes on, and brings nothing.
-    const again = fakeTab(id, owner(), 6);
+    const again = fakeTab(id, owner());
 
     again.client.have = kept(order.length);
     await app.attach(again.client);
@@ -943,7 +938,7 @@ test("a tab of protocol 6 that kept a session gets only what came after, and the
 
     // Two messages later: only their entries, and their part of the order.
     await say(id, "message 4");
-    const later = fakeTab(id, owner(), 6);
+    const later = fakeTab(id, owner());
 
     later.client.have = kept(order.length);
     await app.attach(later.client);
@@ -975,15 +970,14 @@ test("a tab of protocol 6 that kept a session gets only what came after, and the
     assert.ok(update.order!.length <= 2, `${update.order!.length} ids`);
     app.detach(later.client);
 
-    // What does not fit gets the whole first view, as a tab that kept nothing: a key that is not the order's, a count
-    // past its end, an older server's entries, or older code.
-    for (const [what, have, protocol] of [
-        ["another order", { ...kept(order.length), key: "abc" }, 6],
-        ["more than there is", { ...kept(order.length), count: order.length + 99 }, 6],
-        ["another build's", kept(order.length, 0, app.build === "0" ? "1" : "0"), 6],
-        ["older code", kept(order.length), 5],
+    // What does not fit gets the whole first view, as a tab that kept nothing: a key that is not the order's, or a count
+    // past its end.
+    for (const [what, have] of [
+        ["another order", { ...kept(order.length), key: "abc" }],
+        ["more than there is", { ...kept(order.length), count: order.length + 99 }],
+        ["another build's", kept(order.length, 0, app.build === "0" ? "1" : "0")],
     ] as const) {
-        const tab = fakeTab(id, owner(), protocol);
+        const tab = fakeTab(id, owner());
 
         tab.client.have = have;
         await app.attach(tab.client);
@@ -998,7 +992,7 @@ test("a tab of protocol 6 that kept a session gets only what came after, and the
 
     // Entries the tab kept only from a point on (it never loaded the earliest): the newest rows' entries it lacks come,
     // with what is new, and none it has.
-    const part = fakeTab(id, owner(), 6);
+    const part = fakeTab(id, owner());
 
     part.client.have = kept(order.length, 4);
     await app.attach(part.client);
@@ -1702,7 +1696,7 @@ test("a held message withdrawn while the held ones are sent does not go", async 
 
 test("the held messages show in the room, with who wrote them", async () => {
     const id = await newSession();
-    const tab = fakeTab(id, owner(), 6);
+    const tab = fakeTab(id, owner());
     const held = () => (tab.field("held") ?? []) as { text: string; by?: string }[];
 
     await app.attach(tab.client);

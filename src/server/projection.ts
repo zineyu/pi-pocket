@@ -106,7 +106,7 @@ const ROW_KINDS = new Set([
     "fromPi",
 ]);
 
-/** Rows a tab of protocol 4 gets the entries of when it opens a session: those it draws (`TRANSCRIPT_ROWS`), and PiP's. */
+/** Rows a tab gets the entries of when it opens a session: those it draws (`TRANSCRIPT_ROWS`), and PiP's. */
 export const FIRST_ROWS = 80;
 
 /**
@@ -820,7 +820,7 @@ export function projectLive(live: LiveState | undefined): ClientLive {
 }
 
 /**
- * The live message for a tab of protocol 3 as what changed: the tab keeps its first `keep` blocks and puts `blocks`
+ * The live message as what changed: the tab keeps its first `keep` blocks and puts `blocks`
  * after them. A first block with `from` is not a whole block: it adds its text to the tab's block `keep`, which has
  * `from` characters. A stream grows its newest block, so each update carries only the new characters, where the whole
  * message every 90 ms made a long answer cost its length squared. `web/live.js` puts it together.
@@ -830,7 +830,7 @@ export type LiveMessageDelta = {
     blocks: (ClientBlock | { type: "text" | "thinking"; from: number; text: string })[];
 };
 
-/** The live run as a tab that takes protocol 3 gets it: the message whole, or what changed. */
+/** The live run as a tab gets it: the message whole, or what changed. */
 export type ClientLiveUpdate = Omit<ClientLive, "generation"> & {
     generation?: Omit<NonNullable<ClientLive["generation"]>, "message"> & {
         message?: { blocks: ClientBlock[] } | LiveMessageDelta;

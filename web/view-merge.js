@@ -258,7 +258,7 @@ export function setChanged(change) {
 }
 
 /**
- * Where the entries this tab has begin in the session's order: a view brings only the newest (protocol 4), and earlier
+ * Where the entries this tab has begin in the session's order: a view brings only the newest, and earlier
  * ones come as they are shown (`loadEarlier`). 0 when it has all of them.
  */
 export function loadedFrom(view) {

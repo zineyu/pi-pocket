@@ -247,7 +247,7 @@ test("the example extensions load as drop-ins, off until the owner turns them on
     );
 
     // A tab that is open as the module goes off, and comes back on, gets the row each time it shows differently.
-    const tab = fakeTab(id, owner(app), 5);
+    const tab = fakeTab(id, owner(app));
     const newest = (entryId: number) =>
         tab.events
             .filter((each) => each.event === "view")
