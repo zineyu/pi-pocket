@@ -645,11 +645,9 @@ export const varsStyle = (vars) =>
 
 /**
  * Put a palette's variables in the palette layer (index.html declares the layers): under the theme, which may set them
- * again, and over the app's defaults. Inline they would beat the theme. Variables an older version of this page left
- * inline go.
+ * again, and over the app's defaults. Inline they would beat the theme.
  */
 function setPalette(vars) {
-    const root = document.documentElement;
     let style = document.getElementById("pocket-palette");
 
     if (style === null) {
@@ -662,10 +660,6 @@ function setPalette(vars) {
 
     if (style.textContent !== text) {
         style.textContent = text;
-    }
-
-    for (const name of Object.keys(vars)) {
-        root.style.removeProperty(name);
     }
 }
 

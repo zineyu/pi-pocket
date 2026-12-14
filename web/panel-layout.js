@@ -100,34 +100,3 @@ export const layoutPairs = (kept) =>
         ? kept.filter((pair) => Array.isArray(pair) && Number.isInteger(pair[0]))
         : [];
 
-/**
- * The layout the panels kept before layouts were a session's, read from one tab's storage (`get(key)`): one panel for
- * every session. The first session a tab shows after the update takes it.
- */
-export function legacyLayout(get) {
-    const filesTab = get("pocket.filesTab") === "changes" ? "changes" : "files";
-    let ext = null;
-
-    try {
-        ext = JSON.parse(get("pocket.extPanel"));
-    } catch {
-        // Broken: none.
-    }
-
-    if (get("pocket.browser") === "1") {
-        return { panel: "browser", filesTab };
-    }
-
-    if (get("pocket.files") === "1") {
-        return { panel: "files", filesTab };
-    }
-
-    if (typeof ext?.module === "string" && typeof ext.id === "string") {
-        return { panel: "ext", ext: { module: ext.module, id: ext.id }, filesTab };
-    }
-
-    return null;
-}
-
-/** The keys `legacyLayout` reads, which nothing writes now. */
-export const LEGACY_KEYS = ["pocket.extPanel", "pocket.browser", "pocket.files", "pocket.filesTab"];

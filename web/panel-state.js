@@ -7,8 +7,6 @@ import {
     layoutOf,
     layoutPairs,
     layoutPatch,
-    legacyLayout,
-    LEGACY_KEYS,
     NO_LAYOUT,
     remember,
     sameLayout,
@@ -98,23 +96,9 @@ function keepLayout(id, layout) {
     }
 }
 
-/**
- * The panel the page shows once it knows who is signed in. A tab that kept one panel for every session (before layouts
- * were a session's) gives it to the session it shows, once.
- */
+/** The panel the page shows once it knows who is signed in. */
 export function firstLayout() {
-    const id = store.state.conversationId;
-    const legacy = legacyLayout((key) => sessionStorage.getItem(key));
-
-    for (const key of LEGACY_KEYS) {
-        sessionStorage.removeItem(key);
-    }
-
-    if (legacy !== null && id !== null && keptLayout(tabLayouts(), id) === null) {
-        keepLayout(id, legacy);
-    }
-
-    return layoutFor(id);
+    return layoutFor(store.state.conversationId);
 }
 
 /**
