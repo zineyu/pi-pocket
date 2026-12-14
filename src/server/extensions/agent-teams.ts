@@ -17,8 +17,6 @@ import {
 } from "@earendil-works/pi-durable";
 // At run time this module uses nothing of Pi Pocket's but the host and web, and pure helpers: model facts, stall facts,
 // defang, and the classifier helpers (`classify.ts`, `classifier-activity.ts`).
-import { classifierFor } from "../classify.ts";
-import { classifyFor } from "../classifier-activity.ts";
 import { defang } from "../fence.ts";
 import type { ExtensionWeb, LinkedSession, PocketHost } from "../host.ts";
 import { modelLine } from "../model-facts.ts";
@@ -38,6 +36,15 @@ import {
     type StallVerdictResult,
 } from "../stall-facts.ts";
 import { literal } from "../tool-schema.ts";
+import {
+    activeLoopChecksSetting,
+    classifierChosen,
+    classifyModelSetting,
+    classifyVerdict,
+    minutesSetting,
+    STALLED_MINUTES,
+    STOP_MINUTES,
+} from "./stall-classifier.ts";
 
 /** How a session that can start linked sessions hands work to them. */
 const GUIDE = `When you hand work off, use team start by default: builds, fixes, investigations, research, parallel parts, or work the user may want to watch, steer, or resume. Use a subagent only for a review, a second opinion, or a small single task (a quick search, one test run, a summary). If unsure, start a linked session. Each is an ordinary session in this folder: for parallel edits to the same files, use worktree: true (merge after) or run in turn. No shared history: brief it fully (goal, paths, what is known, limits, the checks to run). Start them, end your turn, and wait: final answers, failures, or stops wake you. Do not poll or ask for routine reports. Before treating silence as a stall or duplicating the work, check team list once. A working status proves neither progress nor failure. Ask the worker for the missing fact only if you still need it.`;
@@ -163,15 +170,12 @@ async function models(
 const BACKGROUND = { ownership: { kind: "conversation" }, background: true } as const;
 
 /** The soft and hard limits by default, as for subagents. */
-const STALLED_MINUTES = 30;
-const STOP_MINUTES = 60;
 
 /** How often one quiet linked session's calls are stopped before a person decides; a message to it starts over. */
 const MAX_STOPS = 2;
 /** How long none is at work before the watch ends: a session just started or sent to may not be at work yet. */
 const EMPTY_MS = 3 * 60_000;
 /** How long one stall-verdict call may take; past it, today's stall message stands as it is. */
-const VERDICT_TIMEOUT_MS = 10_000;
 
 /** What a stalled helper's activity can be judged as, when the time rule first fires. */
 export type { StallVerdict };
@@ -730,14 +734,7 @@ export default function createAgentTeams(host: PocketHost, web?: ExtensionWeb) {
             min: 0,
             max: 10080,
         },
-        {
-            name: "classifyModel",
-            label: "Classify model",
-            description:
-                "provider/modelId (empty uses Providers classifier). Sends the last 5 calls, arguments, and 800 chars of output.",
-            type: "text",
-            default: "",
-        },
+        classifyModelSetting(),
         {
             name: "lead",
             label: "Lead",
@@ -746,68 +743,19 @@ export default function createAgentTeams(host: PocketHost, web?: ExtensionWeb) {
             type: "boolean",
             default: true,
         },
-        {
-            name: "activeLoopChecks",
-            label: "Check active workers for loops",
-            description:
-                "Every 5 min while busy, sends the last 5 calls and 800 chars of output to the classifier to catch loops. Adds periodic classifier calls.",
-            type: "boolean",
-            default: false,
-        },
+        activeLoopChecksSetting(),
     ]);
 
-    const minutes = (name: string, fallback: number) => {
-        const value = web?.setting(name);
-
-        return (typeof value === "number" ? value : fallback) * 60_000;
-    };
+    const minutes = (name: string, fallback: number) => minutesSetting(web, name, fallback);
 
     /**
      * One held stall line's verdict, from the module's classify model. Undefined when no classifier is there, when
      * its model setting is not usable, or when the call fails or runs out of time: today's stall message then stands.
      */
-    const classifyVerdict = async (
-        state: Record<string, unknown>,
-        questions: typeof STALL_VERDICT_QUESTIONS,
-    ): Promise<StallVerdictResult | undefined> => {
-        const call = typeof host.classify === "function" ? host.classify : undefined;
-
-        if (call === undefined) {
-            return undefined;
-        }
-
-        const model = classifierFor(host, web?.setting("classifyModel"));
-
-        if (model === undefined) {
-            return undefined;
-        }
-
-        const answers = await classifyFor(
-            call,
-            "agent-teams",
-            { model, state, questions },
-            VERDICT_TIMEOUT_MS,
-        );
-        const answer = answers?.verdict;
-
-        return answer?.type === "choice" &&
-            (answer.choice === "progressing" ||
-                answer.choice === "looping" ||
-                answer.choice === "stuck")
-            ? {
-                  verdict: answer.choice,
-                  confidence:
-                      typeof answer.confidence === "number" && Number.isFinite(answer.confidence)
-                          ? answer.confidence
-                          : 0,
-              }
-            : undefined;
-    };
-
     const verdictDetailOf: VerdictDetailOf = (state) =>
-        classifyVerdict(state, ACTIVE_LOOP_QUESTIONS);
+        classifyVerdict(host, web, "agent-teams", state, ACTIVE_LOOP_QUESTIONS);
     const verdictOf: VerdictOf = async (state) =>
-        (await classifyVerdict(state, STALL_VERDICT_QUESTIONS))?.verdict;
+        (await classifyVerdict(host, web, "agent-teams", state, STALL_VERDICT_QUESTIONS))?.verdict;
 
     const liveWatches = new Set<number>();
 
@@ -837,7 +785,7 @@ export default function createAgentTeams(host: PocketHost, web?: ExtensionWeb) {
         }),
         verdictOf,
         verdictDetailOf,
-        () => classifierFor(host, web?.setting("classifyModel")) !== undefined,
+        () => classifierChosen(host, web),
         () => web?.setting("activeLoopChecks") === true,
         (lead) => {
             liveWatches.delete(Number(lead));

@@ -42,8 +42,6 @@ import {
     type ToolRegistration,
     type Tx,
 } from "@earendil-works/pi-durable";
-import { classifierFor } from "../classify.ts";
-import { classifyFor } from "../classifier-activity.ts";
 import {
     HeldDoc,
     InterruptsDoc,
@@ -78,6 +76,15 @@ import {
     waitingOn,
 } from "../stall-facts.ts";
 import { whyUnanswered } from "../subagent-runs.ts";
+import {
+    activeLoopChecksSetting,
+    classifierChosen,
+    classifyModelSetting,
+    classifyVerdict,
+    minutesSetting,
+    STALLED_MINUTES,
+    STOP_MINUTES,
+} from "./stall-classifier.ts";
 
 /** Pi Pocket's options on a tool definition, beside Pi Durable's own. */
 export interface ToolOptions {
@@ -1179,8 +1186,6 @@ async function chosenModel(
     return ref;
 }
 
-const STALLED_MINUTES = 30;
-
 const ACTIVITY_ENTRIES = 20;
 
 /** The time of the newest message in a transcript: output that a running tool call streams does not count. */
@@ -1240,10 +1245,8 @@ async function recentOf(
 }
 
 /** The default hard limit: past it with no progress, the stuck call is stopped. Twice the soft one, as a margin. */
-const STOP_MINUTES = 60;
 
 /** How long one stall/loop classifier call may take before falling back cleanly. */
-const VERDICT_TIMEOUT_MS = 10_000;
 
 /** How often the stall watch stops a subagent's work by itself until it answers again; after that, a person decides. */
 export const MAX_STOPS = 2;
@@ -1849,71 +1852,15 @@ export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
             min: 0,
             max: 10080,
         },
-        {
-            name: "classifyModel",
-            label: "Classify model",
-            description:
-                "provider/modelId (empty uses Providers classifier). Sends the last 5 calls, arguments, and 800 chars of output.",
-            type: "text",
-            default: "",
-        },
-        {
-            name: "activeLoopChecks",
-            label: "Check active workers for loops",
-            description:
-                "Every 5 min while busy, sends the last 5 calls and 800 chars of output to the classifier to catch loops. Adds periodic classifier calls.",
-            type: "boolean",
-            default: false,
-        },
+        classifyModelSetting(),
+        activeLoopChecksSetting(),
     ]);
 
-    const minutes = (name: string, fallback: number) => {
-        const value = web?.setting(name);
-
-        return (typeof value === "number" ? value : fallback) * 60_000;
-    };
-
-    const classifyVerdict = async (
-        state: Record<string, unknown>,
-        questions: typeof STALL_VERDICT_QUESTIONS,
-    ): Promise<StallVerdictResult | undefined> => {
-        const call = typeof host.classify === "function" ? host.classify : undefined;
-
-        if (call === undefined) {
-            return undefined;
-        }
-
-        const model = classifierFor(host, web?.setting("classifyModel"));
-
-        if (model === undefined) {
-            return undefined;
-        }
-
-        const answers = await classifyFor(
-            call,
-            "subagents",
-            { model, state, questions },
-            VERDICT_TIMEOUT_MS,
-        );
-        const answer = answers?.verdict;
-
-        return answer?.type === "choice" &&
-            (answer.choice === "progressing" ||
-                answer.choice === "looping" ||
-                answer.choice === "stuck")
-            ? {
-                  verdict: answer.choice,
-                  confidence:
-                      typeof answer.confidence === "number" && Number.isFinite(answer.confidence)
-                          ? answer.confidence
-                          : 0,
-              }
-            : undefined;
-    };
-
-    const verdictOf: SubagentVerdictOf = (state) => classifyVerdict(state, STALL_VERDICT_QUESTIONS);
+    const minutes = (name: string, fallback: number) => minutesSetting(web, name, fallback);
+    const verdictOf: SubagentVerdictOf = (state) =>
+        classifyVerdict(host, web, "subagents", state, STALL_VERDICT_QUESTIONS);
     const loopVerdictOf: SubagentVerdictOf = (state) =>
-        classifyVerdict(state, ACTIVE_LOOP_QUESTIONS);
+        classifyVerdict(host, web, "subagents", state, ACTIVE_LOOP_QUESTIONS);
 
     const stalledMs = () => minutes("stalledMinutes", STALLED_MINUTES);
     const Courier = courierFor(host);
@@ -1926,7 +1873,7 @@ export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
             hard: minutes("stopMinutes", STOP_MINUTES),
         }),
         verdictOf,
-        () => classifierFor(host, web?.setting("classifyModel")) !== undefined,
+        () => classifierChosen(host, web),
         () => web?.setting("activeLoopChecks") === true,
         loopVerdictOf,
     );
