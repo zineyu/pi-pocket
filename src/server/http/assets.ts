@@ -27,6 +27,13 @@ export const VENDOR: Record<string, string> = {
     "htm.mjs": vendor("htm", "dist", "htm.module.js"),
     "marked.mjs": vendor("marked", "lib", "marked.esm.js"),
     "purify.mjs": vendor("dompurify", "dist", "purify.es.mjs"),
+    "highlight.mjs": vendor("@highlightjs/cdn-assets", "es", "highlight.min.js"),
+    "highlight-dockerfile.mjs": vendor(
+        "@highlightjs/cdn-assets",
+        "es",
+        "languages",
+        "dockerfile.min.js",
+    ),
     // Loaded on demand by the diagrams extension (`extensions/diagrams/`), not by the app.
     "pele.mjs": vendor("pele", "dist", "pele.js"),
     "katex.mjs": vendor("katex", "dist", "katex.mjs"),

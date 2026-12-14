@@ -18614,6 +18614,8 @@ textarea.notes {
 }
 
 /* A comment's words that changed: the comment's faint color is too weak on the change's highlight. */
+.dv-code .hl-comment mark,
+.dv-code mark .hl-comment,
 .dv-code .hl-com mark,
 .dv-code mark .hl-com {
     color: var(--muted);
@@ -20681,42 +20683,56 @@ button.ft-row:active {
 /* ─── Syntax and rich markdown ─────────────────────────────── */
 
 /* Syntax colors: the --hl- colors, darker in light themes. */
-.hl-kw {
-    color: var(--hl-kw);
-}
-
-.hl-str {
-    color: var(--hl-str);
-}
-
 .hl-com {
     color: var(--faint);
     font-style: italic;
 }
 
-.hl-num,
-.hl-lit {
+.hl-keyword,
+.hl-selector-tag {
+    color: var(--hl-kw);
+}
+
+.hl-string,
+.hl-regexp,
+.hl-char.escape {
+    color: var(--hl-str);
+}
+
+.hl-comment {
+    color: var(--faint);
+    font-style: italic;
+}
+
+.hl-number,
+.hl-literal {
     color: var(--hl-num);
 }
 
-.hl-fn {
+.hl-title,
+.hl-function_ {
     color: var(--hl-fn);
 }
 
 .hl-type,
+.hl-built_in,
+.hl-class_,
 .hl-attr {
     color: var(--hl-type);
 }
 
-.hl-op,
-.hl-prop,
-.hl-meta {
+.hl-property,
+.hl-variable,
+.hl-operator,
+.hl-meta,
+.hl-params {
     color: var(--hl-op);
 }
 
 .hl-tag,
-.hl-re,
-.hl-var {
+.hl-name,
+.hl-selector-id,
+.hl-selector-class {
     color: var(--hl-tag);
 }
 
