@@ -227,7 +227,7 @@ before(async () => {
     // A second module, for everyone who sees every session, from a folder.
     writeFileSync(
         join(dropIns, "shared.ts"),
-        `/** Shared: a rail button for everyone. */\nexport default (_host, web) => { web.client("shared", { access: "view" }); };\n`,
+        `/** Shared: a rail button for everyone. */\nexport default (_host, web) => { web.client("shared"); };\n`,
     );
     mkdirSync(join(dropIns, "shared"));
     writeFileSync(

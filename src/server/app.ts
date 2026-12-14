@@ -97,7 +97,6 @@ import {
     type ApprovalRequest,
     Approvals,
     type ModelRequestShaper,
-    type WebAccess,
     type WorkspaceProvider,
 } from "./host.ts";
 import { type GuardStatus, LancetGuard } from "./lancet.ts";
@@ -579,10 +578,6 @@ export class PocketApp {
     /** Core's own secrets: hidden in every session, and kept from Pi by Lancet Guard (`secrets.ts`). */
     readonly secrets: CoreSecrets;
     #websTimer: NodeJS.Timeout | undefined;
-    /** Whose tabs the next `hello` for browser modules goes to: those who may use any of these. */
-    readonly #websFor = new Set<WebAccess>();
-    /** Whether everyone's tabs must hear `hello` again, for a change to the modules' commands. */
-    #websAll = false;
     readonly #clients = new Set<Client>();
     readonly #rooms = new Map<ConversationId, Promise<Room>>();
     readonly #envs = new Map<string, ExecutionEnv>();
@@ -829,19 +824,19 @@ export class PocketApp {
             log: (line) => this.#log(line),
         });
         this.webs = new ExtensionWebs({
-            changed: (access) => this.#websChanged(access),
-            deliver: (part, access, event, data, to) => {
+            changed: () => this.#websChanged(),
+            deliver: (part, event, data, to) => {
                 for (const client of this.#clients) {
                     if (to === undefined || client.user.id === to) {
                         client.send("ext", { module: part.module, event, data });
                     }
                 }
             },
-            // Everyone's tabs hear the new list in `hello`: commands are for guests too, not by a browser module's access.
-            commandsChanged: () => this.#websChanged("all"),
+            // Everyone's tabs hear the new list in `hello`.
+            commandsChanged: () => this.#websChanged(),
             presentationsChanged: () => {
                 // A new build in `hello`: what tabs kept shows the inputs as presented before.
-                this.#websChanged("all");
+                this.#websChanged();
 
                 for (const pending of this.#rooms.values()) {
                     void pending.then(
@@ -958,21 +953,10 @@ export class PocketApp {
             });
     }
 
-    /**
-     * Browser modules came, went, or changed: the tabs of the people they are for hear which to load, once for changes
-     * that come together.
-     */
-    #websChanged(access: readonly WebAccess[] | "all"): void {
+    /** Browser modules came, went, or changed: tabs hear which to load, once for changes that come together. */
+    #websChanged(): void {
         if (this.#closing !== undefined) {
             return;
-        }
-
-        if (access === "all") {
-            this.#websAll = true;
-        } else {
-            for (const each of access) {
-                this.#websFor.add(each);
-            }
         }
 
         if (this.#websTimer !== undefined) {
@@ -980,13 +964,8 @@ export class PocketApp {
         }
 
         this.#websTimer = setTimeout(() => {
-            const changed = [...this.#websFor];
-            const all = this.#websAll;
-
             this.#websTimer = undefined;
-            this.#websFor.clear();
-            this.#websAll = false;
-            void this.#refreshClients(() => all || changed.length > 0);
+            void this.#refreshClients(() => true);
         }, 50);
     }
 
@@ -2865,11 +2844,7 @@ export class PocketApp {
     }
 
     /** Send an owner's tab the usage, unless it is what the tab last got (apart from the time). */
-    #sendUsage(
-        client: Client,
-        snapshot: UsageSnapshot = this.usageFor(client.user),
-    ): void {
-
+    #sendUsage(client: Client, snapshot: UsageSnapshot = this.usageFor(client.user)): void {
         const json = JSON.stringify(snapshot.providers);
 
         if (json !== client.usageSent) {
@@ -3537,7 +3512,7 @@ export class PocketApp {
         );
 
         return this.webs
-            .clients(user)
+            .clients()
             .map((each) => ({ ...each, tools: tools.get(each.module) ?? [] }));
     }
 

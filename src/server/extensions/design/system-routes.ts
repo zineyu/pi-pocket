@@ -560,7 +560,7 @@ async function storeBody(tx: Tx, conversation: ConversationId, name: string, con
 }
 
 export function systemRoutes(web: ExtensionWeb, host: PocketHost): void {
-    const steer = { conversation: "conversation", access: "steer" } as const;
+    const steer = { conversation: "conversation" } as const;
 
     // One save at a time for each folder: a save reads the revision and writes, and no other may come between.
     const queues = new Map<string, Promise<unknown>>();
@@ -647,7 +647,7 @@ export function systemRoutes(web: ExtensionWeb, host: PocketHost): void {
                 ? { unchanged: true, revision }
                 : { system: viewOf(system), legacy: null };
         },
-        { conversation: "conversation", access: "view" },
+        { conversation: "conversation" },
     );
 
     web.conversationRoute(

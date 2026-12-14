@@ -210,7 +210,7 @@ export default function createAskSomeone(host: PocketHost, web?: ExtensionWeb) {
 
     // The people who can steer every session: they share questions and read answers. Viewers and people invited to one
     // session do not load it.
-    web.client("ask-someone", { access: "steer" });
+    web.client("ask-someone");
 
     /** A question of this request's session, or a 404. */
     const mine = (
@@ -244,7 +244,7 @@ export default function createAskSomeone(host: PocketHost, web?: ExtensionWeb) {
 
             return { questions: list(doc, Number(request.conversation.id)) };
         },
-        { conversation: "source", access: "steer" },
+        { conversation: "source" },
     );
 
     // Edit a draft: once it is shared, the page shows what was shared.
@@ -277,7 +277,7 @@ export default function createAskSomeone(host: PocketHost, web?: ExtensionWeb) {
 
             return {};
         },
-        { conversation: "source", access: "steer" },
+        { conversation: "source" },
     );
 
     // Share a draft: a link for one answer, open for a day, a week, or a month.
@@ -335,7 +335,7 @@ export default function createAskSomeone(host: PocketHost, web?: ExtensionWeb) {
 
             return { link };
         },
-        { conversation: "source", access: "steer" },
+        { conversation: "source" },
     );
 
     // End a question's link: it goes back to a draft, which can be edited and shared again.
@@ -369,7 +369,7 @@ export default function createAskSomeone(host: PocketHost, web?: ExtensionWeb) {
 
             return {};
         },
-        { conversation: "source", access: "steer" },
+        { conversation: "source" },
     );
 
     web.conversationRoute(
@@ -393,7 +393,7 @@ export default function createAskSomeone(host: PocketHost, web?: ExtensionWeb) {
 
             return {};
         },
-        { conversation: "source", access: "steer" },
+        { conversation: "source" },
     );
 
     // The answer went to the message box: it no longer counts as new.
@@ -408,7 +408,7 @@ export default function createAskSomeone(host: PocketHost, web?: ExtensionWeb) {
 
             return {};
         },
-        { conversation: "source", access: "steer" },
+        { conversation: "source" },
     );
 
     // The page for anyone with a question's link: the question, and a form for one answer.

@@ -581,7 +581,7 @@ test(
     { skip },
     async () => {
         const ownerCookie = await cookieFor(app.config.ownerToken);
-        const ownerClients = app.webs.clients(owner(app));
+        const ownerClients = app.webs.clients();
         const entry = ownerClients.find((client) => client.module === "antigravity");
 
         assert.ok(entry !== undefined, "owner sees the antigravity browser module");

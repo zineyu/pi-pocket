@@ -67,7 +67,7 @@ export async function extensionRoute(
     }
 
     const id = source === undefined ? undefined : (Number(source) as unknown as ConversationId);
-    const scope = new ExtensionRequest(app, user.id, route.access, id);
+    const scope = new ExtensionRequest(app, user.id, id);
     const clientCancelled = new AbortController();
 
     // Preserve the existing signal's disconnect-only lifetime, including while the answer is being sent.
@@ -361,7 +361,7 @@ export function extensionFile(
 
     const [module, _rev, ...path] = parts;
     // Someone who may not load it learns nothing of it.
-    const found = module === undefined ? undefined : app.webs.file(module, path, user);
+    const found = module === undefined ? undefined : app.webs.file(module, path);
 
     if (found === undefined) {
         throw new HttpError(404, "Not found");

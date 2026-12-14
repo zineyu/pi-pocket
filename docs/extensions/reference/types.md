@@ -44,7 +44,7 @@ The types file imports types from Pi Durable, Pi AI, and Preact by package name.
 ## What the types file has
 
 - [`Host`](host.md) and the types that it uses: `SafeText`, `LinkedSessions`, and `LinkedSession`.
-- [`Web`](web.md) and the types that it uses: `WebAccess`, `WebMethod`, `WebHandler`, and `WebRequest`.
+- [`Web`](web.md) and the types that it uses: `WebMethod`, `WebHandler`, and `WebRequest`.
 - [`Command`, `CommandContext`, and `CommandResult`](command-context.md).
 - [`Pocket`](pocket.md) and the types that it uses: `BrowserModule`, `Action`, the objects that you give (`RailSpec`, `MenuSpec`, `LauncherSpec`, `PageSpec`, `SheetSpec`, `ToolCallSpec`, `CallSummary`), `Added`, `PageProps`, `SheetProps`, and the props of the pieces.
 - `Module`, `ToolOptions`, `Person`, `Role`, and `NoticeLevel`, on this page.
@@ -141,12 +141,12 @@ A person: the person who sent a request (`request.user`), who ran a command (`ct
 ### `Role`
 
 ```ts
-type Role = "owner" | "guest" | "viewer"; // kept for compatibility; Pi Pocket is single-owner and always uses "owner"
+type Role = "owner";
 ```
 
 Since 0.14.0 · Stable
 
-The public type kept for compatibility. Pi Pocket has one owner, so `role` is always `"owner"`.
+The role of a person in Pi Pocket, which has one owner.
 
 ### `NoticeLevel`
 

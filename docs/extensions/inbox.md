@@ -31,44 +31,37 @@ export default function createTell(host: Host, web: Web) {
         return;
     }
 
-    web.route(
-        "POST",
-        "tell",
-        async (request) => {
-            const session = request
-                .sessions()
-                .find((each) => each.id === Number(request.body.session));
-            const id = typeof request.body.id === "string" ? request.body.id : "";
-            const text = typeof request.body.text === "string" ? request.body.text : "";
+    web.route("POST", "tell", async (request) => {
+        const session = request.sessions().find((each) => each.id === Number(request.body.session));
+        const id = typeof request.body.id === "string" ? request.body.id : "";
+        const text = typeof request.body.text === "string" ? request.body.text : "";
 
-            if (session === undefined || id === "" || text === "") {
-                throw web.error(400, "Give a session, an id, and a text.");
-            }
+        if (session === undefined || id === "" || text === "") {
+            throw web.error(400, "Give a session, an id, and a text.");
+        }
 
-            try {
-                const { sent } = await inbox.deliver(session.id as unknown as ConversationId, {
-                    by: request.user.id,
-                    via: "tell",
-                    key: `tell-${id}`,
-                    instructions: "Say in one line what this is, and whether it needs doing.",
-                    tag: "tell-message",
-                    sender: { name: request.user.name, id: request.user.id },
-                    payload: text,
-                    limit: { bucket: "tell", perHour: 30 },
-                });
+        try {
+            const { sent } = await inbox.deliver(session.id as unknown as ConversationId, {
+                by: request.user.id,
+                via: "tell",
+                key: `tell-${id}`,
+                instructions: "Say in one line what this is, and whether it needs doing.",
+                tag: "tell-message",
+                sender: { name: request.user.name, id: request.user.id },
+                payload: text,
+                limit: { bucket: "tell", perHour: 30 },
+            });
 
-                return { sent };
-            } catch (error) {
-                const status = (error as { status?: unknown }).status;
+            return { sent };
+        } catch (error) {
+            const status = (error as { status?: unknown }).status;
 
-                throw web.error(
-                    typeof status === "number" ? status : 500,
-                    error instanceof Error ? error.message : String(error),
-                );
-            }
-        },
-        { access: "owner" },
-    );
+            throw web.error(
+                typeof status === "number" ? status : 500,
+                error instanceof Error ? error.message : String(error),
+            );
+        }
+    });
 }
 ```
 
@@ -129,7 +122,7 @@ Rules that follow:
 | Status | Meaning                                                                                 | What to do                                    |
 | ------ | --------------------------------------------------------------------------------------- | --------------------------------------------- |
 | 400    | The delivery cannot be right.                                                           | Fix the code or drop the event. Do not retry. |
-| 410    | The session is gone, or the owner cannot see it.                                      | Stop; a retry will not help.                    |
+| 410    | The session is gone, or the owner cannot see it.                                        | Stop; a retry will not help.                  |
 | 503    | The session is PiP, and PiP is turned off.                                              | Try again later with the same key.            |
 | 429    | The `bucket` has reached its cap.                                                       | Drop the event, or wait for the hour to pass. |
 | 409    | The session does not take messages now (someone else drives, a spend limit, and so on). | Try again later with the same key.            |

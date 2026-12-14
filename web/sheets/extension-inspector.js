@@ -9,7 +9,7 @@ import {
 import { useBack } from "../back.js";
 import { api, attempt, openSheet, store } from "../store.js";
 import { focusLost, html, Icon, Loader, shortPath, Switch } from "../ui.js";
-import { ACCESS_WORDS, galleryAvailable } from "./gallery.js";
+import { galleryAvailable } from "./gallery.js";
 import { iconOf, stateOf, summaryOf } from "./extension-library-model.js";
 
 /** What Lancet Guard does here, given the module's switch and Pi's own setting. */
@@ -335,7 +335,7 @@ function WebPart({ module }) {
     const parts = [
         web.routes.length > 0 && `routes:\n${web.routes.join("\n")}`,
         web.commands?.length > 0 && `commands: ${web.commands.join(", ")}`,
-        web.client && `browser module for ${ACCESS_WORDS[web.client] ?? web.client}`,
+        web.client && "browser module",
         web.publicPage && "pages for anyone with a link, no sign-in",
         web.service && "a service for other modules",
     ].filter(Boolean);

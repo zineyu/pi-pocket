@@ -911,14 +911,6 @@ function check(kind, spec, module) {
         throw new Error(`${name} ${spec.id}: it does run or sheet, which get the sessions`);
     }
 
-    if (
-        kind === "sessionAction" &&
-        spec.access !== undefined &&
-        !["steer", "view"].includes(spec.access)
-    ) {
-        throw new Error(`${name} ${spec.id}: access is "steer" or "view"`);
-    }
-
     if (kind === "sessionAction" && spec.row !== undefined && typeof spec.row !== "boolean") {
         throw new Error(`${name} ${spec.id}: row is true or false`);
     }
@@ -1238,10 +1230,7 @@ function pocketFor(record) {
                         clipped: text.length > MESSAGE_TEXT,
                         by: Object.freeze({
                             id: userId ?? null,
-                            name:
-                                entry.from ??
-                                (userId === me?.id ? me?.name : null) ??
-                                null,
+                            name: entry.from ?? (userId === me?.id ? me?.name : null) ?? null,
                         }),
                         at: entry.at ?? null,
                     });
@@ -2541,26 +2530,26 @@ export function sessionWords(session) {
  * shows as a button on each row (`sessions.js`), with its icon, or the app's square of four when it gave none.
  */
 export function sessionActions() {
-    const steer = canSteer();
+    if (!canSteer()) {
+        return [];
+    }
 
-    return added("sessionAction")
-        .filter(({ spec }) => steer || spec.access === "view")
-        .map(({ record, spec }) => ({
-            key: itemId(record, spec),
-            label: cutText(spec.label, ACTION_TEXT),
-            title: spec.label,
-            module: record.title,
-            row: spec.row === true,
-            iconPath:
-                spec.row === true || spec.icon !== undefined || spec.iconPath !== undefined
-                    ? pathOf(spec)
-                    : null,
-            run: (ids) => {
-                const sessions = Object.freeze([...ids]);
+    return added("sessionAction").map(({ record, spec }) => ({
+        key: itemId(record, spec),
+        label: cutText(spec.label, ACTION_TEXT),
+        title: spec.label,
+        module: record.title,
+        row: spec.row === true,
+        iconPath:
+            spec.row === true || spec.icon !== undefined || spec.iconPath !== undefined
+                ? pathOf(spec)
+                : null,
+        run: (ids) => {
+            const sessions = Object.freeze([...ids]);
 
-                activate(record, spec, spec.sheet === undefined ? sessions : { sessions }, true);
-            },
-        }));
+            activate(record, spec, spec.sheet === undefined ? sessions : { sessions }, true);
+        },
+    }));
 }
 
 /**

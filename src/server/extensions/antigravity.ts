@@ -1815,67 +1815,62 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
             }),
         );
 
-        web.route(
-            "GET",
-            key,
-            async ({ query, signal }) => {
-                const setting = text("binary");
-                let binary: string;
+        web.route("GET", key, async ({ query, signal }) => {
+            const setting = text("binary");
+            let binary: string;
 
-                try {
-                    binary = await findAgy(setting);
-                } catch (error) {
-                    return {
-                        [key]: [],
-                        binary: "",
-                        fetchedAt: Date.now(),
-                        backgroundEnabled: background.running !== false,
-                        error: error instanceof Error ? error.message : String(error),
-                    };
-                }
+            try {
+                binary = await findAgy(setting);
+            } catch (error) {
+                return {
+                    [key]: [],
+                    binary: "",
+                    fetchedAt: Date.now(),
+                    backgroundEnabled: background.running !== false,
+                    error: error instanceof Error ? error.message : String(error),
+                };
+            }
 
-                const refresh = query.get("refresh") === "1";
-                const now = Date.now();
+            const refresh = query.get("refresh") === "1";
+            const now = Date.now();
 
-                if (
-                    !refresh &&
-                    cached !== undefined &&
-                    cached.setting === setting &&
-                    cached.binary === binary &&
-                    now - cached.fetchedAt < CATALOG_CACHE_MS
-                ) {
-                    return {
-                        binary: cached.binary,
-                        [key]: cached.items,
-                        fetchedAt: cached.fetchedAt,
-                        backgroundEnabled: background.running !== false,
-                    };
-                }
+            if (
+                !refresh &&
+                cached !== undefined &&
+                cached.setting === setting &&
+                cached.binary === binary &&
+                now - cached.fetchedAt < CATALOG_CACHE_MS
+            ) {
+                return {
+                    binary: cached.binary,
+                    [key]: cached.items,
+                    fetchedAt: cached.fetchedAt,
+                    backgroundEnabled: background.running !== false,
+                };
+            }
 
-                try {
-                    const items = await load(binary, signal);
-                    const fetchedAt = Date.now();
+            try {
+                const items = await load(binary, signal);
+                const fetchedAt = Date.now();
 
-                    cached = { setting, binary, items, fetchedAt };
+                cached = { setting, binary, items, fetchedAt };
 
-                    return {
-                        binary,
-                        [key]: items,
-                        fetchedAt,
-                        backgroundEnabled: background.running !== false,
-                    };
-                } catch (error) {
-                    return {
-                        [key]: [],
-                        binary,
-                        fetchedAt: Date.now(),
-                        backgroundEnabled: background.running !== false,
-                        error: error instanceof Error ? error.message : String(error),
-                    };
-                }
-            },
-            { access: "owner" },
-        );
+                return {
+                    binary,
+                    [key]: items,
+                    fetchedAt,
+                    backgroundEnabled: background.running !== false,
+                };
+            } catch (error) {
+                return {
+                    [key]: [],
+                    binary,
+                    fetchedAt: Date.now(),
+                    backgroundEnabled: background.running !== false,
+                    error: error instanceof Error ? error.message : String(error),
+                };
+            }
+        });
     };
 
     catalogRoute("models", listAgyModels);
@@ -2107,60 +2102,50 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
         return summary;
     };
 
-    web.route(
-        "GET",
-        "runs/:session",
-        async ({ params, sessions }) => {
-            const conversationId = resolveSessionId(params.session, sessions);
+    web.route("GET", "runs/:session", async ({ params, sessions }) => {
+        const conversationId = resolveSessionId(params.session, sessions);
 
-            if (background.running === false) {
-                return { eligible: false, reason: "background-off", runs: [] };
-            }
+        if (background.running === false) {
+            return { eligible: false, reason: "background-off", runs: [] };
+        }
 
-            const cwd = host.cwdOf(conversationId);
+        const cwd = host.cwdOf(conversationId);
 
-            if (/^[a-z][a-z0-9+.-]*:\/\//i.test(cwd)) {
-                return { eligible: false, reason: "remote-or-sandbox", runs: [] };
-            }
+        if (/^[a-z][a-z0-9+.-]*:\/\//i.test(cwd)) {
+            return { eligible: false, reason: "remote-or-sandbox", runs: [] };
+        }
 
-            const items = (await background.list(conversationId))
-                .filter(ours)
-                .sort((a, b) => b.startedAt - a.startedAt)
-                .slice(0, 20);
-            const runs = await Promise.all(items.map((item) => summarizeRun(conversationId, item)));
+        const items = (await background.list(conversationId))
+            .filter(ours)
+            .sort((a, b) => b.startedAt - a.startedAt)
+            .slice(0, 20);
+        const runs = await Promise.all(items.map((item) => summarizeRun(conversationId, item)));
 
-            return { eligible: true, runs };
-        },
-        { access: "owner" },
-    );
+        return { eligible: true, runs };
+    });
 
-    web.route(
-        "POST",
-        "runs/:session/:id/stop",
-        async ({ params, sessions }) => {
-            const conversationId = resolveSessionId(params.session, sessions);
-            const id = params.id ?? "";
-            const found = (await background.list(conversationId)).find(
-                (item) => item.id === id && ours(item),
-            );
+    web.route("POST", "runs/:session/:id/stop", async ({ params, sessions }) => {
+        const conversationId = resolveSessionId(params.session, sessions);
+        const id = params.id ?? "";
+        const found = (await background.list(conversationId)).find(
+            (item) => item.id === id && ours(item),
+        );
 
-            if (found === undefined) {
-                throw web.error(404, `There is no Antigravity run ${id} in this session.`);
-            }
+        if (found === undefined) {
+            throw web.error(404, `There is no Antigravity run ${id} in this session.`);
+        }
 
-            // A person's stop: Pi gets the message that the run ended, as for any end it did not ask for.
-            const stopped = await background.stop(conversationId, found.id, "person");
+        // A person's stop: Pi gets the message that the run ended, as for any end it did not ask for.
+        const stopped = await background.stop(conversationId, found.id, "person");
 
-            notifyRuns(conversationId, found.id, "stopped");
+        notifyRuns(conversationId, found.id, "stopped");
 
-            return {
-                id: found.id,
-                status: stopped?.status ?? found.status,
-                outcome: outcome(stopped ?? found),
-            };
-        },
-        { access: "owner" },
-    );
+        return {
+            id: found.id,
+            status: stopped?.status ?? found.status,
+            outcome: outcome(stopped ?? found),
+        };
+    });
 
     /** A run of this session by its id, or a 404. */
     const runOf = async (conversationId: ConversationId, id: string | undefined) => {
@@ -2313,181 +2298,162 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
     // A run's steps for the viewer (owner only, as the rest of Antigravity): those changed since revision `since`, or
     // with `since=0` the last `tail` of them and what came before in a line. `gen` names the parse a browser holds: a
     // server that parsed again (a restart) sends everything.
-    web.route(
-        "GET",
-        "runs/:session/:id/steps",
-        async ({ params, query, sessions }) => {
-            const conversationId = resolveSessionId(params.session, sessions);
-            const item = await runOf(conversationId, params.id);
-            const view = await viewOf(conversationId, item);
-            const asked = Number(query.get("since") ?? 0);
-            const fresh = query.get("gen") !== view.gen || !Number.isFinite(asked) || asked <= 0;
-            const since = fresh ? 0 : asked;
-            const changed = view.parser.since(since);
-            const tailAsked = Number(query.get("tail") ?? 0);
-            const tail = Number.isInteger(tailAsked) && tailAsked > 0 ? tailAsked : 0;
-            let steps = changed.steps;
-            let earlier: { count: number; summary: string } | undefined;
+    web.route("GET", "runs/:session/:id/steps", async ({ params, query, sessions }) => {
+        const conversationId = resolveSessionId(params.session, sessions);
+        const item = await runOf(conversationId, params.id);
+        const view = await viewOf(conversationId, item);
+        const asked = Number(query.get("since") ?? 0);
+        const fresh = query.get("gen") !== view.gen || !Number.isFinite(asked) || asked <= 0;
+        const since = fresh ? 0 : asked;
+        const changed = view.parser.since(since);
+        const tailAsked = Number(query.get("tail") ?? 0);
+        const tail = Number.isInteger(tailAsked) && tailAsked > 0 ? tailAsked : 0;
+        let steps = changed.steps;
+        let earlier: { count: number; summary: string } | undefined;
 
-            if (fresh && tail > 0 && steps.length > tail) {
-                const left = steps.slice(0, steps.length - tail);
+        if (fresh && tail > 0 && steps.length > tail) {
+            const left = steps.slice(0, steps.length - tail);
 
-                earlier = { count: left.length, summary: foldSummary(left) };
-                steps = steps.slice(-tail);
-            }
+            earlier = { count: left.length, summary: foldSummary(left) };
+            steps = steps.slice(-tail);
+        }
 
-            if (view.agent === undefined) {
-                view.agent =
-                    changed.meta.agent ?? (await agentOfRun(conversationId, item.id)) ?? null;
-            }
+        if (view.agent === undefined) {
+            view.agent = changed.meta.agent ?? (await agentOfRun(conversationId, item.id)) ?? null;
+        }
 
-            const agent = changed.meta.agent ?? view.agent ?? undefined;
-            const live = item.status === "running" || item.status === "starting";
-            const steer = !live
-                ? { can: false, reason: "The run has ended: ask Pi to resume it to continue." }
-                : agent !== STEER_AGENT
-                  ? {
-                        can: false,
-                        reason: `Steer needs the ${STEER_AGENT} agent; this run uses ${agent ?? "Antigravity's default agent"}.`,
-                    }
-                  : { can: true };
+        const agent = changed.meta.agent ?? view.agent ?? undefined;
+        const live = item.status === "running" || item.status === "starting";
+        const steer = !live
+            ? { can: false, reason: "The run has ended: ask Pi to resume it to continue." }
+            : agent !== STEER_AGENT
+              ? {
+                    can: false,
+                    reason: `Steer needs the ${STEER_AGENT} agent; this run uses ${agent ?? "Antigravity's default agent"}.`,
+                }
+              : { can: true };
 
-            // The run's steering messages, from the viewer and from Pi, queued or delivered: they show after a reopen.
-            view.conversation ??=
-                changed.meta.conversationId ?? (await conversationOfRun(conversationId, item.id));
+        // The run's steering messages, from the viewer and from Pi, queued or delivered: they show after a reopen.
+        view.conversation ??=
+            changed.meta.conversationId ?? (await conversationOfRun(conversationId, item.id));
 
-            const steers =
-                agent === STEER_AGENT && view.conversation !== undefined
-                    ? runSteers(join(inboxDir, view.conversation), item)
-                    : [];
-            const brief = fresh
-                ? await readFile(taskFileFor(conversationId, item.key ?? ""), "utf8").catch(
-                      () => undefined,
-                  )
-                : undefined;
+        const steers =
+            agent === STEER_AGENT && view.conversation !== undefined
+                ? runSteers(join(inboxDir, view.conversation), item)
+                : [];
+        const brief = fresh
+            ? await readFile(taskFileFor(conversationId, item.key ?? ""), "utf8").catch(
+                  () => undefined,
+              )
+            : undefined;
 
-            return {
-                gen: view.gen,
-                rev: changed.rev,
-                fresh,
-                more: view.more,
-                gone: view.gone,
-                ...(earlier === undefined ? {} : { earlier }),
-                ...(brief === undefined ? {} : { brief: brief.slice(0, MAX_TASK) }),
-                steps,
-                meta: { ...changed.meta, agent },
-                steer,
-                steers,
-                run: {
-                    id: item.id,
-                    status: item.status,
-                    outcome: outcome(item),
-                    startedAt: item.startedAt,
-                    endedAt: item.endedAt ?? null,
-                    lastOutputAt: item.lastOutputAt ?? null,
-                    cwd: item.cwd,
-                },
-            };
-        },
-        { access: "owner" },
-    );
+        return {
+            gen: view.gen,
+            rev: changed.rev,
+            fresh,
+            more: view.more,
+            gone: view.gone,
+            ...(earlier === undefined ? {} : { earlier }),
+            ...(brief === undefined ? {} : { brief: brief.slice(0, MAX_TASK) }),
+            steps,
+            meta: { ...changed.meta, agent },
+            steer,
+            steers,
+            run: {
+                id: item.id,
+                status: item.status,
+                outcome: outcome(item),
+                startedAt: item.startedAt,
+                endedAt: item.endedAt ?? null,
+                lastOutputAt: item.lastOutputAt ?? null,
+                cwd: item.cwd,
+            },
+        };
+    });
 
     // A steering message from the run viewer: the owner's own words, with the checks Pi's steer has. Lancet Guard asking
     // needs a card in the transcript, which only Pi's call has: the viewer then says to ask Pi.
-    web.route(
-        "POST",
-        "runs/:session/:id/steer",
-        async ({ params, body, sessions }) => {
-            const conversationId = resolveSessionId(params.session, sessions);
-            const item = await runOf(conversationId, params.id);
-            const message = typeof body.message === "string" ? body.message.trim() : "";
+    web.route("POST", "runs/:session/:id/steer", async ({ params, body, sessions }) => {
+        const conversationId = resolveSessionId(params.session, sessions);
+        const item = await runOf(conversationId, params.id);
+        const message = typeof body.message === "string" ? body.message.trim() : "";
 
-            if (message === "") {
-                throw web.error(400, "Write the update to send.");
-            }
+        if (message === "") {
+            throw web.error(400, "Write the update to send.");
+        }
 
-            if (message.length > MAX_STEER) {
-                throw web.error(
-                    400,
-                    `A steering message can have ${MAX_STEER} characters at most: for a new task, ask Pi to start a run.`,
-                );
-            }
-
-            const inbox = await steerInbox(conversationId, item);
-
-            if ("reason" in inbox) {
-                throw web.error(409, inbox.reason);
-            }
-
-            const kinds = secretsIn(message, conversationId);
-
-            if (kinds.length > 0) {
-                throw web.error(
-                    400,
-                    `The steering message seems to hold ${kinds.join(", ")}. Google may review what Antigravity is sent: remove it and try again.`,
-                );
-            }
-
-            const judged = await host.guard.judge(
-                "antigravity",
-                { action: "steer", id: item.id, message },
-                host.cwdOf(conversationId),
+        if (message.length > MAX_STEER) {
+            throw web.error(
+                400,
+                `A steering message can have ${MAX_STEER} characters at most: for a new task, ask Pi to start a run.`,
             );
+        }
 
-            if (judged?.decision.action === "block") {
-                throw web.error(
-                    403,
-                    `Lancet Guard blocked this message: ${judged.decision.reason}.`,
-                );
+        const inbox = await steerInbox(conversationId, item);
+
+        if ("reason" in inbox) {
+            throw web.error(409, inbox.reason);
+        }
+
+        const kinds = secretsIn(message, conversationId);
+
+        if (kinds.length > 0) {
+            throw web.error(
+                400,
+                `The steering message seems to hold ${kinds.join(", ")}. Google may review what Antigravity is sent: remove it and try again.`,
+            );
+        }
+
+        const judged = await host.guard.judge(
+            "antigravity",
+            { action: "steer", id: item.id, message },
+            host.cwdOf(conversationId),
+        );
+
+        if (judged?.decision.action === "block") {
+            throw web.error(403, `Lancet Guard blocked this message: ${judged.decision.reason}.`);
+        }
+
+        if (judged?.decision.action === "ask") {
+            throw web.error(
+                409,
+                `Lancet Guard wants to ask about this message (${judged.decision.reason}): ask Pi to steer the run, which shows the card.`,
+            );
+        }
+
+        const name = `${Date.now()}-${crypto.randomUUID().slice(0, 12)}.json`;
+
+        await queueSteer(inbox.dir, name, VIEWER_FROM, message);
+        notifyRuns(conversationId, item.id, "steered");
+
+        return { queued: true };
+    });
+
+    web.route("GET", "runs/:session/:id/diff", async ({ params, query, sessions }) => {
+        const conversationId = resolveSessionId(params.session, sessions);
+
+        await runOf(conversationId, params.id);
+
+        const asked = query.get("path") ?? "";
+
+        if (asked === "" || asked.length > 4096 || asked.includes("\0")) {
+            throw web.error(400, "Name the file.");
+        }
+
+        try {
+            return await fileDiff(host.cwdOf(conversationId), asked);
+        } catch (error) {
+            const status = (error as { status?: unknown }).status;
+
+            if (status === 400 || status === 403 || status === 404) {
+                throw web.error(status, (error as Error).message);
             }
 
-            if (judged?.decision.action === "ask") {
-                throw web.error(
-                    409,
-                    `Lancet Guard wants to ask about this message (${judged.decision.reason}): ask Pi to steer the run, which shows the card.`,
-                );
-            }
+            throw error;
+        }
+    });
 
-            const name = `${Date.now()}-${crypto.randomUUID().slice(0, 12)}.json`;
-
-            await queueSteer(inbox.dir, name, VIEWER_FROM, message);
-            notifyRuns(conversationId, item.id, "steered");
-
-            return { queued: true };
-        },
-        { access: "owner" },
-    );
-
-    web.route(
-        "GET",
-        "runs/:session/:id/diff",
-        async ({ params, query, sessions }) => {
-            const conversationId = resolveSessionId(params.session, sessions);
-
-            await runOf(conversationId, params.id);
-
-            const asked = query.get("path") ?? "";
-
-            if (asked === "" || asked.length > 4096 || asked.includes("\0")) {
-                throw web.error(400, "Name the file.");
-            }
-
-            try {
-                return await fileDiff(host.cwdOf(conversationId), asked);
-            } catch (error) {
-                const status = (error as { status?: unknown }).status;
-
-                if (status === 400 || status === 403 || status === 404) {
-                    throw web.error(status, (error as Error).message);
-                }
-
-                throw error;
-            }
-        },
-        { access: "owner" },
-    );
-
-    web.client("antigravity", { access: "owner" });
+    web.client("antigravity");
 
     const tool = defineTool({
         name: "antigravity",

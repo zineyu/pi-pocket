@@ -57,11 +57,11 @@ const panel = (
 export default function (_host, web) {
 	web.route("GET", "status", () => ({ version: ${version} }));
 	web.route("GET", "items/:id", ({ params }) => ({ id: params.id }));
-	web.route("GET", "who", ({ user }) => user, { access: "view" });
-	web.route("POST", "steer", () => ({ ok: true }), { access: "steer" });
-	web.route("GET", "leaky", () => { throw Object.assign(new Error("Incorrect API key sk-123"), { status: 401 }); }, { access: "view" });
-	web.route("GET", "broken", () => { throw new Error("a secret detail"); }, { access: "view" });
-	web.route("GET", "json-empty", () => undefined, { access: "view" });
+	web.route("GET", "who", ({ user }) => user);
+	web.route("POST", "steer", () => ({ ok: true }));
+	web.route("GET", "leaky", () => { throw Object.assign(new Error("Incorrect API key sk-123"), { status: 401 }); });
+	web.route("GET", "broken", () => { throw new Error("a secret detail"); });
+	web.route("GET", "json-empty", () => undefined);
 	web.route("GET", "stream-headers", () => {
 		const enc = new TextEncoder();
 		const stream = new ReadableStream({
@@ -91,7 +91,7 @@ export default function (_host, web) {
 	web.route("GET", "stream-redirect", () => new Response(null, {
 		status: 302,
 		headers: { location: "https://evil.example/login" },
-	}), { access: "view" });
+	}));
 	web.route("GET", "stream-error", () => {
 		const enc = new TextEncoder();
 		let step = 0;
@@ -108,7 +108,7 @@ export default function (_host, web) {
 		});
 		return new Response(stream, { status: 200, headers: { "content-type": "text/plain" } });
 	});
-	web.client("panel-web", { access: "view" });
+	web.client("panel-web");
 	web.onDispose(() => { globalThis.panelGone = (globalThis.panelGone ?? 0) + 1; });
 	globalThis.panelWeb = web;
 	${extra}
@@ -149,9 +149,9 @@ export default function(host, web) {
     web.route("GET", "catalog", async req => {
         globalThis.workspaceRequest = req;
         return await req.snapshot(Catalog, req.context) ?? { saved: 0 };
-    }, { access: "view" });
+    });
     web.route("POST", "catalog", req => req.commit(async tx => ++(await tx.doc(Catalog)).saved));
-    web.route("GET", "viewer-write", req => req.commit(async tx => ++(await tx.doc(Catalog)).saved), { access: "view" });
+    web.route("GET", "viewer-write", req => req.commit(async tx => ++(await tx.doc(Catalog)).saved));
     web.route("GET", "wait", async req => {
         globalThis.workspaceRequest = req;
         await globalThis.workspaceGate;
@@ -168,11 +168,11 @@ export default function(host, web) {
     web.conversationRoute("GET", "source/:source", async req => {
         globalThis.workspaceRequest = req;
         return { conversation: req.conversation, linked: await req.linkedSessions.list() };
-    }, { conversation: "source", access: "view" });
+    }, { conversation: "source" });
     web.conversationRoute("POST", "start/:source", req => {
         globalThis.workspaceRequest = req;
         return req.linkedSessions.start(req.body, req.body.key);
-    }, { conversation: "source", access: "view" });
+    }, { conversation: "source" });
 }
 `,
     );
@@ -245,7 +245,6 @@ test("a module's routes answer signed-in people, by who may use each", async () 
     assert.equal((await call(null, "/api/x/panel/status")).status, 401);
     assert.equal((await call("owner", "/api/x/panel/status", { header: false })).status, 403);
 
-    // Every signed-in request is the owner; legacy access levels allow the owner.
     assert.equal((await call("Gale", "/api/x/panel/status")).status, 200);
     assert.equal(
         (await call("Gale", "/api/x/panel/steer", { method: "POST", body: {} })).status,

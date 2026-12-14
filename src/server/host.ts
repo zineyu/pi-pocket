@@ -41,7 +41,7 @@ import type { SurfacesRelayApi } from "./surfaces/relay.ts";
 export type { SettingField, SettingValue } from "./extension-settings.ts";
 
 /** Public extension API shape for a person's role: the app has one owner, so the value is always "owner". */
-export type Role = "owner" | "guest" | "viewer";
+export type Role = "owner";
 
 export type { AppEventName, AppEvents } from "./app-events.ts";
 
@@ -971,12 +971,6 @@ export interface PocketHost {
     toolNames(): string[];
 }
 
-/**
- * Who may use a module's web part: the owner alone (the default), anyone who can steer, or anyone who can view. People
- * invited to one session never may: a web part belongs to the whole app.
- */
-export type WebAccess = "owner" | "steer" | "view";
-
 export type WebMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** A request to a module's route, as its handler gets it. */
@@ -1144,24 +1138,19 @@ export interface ExtensionWeb {
     /** The module's name: its file's, without `.ts`. Its routes are under `/api/x/<module>/`. */
     readonly module: string;
     /** Answer `method` requests to `/api/x/<module>/<path>`. A part of `path` written `:name` matches any one part. */
-    route(
-        method: WebMethod,
-        path: string,
-        handle: WebHandler,
-        options?: { access?: WebAccess },
-    ): void;
+    route(method: WebMethod, path: string, handle: WebHandler): void;
     /** Bind a named path parameter to a conversation before calling the handler. */
     conversationRoute(
         method: WebMethod,
         path: string,
         handle: (request: ConversationWebRequest) => unknown,
-        options: { conversation: string; access?: WebAccess },
+        options: { conversation: string },
     ): void;
     /**
      * The browser module that adds to the app: a `.js` file beside this module, or a folder with an `index.js` and the
-     * files it imports. Browsers of the people `access` lets in load it.
+     * files it imports. The owner's browsers load it.
      */
-    client(entry: string, options?: { access?: WebAccess }): void;
+    client(entry: string): void;
     /**
      * Send the browser module an event (`pocket.on(event, …)` there): to everyone it loads for, or to one person. Never
      * throws: an event it cannot send (not JSON, too large) goes to the server's log instead.

@@ -46,8 +46,7 @@ function entry(name: string, files: Record<string, string>, commit: string, extr
             sections: [],
             wraps: [],
             routes: [],
-            client: null,
-            access: "owner",
+            client: false,
         },
         ...extra,
     };

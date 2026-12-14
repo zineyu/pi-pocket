@@ -50,7 +50,7 @@ import type {
  * A person's role in Pi Pocket.
  * @since 0.14.0
  */
-export type Role = "owner" | "guest" | "viewer";
+export type Role = "owner";
 
 /**
  * A person: who sent a request, ran a command, or uses a tab.
@@ -1464,13 +1464,6 @@ export interface HumanLinkedSessions {
 // ─── web: the module's part of the app ───────────────────────────────────────
 
 /**
- * Who can use a route or a browser module: the owner alone, people who can steer every session, or people who can see
- * every session. People invited to one session never can.
- * @since 0.14.0
- */
-export type WebAccess = "owner" | "steer" | "view";
-
-/**
  * The HTTP methods of routes.
  * @since 0.14.0
  */
@@ -1915,12 +1908,7 @@ export interface Web {
      * Adds a route at `/api/x/<module>/<path>`. A part of `path` written `:name` matches any one part.
      * @since 0.14.0
      */
-    route(
-        method: WebMethod,
-        path: string,
-        handle: WebHandler,
-        options?: { access?: WebAccess },
-    ): void;
+    route(method: WebMethod, path: string, handle: WebHandler): void;
     /**
      * Binds the path parameter named by options.conversation to a visible source before calling the handler.
      * GET requires seeing; all other methods also require steering and the turn.
@@ -1930,13 +1918,13 @@ export interface Web {
         method: WebMethod,
         path: string,
         handle: (request: ConversationWebRequest) => unknown,
-        options: { conversation: string; access?: WebAccess },
+        options: { conversation: string },
     ): void;
     /**
      * Sets the browser module: a `.js` file beside the module, or a folder with an `index.js`.
      * @since 0.14.0
      */
-    client(entry: string, options?: { access?: WebAccess }): void;
+    client(entry: string): void;
     /**
      * Adds the command `/name` to the message box.
      * @since 0.14.0
@@ -2643,12 +2631,6 @@ export type SessionActionSpec = (
      * @experimental
      */
     label: string;
-    /**
-     * Who it shows to: `"steer"` (by default), people who can steer, or `"view"`, viewers too.
-     * @since 0.20.0
-     * @experimental
-     */
-    access?: "steer" | "view";
     /**
      * The name of one of the app's icons. It draws on rows only with `row: true`: otherwise the action shows by its
      * label in the row's menu, its long-press sheet, and the selection bar.

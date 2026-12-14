@@ -35,7 +35,7 @@ export function installsByItself(status: UpdateStatus): boolean {
 export default function createUpdates(host: PocketHost, web: ExtensionWeb) {
     const updates = (host as Partial<PocketHost>).updates;
 
-    web.client("updates", { access: "owner" });
+    web.client("updates");
 
     if (updates === undefined) {
         // A server from before updates: its next start has them.

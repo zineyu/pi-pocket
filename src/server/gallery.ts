@@ -1163,7 +1163,7 @@ export class Gallery {
                     return `/${name} (${scope === "global" ? "the owner's, anywhere" : "anyone who can steer the session"})`;
                 }),
             ),
-            `- browser module: ${d.client === null ? "none" : `for ${d.client}`}; widest access: ${d.access}`,
+            `- browser module: ${d.client ? "yes" : "none"}`,
             "",
             "Read every file, and report:",
             "1. What it reads and writes: files and folders, sessions and documents. Does it read config.json or anything else in ~/.pi-pocket, Pi's auth.json or ~/.pi/agent, environment variables, or other secrets?",

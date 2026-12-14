@@ -250,7 +250,7 @@ test("a new version with other tools tells the tabs, though its browser module s
     const { dropIn, loader } = setUp(undefined, () => told++);
     const module = (tool: string) => `/** Tooled. */
 export default (_host, web) => {
-	web.client("tooled.js", { access: "view" });
+	web.client("tooled.js");
 	return { name: "t-tooled", tools: [{ name: "${tool}", description: "", parameters: { type: "object" }, execute: () => {} }] };
 };
 `;

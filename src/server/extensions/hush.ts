@@ -447,9 +447,9 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
     });
 
     // People who can type in a message box use the mic: the owner, and guests who can steer.
-    web.client("hush", { access: "steer" });
+    web.client("hush");
 
-    web.route("GET", "status", () => status(), { access: "steer" });
+    web.route("GET", "status", () => status());
 
     web.route("POST", "setup", () => {
         if (status().state === "unavailable") {
@@ -475,97 +475,92 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
     });
 
     // A piece of a dictation: its audio since the last piece, and whether it ends. Answers what is heard so far.
-    web.route(
-        "POST",
-        "listen",
-        async ({ body, user }) => {
-            const {
-                stream: asked,
-                pcm,
-                end,
-            } = body as { stream?: unknown; pcm?: unknown; end?: unknown };
+    web.route("POST", "listen", async ({ body, user }) => {
+        const {
+            stream: asked,
+            pcm,
+            end,
+        } = body as { stream?: unknown; pcm?: unknown; end?: unknown };
 
-            // A dictation already open goes on while the owner switches to a tier that is still downloading.
-            if (!installed() && !(typeof asked === "string" && streams.has(asked))) {
-                throw web.error(
-                    409,
-                    "Hush is not set up. The owner sets it up in Menu → Pocket Models.",
-                );
+        // A dictation already open goes on while the owner switches to a tier that is still downloading.
+        if (!installed() && !(typeof asked === "string" && streams.has(asked))) {
+            throw web.error(
+                409,
+                "Hush is not set up. The owner sets it up in Menu → Pocket Models.",
+            );
+        }
+
+        if (pcm !== undefined && (typeof pcm !== "string" || pcm.length > MAX_PCM)) {
+            throw web.error(400, "pcm is base64 audio, 4 seconds at most.");
+        }
+
+        let id = typeof asked === "string" ? asked : undefined;
+
+        if (id !== undefined && streams.get(id)?.user !== user.id) {
+            throw web.error(404, "That dictation has ended.");
+        }
+
+        if (id === undefined) {
+            if (streams.size >= MAX_STREAMS) {
+                throw web.error(503, "Too many people dictate at once. Try again in a moment.");
             }
 
-            if (pcm !== undefined && (typeof pcm !== "string" || pcm.length > MAX_PCM)) {
-                throw web.error(400, "pcm is base64 audio, 4 seconds at most.");
-            }
+            id = randomUUID();
 
-            let id = typeof asked === "string" ? asked : undefined;
+            const opened = ask({
+                op: "open",
+                stream: id,
+                bias: web.setting("termBias") !== false,
+                beam: web.setting("finalBeam") !== false,
+            });
 
-            if (id !== undefined && streams.get(id)?.user !== user.id) {
-                throw web.error(404, "That dictation has ended.");
-            }
+            streams.set(id, {
+                user: user.id,
+                queue: opened,
+                waiting: 0,
+                timer: setTimeout(() => {}, 0),
+            });
+            rest();
+        }
 
-            if (id === undefined) {
-                if (streams.size >= MAX_STREAMS) {
-                    throw web.error(503, "Too many people dictate at once. Try again in a moment.");
-                }
+        const stream = streams.get(id)!;
+        const current = id;
 
-                id = randomUUID();
+        // A browser sends one piece at a time: more than a few waiting is not dictation.
+        if (stream.waiting >= MAX_WAITING) {
+            throw web.error(429, "Send one piece of a dictation at a time.");
+        }
 
-                const opened = ask({
-                    op: "open",
-                    stream: id,
-                    bias: web.setting("termBias") !== false,
-                    beam: web.setting("finalBeam") !== false,
-                });
+        clearTimeout(stream.timer);
+        stream.timer = setTimeout(() => void close(current).catch(() => {}), STREAM_IDLE_MS);
 
-                streams.set(id, {
-                    user: user.id,
-                    queue: opened,
-                    waiting: 0,
-                    timer: setTimeout(() => {}, 0),
-                });
-                rest();
-            }
+        const heard =
+            typeof pcm === "string" && pcm !== ""
+                ? stream.queue.then(() => ask({ op: "audio", stream: current, pcm }))
+                : stream.queue.then(() => ({ final: [], partial: "" }));
 
-            const stream = streams.get(id)!;
-            const current = id;
+        stream.queue = heard.catch(() => {});
+        stream.waiting++;
 
-            // A browser sends one piece at a time: more than a few waiting is not dictation.
-            if (stream.waiting >= MAX_WAITING) {
-                throw web.error(429, "Send one piece of a dictation at a time.");
-            }
+        try {
+            const answer = await heard;
+            const last =
+                end === true ? await close(current) : { final: [], partial: answer.partial };
 
-            clearTimeout(stream.timer);
-            stream.timer = setTimeout(() => void close(current).catch(() => {}), STREAM_IDLE_MS);
+            return {
+                stream: current,
+                final: [...answer.final, ...last.final],
+                partial: last.partial,
+            };
+        } catch (error) {
+            void close(current).catch(() => {});
 
-            const heard =
-                typeof pcm === "string" && pcm !== ""
-                    ? stream.queue.then(() => ask({ op: "audio", stream: current, pcm }))
-                    : stream.queue.then(() => ({ final: [], partial: "" }));
-
-            stream.queue = heard.catch(() => {});
-            stream.waiting++;
-
-            try {
-                const answer = await heard;
-                const last =
-                    end === true ? await close(current) : { final: [], partial: answer.partial };
-
-                return {
-                    stream: current,
-                    final: [...answer.final, ...last.final],
-                    partial: last.partial,
-                };
-            } catch (error) {
-                void close(current).catch(() => {});
-
-                throw web.error(
-                    503,
-                    `The speech engine failed: ${error instanceof Error ? error.message : error}`,
-                );
-            } finally {
-                stream.waiting--;
-            }
-        },
-        { access: "steer" },
-    );
+            throw web.error(
+                503,
+                `The speech engine failed: ${error instanceof Error ? error.message : error}`,
+            );
+        } finally {
+            stream.waiting--;
+        }
+    });
 }

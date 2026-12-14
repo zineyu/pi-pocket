@@ -2,5 +2,5 @@
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 
 export default function (_host: PocketHost, web: ExtensionWeb): void {
-    web.client("diagrams", { access: "view" });
+    web.client("diagrams");
 }

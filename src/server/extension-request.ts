@@ -5,8 +5,7 @@ import type { AgentState, ConversationId, DocumentReader, Tx } from "@earendil-w
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { HttpError } from "./errors.ts";
-import { mayUse } from "./extension-web.ts";
-import type { WebAccess, WebRequest } from "./host.ts";
+import type { WebRequest } from "./host.ts";
 
 /** Internal only: no extension can select an actor through the public host. */
 export interface RequestActor {
@@ -21,14 +20,12 @@ export class ExtensionRequest implements RequestActor {
     readonly #stopped = new AbortController();
     readonly #app: PocketApp;
     readonly #by: string;
-    readonly #access: WebAccess;
     readonly #source?: ConversationId;
     #settings: string | undefined;
 
-    constructor(app: PocketApp, by: string, access: WebAccess, source?: ConversationId) {
+    constructor(app: PocketApp, by: string, source?: ConversationId) {
         this.#app = app;
         this.#by = by;
-        this.#access = access;
         this.#source = source;
         this.context = withAbortSignal(this.#stopped.signal, BACKGROUND_CONTEXT);
     }
@@ -38,10 +35,6 @@ export class ExtensionRequest implements RequestActor {
     }
 
     async createSession(request: { cwd: string; title?: string }): Promise<{ id: number }> {
-        if (this.#access !== "owner") {
-            throw new HttpError(403, "Only the owner can start an app-wide session here.");
-        }
-
         if (typeof request?.cwd !== "string" || request.cwd.trim() === "") {
             throw new HttpError(400, "A workspace URI or folder path is required.");
         }
@@ -53,10 +46,6 @@ export class ExtensionRequest implements RequestActor {
     }
 
     async archiveSession(id: number, archived = true): Promise<void> {
-        if (this.#access !== "owner") {
-            throw new HttpError(403, "Only the owner can archive a session here.");
-        }
-
         if (!Number.isSafeInteger(id) || id <= 0) {
             throw new HttpError(400, "Invalid session id.");
         }
@@ -68,10 +57,6 @@ export class ExtensionRequest implements RequestActor {
     }
 
     async folders(): Promise<{ defaultCwd: string; favorites: string[] }> {
-        if (this.#access !== "owner") {
-            throw new HttpError(403, "Only the owner can list folders here.");
-        }
-
         const favorites = await this.#app.folderFavorites.list(this.current());
 
         return { defaultCwd: this.#app.defaultCwd, favorites };
@@ -86,7 +71,7 @@ export class ExtensionRequest implements RequestActor {
 
         const user = this.#app.config.userById(this.#by);
 
-        if (user === undefined || !mayUse(user, this.#access)) {
+        if (user === undefined) {
             throw new HttpError(403, "You no longer have access to this extension route.");
         }
 

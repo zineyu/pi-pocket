@@ -4,7 +4,7 @@ A route is a function on the server that answers requests from your browser modu
 
 ## Add a route
 
-`web.route(method, path, handle, { access })` adds a route at `/api/x/<module>/<path>`.
+`web.route(method, path, handle)` adds a route at `/api/x/<module>/<path>`.
 
 ```typescript
 web.route("GET", "items/:id", ({ params }) => {
@@ -67,11 +67,11 @@ web.conversationRoute(
 
         return started;
     },
-    { conversation: "source", access: "owner" },
+    { conversation: "source" },
 );
 ```
 
-`conversation` names a path parameter that must exist at registration. Before the handler runs, the server resolves the actual session and checks seeing; a mutation also needs steering and the turn. Ordinary route `access` still applies. GET can show a preview without taking the turn. `request.conversation` gives `{ id, title, cwd, model?, thinkingLevel }`. Do not take source settings from a browser body as authority; compare expected preview values with this metadata.
+`conversation` names a path parameter that must exist at registration. Before the handler runs, the server resolves the actual session and checks seeing; a mutation also needs steering and the turn. GET can show a preview without taking the turn. `request.conversation` gives `{ id, title, cwd, model?, thinkingLevel }`. Do not take source settings from a browser body as authority; compare expected preview values with this metadata.
 
 `request.linkedSessions.start(request, key)` and `list()` act as the signed-in clicking person and bound source, not whoever last wrote to Pi there. There is no actor override. Starts check current plan, turn, spend, team and model policy; they reject a source folder/model/thinking change while they wait. Explicit thinking is never silently lowered. Give each logical role start a stable, module-namespaced key; another person cannot replay its receipt. The route waits for starts, not model answers. See [Starting and messaging sessions](linked-sessions.md#starts-from-a-human-page) and the [request reference](reference/web.md#conversationwebrequest).
 
@@ -79,7 +79,7 @@ Use an ordinary owner-only `web.route` for an app-wide catalog save. Its documen
 
 ## Errors
 
-- To answer with an error, throw `web.error(status, message)`, with a status from 400 to 599. The person who asked gets the status and the message as they are. This includes guests and viewers, when the route is for them. Do not put in the message what you would not show them.
+- To answer with an error, throw `web.error(status, message)`, with a status from 400 to 599. The person who asked gets the status and the message as they are. Do not put in the message what you would not show them.
 - Core request capabilities report their own safe HTTP errors, for example a 409 when source settings changed.
 - Any other error is a 500, also an error that has a `status` of its own, as a provider's SDK gives. Such words can quote a key. The owner sees its message; other people see only that the extension failed. The server log has all of it.
 
@@ -100,15 +100,6 @@ A route has no time limit. A handler that waits keeps its request open until it 
 
 ## Who may use it
 
-Routes and the browser module are for the owner alone, unless their `access` says more:
-
-| `access`            | Who                                                  |
-| ------------------- | ---------------------------------------------------- |
-| Any access          | The owner                                            |
-
-- These parts belong to the app. The owner may use every route and browser module.
-
-- `access` is accepted for compatibility; the owner is the only signed-in account.
-
+Routes and the browser module belong to the app, and the owner is the only signed-in account.
 
 Unknown paths get 404; a matching path with another method gets 405.

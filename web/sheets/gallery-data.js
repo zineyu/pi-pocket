@@ -11,8 +11,7 @@ import { html, Icon } from "../ui.js";
 
 /** The owner's, while its module is on. */
 export const galleryAvailable = () =>
-    store.state.me != null &&
-    store.state.server?.extensions?.includes("pocket-gallery") === true;
+    store.state.me != null && store.state.server?.extensions?.includes("pocket-gallery") === true;
 
 /** The gallery's routes: GET without a body, POST with one; `options.signal` stops it. */
 export const galleryApi = (path, body, options) => api(`x/gallery/${path}`, body, options);
@@ -39,13 +38,6 @@ export const plural = (count, word) =>
     `${count} ${count === 1 ? word : word.endsWith("y") ? `${word.slice(0, -1)}ies` : `${word}s`}`;
 export const revocation = (entry, commit) =>
     entry.revoked.find((each) => each.commit === commit)?.reason;
-
-/** Who a browser module or a route is for, in words. */
-export const ACCESS_WORDS = {
-    owner: "the owner",
-    steer: "the owner",
-    view: "everyone who sees every session",
-};
 
 /** What a module declares, by group, in the order the entry and the review list them. */
 export const GROUPS = [
@@ -310,7 +302,7 @@ function rowFacts(entry, found) {
         (d.hooks ?? []).length > 0 && ["eye", "sees turns"],
         ((d.sections ?? []).length > 0 || (d.wraps ?? []).length > 0) && ["chat", "changes Pi"],
         tools > 0 && ["sparkle", plural(tools, "tool")],
-        d.client !== null && ["tiles", "in the app"],
+        d.client && ["tiles", "in the app"],
     ]
         .filter(Boolean)
         .slice(0, 3);
@@ -328,9 +320,7 @@ function newReach(before, after) {
         ...added("wraps").map((wrap) => `wraps the ${wrap.replace(/^tool /, "")} tool`),
         tools.length > 0 && plural(tools.length, "new tool"),
         added("commands").length > 0 && plural(added("commands").length, "new command"),
-        (added("routes").length > 0 || (before.client === null && after.client !== null)) &&
-            "adds to the app",
-        before.access !== after.access && `now for ${ACCESS_WORDS[after.access] ?? after.access}`,
+        (added("routes").length > 0 || (!before.client && after.client)) && "adds to the app",
     ].filter(Boolean);
 }
 

@@ -687,7 +687,7 @@ function stallWatchFor(
 
 export default function createAgentTeams(host: PocketHost, web?: ExtensionWeb) {
     // How its calls show in transcripts, for everyone who reads every session (`agent-teams.js`).
-    web?.client("agent-teams.js", { access: "view" });
+    web?.client("agent-teams.js");
 
     const linked = host.linkedSessions as PocketHost["linkedSessions"] | undefined;
     const text = host.text as PocketHost["text"] | undefined;

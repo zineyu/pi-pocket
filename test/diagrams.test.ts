@@ -11,27 +11,23 @@ test("diagrams is on by default and its browser files leave with the module", as
     const app = await openApp(scriptedModel(), join(root, "diagrams"));
 
     try {
-        const client = () =>
-            app.webs.clients(owner(app)).find((module) => module.module === "diagrams");
+        const client = () => app.webs.clients().find((module) => module.module === "diagrams");
         const files = () => client() !== undefined;
 
         assert.match(client()?.url ?? "", /^\/x\/diagrams\/[^/]+\/index\.js$/);
         assert.equal(
-            app.webs.file("diagrams", ["index.js"], owner(app))?.type,
+            app.webs.file("diagrams", ["index.js"])?.type,
             "text/javascript; charset=utf-8",
         );
-        assert.equal(
-            app.webs.file("diagrams", ["style.css"], owner(app))?.type,
-            "text/css; charset=utf-8",
-        );
+        assert.equal(app.webs.file("diagrams", ["style.css"])?.type, "text/css; charset=utf-8");
 
         await app.setExtensionEnabled(owner(app), "diagrams.ts", false);
         assert.equal(files(), false);
-        assert.equal(app.webs.file("diagrams", ["index.js"], owner(app)), undefined);
+        assert.equal(app.webs.file("diagrams", ["index.js"]), undefined);
 
         await app.setExtensionEnabled(owner(app), "diagrams.ts", true);
         assert.equal(files(), true);
-        assert.ok(app.webs.file("diagrams", ["index.js"], owner(app)));
+        assert.ok(app.webs.file("diagrams", ["index.js"]));
     } finally {
         await app.close();
     }

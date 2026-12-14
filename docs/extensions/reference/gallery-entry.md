@@ -267,22 +267,12 @@ Its routes, each as its method and path: `GET status`.
 ### `client`
 
 ```ts
-client: "owner" | "steer" | "view" | null;
+client: boolean;
 ```
 
 Since 0.14.0 · Stable
 
-The `access` of its browser module, or `null` when it has none.
-
-### `access`
-
-```ts
-access: "owner" | "steer" | "view";
-```
-
-Since 0.14.0 · Stable
-
-The widest access of its routes and its browser module. It is `"owner"` when the module adds nothing to the app. It cannot be narrower than `client`.
+Whether it has a browser module.
 
 ### `commands`
 

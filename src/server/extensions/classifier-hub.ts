@@ -11,16 +11,11 @@ export default function createClassifierHub(host: PocketHost, web?: ExtensionWeb
 
     web.onDispose(activity.stop);
     // The shared choice rides along, so the sheet can say when none is chosen (a server that is not restarted yet has none).
-    web.route(
-        "GET",
-        "activity",
-        () => ({
-            ...activity.snapshot(),
-            classifierModel:
-                (typeof host.classifierModel === "function" ? host.classifierModel() : undefined) ??
-                null,
-        }),
-        { access: "owner" },
-    );
-    web.client("classifier-hub", { access: "owner" });
+    web.route("GET", "activity", () => ({
+        ...activity.snapshot(),
+        classifierModel:
+            (typeof host.classifierModel === "function" ? host.classifierModel() : undefined) ??
+            null,
+    }));
+    web.client("classifier-hub");
 }

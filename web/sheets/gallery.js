@@ -25,7 +25,7 @@ import {
 } from "./gallery-data.js";
 import { GalleryEntrySheet } from "./gallery-entry.js";
 
-export { ACCESS_WORDS, galleryApi, galleryAvailable, Tile } from "./gallery-data.js";
+export { galleryApi, galleryAvailable, Tile } from "./gallery-data.js";
 export { GalleryEntrySheet };
 export { GalleryShareSheet } from "./gallery-share.js";
 export { GallerySourceSheet, GalleryUpdateSheet } from "./gallery-update.js";
@@ -188,7 +188,7 @@ function wanted(entry, want) {
     }
 
     if (want === "app") {
-        return d.client !== null || (d.routes ?? []).length > 0;
+        return d.client || (d.routes ?? []).length > 0;
     }
 
     return (d.hooks ?? []).length + (d.sections ?? []).length + (d.wraps ?? []).length > 0;

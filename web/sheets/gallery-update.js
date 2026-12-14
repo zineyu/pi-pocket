@@ -8,7 +8,6 @@ import { Highlighted } from "../rich.js";
 import { attempt, closeSheet, notify, openSheet, store } from "../store.js";
 import { formatBytes, html, Loader, Sheet } from "../ui.js";
 import {
-    ACCESS_WORDS,
     declared,
     galleryApi,
     GROUPS,
@@ -74,21 +73,11 @@ function declarationChanges(before, after) {
         }
     }
 
-    const words = (client) => (client === null ? "none" : `for ${ACCESS_WORDS[client] ?? client}`);
-
     if (before.client !== after.client) {
         lines.push({
             label: "Browser module",
-            from: words(before.client),
-            to: words(after.client),
-        });
-    }
-
-    if (before.access !== after.access) {
-        lines.push({
-            label: "Widest access",
-            from: ACCESS_WORDS[before.access] ?? before.access,
-            to: ACCESS_WORDS[after.access] ?? after.access,
+            from: before.client ? "yes" : "none",
+            to: after.client ? "yes" : "none",
         });
     }
 

@@ -1117,7 +1117,6 @@ type SessionActionSpec = (
 ) & {
     id: string;
     label: string;
-    access?: "steer" | "view";
     icon?: string;
     iconPath?: string;
     row?: boolean;
@@ -1126,7 +1125,7 @@ type SessionActionSpec = (
 
 Since 0.20.0 · Experimental
 
-An action on sessions: its `label` (past 24 characters, cut with "…"), and `run` or `sheet`. By default (`access: "steer"`), only people who can steer see it. Give `access: "view"` for an action that changes nothing, which viewers may use too.
+An action on sessions: its `label` (past 24 characters, cut with "…"), and `run` or `sheet`. It shows to people who can steer.
 
 The action is in the menu of a right-click (or Shift+F10, or the Menu key, on a focused row), in the sheet of a long press, and in the bar. The app's own rows draw no buttons on hover since 0.31.0.
 

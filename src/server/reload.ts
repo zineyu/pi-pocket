@@ -31,7 +31,7 @@ import type { Extension, Registry } from "@earendil-works/pi-durable";
 import { describe } from "./errors.ts";
 import { documentImports } from "./extension-document-imports.ts";
 import { ExtensionWebs, OLDEST_POCKET_API, POCKET_API } from "./extension-web.ts";
-import type { ExtensionModule, PocketHost, WebAccess } from "./host.ts";
+import type { ExtensionModule, PocketHost } from "./host.ts";
 
 /**
  * How long a module may take to load (its import, and an async default export) before its load fails. At the server's
@@ -204,14 +204,12 @@ export interface ExtensionInfo {
         wraps: string[];
     }[];
     /**
-     * What it adds to the app: its routes (`GET status`), who loads its browser module, when it has one, the widest
-     * access of the two, its commands (`conversation /name`, `global /name`), and whether it draws pages for anyone with
-     * one of its public links.
+     * What it adds to the app: its routes (`GET status`), whether it has a browser module, its commands
+     * (`conversation /name`, `global /name`), and whether it draws pages for anyone with one of its public links.
      */
     web?: {
         routes: string[];
-        client?: WebAccess;
-        access?: WebAccess;
+        client: boolean;
         commands?: string[];
         publicPage?: boolean;
         service?: boolean;
@@ -431,9 +429,7 @@ export class ExtensionLoader {
         this.#loadLimitMs = options.loadLimitMs ?? LOAD_LIMIT_MS;
         this.#pipChanged = options.pipChanged ?? (() => {});
         this.#stopDocumentImports =
-            this.#dropIn === undefined
-                ? () => {}
-                : documentImports(this.#dropIn);
+            this.#dropIn === undefined ? () => {} : documentImports(this.#dropIn);
     }
 
     /** Every module, built-in ones first in install order. A drop-in with a built-in's name is left out. */

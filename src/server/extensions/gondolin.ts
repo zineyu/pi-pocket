@@ -195,450 +195,400 @@ export default function createGondolin(
             await manager.closeAll();
         });
 
-        web.client("gondolin", { access: "owner" });
+        web.client("gondolin");
 
-        web.route(
-            "GET",
-            "status",
-            async (request) => {
-                const settings = readSettings();
-                const check = await driver.check({
-                    backend: settings.backend,
-                    image: settings.image,
-                });
-                const sandboxByConversation: Record<number, string> = {};
-                const conversationBySandbox: Record<
-                    string,
-                    { id: number; archived: boolean; updatedAt: number }
-                > = {};
-                const cwdByConversation: Record<number, string> = {};
-                const recentLocal: { cwd: string; updatedAt: number }[] = [];
+        web.route("GET", "status", async (request) => {
+            const settings = readSettings();
+            const check = await driver.check({
+                backend: settings.backend,
+                image: settings.image,
+            });
+            const sandboxByConversation: Record<number, string> = {};
+            const conversationBySandbox: Record<
+                string,
+                { id: number; archived: boolean; updatedAt: number }
+            > = {};
+            const cwdByConversation: Record<number, string> = {};
+            const recentLocal: { cwd: string; updatedAt: number }[] = [];
 
-                if (typeof request.sessions === "function") {
-                    for (const session of request.sessions()) {
-                        const sbId = parseSandboxUri(session.cwd);
+            if (typeof request.sessions === "function") {
+                for (const session of request.sessions()) {
+                    const sbId = parseSandboxUri(session.cwd);
 
-                        if (sbId !== undefined) {
-                            sandboxByConversation[session.id] = sbId;
-                            const prev = conversationBySandbox[sbId];
-                            const updatedAt = session.updatedAt ?? 0;
+                    if (sbId !== undefined) {
+                        sandboxByConversation[session.id] = sbId;
+                        const prev = conversationBySandbox[sbId];
+                        const updatedAt = session.updatedAt ?? 0;
 
-                            if (
-                                prev === undefined ||
-                                (prev.archived && !session.archived) ||
-                                (prev.archived === session.archived && updatedAt > prev.updatedAt)
-                            ) {
-                                conversationBySandbox[sbId] = {
-                                    id: session.id,
-                                    archived: Boolean(session.archived),
-                                    updatedAt,
-                                };
-                            }
-                        } else if (session.cwd.trim() !== "" && !isWorkspaceUri(session.cwd)) {
-                            cwdByConversation[session.id] = session.cwd;
-                            recentLocal.push({
-                                cwd: session.cwd,
-                                updatedAt: session.updatedAt ?? 0,
-                            });
+                        if (
+                            prev === undefined ||
+                            (prev.archived && !session.archived) ||
+                            (prev.archived === session.archived && updatedAt > prev.updatedAt)
+                        ) {
+                            conversationBySandbox[sbId] = {
+                                id: session.id,
+                                archived: Boolean(session.archived),
+                                updatedAt,
+                            };
                         }
+                    } else if (session.cwd.trim() !== "" && !isWorkspaceUri(session.cwd)) {
+                        cwdByConversation[session.id] = session.cwd;
+                        recentLocal.push({
+                            cwd: session.cwd,
+                            updatedAt: session.updatedAt ?? 0,
+                        });
                     }
                 }
+            }
 
-                const folderInfo =
-                    typeof request.folders === "function" ? await request.folders() : undefined;
-                const seenFolders = new Set<string>();
-                const folders: string[] = [];
+            const folderInfo =
+                typeof request.folders === "function" ? await request.folders() : undefined;
+            const seenFolders = new Set<string>();
+            const folders: string[] = [];
 
-                const pushFolder = (path: string | undefined) => {
-                    if (
-                        path === undefined ||
-                        path.trim() === "" ||
-                        isWorkspaceUri(path) ||
-                        seenFolders.has(path) ||
-                        folders.length >= MAX_PICKER_FOLDERS
-                    ) {
+            const pushFolder = (path: string | undefined) => {
+                if (
+                    path === undefined ||
+                    path.trim() === "" ||
+                    isWorkspaceUri(path) ||
+                    seenFolders.has(path) ||
+                    folders.length >= MAX_PICKER_FOLDERS
+                ) {
+                    return;
+                }
+
+                seenFolders.add(path);
+                folders.push(path);
+            };
+
+            for (const fav of folderInfo?.favorites ?? []) {
+                pushFolder(fav);
+            }
+
+            recentLocal.sort((a, b) => b.updatedAt - a.updatedAt);
+
+            for (const item of recentLocal) {
+                pushFolder(item.cwd);
+            }
+
+            pushFolder(folderInfo?.defaultCwd);
+
+            const publicConversationBySandbox: Record<string, { id: number; archived: boolean }> =
+                {};
+
+            for (const [sbId, info] of Object.entries(conversationBySandbox)) {
+                publicConversationBySandbox[sbId] = { id: info.id, archived: info.archived };
+            }
+
+            return {
+                installed: driver.installed(),
+                check,
+                settings,
+                sandboxes: manager.list(),
+                sandboxByConversation,
+                conversationBySandbox: publicConversationBySandbox,
+                cwdByConversation,
+                folders,
+                setup:
+                    setupRunning === null
+                        ? { running: false }
+                        : {
+                              running: true,
+                              lines: setupRunning.lines.slice(-40),
+                              ...(setupRunning.error === undefined
+                                  ? {}
+                                  : { error: setupRunning.error }),
+                          },
+            };
+        });
+
+        web.route("POST", "setup", async () => {
+            if (setupRunning !== null) {
+                return { running: true, lines: setupRunning.lines.slice(-40) };
+            }
+
+            const abort = new AbortController();
+            const state: SetupState = {
+                abort,
+                lines: [],
+                promise: Promise.resolve(),
+            };
+
+            setupRunning = state;
+            web.send("changed");
+
+            const wantedImage = readSettings().image;
+
+            state.promise = driver
+                .setup(
+                    (line) => {
+                        state.lines.push(line);
+
+                        if (state.lines.length > 200) {
+                            state.lines.splice(0, state.lines.length - 200);
+                        }
+
+                        web.send("setup", { line });
+                    },
+                    abort.signal,
+                    wantedImage,
+                )
+                .catch((error: unknown) => {
+                    if (abort.signal.aborted) {
                         return;
                     }
 
-                    seenFolders.add(path);
-                    folders.push(path);
-                };
+                    state.error = error instanceof Error ? error.message : String(error);
+                    host.notice("error", `Gondolin setup failed: ${state.error}`);
+                })
+                .finally(() => {
+                    if (setupRunning === state) {
+                        setupRunning = null;
+                    }
 
-                for (const fav of folderInfo?.favorites ?? []) {
-                    pushFolder(fav);
-                }
+                    if (!abort.signal.aborted) {
+                        web.send("changed");
+                    }
+                });
 
-                recentLocal.sort((a, b) => b.updatedAt - a.updatedAt);
-
-                for (const item of recentLocal) {
-                    pushFolder(item.cwd);
-                }
-
-                pushFolder(folderInfo?.defaultCwd);
-
-                const publicConversationBySandbox: Record<
-                    string,
-                    { id: number; archived: boolean }
-                > = {};
-
-                for (const [sbId, info] of Object.entries(conversationBySandbox)) {
-                    publicConversationBySandbox[sbId] = { id: info.id, archived: info.archived };
-                }
-
-                return {
-                    installed: driver.installed(),
-                    check,
-                    settings,
-                    sandboxes: manager.list(),
-                    sandboxByConversation,
-                    conversationBySandbox: publicConversationBySandbox,
-                    cwdByConversation,
-                    folders,
-                    setup:
-                        setupRunning === null
-                            ? { running: false }
-                            : {
-                                  running: true,
-                                  lines: setupRunning.lines.slice(-40),
-                                  ...(setupRunning.error === undefined
-                                      ? {}
-                                      : { error: setupRunning.error }),
-                              },
-                };
-            },
-            { access: "owner" },
-        );
-
-        web.route(
-            "POST",
-            "setup",
-            async () => {
-                if (setupRunning !== null) {
-                    return { running: true, lines: setupRunning.lines.slice(-40) };
-                }
-
-                const abort = new AbortController();
-                const state: SetupState = {
-                    abort,
-                    lines: [],
-                    promise: Promise.resolve(),
-                };
-
-                setupRunning = state;
-                web.send("changed");
-
-                const wantedImage = readSettings().image;
-
-                state.promise = driver
-                    .setup(
-                        (line) => {
-                            state.lines.push(line);
-
-                            if (state.lines.length > 200) {
-                                state.lines.splice(0, state.lines.length - 200);
-                            }
-
-                            web.send("setup", { line });
-                        },
-                        abort.signal,
-                        wantedImage,
-                    )
-                    .catch((error: unknown) => {
-                        if (abort.signal.aborted) {
-                            return;
-                        }
-
-                        state.error = error instanceof Error ? error.message : String(error);
-                        host.notice("error", `Gondolin setup failed: ${state.error}`);
-                    })
-                    .finally(() => {
-                        if (setupRunning === state) {
-                            setupRunning = null;
-                        }
-
-                        if (!abort.signal.aborted) {
-                            web.send("changed");
-                        }
-                    });
-
-                return { running: true, lines: state.lines };
-            },
-            { access: "owner" },
-        );
-
-        web.route("GET", "sandboxes", async () => ({ sandboxes: manager.list() }), {
-            access: "owner",
+            return { running: true, lines: state.lines };
         });
 
-        web.route(
-            "POST",
-            "sandboxes",
-            async (request) => {
-                const body = request.body;
-                const title =
-                    typeof body.title === "string" && body.title.trim() !== ""
-                        ? body.title.trim().slice(0, 80)
-                        : undefined;
-                const sourceKind =
-                    body.source === "repo" || body.source === "git" ? body.source : "empty";
-                let source: SandboxSource;
+        web.route("GET", "sandboxes", async () => ({ sandboxes: manager.list() }));
 
-                if (sourceKind === "repo") {
-                    if (typeof body.sourcePath !== "string" || body.sourcePath.trim() === "") {
-                        throw web.error(400, "Enter a local project folder path to seed from.");
-                    }
+        web.route("POST", "sandboxes", async (request) => {
+            const body = request.body;
+            const title =
+                typeof body.title === "string" && body.title.trim() !== ""
+                    ? body.title.trim().slice(0, 80)
+                    : undefined;
+            const sourceKind =
+                body.source === "repo" || body.source === "git" ? body.source : "empty";
+            let source: SandboxSource;
 
-                    source = {
-                        kind: "repo",
-                        sourcePath: body.sourcePath.trim(),
-                        ...(body.includeUncommitted === true ? { includeUncommitted: true } : {}),
-                    };
-                } else if (sourceKind === "git") {
-                    if (typeof body.repoUrl !== "string" || body.repoUrl.trim() === "") {
-                        throw web.error(400, "Enter an https:// git repository URL to clone.");
-                    }
-
-                    source = { kind: "git", repoUrl: body.repoUrl.trim() };
-                } else {
-                    source = { kind: "empty" };
+            if (sourceKind === "repo") {
+                if (typeof body.sourcePath !== "string" || body.sourcePath.trim() === "") {
+                    throw web.error(400, "Enter a local project folder path to seed from.");
                 }
 
-                const networkMode =
-                    body.networkMode === "off" ||
-                    body.networkMode === "allowlist" ||
-                    body.networkMode === "open"
-                        ? body.networkMode
-                        : undefined;
-                const allowedHosts =
-                    typeof body.allowedHosts === "string"
-                        ? parseAllowedHosts(body.allowedHosts)
-                        : Array.isArray(body.allowedHosts)
-                          ? parseAllowedHosts(
-                                body.allowedHosts.filter(
-                                    (each): each is string => typeof each === "string",
-                                ),
-                            )
-                          : undefined;
-
-                let record;
-
-                try {
-                    record = manager.create({
-                        ...(title === undefined ? {} : { name: title }),
-                        source,
-                        ...(networkMode === undefined ? {} : { networkMode }),
-                        ...(allowedHosts === undefined ? {} : { allowedHosts }),
-                    });
-                } catch (error) {
-                    throw web.error(400, error instanceof Error ? error.message : String(error));
+                source = {
+                    kind: "repo",
+                    sourcePath: body.sourcePath.trim(),
+                    ...(body.includeUncommitted === true ? { includeUncommitted: true } : {}),
+                };
+            } else if (sourceKind === "git") {
+                if (typeof body.repoUrl !== "string" || body.repoUrl.trim() === "") {
+                    throw web.error(400, "Enter an https:// git repository URL to clone.");
                 }
 
-                const cwd = sandboxUri(record.id);
+                source = { kind: "git", repoUrl: body.repoUrl.trim() };
+            } else {
+                source = { kind: "empty" };
+            }
 
-                try {
-                    const created = await request.createSession({
-                        cwd,
-                        title: title ?? `Sandbox · ${record.name}`,
-                    });
+            const networkMode =
+                body.networkMode === "off" ||
+                body.networkMode === "allowlist" ||
+                body.networkMode === "open"
+                    ? body.networkMode
+                    : undefined;
+            const allowedHosts =
+                typeof body.allowedHosts === "string"
+                    ? parseAllowedHosts(body.allowedHosts)
+                    : Array.isArray(body.allowedHosts)
+                      ? parseAllowedHosts(
+                            body.allowedHosts.filter(
+                                (each): each is string => typeof each === "string",
+                            ),
+                        )
+                      : undefined;
 
-                    return {
-                        sandbox: manager.list().find((s) => s.id === record.id),
-                        conversationId: Number(created.id),
-                    };
-                } catch (error) {
-                    await manager.remove(record.id).catch(() => undefined);
+            let record;
 
-                    throw error;
-                }
-            },
-            { access: "owner" },
-        );
+            try {
+                record = manager.create({
+                    ...(title === undefined ? {} : { name: title }),
+                    source,
+                    ...(networkMode === undefined ? {} : { networkMode }),
+                    ...(allowedHosts === undefined ? {} : { allowedHosts }),
+                });
+            } catch (error) {
+                throw web.error(400, error instanceof Error ? error.message : String(error));
+            }
 
-        web.route(
-            "POST",
-            "sandboxes/:id/stop",
-            async (request) => {
-                const id = request.params.id!;
+            const cwd = sandboxUri(record.id);
 
-                if (manager.get(id) === undefined) {
-                    throw web.error(404, "Sandbox not found.");
-                }
+            try {
+                const created = await request.createSession({
+                    cwd,
+                    title: title ?? `Sandbox · ${record.name}`,
+                });
 
-                try {
-                    await manager.stop(id, { saveSnapshot: true });
-                } catch (error) {
-                    throw web.error(
-                        409,
-                        `VM kept running because saving /workspace failed: ${error instanceof Error ? error.message : String(error)}`,
-                    );
-                }
+                return {
+                    sandbox: manager.list().find((s) => s.id === record.id),
+                    conversationId: Number(created.id),
+                };
+            } catch (error) {
+                await manager.remove(record.id).catch(() => undefined);
 
-                return { ok: true };
-            },
-            { access: "owner" },
-        );
+                throw error;
+            }
+        });
 
-        web.route(
-            "POST",
-            "sandboxes/:id/reset",
-            async (request) => {
-                const id = request.params.id!;
+        web.route("POST", "sandboxes/:id/stop", async (request) => {
+            const id = request.params.id!;
 
-                if (manager.get(id) === undefined) {
-                    throw web.error(404, "Sandbox not found.");
-                }
+            if (manager.get(id) === undefined) {
+                throw web.error(404, "Sandbox not found.");
+            }
 
-                await manager.reset(id);
+            try {
+                await manager.stop(id, { saveSnapshot: true });
+            } catch (error) {
+                throw web.error(
+                    409,
+                    `VM kept running because saving /workspace failed: ${error instanceof Error ? error.message : String(error)}`,
+                );
+            }
 
-                return { ok: true };
-            },
-            { access: "owner" },
-        );
+            return { ok: true };
+        });
 
-        web.route(
-            "DELETE",
-            "sandboxes/:id",
-            async (request) => {
-                const id = request.params.id!;
+        web.route("POST", "sandboxes/:id/reset", async (request) => {
+            const id = request.params.id!;
 
-                if (manager.get(id) === undefined) {
-                    throw web.error(404, "Sandbox not found.");
-                }
+            if (manager.get(id) === undefined) {
+                throw web.error(404, "Sandbox not found.");
+            }
 
-                const linked =
-                    typeof request.sessions === "function"
-                        ? request
-                              .sessions()
-                              .filter((session) => parseSandboxUri(session.cwd) === id)
-                        : [];
+            await manager.reset(id);
 
-                await manager.remove(id);
+            return { ok: true };
+        });
 
-                if (typeof request.archiveSession === "function" && linked.length > 0) {
-                    await Promise.allSettled(
-                        linked.map((session) => request.archiveSession!(session.id, true)),
-                    );
-                }
+        web.route("DELETE", "sandboxes/:id", async (request) => {
+            const id = request.params.id!;
 
-                return { ok: true, archivedSessions: linked.map((session) => session.id) };
-            },
-            { access: "owner" },
-        );
+            if (manager.get(id) === undefined) {
+                throw web.error(404, "Sandbox not found.");
+            }
 
-        web.route(
-            "GET",
-            "sandboxes/:id/diff",
-            async (request) => {
-                const id = request.params.id!;
-                const record = manager.get(id);
+            const linked =
+                typeof request.sessions === "function"
+                    ? request.sessions().filter((session) => parseSandboxUri(session.cwd) === id)
+                    : [];
 
-                if (record === undefined) {
-                    throw web.error(404, "Sandbox not found.");
-                }
+            await manager.remove(id);
 
-                try {
-                    const inspection = await manager.diff(id, request.signal);
+            if (typeof request.archiveSession === "function" && linked.length > 0) {
+                await Promise.allSettled(
+                    linked.map((session) => request.archiveSession!(session.id, true)),
+                );
+            }
 
-                    return {
-                        ...inspection,
-                        sourceRepo:
-                            record.source.kind === "repo" ? record.source.sourcePath : undefined,
-                    };
-                } catch (error) {
-                    throw web.error(409, error instanceof Error ? error.message : String(error));
-                }
-            },
-            { access: "owner" },
-        );
+            return { ok: true, archivedSessions: linked.map((session) => session.id) };
+        });
 
-        web.route(
-            "POST",
-            "sandboxes/:id/apply",
-            async (request) => {
-                const id = request.params.id!;
-                const record = manager.get(id);
+        web.route("GET", "sandboxes/:id/diff", async (request) => {
+            const id = request.params.id!;
+            const record = manager.get(id);
 
-                if (record === undefined) {
-                    throw web.error(404, "Sandbox not found.");
-                }
+            if (record === undefined) {
+                throw web.error(404, "Sandbox not found.");
+            }
 
-                const repoPath =
-                    typeof request.body.repoPath === "string" && request.body.repoPath.trim() !== ""
-                        ? request.body.repoPath.trim()
-                        : record.source.kind === "repo"
-                          ? record.source.sourcePath
-                          : undefined;
+            try {
+                const inspection = await manager.diff(id, request.signal);
 
-                if (repoPath === undefined) {
-                    throw web.error(400, "Specify a target local git repository path.");
-                }
+                return {
+                    ...inspection,
+                    sourceRepo:
+                        record.source.kind === "repo" ? record.source.sourcePath : undefined,
+                };
+            } catch (error) {
+                throw web.error(409, error instanceof Error ? error.message : String(error));
+            }
+        });
 
-                const branchName =
-                    typeof request.body.branchName === "string" &&
-                    request.body.branchName.trim() !== ""
-                        ? request.body.branchName.trim()
-                        : `sandbox/${id}`;
+        web.route("POST", "sandboxes/:id/apply", async (request) => {
+            const id = request.params.id!;
+            const record = manager.get(id);
 
-                if (!validBranchName(branchName)) {
-                    throw web.error(400, `Invalid branch name "${branchName}".`);
-                }
+            if (record === undefined) {
+                throw web.error(404, "Sandbox not found.");
+            }
 
-                const expectedPatchHash =
-                    typeof request.body.patchHash === "string"
-                        ? request.body.patchHash.trim().toLowerCase()
-                        : "";
+            const repoPath =
+                typeof request.body.repoPath === "string" && request.body.repoPath.trim() !== ""
+                    ? request.body.repoPath.trim()
+                    : record.source.kind === "repo"
+                      ? record.source.sourcePath
+                      : undefined;
 
-                if (!/^[0-9a-f]{64}$/.test(expectedPatchHash)) {
-                    throw web.error(
-                        400,
-                        "Review the diff first: a valid patchHash is required to apply.",
-                    );
-                }
+            if (repoPath === undefined) {
+                throw web.error(400, "Specify a target local git repository path.");
+            }
 
-                const commitMessage =
-                    typeof request.body.commitMessage === "string"
-                        ? request.body.commitMessage.trim()
-                        : undefined;
+            const branchName =
+                typeof request.body.branchName === "string" && request.body.branchName.trim() !== ""
+                    ? request.body.branchName.trim()
+                    : `sandbox/${id}`;
 
-                let inspection;
+            if (!validBranchName(branchName)) {
+                throw web.error(400, `Invalid branch name "${branchName}".`);
+            }
 
-                try {
-                    inspection = await manager.diff(id, request.signal);
-                } catch (error) {
-                    throw web.error(409, error instanceof Error ? error.message : String(error));
-                }
+            const expectedPatchHash =
+                typeof request.body.patchHash === "string"
+                    ? request.body.patchHash.trim().toLowerCase()
+                    : "";
 
-                if (inspection.patchHash !== expectedPatchHash) {
-                    throw web.error(
-                        409,
-                        "Sandbox changes were modified after you opened the review. Refresh the diff and review it again before applying.",
-                    );
-                }
+            if (!/^[0-9a-f]{64}$/.test(expectedPatchHash)) {
+                throw web.error(
+                    400,
+                    "Review the diff first: a valid patchHash is required to apply.",
+                );
+            }
 
-                if (!inspection.ok) {
-                    throw web.error(
-                        400,
-                        `Patch blocked for safety: ${inspection.blocked.join(" ")}`,
-                    );
-                }
+            const commitMessage =
+                typeof request.body.commitMessage === "string"
+                    ? request.body.commitMessage.trim()
+                    : undefined;
 
-                if (inspection.files.length === 0) {
-                    throw web.error(400, "There are no changes to apply.");
-                }
+            let inspection;
 
-                try {
-                    return await applyPatchToNewBranch({
-                        repoPath,
-                        branchName,
-                        patch: inspection.patch,
-                        ...(commitMessage === undefined ? {} : { commitMessage }),
-                    });
-                } catch (error) {
-                    throw web.error(409, error instanceof Error ? error.message : String(error));
-                }
-            },
-            { access: "owner" },
-        );
+            try {
+                inspection = await manager.diff(id, request.signal);
+            } catch (error) {
+                throw web.error(409, error instanceof Error ? error.message : String(error));
+            }
+
+            if (inspection.patchHash !== expectedPatchHash) {
+                throw web.error(
+                    409,
+                    "Sandbox changes were modified after you opened the review. Refresh the diff and review it again before applying.",
+                );
+            }
+
+            if (!inspection.ok) {
+                throw web.error(400, `Patch blocked for safety: ${inspection.blocked.join(" ")}`);
+            }
+
+            if (inspection.files.length === 0) {
+                throw web.error(400, "There are no changes to apply.");
+            }
+
+            try {
+                return await applyPatchToNewBranch({
+                    repoPath,
+                    branchName,
+                    patch: inspection.patch,
+                    ...(commitMessage === undefined ? {} : { commitMessage }),
+                });
+            } catch (error) {
+                throw web.error(409, error instanceof Error ? error.message : String(error));
+            }
+        });
     }
 
     const levels = host.thinkingLevels ?? FALLBACK_THINKING_LEVELS;

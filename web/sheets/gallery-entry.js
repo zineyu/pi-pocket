@@ -19,7 +19,6 @@ import {
 import { BASE_LOOK, chooseLook, prefs, setPrefs } from "../theme.js";
 import { formatBytes, html, Icon, Loader, Sheet, timeAgo } from "../ui.js";
 import {
-    ACCESS_WORDS,
     declared,
     foundFor,
     galleryApi,
@@ -61,15 +60,7 @@ function Declares({ declares }) {
         )}
         <div>
             <dt>Browser module</dt>
-            ${
-                declares.client === null
-                    ? html`<dd class="muted">nothing</dd>`
-                    : html`<dd>for ${ACCESS_WORDS[declares.client] ?? declares.client}</dd>`
-            }
-        </div>
-        <div>
-            <dt>Widest access</dt>
-            <dd>${ACCESS_WORDS[declares.access] ?? declares.access}</dd>
+            ${declares.client ? html`<dd>yes</dd>` : html`<dd class="muted">nothing</dd>`}
         </div>
     </dl>`;
 }
@@ -277,7 +268,7 @@ function AddsSection({ declares: d }) {
         return [`/${name}`, scope === "global" ? "owner" : "who can steer"];
     });
     const app = [
-        d.client !== null && "pages and buttons",
+        d.client && "pages and buttons",
         (d.routes ?? []).length > 0 && plural(d.routes.length, "server route"),
     ].filter(Boolean);
 
@@ -310,7 +301,7 @@ function AddsSection({ declares: d }) {
             app.length > 0 &&
             html`<p class="ext-quiet">
                 <${Icon} name="tiles" size=${13} />
-                ${`${sentence(app).charAt(0).toUpperCase()}${sentence(app).slice(1)} in the app, for ${ACCESS_WORDS[d.access] ?? d.access}`}
+                ${`${sentence(app).charAt(0).toUpperCase()}${sentence(app).slice(1)} in the app`}
             </p>`
         }
     </section>`;

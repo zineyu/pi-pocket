@@ -156,7 +156,7 @@ export default function createRelay(host: PocketHost, web?: ExtensionWeb) {
 
     web.provide(Object.freeze({ ...service, RelayError }));
 
-    web.client(RELAY_MODULE, { access: "owner" });
+    web.client(RELAY_MODULE);
 
     /** No secret values: only whether each is set. */
     const view = (config: ConnectorConfig) => {

@@ -40,7 +40,7 @@ before(async () => {
     writeFileSync(
         join(dataDir, "extensions", "lister.ts"),
         `/** Lister: the sessions a person can see. */
-export default (_host, web) => { web.route("GET", "sessions", (request) => request.sessions(), { access: "view" }); };
+export default (_host, web) => { web.route("GET", "sessions", (request) => request.sessions()); };
 `,
     );
     await start();

@@ -31,7 +31,7 @@ export default function createSessionTags(host: PocketHost, web?: ExtensionWeb) 
     }
 
     // Everyone who sees every session sees the tags; people invited to one session do not load it.
-    web.client("session-tags", { access: "view" });
+    web.client("session-tags");
 
     /** The sessions this person can see, by id. Before a restart gives routes `sessions()`, nothing can be checked. */
     const visible = (request: WebRequest): Set<number> => {
@@ -72,94 +72,84 @@ export default function createSessionTags(host: PocketHost, web?: ExtensionWeb) 
     };
 
     // The tags of the sessions this person can see.
-    web.route(
-        "GET",
-        "tags",
-        async (request) => {
-            const shown = visible(request);
-            const doc = await request.snapshot(Tags, request.context);
+    web.route("GET", "tags", async (request) => {
+        const shown = visible(request);
+        const doc = await request.snapshot(Tags, request.context);
 
-            return {
-                tags: Object.fromEntries(
-                    Object.entries(doc?.tags ?? {}).filter(([id]) => shown.has(Number(id))),
-                ),
-            };
-        },
-        { access: "view" },
-    );
+        return {
+            tags: Object.fromEntries(
+                Object.entries(doc?.tags ?? {}).filter(([id]) => shown.has(Number(id))),
+            ),
+        };
+    });
 
     // Add and remove tags on sessions, all of them or none: the other tags they have stay.
-    web.route(
-        "POST",
-        "tags",
-        async (request) => {
-            const { ids, add: added, remove: removed } = request.body;
+    web.route("POST", "tags", async (request) => {
+        const { ids, add: added, remove: removed } = request.body;
 
-            if (
-                !Array.isArray(ids) ||
-                ids.length === 0 ||
-                !ids.every((id) => typeof id === "number" && Number.isSafeInteger(id) && id > 0)
-            ) {
-                throw web.error(400, "Choose the sessions to tag.");
-            }
+        if (
+            !Array.isArray(ids) ||
+            ids.length === 0 ||
+            !ids.every((id) => typeof id === "number" && Number.isSafeInteger(id) && id > 0)
+        ) {
+            throw web.error(400, "Choose the sessions to tag.");
+        }
 
-            if (ids.length > MAX_IDS) {
-                throw web.error(400, `Tag ${MAX_IDS} sessions at most at once.`);
-            }
+        if (ids.length > MAX_IDS) {
+            throw web.error(400, `Tag ${MAX_IDS} sessions at most at once.`);
+        }
 
-            const add = names(added);
-            const remove = new Set(names(removed));
+        const add = names(added);
+        const remove = new Set(names(removed));
 
-            if (add.some((name) => remove.has(name))) {
-                throw web.error(400, "A tag cannot be added and removed at once.");
-            }
+        if (add.some((name) => remove.has(name))) {
+            throw web.error(400, "A tag cannot be added and removed at once.");
+        }
 
-            const shown = visible(request);
+        const shown = visible(request);
 
-            if (!ids.every((id) => shown.has(id))) {
-                throw web.error(404, "A session to tag is not there anymore.");
-            }
+        if (!ids.every((id) => shown.has(id))) {
+            throw web.error(404, "A session to tag is not there anymore.");
+        }
 
-            const changed = await request.commit(async (tx) => {
-                const doc = await tx.doc(Tags);
-                const next = new Map<string, string[]>();
+        const changed = await request.commit(async (tx) => {
+            const doc = await tx.doc(Tags);
+            const next = new Map<string, string[]>();
 
-                // Every session first, then the change: one over the limit changes none.
-                for (const id of new Set(ids as number[])) {
-                    const key = String(id);
-                    const tags = [
-                        ...new Set([
-                            ...(doc.tags[key] ?? []).filter((name) => !remove.has(name)),
-                            ...add,
-                        ]),
-                    ].sort();
+            // Every session first, then the change: one over the limit changes none.
+            for (const id of new Set(ids as number[])) {
+                const key = String(id);
+                const tags = [
+                    ...new Set([
+                        ...(doc.tags[key] ?? []).filter((name) => !remove.has(name)),
+                        ...add,
+                    ]),
+                ].sort();
 
-                    if (tags.length > MAX_TAGS) {
-                        throw web.error(
-                            409,
-                            `A session can have ${MAX_TAGS} tags at most. Nothing was saved.`,
-                        );
-                    }
-
-                    next.set(key, tags);
+                if (tags.length > MAX_TAGS) {
+                    throw web.error(
+                        409,
+                        `A session can have ${MAX_TAGS} tags at most. Nothing was saved.`,
+                    );
                 }
 
-                for (const [key, tags] of next) {
-                    if (tags.length === 0) {
-                        delete doc.tags[key];
-                    } else {
-                        doc.tags[key] = tags;
-                    }
+                next.set(key, tags);
+            }
+
+            for (const [key, tags] of next) {
+                if (tags.length === 0) {
+                    delete doc.tags[key];
+                } else {
+                    doc.tags[key] = tags;
                 }
+            }
 
-                return Object.fromEntries(next);
-            });
+            return Object.fromEntries(next);
+        });
 
-            // Each tab asks again, for the sessions its person can see.
-            web.send("changed");
+        // Each tab asks again, for the sessions its person can see.
+        web.send("changed");
 
-            return { tags: changed };
-        },
-        { access: "steer" },
-    );
+        return { tags: changed };
+    });
 }

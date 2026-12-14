@@ -33,7 +33,7 @@ The module's name: the name of its file without `.ts`. The routes of `server-sta
 ### `route`
 
 ```ts
-route(method: WebMethod, path: string, handle: WebHandler, options?: { access?: WebAccess }): void;
+route(method: WebMethod, path: string, handle: WebHandler): void;
 ```
 
 Since 0.14.0 · Stable
@@ -43,7 +43,6 @@ Adds a route at `/api/x/<module>/<path>`. `handle` answers its requests.
 - `method` is a [`WebMethod`](#webmethod).
 - `path` is relative to the module's routes: `"status"`, or `"items/:id"`. A part written `:name` matches any one part of the address. [Names](names.md#routes) gives the characters that a part can have.
 - When paths overlap, the most specific path answers, whatever the order of registration. From the left, a fixed part comes before a `:name` part: `items/new` comes before `items/:id`.
-- `access` says who can use the route. The default is `"owner"`. See [`WebAccess`](#webaccess).
 - A method and a path of the same shape can have only one route.
 
 [Routes](../routes.md) tells you about the checks that come before a handler, errors, and what to check in a handler.
@@ -55,18 +54,18 @@ conversationRoute(
     method: WebMethod,
     path: string,
     handle: (request: ConversationWebRequest) => unknown,
-    options: { conversation: string; access?: WebAccess },
+    options: { conversation: string },
 ): void;
 ```
 
 Since 0.16.0 · Stable
 
-Register a route with an authorized conversation binding. `conversation` names a required path parameter, without `:`: for `"runs/:source"`, use `{ conversation: "source" }`. Registration refuses a name not in the path. All ordinary route access and header checks still apply; people invited to one session cannot use it. Before the handler runs, GET requires seeing the actual source; other methods also require steering and the turn. Missing, invalid, private PiP, or inaccessible sources never reach the handler. Check `typeof web.conversationRoute === "function"` on older servers.
+Register a route with an authorized conversation binding. `conversation` names a required path parameter, without `:`: for `"runs/:source"`, use `{ conversation: "source" }`. Registration refuses a name not in the path. All ordinary route and header checks still apply. Before the handler runs, GET requires seeing the actual source; other methods also require steering and the turn. Missing, invalid, private PiP, or inaccessible sources never reach the handler. Check `typeof web.conversationRoute === "function"` on older servers.
 
 ### `client`
 
 ```ts
-client(entry: string, options?: { access?: WebAccess }): void;
+client(entry: string): void;
 ```
 
 Since 0.14.0 · Stable
@@ -76,7 +75,6 @@ Sets the module's browser module. A module has one browser module at most.
 - `entry` is the name of a file or folder immediately beside the module. It must not be a link. [Names](names.md#browser-modules) gives the characters that it can have.
 - A `.js` or `.mjs` file is served alone.
 - A folder must have an `index.js`, which loads first and can import the other files of the folder.
-- `access` says whose tabs load it. The default is `"owner"`. See [`WebAccess`](#webaccess).
 
 [Browser modules](../browser-modules.md) tells you which files a folder serves, and when tabs load a new version.
 
@@ -222,7 +220,7 @@ Since 0.14.0 · Stable
 Sends an event to the browser module. There, `pocket.on(event, run)` gets it.
 
 - `data` is a value that JSON can hold.
-- Without `to`, the event goes to the tabs of all the people that the browser module's `access` lets in. With `to`, it goes only to the tabs of the person with that id.
+- Without `to`, the event goes to the owner's tabs. With `to`, it goes only to the tabs of the person with that id.
 - Send events only after the module has loaded, and only from a module that has a browser module. Other events go nowhere.
 - `send` never throws, because modules call it mostly from timers. When it cannot send an event, it writes the reason to the server's log, one time for each kind of mistake in a version.
 
@@ -347,7 +345,7 @@ Since 0.28.0 · Experimental
 
 A server-side member of `ConversationWebRequest`, available only inside a `web.conversationRoute` handler. Without an id, it reads the bound source. An id can select another visible conversation, including a subagent. It returns committed usage only, with no entries, text, session ids, or write capability.
 
-Use a GET conversation route with `access: "view"` for a status item:
+Use a GET conversation route for a status item:
 
 ```typescript
 web.conversationRoute(
@@ -360,7 +358,7 @@ web.conversationRoute(
 
         return request.conversationUsage();
     },
-    { conversation: "source", access: "view" },
+    { conversation: "source" },
 );
 ```
 
@@ -663,24 +661,3 @@ type WebMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 Since 0.14.0 · Stable
 
 The methods that a route can have.
-
-## Access
-
-### `WebAccess`
-
-```ts
-type WebAccess = "owner" | "steer" | "view";
-```
-
-Since 0.14.0 · Stable
-
-Who can use a route, or whose tabs load a browser module.
-
-- `"owner"`, the default: the owner alone.
-- The owner may use every access level.
-
- Each route has its own `access`, so a browser module for everyone can call a route for the owner alone.
-
-`access` is accepted for compatibility; the owner is the only signed-in account.
-
-Unknown paths get 404. Give the same `access` to routes whose paths overlap, or check `user.role` in the handler.

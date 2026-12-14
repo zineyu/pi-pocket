@@ -154,7 +154,7 @@ export default async function createDesign(host: PocketHost, web?: ExtensionWeb)
     }
 
     // Everyone who sees every session sees the canvas, the versions, and the comments; steering is checked per route.
-    web.client("design", { access: "view" });
+    web.client("design");
 
     /** The artifacts a design can show: HTML pages, newest version last, with their group and kind. */
     const artifacts = async (request: ConversationWebRequest) => {
@@ -252,8 +252,8 @@ export default async function createDesign(host: PocketHost, web?: ExtensionWeb)
     const changed = (conversation: number, artifact: string) =>
         web.send("comments", { conversation, artifact });
 
-    const options = { conversation: "conversation", access: "view" } as const;
-    const steer = { conversation: "conversation", access: "steer" } as const;
+    const options = { conversation: "conversation" } as const;
+    const steer = { conversation: "conversation" } as const;
 
     // The session's designs, for the picker.
     web.conversationRoute(

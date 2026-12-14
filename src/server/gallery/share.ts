@@ -321,8 +321,7 @@ export async function shareDraft(options: {
         sections: module.extensions.flatMap((each) => each.sections),
         wraps: module.extensions.flatMap((each) => each.wraps),
         routes: module.web?.routes ?? [],
-        client: module.web?.client ?? null,
-        access: module.web?.access ?? "owner",
+        client: module.web?.client ?? false,
         // Only when it has some: a Pi Pocket before 0.14.0 does not read an entry with the field.
         ...((module.web?.commands ?? []).length === 0
             ? {}

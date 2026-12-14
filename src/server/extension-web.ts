@@ -2,8 +2,8 @@
  * Extensions' web parts. While a module loads, the `web` its default export gets registers its routes (under
  * `/api/x/<module>/`), its browser module (served from `/x/<module>/<rev>/`), its commands for the message box, and how
  * its own inputs show. They count only once the module installed, and they replace the previous version's in one step,
- * as its extensions do; turning the module off removes them. The browser module loads in the tabs of the people its
- * access lets in, and gets the events the module sends.
+ * as its extensions do; turning the module off removes them. The browser module loads in the owner's tabs and gets the
+ * events the module sends.
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -25,7 +25,6 @@ import type {
     ExtensionWeb,
     PublicLinks as ModuleLinks,
     PublicPageHandler,
-    WebAccess,
     WebHandler,
     WebMethod,
 } from "./host.ts";
@@ -57,7 +56,6 @@ export const POCKET_API = 2;
 export const OLDEST_POCKET_API = 1;
 
 const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
-const ACCESS: ReadonlySet<string> = new Set(["owner", "steer", "view"]);
 /** A module with a web part needs a name that is one part of an address as it is. */
 const MODULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const SEGMENT = /^(?::[A-Za-z_][A-Za-z0-9_]*|[A-Za-z0-9._~-]+)$/;
@@ -158,15 +156,6 @@ const WEB_FILE_TYPES: Readonly<Record<string, string>> = {
     ".woff2": "font/woff2",
 };
 
-/** Whether the owner may use a web part open to `access`. */
-export function mayUse(_user?: unknown, _access?: WebAccess): boolean {
-    return true;
-}
-
-function mayUseClient(part: WebPart, _user?: unknown): boolean {
-    return part.client !== undefined;
-}
-
 /** A module's name, from its file: `server-status.ts` is `server-status`. */
 function moduleName(file: string): string {
     return file.replace(/\.ts$/, "");
@@ -177,13 +166,11 @@ interface Route {
     /** The path as registered, for the Extensions sheet. */
     path: string;
     segments: string[];
-    access: WebAccess;
     handle: WebHandler | ((request: ConversationWebRequest) => unknown);
     conversation?: string;
 }
 
 interface Client {
-    access: WebAccess;
     /** The entry file's or the folder's name, right beside the module. */
     name: string;
     /** The entry file, or the folder everything is served from. */
@@ -256,10 +243,10 @@ export type RouteMatch =
     { route: Route; part: WebPart; params: Record<string, string> } | { allow: WebMethod[] };
 
 interface Options {
-    /** Browser modules changed: each affected tab must hear which to load. */
-    changed?: (access: WebAccess[] | "all") => void;
+    /** Browser modules changed: tabs must hear which to load. */
+    changed?: () => void;
     /** Send a browser module's event to the tabs it loads in (`to`: one person's). */
-    deliver?: (part: WebPart, access: WebAccess, event: string, data: unknown, to?: string) => void;
+    deliver?: (part: WebPart, event: string, data: unknown, to?: string) => void;
     log?: (message: string) => void;
     /** Tell the owner something wrong with a module that they can mend (its browser module gone, say). */
     warn?: (message: string) => void;
@@ -318,14 +305,14 @@ export class ExtensionWebs {
         const web: ExtensionWeb = {
             api: POCKET_API,
             module: part.module,
-            route: (method, path, handle, options) => {
+            route: (method, path, handle) => {
                 open("route");
-                part.routes.push(checkRoute(part, method, path, handle, options?.access));
+                part.routes.push(checkRoute(part, method, path, handle));
             },
             conversationRoute: (method, path, handle, options) => {
                 open("conversationRoute");
 
-                const route = checkRoute(part, method, path, handle, options?.access);
+                const route = checkRoute(part, method, path, handle);
                 const parameter = options?.conversation;
 
                 if (typeof parameter !== "string" || !route.segments.includes(`:${parameter}`)) {
@@ -337,14 +324,14 @@ export class ExtensionWebs {
                 route.conversation = parameter;
                 part.routes.push(route);
             },
-            client: (entry, options) => {
+            client: (entry) => {
                 open("client");
 
                 if (part.client !== undefined) {
                     throw new Error("web.client: a module has one browser module");
                 }
 
-                part.client = checkClient(part, entry, options?.access);
+                part.client = checkClient(part, entry);
             },
             // Never throws: it is mostly called from timers, where a throw would take the whole server down. What it
             // cannot send goes to the log.
@@ -639,7 +626,7 @@ export class ExtensionWebs {
 
         part.sending.events++;
         part.sending.bytes += bytes;
-        this.#options.deliver?.(part, part.client.access, event, JSON.parse(json), to);
+        this.#options.deliver?.(part, event, JSON.parse(json), to);
     }
 
     /** A command as registered, checked: its name must not take a built-in command's, or another module's. */
@@ -883,7 +870,7 @@ export class ExtensionWebs {
         const part = this.#parts.get(module);
 
         if (part?.client !== undefined) {
-            this.#options.deliver?.(part, part.client.access, "pocket:settings", null);
+            this.#options.deliver?.(part, "pocket:settings", null);
         }
 
         for (const listener of [...(part?.settingsListeners ?? [])]) {
@@ -903,11 +890,6 @@ export class ExtensionWebs {
     /** The settings a module that is on declares, for the owner's sheet and its browser module. */
     settingsOf(module: string): SettingField[] | undefined {
         return this.#parts.get(module)?.settings;
-    }
-
-    /** Whose tabs load a module's browser module, when it has one: they may read its settings, secrets left out. */
-    clientAccess(module: string): WebAccess | undefined {
-        return this.#parts.get(module)?.client?.access;
     }
 
     /** The module failed to load: what it registered goes, and the version before stays. */
@@ -981,11 +963,9 @@ export class ExtensionWebs {
     }
 
     /** The browser modules someone's tabs load: each module's name, title, and address. */
-    clients(
-        user?: User,
-    ): { module: string; title: string; url: string }[] {
+    clients(): { module: string; title: string; url: string }[] {
         return [...this.#parts.values()]
-            .filter((part) => part.client !== undefined && mayUseClient(part, user))
+            .filter((part) => part.client !== undefined)
             .map((part) => ({
                 module: part.module,
                 title: part.title,
@@ -1002,17 +982,11 @@ export class ExtensionWebs {
     file(
         module: string,
         path: readonly string[],
-        user?: User,
     ): { file: string; type: string; dev: number; ino: number } | undefined {
         const part = this.#parts.get(module);
         const client = part?.client;
 
-        if (
-            part === undefined ||
-            client === undefined ||
-            !mayUseClient(part, user) ||
-            path.length === 0
-        ) {
+        if (part === undefined || client === undefined || path.length === 0) {
             return undefined;
         }
 
@@ -1060,8 +1034,7 @@ export class ExtensionWebs {
     describe(file: string):
         | {
               routes: string[];
-              client?: WebAccess;
-              access: WebAccess;
+              client: boolean;
               commands: string[];
               publicPage: boolean;
               service: boolean;
@@ -1074,17 +1047,9 @@ export class ExtensionWebs {
             return undefined;
         }
 
-        // The widest of its routes' and its browser module's: who can reach any of it.
-        const reach: WebAccess[] = [
-            ...part.routes.map((route) => route.access),
-            ...(part.client === undefined ? [] : [part.client.access]),
-        ];
-        const access = (["view", "steer"] as const).find((each) => reach.includes(each)) ?? "owner";
-
         return {
             routes: part.routes.map((route) => `${route.method} ${route.path}`),
-            ...(part.client === undefined ? {} : { client: part.client.access }),
-            access,
+            client: part.client !== undefined,
             commands: part.commands.map((command) => `${command.scope} /${command.name}`),
             publicPage: part.page !== undefined,
             service: part.service !== undefined,
@@ -1167,12 +1132,10 @@ export class ExtensionWebs {
         }
     }
 
-    /** Tell the tabs which load either part's browser module. */
+    /** Tell the tabs to check which browser modules they load. */
     #changed(...parts: (WebPart | undefined)[]): void {
-        const access = parts.flatMap((part) => (part?.client ? [part.client.access] : []));
-
-        if (access.length > 0) {
-            this.#options.changed?.(access);
+        if (parts.some((part) => part?.client !== undefined)) {
+            this.#options.changed?.();
         }
     }
 
@@ -1321,13 +1284,7 @@ function runDispose(
     return Promise.resolve();
 }
 
-function checkRoute(
-    part: WebPart,
-    method: unknown,
-    path: unknown,
-    handle: unknown,
-    access: unknown = "owner",
-): Route {
+function checkRoute(part: WebPart, method: unknown, path: unknown, handle: unknown): Route {
     const verb = typeof method === "string" ? method.toUpperCase() : "";
 
     if (!METHODS.has(verb)) {
@@ -1367,10 +1324,6 @@ function checkRoute(
         throw new Error(`web.route: ${verb} ${path} needs a function to answer it`);
     }
 
-    if (typeof access !== "string" || !ACCESS.has(access)) {
-        throw new Error(`web.route: access is "owner", "steer", or "view", not ${String(access)}`);
-    }
-
     const shape = (each: string[]) =>
         each.map((segment) => (segment.startsWith(":") ? ":" : segment)).join("/");
 
@@ -1386,22 +1339,17 @@ function checkRoute(
         method: verb as WebMethod,
         path: segments.join("/"),
         segments,
-        access: access as WebAccess,
         handle: handle as WebHandler,
     };
 }
 
-function checkClient(part: WebPart, entry: unknown, access: unknown = "owner"): Client {
+function checkClient(part: WebPart, entry: unknown): Client {
     // Right beside it, and named so its address needs no escaping: the folder of modules is watched for edits, not
     // what is deeper in it.
     if (typeof entry !== "string" || !ENTRY.test(entry) || entry === "node_modules") {
         throw new Error(
             'web.client: name a file or folder right beside the module, such as "status.js": letters, digits, and . _ -',
         );
-    }
-
-    if (typeof access !== "string" || !ACCESS.has(access)) {
-        throw new Error(`web.client: access is "owner", "steer", or "view", not ${String(access)}`);
     }
 
     const root = join(part.directory, entry);
@@ -1444,7 +1392,6 @@ function checkClient(part: WebPart, entry: unknown, access: unknown = "owner"): 
     }
 
     return {
-        access: access as WebAccess,
         name: entry,
         root,
         folder,
@@ -1505,9 +1452,7 @@ function matchPath(
 function clientKey(part: WebPart | undefined): string {
     const client = part?.client;
 
-    return client === undefined
-        ? ""
-        : `${client.access}:${client.rev}:${client.entry}:${part!.tools.join(",")}`;
+    return client === undefined ? "" : `${client.rev}:${client.entry}:${part!.tools.join(",")}`;
 }
 
 /** A folder and the folders in it, as `revision` walks them: not hidden ones, nor `node_modules`. */

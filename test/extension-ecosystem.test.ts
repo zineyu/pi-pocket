@@ -72,7 +72,7 @@ before(async () => {
         { name: "token", label: "Token", type: "text", secret: true, default: "env-secret-default" },
     ]);
     web.onSettings(() => { changes++; });
-    web.client("configured.js", { access: "view" });
+    web.client("configured.js");
     web.route("GET", "values", () => ({
         every: web.setting("every"),
         loud: web.setting("loud"),

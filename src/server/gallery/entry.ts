@@ -38,11 +38,6 @@ export const LIMITS = {
     total: 2 * 1024 * 1024,
 } as const;
 
-/** Who may use what a module adds to the app (`WebAccess`). */
-export type Access = "owner" | "steer" | "view";
-
-const ACCESS: readonly Access[] = ["owner", "steer", "view"];
-
 /** What a module installs, as its entry declares it and as the loader reports it (`ExtensionInfo`). */
 export interface Declares {
     /** The extensions' names. */
@@ -58,10 +53,8 @@ export interface Declares {
     wraps: string[];
     /** Routes it adds to the app: `GET status`. */
     routes: string[];
-    /** Who loads its browser module, or null for none. */
-    client: Access | null;
-    /** The widest access of its routes and browser module: `owner` when it adds nothing to the app. */
-    access: Access;
+    /** Whether it has a browser module. */
+    client: boolean;
     /**
      * Its slash commands, each with who may run it, as a route has its method: `conversation clock-zone` (anyone who
      * can steer the session), `global clock-reset` (the owner). Left out when it has none, so older Pi Pockets read it.
@@ -338,29 +331,19 @@ function names(value: unknown, where: string, pattern: RegExp): string[] {
     return list(value, where, 100, (item, at) => text(item, at, 210, pattern));
 }
 
-function access(value: unknown, where: string): Access {
-    if (!ACCESS.includes(value as Access)) {
-        throw new EntryError(`${where} is not "owner", "steer", or "view"`);
+function flag(value: unknown, where: string): boolean {
+    if (typeof value !== "boolean") {
+        throw new EntryError(`${where} is true or false`);
     }
 
-    return value as Access;
+    return value;
 }
 
 function declares(value: unknown, where: string): Declares {
     const shape = object(
         value,
         where,
-        [
-            "extensions",
-            "tools",
-            "readOnlyTools",
-            "hooks",
-            "sections",
-            "wraps",
-            "routes",
-            "client",
-            "access",
-        ],
+        ["extensions", "tools", "readOnlyTools", "hooks", "sections", "wraps", "routes", "client"],
         ["commands"],
     );
     const result: Declares = {
@@ -371,8 +354,7 @@ function declares(value: unknown, where: string): Declares {
         sections: names(shape.sections, `${where}.sections`, KEY),
         wraps: names(shape.wraps, `${where}.wraps`, WRAP),
         routes: names(shape.routes, `${where}.routes`, ROUTE),
-        client: shape.client === null ? null : access(shape.client, `${where}.client`),
-        access: access(shape.access, `${where}.access`),
+        client: flag(shape.client, `${where}.client`),
         ...(shape.commands === undefined
             ? {}
             : { commands: names(shape.commands, `${where}.commands`, COMMAND) }),
@@ -388,18 +370,6 @@ function declares(value: unknown, where: string): Declares {
         if (!result.tools.includes(tool)) {
             throw new EntryError(`${where}.readOnlyTools has ${tool}, which is not in its tools`);
         }
-    }
-
-    const widest = (each: Access) => ACCESS.indexOf(each);
-
-    if (result.client !== null && widest(result.client) > widest(result.access)) {
-        throw new EntryError(`${where}.access is narrower than its browser module's`);
-    }
-
-    if (result.client === null && result.routes.length === 0 && result.access !== "owner") {
-        throw new EntryError(
-            `${where}.access is wider than "owner", but it adds nothing to the app`,
-        );
     }
 
     for (const name of result.extensions) {
@@ -911,5 +881,3 @@ export function sourcePage(entry: Pick<Entry, "source">): string {
 export function sha256(bytes: Uint8Array): string {
     return createHash("sha256").update(bytes).digest("hex");
 }
-
-

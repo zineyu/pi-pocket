@@ -961,9 +961,9 @@ export default function createPippenVoice(host: PocketHost, web?: ExtensionWeb) 
         engine.quit();
     });
 
-    web.client("pippen-voice", { access: "steer" });
+    web.client("pippen-voice");
 
-    web.route("GET", "status", () => status(), { access: "steer" });
+    web.route("GET", "status", () => status());
 
     web.route("POST", "setup", () => {
         if (status().state === "unavailable") {
@@ -988,160 +988,150 @@ export default function createPippenVoice(host: PocketHost, web?: ExtensionWeb) 
         return status();
     });
 
-    web.route(
-        "POST",
-        "prepare",
-        async () => {
-            if (!installed()) {
-                throw web.error(
-                    409,
-                    "Pippen voice is not set up. The owner sets it up in Menu → Pocket Models.",
-                );
-            }
+    web.route("POST", "prepare", async () => {
+        if (!installed()) {
+            throw web.error(
+                409,
+                "Pippen voice is not set up. The owner sets it up in Menu → Pocket Models.",
+            );
+        }
 
-            try {
-                const { sampleRate } = await engine.start();
+        try {
+            const { sampleRate } = await engine.start();
 
-                rest();
+            rest();
 
-                return { ready: true, sampleRate };
-            } catch (error) {
-                throw web.error(
-                    503,
-                    `The voice engine failed: ${error instanceof Error ? error.message : error}`,
-                );
-            }
-        },
-        { access: "steer" },
-    );
+            return { ready: true, sampleRate };
+        } catch (error) {
+            throw web.error(
+                503,
+                `The voice engine failed: ${error instanceof Error ? error.message : error}`,
+            );
+        }
+    });
 
-    web.route(
-        "POST",
-        "speak",
-        async ({ body, user, signal }) => {
-            if (!installed()) {
-                throw web.error(
-                    409,
-                    "Pippen voice is not set up. The owner sets it up in Menu → Pocket Models.",
-                );
-            }
+    web.route("POST", "speak", async ({ body, user, signal }) => {
+        if (!installed()) {
+            throw web.error(
+                409,
+                "Pippen voice is not set up. The owner sets it up in Menu → Pocket Models.",
+            );
+        }
 
-            if (typeof body.text !== "string") {
-                throw web.error(400, "text must be a string.");
-            }
+        if (typeof body.text !== "string") {
+            throw web.error(400, "text must be a string.");
+        }
 
-            const text = normalizeSpeechText(body.text, MAX_TEXT_CHARS);
+        const text = normalizeSpeechText(body.text, MAX_TEXT_CHARS);
 
-            if (text === "") {
-                return new Response(null, {
-                    status: 200,
-                    headers: {
-                        "content-type": "application/octet-stream",
-                        "x-sample-rate": String(DEFAULT_SAMPLE_RATE),
-                        "x-channels": "1",
-                        "x-sample-format": "pcm-s16le",
-                    },
-                });
-            }
-
-            let sampleRate = DEFAULT_SAMPLE_RATE;
-
-            try {
-                sampleRate = (await engine.start()).sampleRate;
-            } catch (error) {
-                throw web.error(
-                    503,
-                    `The voice engine failed: ${error instanceof Error ? error.message : error}`,
-                );
-            }
-
-            if (signal.aborted) {
-                return new Response(null, { status: 200 });
-            }
-
-            // A new synthesis from the same person aborts their previous one unless queued behind an in-flight part.
-            if (body.queue === true) {
-                cancelQueuedForUser(user.id);
-            } else {
-                cancelForUser(user.id);
-            }
-
-            if (queue.length >= MAX_QUEUED) {
-                throw web.error(503, "Pippen voice is busy. Try again in a moment.");
-            }
-
-            const id = ++nextId;
-            let job: SynthJob | undefined;
-
-            const onAbort = () => {
-                if (job !== undefined) {
-                    cancelJob(job);
-                }
-            };
-
-            const stream = new ReadableStream<Uint8Array>({
-                start(controller) {
-                    job = {
-                        id,
-                        userId: user.id,
-                        text,
-                        onChunk: (bytes) => {
-                            try {
-                                controller.enqueue(bytes);
-                            } catch {
-                                if (job !== undefined) {
-                                    cancelJob(job);
-                                }
-                            }
-                        },
-                        onDone: () => {
-                            signal.removeEventListener("abort", onAbort);
-
-                            try {
-                                controller.close();
-                            } catch {}
-                        },
-                        onError: (error) => {
-                            signal.removeEventListener("abort", onAbort);
-
-                            try {
-                                controller.error(error);
-                            } catch {}
-                        },
-                        cancelled: false,
-                        started: false,
-                        finished: false,
-                    };
-                    signal.addEventListener("abort", onAbort, { once: true });
-
-                    if (signal.aborted) {
-                        cancelJob(job);
-
-                        return;
-                    }
-
-                    queue.push(job);
-                    pumpQueue();
-                },
-                cancel() {
-                    signal.removeEventListener("abort", onAbort);
-
-                    if (job !== undefined) {
-                        cancelJob(job);
-                    }
-                },
-            });
-
-            return new Response(stream, {
+        if (text === "") {
+            return new Response(null, {
                 status: 200,
                 headers: {
                     "content-type": "application/octet-stream",
-                    "x-sample-rate": String(sampleRate),
+                    "x-sample-rate": String(DEFAULT_SAMPLE_RATE),
                     "x-channels": "1",
                     "x-sample-format": "pcm-s16le",
                 },
             });
-        },
-        { access: "steer" },
-    );
+        }
+
+        let sampleRate = DEFAULT_SAMPLE_RATE;
+
+        try {
+            sampleRate = (await engine.start()).sampleRate;
+        } catch (error) {
+            throw web.error(
+                503,
+                `The voice engine failed: ${error instanceof Error ? error.message : error}`,
+            );
+        }
+
+        if (signal.aborted) {
+            return new Response(null, { status: 200 });
+        }
+
+        // A new synthesis from the same person aborts their previous one unless queued behind an in-flight part.
+        if (body.queue === true) {
+            cancelQueuedForUser(user.id);
+        } else {
+            cancelForUser(user.id);
+        }
+
+        if (queue.length >= MAX_QUEUED) {
+            throw web.error(503, "Pippen voice is busy. Try again in a moment.");
+        }
+
+        const id = ++nextId;
+        let job: SynthJob | undefined;
+
+        const onAbort = () => {
+            if (job !== undefined) {
+                cancelJob(job);
+            }
+        };
+
+        const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+                job = {
+                    id,
+                    userId: user.id,
+                    text,
+                    onChunk: (bytes) => {
+                        try {
+                            controller.enqueue(bytes);
+                        } catch {
+                            if (job !== undefined) {
+                                cancelJob(job);
+                            }
+                        }
+                    },
+                    onDone: () => {
+                        signal.removeEventListener("abort", onAbort);
+
+                        try {
+                            controller.close();
+                        } catch {}
+                    },
+                    onError: (error) => {
+                        signal.removeEventListener("abort", onAbort);
+
+                        try {
+                            controller.error(error);
+                        } catch {}
+                    },
+                    cancelled: false,
+                    started: false,
+                    finished: false,
+                };
+                signal.addEventListener("abort", onAbort, { once: true });
+
+                if (signal.aborted) {
+                    cancelJob(job);
+
+                    return;
+                }
+
+                queue.push(job);
+                pumpQueue();
+            },
+            cancel() {
+                signal.removeEventListener("abort", onAbort);
+
+                if (job !== undefined) {
+                    cancelJob(job);
+                }
+            },
+        });
+
+        return new Response(stream, {
+            status: 200,
+            headers: {
+                "content-type": "application/octet-stream",
+                "x-sample-rate": String(sampleRate),
+                "x-channels": "1",
+                "x-sample-format": "pcm-s16le",
+            },
+        });
+    });
 }

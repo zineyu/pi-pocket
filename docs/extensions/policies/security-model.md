@@ -46,16 +46,14 @@ A browser module runs in the app's own page, in the owner's tab. In the owner's 
 
 Sources: [Routes](../routes.md); architecture.md, "A request".
 
-| `access`            | Who                                                 |
-| ------------------- | --------------------------------------------------- |
-| `"owner"` (default) | The owner                                           |
-| `"steer"`           | The owner                                           |
-| `"view"`            | The owner                                           |
+| `access`            | Who       |
+| ------------------- | --------- |
+| `"owner"` (default) | The owner |
+| `"steer"`           | The owner |
+| `"view"`            | The owner |
 
 People who were invited to one session never reach a module's routes or its browser module. A module's public pages (`web.publicPage`, since 0.22.0) are the exception: anyone with one of its links reaches them, with no sign-in, and the token is the whole of the access ([Public pages](../public-pages.md)). Each route has its own `access`. To a person whom its `access` does not let in, a route is not there (404). Every call needs the `X-Pocket` header, a GET too, so a link or a form on another site cannot call a route.
 
-- **S3.1. Give `"owner"` or `"steer"` to a route that changes something.** `access` applies to every method. A POST route with `"view"` lets viewers change something, but viewers must not make anything happen.\
-  _Reason:_ a viewer must not be able to act.
 - **S3.2. Give routes with paths that overlap the same `access`, or check `user.role` in the handler.**\
   _Reason:_ when a person cannot use one route, another route with a matching path can answer them (`items/:id` for `items/new`).
     - **S3.3. Check each `:name` part before you make a file path with it.** The server refuses `..`, `\`, and NUL, but nothing else.\

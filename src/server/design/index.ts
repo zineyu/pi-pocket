@@ -589,6 +589,6 @@ export function designRoutes(web: ExtensionWeb, host: PocketHost, deps: DesignTo
                 );
             }
         },
-        { conversation: "conversation", access: "steer" },
+        { conversation: "conversation" },
     );
 }

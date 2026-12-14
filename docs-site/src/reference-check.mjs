@@ -76,7 +76,6 @@ export const PAGES = {
         "HumanLinkedSessions",
         "HumanLinkedSession",
         "WebMethod",
-        "WebAccess",
         "PresentEntry",
         "PublicPageHandler",
         "PublicPageAnswer",
