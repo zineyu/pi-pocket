@@ -298,7 +298,7 @@ export default function createBackground(host: PocketHost, web: ExtensionWeb) {
                         : "";
 
                 return reply(
-                    `Started ${item.id}${item.jobId === undefined ? "" : ` (attempt ${item.attempt} of job ${item.jobId})`} (pid ${item.pid}) in ${item.cwd}.${alone} ${ends} Read what it prints with action output, id ${item.id}.`,
+                    `Started ${item.id} (attempt ${item.attempt} of job ${item.jobId}) (pid ${item.pid}) in ${item.cwd}.${alone} ${ends} Read what it prints with action output, id ${item.id}.`,
                 );
             }
 

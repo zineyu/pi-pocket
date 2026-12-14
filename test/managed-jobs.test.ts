@@ -328,7 +328,7 @@ test(
 );
 
 test(
-    "legacy rows remain independent jobs and recent failures survive successful jobs and pruning",
+    "rows remain independent jobs and recent failures survive successful jobs and pruning",
     { skip },
     async () => {
         const id = await session();
@@ -337,7 +337,6 @@ test(
         const failureIds: string[] = [];
         const successIds: string[] = [];
 
-        // Old records have only the attempt's original ID, no lineage or observation fields.
         await app.harness.commit(async (tx) => {
             const doc = await tx.doc(BackgroundDoc, id);
             const { items } = doc;
@@ -351,6 +350,7 @@ test(
                 (failed ? failureIds : successIds).push(attemptId);
                 items[attemptId] = {
                     id: attemptId,
+                    jobId: `job-${attemptId}`,
                     command: "echo sample",
                     cwd,
                     pid: 0,

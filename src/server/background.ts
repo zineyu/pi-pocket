@@ -201,29 +201,21 @@ export type BackgroundStart = {
     key?: string;
 };
 
-function jobIdentity(conversationId: ConversationId, item: BackgroundTask): string {
-    return (
-        item.jobId ??
-        `legacy-${createHash("sha256").update(`${conversationId}:${item.id}`).digest("hex").slice(0, 32)}`
-    );
-}
-
 function currentAttempt(
-    conversationId: ConversationId,
     items: Record<string, BackgroundTask>,
     jobId: string,
     expectedAttempt: string,
 ): BackgroundTask {
     const item = Object.hasOwn(items, expectedAttempt) ? items[expectedAttempt] : undefined;
 
-    if (item === undefined || item.superseded || jobIdentity(conversationId, item) !== jobId) {
+    if (item === undefined || item.superseded || item.jobId !== jobId) {
         throw new HttpError(409, "The job or expected attempt is no longer current. Check jobs.");
     }
 
     return item;
 }
 
-function summary(conversationId: ConversationId, item: BackgroundTask): BackgroundJobSummary {
+function summary(item: BackgroundTask): BackgroundJobSummary {
     const outcome = item.launchFailed
         ? "failure"
         : item.status === "stopped" && (item.timedOut || item.why?.endsWith(", its quiet limit"))
@@ -237,7 +229,7 @@ function summary(conversationId: ConversationId, item: BackgroundTask): Backgrou
                 : "failure";
 
     return {
-        jobId: jobIdentity(conversationId, item),
+        jobId: item.jobId,
         attemptId: item.id,
         attempt: item.attempt ?? 1,
         ...(item.resumedFrom === undefined ? {} : { resumedFrom: item.resumedFrom }),
@@ -561,7 +553,7 @@ export class BackgroundTasks {
                         delete stored.personStop;
                     }
 
-                    pruned = await this.#prune(doc, tx, conversationId);
+                    pruned = await this.#prune(doc, conversationId);
 
                     return { status: "terminal", outcome: { status: "aborted" } } as const;
                 }, context);
@@ -1271,7 +1263,7 @@ export class BackgroundTasks {
                 stored.why = runaway;
             }
 
-            pruned = await this.#prune(doc, tx, conversationId);
+            pruned = await this.#prune(doc, conversationId);
 
             return stored.notify
                 ? ({ status: "running", checkpoint: { phase: "tell" } } as const)
@@ -1392,7 +1384,7 @@ export class BackgroundTasks {
             this.#ended(stored, codes, observation.left);
             Object.assign(stored, this.#outputEvidence(conversationId, stored));
             recordObservation(stored, observation);
-            pruned = await this.#prune(doc, tx, conversationId);
+            pruned = await this.#prune(doc, conversationId);
 
             return stored.notify
                 ? ({ status: "running", checkpoint: { phase: "tell" } } as const)
@@ -1892,7 +1884,7 @@ export class BackgroundTasks {
                 }
             }
 
-            return this.#prune(doc, tx, conversationId);
+            return this.#prune(doc, conversationId);
         }, context);
 
         this.#removeFiles(conversationId, pruned);
@@ -1917,7 +1909,7 @@ export class BackgroundTasks {
      * yet told stays for its message, which a batch gathers; up to `keepUntold`, so a message that never goes keeps none
      * for good.
      */
-    async #prune(doc: BackgroundState, tx: Tx, conversationId: ConversationId): Promise<string[]> {
+    async #prune(doc: BackgroundState, conversationId: ConversationId): Promise<string[]> {
         const items = doc.items;
         let untold = 0;
         const ended = Object.values(items)
@@ -1933,24 +1925,12 @@ export class BackgroundTasks {
             .filter((item) => item.untold !== true || ++untold > this.sizes.keepUntold);
 
         for (const item of ended) {
-            // Older versions reserved tool calls only in the task row itself.
-            if (item.jobId === undefined && item.key !== undefined) {
-                const key = createHash("sha256").update(item.key).digest("hex");
-                const receipt = await tx.doc(BackgroundCallDoc, conversationId, key, null);
-
-                receipt.attemptId = item.id;
-
-                if (item.requestedBy !== undefined) {
-                    receipt.requestedBy = item.requestedBy;
-                }
-            }
-
             delete items[item.id];
         }
 
         if (ended.length > 0) {
             doc.adverse = recentAdverse([
-                ...ended.map((item) => summary(conversationId, item)),
+                ...ended.map((item) => summary(item)),
                 ...(doc.adverse ?? []),
             ]);
         }
@@ -2153,7 +2133,7 @@ export class BackgroundTasks {
         const cannotConfirmEmpty =
             observed !== undefined &&
             observed.requestedBy === request.requestedBy &&
-            jobIdentity(conversationId, observed) === request.jobId &&
+            observed.jobId === request.jobId &&
             !observed.superseded &&
             observed.status !== "running" &&
             observed.status !== "starting" &&
@@ -2194,7 +2174,7 @@ export class BackgroundTasks {
                 if (
                     same.resumedFrom !== request.expectedAttempt ||
                     (request.jobId !== undefined &&
-                        jobIdentity(conversationId, same) !== request.jobId)
+                        same.jobId !== request.jobId)
                 ) {
                     throw new HttpError(409, "This launch key belongs to a different attempt.");
                 }
@@ -2213,7 +2193,6 @@ export class BackgroundTasks {
                 request.jobId === undefined
                     ? undefined
                     : currentAttempt(
-                          conversationId,
                           doc.items,
                           request.jobId,
                           request.expectedAttempt!,
@@ -2248,10 +2227,7 @@ export class BackgroundTasks {
                 );
             }
 
-            // Legacy IDs had exactly 6 hex digits. Start beyond that range in an existing document.
-            const serial = items.some((row) => row.jobId === undefined)
-                ? Math.max(0x1000000, doc.nextAttemptId ?? 0)
-                : (doc.nextAttemptId ?? 0x1000000);
+            const serial = doc.nextAttemptId ?? 0x1000000;
             const id = serial.toString(16).padStart(6, "0");
 
             if (!Number.isSafeInteger(serial) || Object.hasOwn(doc.items, id)) {
@@ -2279,8 +2255,7 @@ export class BackgroundTasks {
             );
             const item: BackgroundTask = {
                 id,
-                jobId:
-                    previous === undefined ? randomUUID() : jobIdentity(conversationId, previous),
+                jobId: previous === undefined ? randomUUID() : previous.jobId,
                 attempt: previous === undefined ? 1 : (previous.attempt ?? 1) + 1,
                 ...(previous === undefined ? {} : { resumedFrom: previous.id }),
                 command,
@@ -2525,14 +2500,14 @@ export class BackgroundTasks {
                 if (stored.resumedFrom === undefined && observation.processAlive === false) {
                     // Only a proved-empty initial failure can give up its stop handle.
                     doc.adverse = recentAdverse([
-                        summary(conversationId, stored),
+                        summary(stored),
                         ...(doc.adverse ?? []),
                     ]);
                     delete doc.items[item.id];
                 }
             }
 
-            const pruned = await this.#prune(doc, tx, conversationId);
+            const pruned = await this.#prune(doc, conversationId);
 
             // A retained attempt still needs its Windows identity and completion records.
             return doc.items[item.id] === undefined ? [item.id, ...pruned] : pruned;
@@ -3002,7 +2977,7 @@ export class BackgroundTasks {
             const doc = await this.#app.harness.snapshot(BackgroundDoc, conversationId, context);
 
             authorize();
-            const target = currentAttempt(conversationId, doc?.items ?? {}, jobId, expectedAttempt);
+            const target = currentAttempt(doc?.items ?? {}, jobId, expectedAttempt);
             const result = await this.#stop(conversationId, target.id, "pi", authorize);
 
             authorize();
@@ -3033,11 +3008,11 @@ export class BackgroundTasks {
                     (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt),
             );
         const jobs = heads.slice(0, JOB_LIMIT).map((item) => ({
-            ...summary(conversationId, item),
+            ...summary(item),
             ...(this.#queued(conversationId, item) ? { queued: true as const } : {}),
         }));
         const adverse = [
-            ...items.map((item) => summary(conversationId, item)),
+            ...items.map((item) => summary(item)),
             ...(doc?.adverse ?? []),
         ].filter((item) => item.outcome !== undefined && item.outcome !== "exited");
 

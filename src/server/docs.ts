@@ -600,8 +600,8 @@ export const ScheduleDoc = defineDoc<{ items: Record<string, Schedule>; delivere
 export type BackgroundTask = {
     /** Short and stable: identifies this attempt, including its processes and output. */
     id: string;
-    /** A legacy row is a standalone job, never grouped by command or process. */
-    jobId?: string;
+    /** The job this attempt belongs to. */
+    jobId: string;
     attempt?: number;
     resumedFrom?: string;
     superseded?: true;

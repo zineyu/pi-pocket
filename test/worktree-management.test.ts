@@ -1072,6 +1072,7 @@ test("ended background task with live left processes blocks preview, sweep, and 
 
     const makeEndedWithLeft = (id: string, cwd: string): BackgroundView => ({
         id,
+        jobId: `job-${id}`,
         command: "setsid sleep 300 &",
         cwd,
         pid: 0,
