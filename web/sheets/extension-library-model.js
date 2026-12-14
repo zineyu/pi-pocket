@@ -41,7 +41,6 @@ const GROUPS = {
         "classifier-hub": ["pulse", "Inspect recent classifier activity."],
         gallery: ["grid", "Find extensions and themes."],
         updates: ["download", "Check for new versions of Pi Pocket."],
-        "anthropic-subscription": ["key", "Use Claude subscription billing."],
     },
 };
 

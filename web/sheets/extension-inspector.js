@@ -424,13 +424,6 @@ function PipCompactAt({ owner, onChanged }) {
     </div>`;
 }
 
-/** Claude subscription billing: what the owner must know before it is on, and a line while it is. */
-const CLAUDE_BILLING = "anthropic-subscription.ts";
-const CLAUDE_RISK =
-    "Anthropic's terms forbid using Claude through scripts or other automated means, except with an API key or where Anthropic explicitly allows it. Its help pages say third-party apps can use your subscription limits, but its servers often bill such requests as extra usage. This makes Pi Pocket's requests look like Claude Code's. Anthropic could refuse them, bill them, or act on your account. Turn it on only if you accept that risk.";
-const CLAUDE_ON =
-    "On at your own risk: Anthropic's terms and its help pages disagree on using a subscription in third-party apps.";
-
 const NEW_PROFILE_NOTES = {
     "agent-teams.ts": "Enabling does not start sessions or call models.",
     "pocket-relay.ts": "No connections or credentials are used until you add a connector in Relay.",
@@ -460,7 +453,6 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
     const trigger = useRef(null);
     const dropIn = module.source === "drop-in";
     const guard = !dropIn && module.file === "guard.ts";
-    const claude = !dropIn && module.file === CLAUDE_BILLING;
     const pip = !dropIn && module.file === "pip.ts";
     const slug = module.file.replace(/\.ts$/, "");
     const here = browserModuleState(slug);
@@ -484,7 +476,7 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
         !galleryManaged &&
         owner &&
         !module.required &&
-        (guardOff || (!module.enabled && !restrictEnable && (dropIn || claude)));
+        (guardOff || (!module.enabled && !restrictEnable && dropIn));
 
     useBack(showConfirm, () => setConfirm(false));
     useEffect(() => {
@@ -517,7 +509,7 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
     const path = `extensions/${encodeURIComponent(module.file)}`;
 
     const toggle = (event) => {
-        if (guardOff || (!module.enabled && (dropIn || claude))) {
+        if (guardOff || (!module.enabled && dropIn)) {
             trigger.current = event.currentTarget;
             setConfirm(!confirm);
         } else {
@@ -644,9 +636,7 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
             <span id="ext-confirm-description">${
                 guardOff
                     ? "bash, background, write, and edit calls will run without checks in every session here. Pi's own setting stays as it is."
-                    : claude
-                      ? CLAUDE_RISK
-                      : "It runs inside the server with your rights, in every session. Lancet Guard does not check its code. Turn it on only if you trust its code."
+                    : "It runs inside the server with your rights, in every session. Lancet Guard does not check its code. Turn it on only if you trust its code."
             }</span>
             <div class="sheet-actions">
                 <button class="button small" ref=${cancel} onClick=${() => setConfirm(false)}>
@@ -664,7 +654,6 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
         }
         ${module.error && html`<div class="error-box small">${module.error}</div>`}
         ${module.enabled && here?.status === "failed" && html`<div class="error-box small">In this browser: ${here.error}. Edit the module or reload the page to try again.</div>`}
-        ${claude && module.enabled && html`<p class="small warn">${CLAUDE_ON}</p>`}
         ${
             (note || profileNote) &&
             html`<section class="ext-inspector-section">

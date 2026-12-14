@@ -54,7 +54,6 @@ const ORDER = [
     "antigravity.ts",
     "goals.ts",
     "plan.ts",
-    "anthropic-subscription.ts",
     "guard.ts",
     "codemode.ts",
     "memory.ts",
@@ -89,7 +88,6 @@ const REQUIRED = new Set(["prompt.ts"]);
 const OFF_BY_DEFAULT = new Set([
     "guard.ts",
     "agent-teams.ts",
-    "anthropic-subscription.ts",
     "session-tags.ts",
     "ask-someone.ts",
     "pocket-relay.ts",
@@ -112,7 +110,6 @@ const TITLES: Record<string, string> = {
     "antigravity.ts": "Antigravity",
     "goals.ts": "Done when",
     "plan.ts": "Plan mode",
-    "anthropic-subscription.ts": "Claude subscription billing",
     "guard.ts": "Lancet Guard",
     "codemode.ts": "Codemode",
     "memory.ts": "Memory",

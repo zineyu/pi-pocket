@@ -26,7 +26,7 @@ import type { RelayContext, RelayService } from "../src/server/extensions/pocket
 
 const workflows = ["agent-teams.ts", "pocket-relay.ts", "relay-triage.ts", "run-outcomes.ts"];
 const alreadyOn = ["background.ts", "subagents.ts", "schedules.ts", "triggers.ts", "pip.ts"];
-const stillOff = ["guard.ts", "anthropic-subscription.ts", "session-tags.ts", "ask-someone.ts"];
+const stillOff = ["guard.ts", "session-tags.ts", "ask-someone.ts"];
 
 after(cleanUp);
 
