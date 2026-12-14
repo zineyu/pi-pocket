@@ -4,6 +4,7 @@ const PREFIX = "pocket.person.";
 /** What `history.js` keeps for a person, and how many records. */
 export const HISTORY = "history";
 export const HISTORY_MAX = 200;
+
 /** A blocked/full store keeps changes in memory, including deletions that would otherwise reveal an older value. */
 export function createPersonStorage(storage = () => localStorage) {
     let person = null;

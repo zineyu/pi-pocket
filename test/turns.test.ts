@@ -54,6 +54,7 @@ const shape = (items: Items) =>
             ? `${item.key}[${item.steps!.length}${item.before?.length ? `+${item.before.length}` : ""}]`
             : item.key,
     );
+
 test("Pi's calls across answers fold into one group, and words end it", () => {
     const rows = [
         user(1),
