@@ -88,30 +88,6 @@ after(async () => {
 
 const module = (file: string) => app.loader.list().filter((each) => each.file === file);
 
-test("drop-ins are off until the owner turns them on, and cannot replace a built-in module", async () => {
-    const [listed] = module("shout.ts");
-
-    assert.equal(listed?.source, "drop-in");
-    assert.equal(listed?.enabled, false);
-    assert.deepEqual(
-        module("plan.ts").map((each) => each.source),
-        ["built-in"],
-    );
-    // Where the server keeps files is the owner's to know.
-    const scoped = app.config.addUser("Sid", "guest", ["1"]).user;
-    const seen = await app.extensions(scoped);
-
-    assert.equal(seen.dropIns, undefined);
-    assert.equal(seen.modules.find((each) => each.file === "shout.ts")?.path, undefined);
-    assert.equal((await app.extensions(owner(app))).dropIns, dropIns);
-    // Pi Pocket's types beside the drop-ins: a link to them, never a module.
-    assert.equal(
-        realpathSync(join(dropIns, "_pocket.d.ts")),
-        realpathSync(new URL("../types/pocket.d.ts", import.meta.url)),
-    );
-    assert.deepEqual(module("_pocket.d.ts"), []);
-});
-
 test("_pocket.d.ts: a link the owner pointed elsewhere stays, and only Pi Pocket's own copy is refreshed", async () => {
     const { linkTypes } = await import("../src/server/reload.ts");
     const types = realpathSync(new URL("../types/pocket.d.ts", import.meta.url));

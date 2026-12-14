@@ -695,15 +695,8 @@ export class PiSessions {
         return found;
     }
 
-    #requireOwner(user: User): void {
-        if (user.role !== "owner") {
-            throw new HttpError(403, "Only the owner can continue Pi's sessions here.");
-        }
-    }
-
     /** Pi's sessions on this machine, newest first; with `query`, those whose title, folder, or words have it. */
     async list(user: User, query = ""): Promise<{ sessions: PiSessionSummary[] }> {
-        this.#requireOwner(user);
         const continued = this.#continued();
         const needle = query.trim().toLowerCase();
         // Opening the list reads it again; a search narrows the one just read.
@@ -731,7 +724,6 @@ export class PiSessions {
 
     /** What Pi lists of one of its sessions: only a file Pi lists is read, so nothing else can be read through this. */
     async #listed(user: User, path: string): Promise<SessionInfo> {
-        this.#requireOwner(user);
 
         const find = async (fresh: boolean) =>
             (await this.#find(fresh)).find((each) => each.info.path === path)?.info;

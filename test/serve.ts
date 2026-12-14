@@ -33,12 +33,10 @@ await new Promise<void>((resolve) => server.listen(port, host, resolve));
 const session = await newSession(app);
 
 await say(app, session, "Hello from the copy");
-const guest = app.config.addUser("Guest", "guest");
 const base = `http://${host}:${port}`;
 
 console.log(`A copy of Pi Pocket, with its own data in ${root}`);
 console.log(`  owner: ${base}/login?token=${encodeURIComponent(app.config.ownerToken)}`);
-console.log(`  guest: ${base}/login?token=${encodeURIComponent(guest.token)}`);
 console.log(`Ctrl+C, or kill ${process.pid}, stops it and deletes its data.`);
 
 const stop = async () => {

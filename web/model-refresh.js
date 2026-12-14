@@ -4,7 +4,7 @@ import { html, Icon } from "./ui.js";
 
 /** Reloading shared model configuration and contacting providers is the owner's choice. */
 export const modelRefreshAvailable = () =>
-    store.state.me?.role === "owner" && store.state.server?.refreshModels === true;
+    store.state.me != null && store.state.server?.refreshModels === true;
 
 /** A refresh does not choose a model: the server's existing models event updates the lists. */
 export async function refreshModels() {

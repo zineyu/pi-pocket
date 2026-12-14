@@ -46,10 +46,10 @@ function fetchLessons(id, rev, key, pendingOnly) {
 function useMemoryState(conversationId, pendingOnly = false) {
     const id = conversationId ?? store.state.conversationId;
     const { me } = store.state;
-    const key = `${me?.id}:${me?.role}:${id}:${pendingOnly ? "pending" : "applying"}`;
+    const key = `${me?.id}:${id}:${pendingOnly ? "pending" : "applying"}`;
     // Followed here, not read from the render: a call's card in the conversation is not drawn again on every change.
     const revision = (state) =>
-        `${state.memoryRev ?? 0}:${state.streamId ?? ""}:${state.server?.extensions?.includes("pocket-memory") === true}:${state.me?.role ?? ""}`;
+        `${state.memoryRev ?? 0}:${state.streamId ?? ""}:${state.server?.extensions?.includes("pocket-memory") === true}:${state.me?.id ?? ""}`;
     const [rev, setRev] = useState(() => revision(store.state));
 
     useEffect(() => {
@@ -60,7 +60,7 @@ function useMemoryState(conversationId, pendingOnly = false) {
 
         return stop;
     }, []);
-    const on = memoryAvailable(id) && (!pendingOnly || me?.role === "owner");
+    const on = memoryAvailable(id) && (!pendingOnly || me != null);
     const [data, setData] = useState(last?.key === key ? last : null);
     const [error, setError] = useState(null);
     // Asked again a few times when a fetch fails (a dropped connection, a restart), rather than loading for ever.
@@ -491,7 +491,7 @@ export function MemorySheet({ draft: initial = "", conversationId, pendingOnly =
 
     const title = pendingOnly ? "Pending memories" : "Memory";
 
-    if (pendingOnly && store.state.me?.role !== "owner") {
+    if (pendingOnly && store.state.me == null) {
         return html`<${Sheet} title=${title} onClose=${closeSheet} wide=${true} size="list">
             <p class="muted">Only the owner can review pending memories.</p>
         <//>`;

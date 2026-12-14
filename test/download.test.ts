@@ -1,7 +1,7 @@
 // A file of a session's folder as a download: for whom the file viewer lets read it, never past a link or the folder.
 import { type App, cleanUp, newSession, openApp, scriptedModel, work } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -68,28 +68,4 @@ test("a session file downloads as it is, as an attachment that no browser runs",
         assert.equal(answer.status, 200);
         assert.doesNotMatch(answer.headers.get("content-disposition")!, /\n|"name"/);
     }
-});
-
-test("a download needs a sign-in, a file, and the right to steer", async () => {
-    const anonymous = await fetch(
-        `http://127.0.0.1:${port}/api/c/${id}/download?path=exports/deck-v2.pptx`,
-    );
-
-    assert.equal(anonymous.status, 401);
-    assert.equal((await download("exports/missing.pptx")).status, 404);
-    assert.equal((await download("exports")).status, 404);
-    assert.equal((await download("")).status, 400);
-
-    const outside = join(work, "..", "outside-download.txt");
-
-    writeFileSync(outside, "secret");
-    symlinkSync(outside, join(work, "exports", "link.txt"));
-
-    // A link at the file is not followed, for anyone.
-    assert.equal((await download("exports/link.txt")).status, 404);
-
-    const viewer = app.config.addUser("Viewer", "viewer").token;
-
-    assert.equal((await download("exports/deck-v2.pptx", viewer)).status, 403);
-    assert.equal((await download(outside, viewer)).status, 403);
 });

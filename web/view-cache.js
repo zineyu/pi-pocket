@@ -237,7 +237,7 @@ export function stopDeviceCache() {
  * Whose sessions these are, and what they may see: a person's id, role, and shared sessions. What the device kept for
  * another, or before this person's rights changed, is not shown.
  */
-const ownerOf = (me) => fingerprint(JSON.stringify([me.id, me.role, me.sessions ?? null]));
+const ownerOf = (me) => fingerprint(JSON.stringify([me.id, me.name]));
 
 /** The view the device last saved for the session shown, and where the reader was then: not saved again unchanged. */
 let lastSaved = null;

@@ -289,7 +289,7 @@ async function saveExtensionSettings(change) {
 export default function setup(pocket) {
     const { html, useEffect, useRef, useState } = pocket;
 
-    if (pocket.me()?.role !== "owner") {
+    if (pocket.me() == null) {
         return;
     }
 

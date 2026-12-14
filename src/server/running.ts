@@ -219,10 +219,6 @@ async function describeTask(
         case COMMAND_TASK: {
             const command = await app.extensionCommands.named(node.id);
 
-            if (command?.scope !== "conversation" && user.role !== "owner") {
-                return undefined;
-            }
-
             return {
                 label:
                     command === undefined
@@ -491,7 +487,7 @@ function upcomingOf(id: string, next: number, every: Repeat | undefined, zone: s
 export async function runningBoard(app: PocketApp, user: User): Promise<RunningBoard> {
     const nodes = await liveTasks(app);
     const running = await runningNow(app, user, nodes);
-    const listed = new Map(app.sessions(user).map((session) => [session.id, session]));
+    const listed = new Map(app.sessions().map((session) => [session.id, session]));
     const oldest = new Map<
         number,
         {

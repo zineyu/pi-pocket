@@ -881,11 +881,7 @@ export class BackgroundTasks {
                 continue;
             }
 
-            const shown =
-                app.steeringUser(target, viewer) !== undefined &&
-                app.config.users.every(
-                    (each) => !app.canSee(each, source) || app.canSee(each, target),
-                );
+            const shown = app.steeringUser(target, viewer) !== undefined;
 
             turns.push({
                 ...(shown ? { title: await app.conversationTitle(target) } : {}),

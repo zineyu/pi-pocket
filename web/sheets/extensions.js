@@ -89,7 +89,7 @@ export function ExtensionsContent({
     const localBookmark = useRef({});
     const position = bookmark ?? localBookmark.current;
     const pending = useRef(null);
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
     const modelState = store.state.guard?.model?.state;
     const modelDetail = store.state.guard?.model?.detail;
     const serverExtensions = store.state.server?.extensions?.join("\n");

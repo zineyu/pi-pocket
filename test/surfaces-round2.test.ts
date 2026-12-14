@@ -213,7 +213,7 @@ const message = (text: string, more: object = {}) => ({
     by: owner(app).id,
     ...more,
 });
-const actor = () => ({ id: owner(app).id, name: owner(app).name, role: owner(app).role });
+const actor = () => ({ id: owner(app).id, name: owner(app).name });
 
 test("a reply that names an ended card is refused, and never reaches the newest card", async () => {
     const { id, run, card: old } = await made(form);

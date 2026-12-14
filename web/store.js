@@ -340,9 +340,8 @@ const handlers = {
 
         helloAsked = undefined;
 
-        // A server that runs other code sends entries otherwise; and this person's rights may have changed (a role, the
-        // sessions shared with them), or another person signed in: what this tab kept goes, and the view it shows is not
-        // kept when it leaves. A restart with the same code keeps it all.
+        // A server that runs other code sends entries otherwise, or another account signed in: what this tab kept goes,
+        // and the view it shows is not kept when it leaves. A restart with the same code keeps it all.
         if (
             (state.server != null && data.server?.build !== state.server.build) ||
             (state.me && !sameJson(state.me, data.user))
@@ -354,7 +353,6 @@ const handlers = {
 
         setChanged({
             me: kept(state.me, data.user),
-            users: keptEach(state.users, data.users),
             folderFavorites: kept(state.folderFavorites, data.folderFavorites ?? []),
             models: kept(state.models, data.models),
             guard: kept(state.guard, data.guard),
@@ -416,7 +414,6 @@ const handlers = {
     // Another session as its peek tile shows it (`peeks.js`): kept after it scrolls away, as the tile's last look.
     peek: (data) =>
         store.set((state) => ({ peeks: { ...state.peeks, [data.conversationId]: data } })),
-    users: (users) => setChanged({ users: keptEach(store.state.users, users) }),
     // Pi's lessons changed somewhere: a Memory sheet or menu that shows them fetches them again (`sheets/memory.js`).
     memory: () => store.set((state) => ({ memoryRev: (state.memoryRev ?? 0) + 1 })),
     // Not this person's to see (any more), or gone: nothing of it stays in this tab, kept or shown.
@@ -1290,7 +1287,6 @@ export async function start() {
 
         store.set({
             me: hello.user,
-            users: hello.users,
             models: hello.models,
             guard: hello.guard,
             server: keptServer(store.state.server, hello.server, asked),

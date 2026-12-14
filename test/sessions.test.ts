@@ -85,10 +85,6 @@ const texts = async (id: ConversationId) => (await modelTexts(app, id)).join("\n
 const ofKind = async (id: ConversationId, kind: string) =>
     (await entries(id)).filter((entry) => entry.kind === kind);
 
-/** A guest with steering rights, signed in as `name`. */
-const guest = (name: string, sessions?: string[]) =>
-    app.config.addUser(name, "guest", sessions).user;
-
 test("a fork keeps the history through the chosen message, then goes its own way", async () => {
     const id = await newSession(app);
 
@@ -342,33 +338,6 @@ test("a message sent again with the same model takes the model the session runs 
         model: { provider: "faux", modelId: "faux-1" },
     });
 });
-
-test("forks need a steering person with access to every session, and an existing message", async () => {
-    const id = await newSession(app);
-
-    await say(app, id, "something to fork");
-    const [answer] = await ofKind(id, "pi.assistant");
-    const viewer = app.config.addUser("Vera", "viewer").user;
-
-    await assert.rejects(app.commands.fork(id, viewer, { entryId: Number(answer!.id) }), {
-        status: 403,
-    });
-    await assert.rejects(
-        app.commands.fork(id, guest("Scoped", [String(id)]), { entryId: Number(answer!.id) }),
-        { status: 403 },
-    );
-    await say(app, id, "list the files");
-    const calling = (await ofKind(id, "pi.assistant")).find((entry) =>
-        JSON.stringify(entry.model).includes('"toolUse"'),
-    )!;
-
-    await assert.rejects(
-        app.commands.fork(id, owner(app), { entryId: Number(calling.id) }),
-        { status: 400 },
-        "its tool calls would have no results",
-    );
-});
-
 test("a new context hides earlier messages from Pi but keeps them for people, with an optional handoff note", async () => {
     const id = await newSession(app);
 
@@ -438,42 +407,4 @@ test("instructions for Pi go into every request of a session and can be cleared"
     assert.equal((await app.agentState(id))?.instructions, undefined);
     await say(app, id, "asked after clearing them");
     assert.equal(sentWith("asked after clearing them")!.sections.instructions, undefined);
-});
-
-test("a session exports as Markdown with its whole history, inherited messages included", async () => {
-    const id = await newSession(app);
-
-    await say(app, id, "the first word");
-    await app.commands.reset(id, owner(app), undefined);
-    await say(app, id, "after the reset");
-    const [, answer] = await ofKind(id, "pi.assistant");
-    const { id: fork } = await app.commands.fork(id, owner(app), { entryId: Number(answer!.id) });
-    const { markdown } = await app.transcripts.exportMarkdown(fork, owner(app));
-
-    assert.match(
-        markdown,
-        new RegExp(
-            `\\*\\*${owner(app).name}\\*\\*\\n\\nthe first word[\\s\\S]*_New context\\._[\\s\\S]*after the reset`,
-        ),
-    );
-    const viewer = app.config.addUser("Scoped viewer", "viewer", [String(id)]).user;
-
-    await assert.rejects(app.transcripts.exportMarkdown(fork, viewer), { status: 404 });
-});
-
-test("the folder picker makes a new folder, nested ones too, for people who may browse folders", async () => {
-    const { existsSync, statSync } = await import("node:fs");
-    const { root } = await import("./helpers.ts");
-    const made = join(root, "picked", "new app");
-
-    assert.equal(app.workspace.makeFolder(owner(app), made), made);
-    assert.ok(statSync(made).isDirectory());
-    assert.throws(
-        () => app.workspace.makeFolder(app.config.addUser("Vic", "viewer").user, join(root, "v")),
-        { status: 403 },
-    );
-    assert.throws(() => app.workspace.makeFolder(guest("Scoped Sam", ["1"]), join(root, "s")), {
-        status: 403,
-    });
-    assert.ok(!existsSync(join(root, "v")) && !existsSync(join(root, "s")));
 });

@@ -302,7 +302,7 @@ export class Memory {
     }
 
     #isOwner(userId: string | undefined): boolean {
-        return userId !== undefined && this.#app.config.userById(userId)?.role === "owner";
+        return userId !== undefined && this.#app.config.userById(userId) !== undefined;
     }
 
     /**
@@ -734,7 +734,7 @@ export class Memory {
         }
 
         app.requireSee(user, id);
-        const owner = user.role === "owner";
+        const owner = true;
         const project = pendingOnly ? undefined : await this.project(id, app.cwdOf(id));
         const applying = pendingOnly
             ? ordered(
@@ -779,8 +779,7 @@ export class Memory {
                               },
                           }
                         : {}),
-                    mine:
-                        !pendingOnly && user.role !== "viewer" && this.#mayChange(lesson, user.id),
+                    mine: !pendingOnly && this.#mayChange(lesson, user.id),
                     ...(lesson.proposal !== undefined && (owner || lesson.proposal.by === user.id)
                         ? {
                               proposal: {
@@ -803,7 +802,7 @@ export class Memory {
             project: project === undefined ? null : { name: project.name },
             lessons,
             owner,
-            canWrite: !pendingOnly && user.role !== "viewer",
+            canWrite: !pendingOnly,
             limits: {
                 project: MAX_PROJECT_LESSONS,
                 everywhere: MAX_EVERYWHERE_LESSONS,
@@ -822,7 +821,6 @@ export class Memory {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         return this.add(id, app.cwdOf(id), this.#person(user), {
             text: request.text,
@@ -849,7 +847,6 @@ export class Memory {
         }
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         return this.change(
             id,

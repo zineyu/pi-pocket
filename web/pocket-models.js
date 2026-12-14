@@ -67,7 +67,7 @@ export function subscribeModels(listener) {
 /** What the sheet draws from. */
 export const modelsState = () => ({ enabled, statuses, busy, errors, run, revision, refreshes });
 
-const owner = () => store.state.me?.role === "owner";
+const owner = () => store.state.me != null;
 
 /** "Downloading the model: 31 of 74 MB…" as `{ done, total, percent }`, or null. */
 export function downloadProgress(status) {

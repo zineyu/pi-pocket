@@ -8,21 +8,13 @@ One word for each thing. The extension docs and the policies use these words. Wh
 
 The person who runs Pi Pocket on their machine. The owner can do all things. Only the owner turns modules on and off. Code: the role `"owner"`.
 
-### guest
-
-A person whom the owner invited, who can steer sessions. A guest can see all sessions, or only the sessions to which they were invited. Code: the role `"guest"`.
-
-### viewer
-
-A person who can see sessions, but cannot steer them. Code: the role `"viewer"`.
-
 ### person
 
-Anyone who signs in to Pi Pocket: the owner, a guest, or a viewer. Code: `user`, as in `request.user`. Say "person" and "people", not "user".
+The owner: the one account that signs in to Pi Pocket. Code: `user`, as in `request.user`.
 
 ### steer
 
-To send messages to Pi in a session, and to stop Pi there. The owner and guests can steer. Code: the access `"steer"`.
+To send messages to Pi in a session, and to stop Pi there. The owner steers. Code: the access `"steer"`.
 
 ### the turn
 
@@ -30,7 +22,7 @@ When people take turns in a session, the person who has the turn is the only per
 
 ### the person Pi works for
 
-The person whose message started Pi's current work in a session. Pi acts for this person, with this person's rights. Code: `host.requesterOf`. To know this person's role, use `host.roleOf` with the id (since 0.27.0, experimental).
+The owner, whose message started Pi's current work in a session. Pi acts for the owner. Code: `host.requesterOf`.d (since 0.27.0, experimental).
 
 ## Sessions
 
@@ -323,4 +315,4 @@ A company or service that runs models, such as Anthropic or OpenAI. A person sig
 | chat, thread (for a session)  | session                                 |
 | client (for a browser module) | browser module                          |
 | toast                         | notice                                  |
-| user (for a person)           | person, or the owner, a guest, a viewer |
+| user (for a person)           | owner or person                          |

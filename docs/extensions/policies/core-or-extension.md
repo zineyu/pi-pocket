@@ -15,7 +15,7 @@ This page tells where a change goes: into Pi Pocket's core, or into an extension
 
 Ask these questions in this order. The first "yes" gives the answer.
 
-- **C1. Does it decide who may do what? Then it is core.** Sign-in, roles, invites, the sessions that a person can see, steering and turns, approvals, and the `access` checks of routes and commands are core.\
+- **C1. Does it decide who may do what? Then it is core.** Sign-in, invites, approvals, and the `access` checks of routes and commands stay in core.mmands are core.\
   _Reason:_ a check must be in one place. A module can forget a check, and the owner can turn a module off.
 - **C2. Does it change stored data that other parts read, or the rules for how data lasts? Then it is core.** The session list, the documents in `src/server/docs.ts`, replay after a restart, and the keys that make an action happen once are core.\
   _Reason:_ stored data lives longer than code. A format that changes with one module can break every session that has the data.

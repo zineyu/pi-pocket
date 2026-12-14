@@ -61,7 +61,7 @@ const VISUAL_LABELS = {
 
 /** What the overlay says without Hush: the owner sets it up in Pocket Models; anyone else asks the owner to. */
 const noHushMessage = () =>
-    store.state.me?.role === "owner"
+    store.state.me != null
         ? "Set up local dictation in Pocket Models to use Assistant mode."
         : "Ask the owner to set up local dictation in Pocket Models.";
 
@@ -148,7 +148,7 @@ function AssistantOverlay({ snap, leaving }) {
     const extRef = useRef(null);
     const retryRef = useRef(null);
     const pinned = useRef(true);
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
     const [entered, setEntered] = useState(() => motionLevel() === "reduced");
     const {
         phase,

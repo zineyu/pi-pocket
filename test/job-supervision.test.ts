@@ -99,11 +99,9 @@ async function worker(lead: ConversationId) {
 async function guardedFixture(t: TestContext) {
     const id = await newSession(app);
     const original = owner(app).id;
-    const guest = app.config.addUser("second requester", "guest", [String(id)]).user;
     const processes = Object.getPrototypeOf(taskProcesses()) as TaskProcesses;
     let requester: string | undefined = original;
 
-    t.after(() => app.config.removeUser(guest.id));
     t.mock.method(app.attribution, "requesterOf", () => requester);
     t.mock.method(processes, "unsupported", async () => undefined);
     t.mock.method(processes, "left", async () => []);
@@ -121,7 +119,7 @@ async function guardedFixture(t: TestContext) {
     return {
         id,
         change: () => {
-            requester = guest.id;
+            requester = "someone-else";
         },
         members,
         signal,
@@ -265,38 +263,6 @@ test("an explicit read sees archived workers with reports and notify off; a peer
     assert.equal(data.truncated, false);
     assert.equal(model.state.callCount, calls);
 });
-
-test("human reads follow the signed-in viewer; tool results require a live requester and the entire lead audience", async () => {
-    const lead = await newSession(app);
-    const child = await worker(lead);
-    const viewer = app.config.addUser("lead only", "viewer", [String(lead)]);
-
-    try {
-        await assert.rejects(readJobSupervision(app, lead), { status: 403 });
-        await say(app, lead, "hello");
-        assert.deepEqual((await readJobSupervision(app, lead)).current, []);
-        const hidden = await page(lead, viewer.token);
-
-        assert.equal(hidden.status, 200);
-        assert.doesNotMatch(await hidden.text(), new RegExp(child.address));
-        const authorized = await page(lead, app.config.ownerToken);
-
-        assert.equal(authorized.status, 200);
-        assert.equal(
-            ((await authorized.json()) as JobSupervision).current[0]?.worker,
-            child.address,
-        );
-        app.config.updateUser(viewer.user.id, { sessions: [String(lead), String(child.id)] });
-        assert.equal((await readJobSupervision(app, lead)).current[0]?.worker, child.address);
-        app.config.updateUser(viewer.user.id, { sessions: [String(child.id)] });
-        assert.equal((await page(lead, viewer.token)).status, 404);
-        app.config.removeUser(viewer.user.id);
-        await assert.rejects(readJobSupervision(app, lead, viewer.user), { status: 404 });
-    } finally {
-        app.config.removeUser(viewer.user.id);
-    }
-});
-
 test("running status does not confirm a live process without fresh evidence", async (t) => {
     const lead = await newSession(app);
     const at = app.now();
@@ -335,61 +301,6 @@ test("running status does not confirm a live process without fresh evidence", as
         ],
     );
 });
-
-test("a stale requester cannot finish a read after losing steering rights", async (t) => {
-    const lead = await newSession(app);
-    const guest = app.config.addUser("requester", "guest", [String(lead)]).user;
-
-    try {
-        const { submissionId } = await app.commands.submit(lead, guest, {
-            text: "hello",
-            requestId: crypto.randomUUID(),
-        });
-
-        await (await app.harness.submission(submissionId, context))!.wait(context);
-        const jobs = app.background.jobs.bind(app.background);
-
-        t.mock.method(app.background, "jobs", async (id: ConversationId) => {
-            const data = await jobs(id);
-
-            app.config.updateUser(guest.id, { role: "viewer" });
-
-            return data;
-        });
-        await assert.rejects(readJobSupervision(app, lead), { status: 403 });
-    } finally {
-        app.config.removeUser(guest.id);
-    }
-});
-
-test("discard worker results when the audience changes during a read", async (t) => {
-    const lead = await newSession(app);
-    const child = await worker(lead);
-    const viewer = app.config.addUser("limited", "viewer", [String(lead), String(child.id)]).user;
-
-    try {
-        await say(app, lead, "hello");
-        const jobs = app.background.jobs.bind(app.background);
-
-        t.mock.method(app.background, "jobs", async (id: ConversationId) => {
-            const result = await jobs(id);
-
-            if (id === child.id) {
-                app.config.updateUser(viewer.id, { sessions: [String(lead)] });
-            }
-
-            return result;
-        });
-        const data = await readJobSupervision(app, lead);
-
-        assert.deepEqual(data.current, []);
-        assert.deepEqual(data.failures, []);
-        assert.equal(data.truncated, false);
-    } finally {
-        app.config.removeUser(viewer.id);
-    }
-});
-
 test("page every authorized direct worker, including its retained failures, without scanning worker documents beyond the page", async (t) => {
     const lead = await newSession(app);
     const addresses: string[] = [];

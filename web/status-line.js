@@ -295,7 +295,7 @@ function ContextItem() {
     const model = view.agent?.model;
     const threshold = isPip ? undefined : thresholdOf(server, model);
     const canEditThreshold =
-        !isPip && me?.role === "owner" && Boolean(model) && (view.agent?.contextWindow ?? 0) > 0;
+        !isPip && me != null && Boolean(model) && (view.agent?.contextWindow ?? 0) > 0;
 
     const close = () => setOpen(false);
 

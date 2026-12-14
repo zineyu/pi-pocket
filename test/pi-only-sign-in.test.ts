@@ -182,9 +182,9 @@ test("the Providers sheet says why the Google AI Ultra sign-in is not offered", 
         await page.navigate(`${base}/login?token=${encodeURIComponent(app.config.ownerToken)}`);
         await until(
             async () =>
-                (await inPage<string | null>(
-                    `return JSON.stringify((await import("/store.js")).store.state.me?.role ?? null)`,
-                )) === "owner",
+                (await inPage<boolean>(
+                    `return JSON.stringify((await import("/store.js")).store.state.me != null)`,
+                )) === true,
             "the app",
             20_000,
         );

@@ -34,30 +34,14 @@ export function dataDir(): string {
     return process.env.PI_POCKET_DIR ?? join(homedir(), ".pi-pocket");
 }
 
-/** owner: everything. guest: steers Pi (which can run commands here). viewer: reads, chats, and reacts, never steers. */
-export type Role = "owner" | "guest" | "viewer";
-
 export interface User {
     id: string;
     name: string;
-    role: Role;
-    /** sha256 of the user's login token; the token itself is only kept for the owner. */
+    /** sha256 of the owner's login token; the token itself is only kept in `ownerToken`. */
     tokenHash: string;
     /** Changes when sign-out cannot persist revocation in the push store. */
     pushGeneration?: string;
     createdAt: number;
-    lastSeen?: number;
-    /** Conversation ids of the only sessions this person may open; absent means every session. */
-    sessions?: string[];
-    /**
-     * The Cloudflare quick tunnel host (`abc-def.trycloudflare.com`) this person's device signed in through. Its sign-in
-     * cookie works only there, and each tunnel gets a new address, so they are removed once that tunnel is gone.
-     */
-    tunnel?: string;
-    /** The most Pi may spend for this person, in dollars; never for the owner. */
-    budget?: number;
-    /** When their profile picture was set; absent means they have none. */
-    avatar?: number;
 }
 
 /** Who is signed in, as `hello` says it to a tab, and as the app page carries it (`serveApp`). */
@@ -65,20 +49,13 @@ export function helloUser(user: User) {
     return {
         id: user.id,
         name: user.name,
-        role: user.role,
-        ...(user.sessions === undefined ? {} : { sessions: user.sessions.map(Number) }),
     };
 }
 
 /** An invite not yet used, kept by its code's sha256 (the code itself is only shown to whoever made it). */
 export interface StoredInvite {
     codeHash: string;
-    role: Role;
-    /** The one session it is for; absent means every session. Never set for an owner invite. */
-    session?: string;
     expiresAt: number;
-    /** Who made it: it works only while they may still invite. */
-    createdBy: string;
 }
 
 /** The theme (a theme folder's id, or "pocket") and the colors ("desktop", a palette's id, or a folder's) a browser
@@ -115,7 +92,7 @@ interface PocketConfig {
     version: 1;
     /** Printed in the login URL at every start. Keep this file private. */
     ownerToken: string;
-    users: User[];
+    owner: User;
     /** Invites not yet used: kept here so one that lasts a day or a week outlives a restart. */
     invites?: StoredInvite[];
     lastModel?: ModelChoice;
@@ -127,8 +104,6 @@ interface PocketConfig {
     disabledExtensions?: string[];
     /** Extension modules enabled at profile creation or by the owner; overrides the loader's legacy defaults. */
     enabledExtensions?: string[];
-    /** "others": a guest cannot allow a risky call that their own message led to. Absent: anyone who can steer may. */
-    approvals?: ApprovalRule;
     /** The tokens of context above which PiP compacts itself once idle; 0: only as sessions do. Absent: the default. */
     pipCompactAt?: number;
     /** Optional per-model auto-compaction thresholds for ordinary sessions (`provider/modelId` → tokens). */
@@ -160,9 +135,6 @@ interface PocketConfig {
 /** The hours a run waits for a model's limit to clear, until the owner says otherwise. */
 export const DEFAULT_LIMIT_WAIT_HOURS = 6;
 
-/** Who may allow a risky tool call: anyone who can steer, or (for guests) only someone other than who asked. */
-export type ApprovalRule = "anyone" | "others";
-
 function newToken(): string {
     return randomBytes(24).toString("base64url");
 }
@@ -178,8 +150,80 @@ function sameHash(a: string, b: string): boolean {
     return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/** The most invites one person keeps live at once. */
+/** The most invites kept live at once. */
 export const MAX_INVITES = 50;
+
+/** The old multi-person shape, read once and collapsed to its owner. */
+interface LegacyConfig extends Partial<PocketConfig> {
+    users?: unknown[];
+    approvals?: unknown;
+}
+
+function legacyOwner(raw: LegacyConfig): { owner: User } {
+    const users = Array.isArray(raw.users) ? raw.users : [];
+    const pick =
+        users.find((each) => (each as { role?: unknown } | null)?.role === "owner") ?? users[0];
+    const candidate = pick as Partial<User> | undefined;
+
+    if (
+        candidate !== undefined &&
+        typeof candidate.id === "string" &&
+        typeof candidate.name === "string" &&
+        typeof candidate.tokenHash === "string"
+    ) {
+        return {
+            owner: {
+                id: candidate.id,
+                name: candidate.name,
+                tokenHash: candidate.tokenHash,
+                ...(typeof candidate.pushGeneration === "string"
+                    ? { pushGeneration: candidate.pushGeneration }
+                    : {}),
+                createdAt: typeof candidate.createdAt === "number" ? candidate.createdAt : Date.now(),
+            },
+        };
+    }
+
+    const ownerToken =
+        typeof raw.ownerToken === "string" && raw.ownerToken !== "" ? raw.ownerToken : newToken();
+
+    return {
+        owner: {
+            id: randomUUID(),
+            name: "Owner",
+            tokenHash: hashToken(ownerToken),
+            createdAt: Date.now(),
+        },
+    };
+}
+
+function legacyInvites(raw: LegacyConfig): { invites?: StoredInvite[]; changed: boolean } {
+    if (!Array.isArray(raw.invites)) {
+        return { changed: false };
+    }
+
+    const invites: StoredInvite[] = [];
+    let changed = false;
+
+    for (const item of raw.invites) {
+        const invite = item as Partial<StoredInvite> & { role?: unknown; session?: unknown };
+
+        if (
+            (invite.role === undefined || invite.role === "owner") &&
+            invite.session === undefined &&
+            typeof invite.codeHash === "string" &&
+            typeof invite.expiresAt === "number"
+        ) {
+            invites.push({ codeHash: invite.codeHash, expiresAt: invite.expiresAt });
+        }
+
+        if (Object.keys(invite).length !== 2 || invite.role !== undefined) {
+            changed = true;
+        }
+    }
+
+    return { ...(invites.length === 0 ? {} : { invites }), changed };
+}
 
 /** `config.json` in the data directory, written atomically with mode 0600. */
 export class ConfigStore {
@@ -191,7 +235,26 @@ export class ConfigStore {
         this.file = join(directory, "config.json");
 
         if (existsSync(this.file)) {
-            this.#config = JSON.parse(readFileSync(this.file, "utf8")) as PocketConfig;
+            const raw = JSON.parse(readFileSync(this.file, "utf8")) as LegacyConfig;
+            let migrated = raw.owner === undefined || raw.users !== undefined || "approvals" in raw;
+            const owner = raw.owner ?? legacyOwner(raw).owner;
+            const invites = legacyInvites(raw);
+
+            migrated ||= invites.changed;
+
+            const { users: _users, approvals: _approvals, ...rest } = raw;
+
+            this.#config = {
+                ...rest,
+                version: raw.version ?? 1,
+                ownerToken: raw.ownerToken ?? newToken(),
+                owner,
+                ...(invites.invites === undefined ? {} : { invites: invites.invites }),
+            };
+
+            if (migrated) {
+                this.save();
+            }
         } else {
             const ownerToken = newToken();
 
@@ -205,15 +268,12 @@ export class ConfigStore {
                     "relay-triage.ts",
                     "run-outcomes.ts",
                 ],
-                users: [
-                    {
-                        id: randomUUID(),
-                        name: "Owner",
-                        role: "owner",
-                        tokenHash: hashToken(ownerToken),
-                        createdAt: Date.now(),
-                    },
-                ],
+                owner: {
+                    id: randomUUID(),
+                    name: "Owner",
+                    tokenHash: hashToken(ownerToken),
+                    createdAt: Date.now(),
+                },
             };
             this.save();
         }
@@ -223,8 +283,8 @@ export class ConfigStore {
         return this.#config.ownerToken;
     }
 
-    get users(): readonly User[] {
-        return this.#config.users;
+    get owner(): User {
+        return this.#config.owner;
     }
 
     get lastModel(): ModelChoice | undefined {
@@ -415,20 +475,6 @@ export class ConfigStore {
         this.save();
     }
 
-    get approvalRule(): ApprovalRule {
-        return this.#config.approvals ?? "anyone";
-    }
-
-    set approvalRule(rule: ApprovalRule) {
-        if (rule === "anyone") {
-            delete this.#config.approvals;
-        } else {
-            this.#config.approvals = rule;
-        }
-
-        this.save();
-    }
-
     /** Opt-in automatic cleanup of clean, idle, Pocket-owned archived worktrees. Fails closed to disabled. */
     get worktreeAutoCleanup(): WorktreeAutoCleanupConfig {
         const raw = this.#config.worktreeAutoCleanup;
@@ -516,11 +562,11 @@ export class ConfigStore {
     userByToken(token: string): User | undefined {
         const hash = hashToken(token);
 
-        return this.#config.users.find((user) => sameHash(user.tokenHash, hash));
+        return sameHash(this.#config.owner.tokenHash, hash) ? this.#config.owner : undefined;
     }
 
     userById(id: string): User | undefined {
-        return this.#config.users.find((user) => user.id === id);
+        return this.#config.owner.id === id ? this.#config.owner : undefined;
     }
 
     pushCredential(id: string): string | undefined {
@@ -549,92 +595,18 @@ export class ConfigStore {
         }
     }
 
-    addUser(name: string, role: Role, sessions?: string[]): { user: User; token: string } {
-        const token = newToken();
-        const user: User = {
-            id: randomUUID(),
-            name,
-            role,
-            tokenHash: hashToken(token),
-            createdAt: Date.now(),
-            ...(sessions === undefined ? {} : { sessions: [...sessions] }),
-        };
-
-        this.#config.users.push(user);
-        this.save();
-
-        return { user, token };
-    }
-
-    updateUser(
-        id: string,
-        patch: Partial<
-            Pick<User, "name" | "lastSeen" | "role" | "sessions" | "tunnel" | "budget" | "avatar">
-        >,
-    ): void {
-        const user = this.userById(id);
-
-        if (user === undefined) {
-            return;
-        }
-
-        // The owner stays the owner, and nobody else becomes one.
-        if (patch.role !== undefined && (user.role === "owner" || patch.role === "owner")) {
-            delete patch.role;
-        }
-
-        if ("sessions" in patch && user.role === "owner") {
-            delete patch.sessions;
-        }
-
-        if ("budget" in patch && user.role === "owner") {
-            delete patch.budget;
-        }
-
-        Object.assign(user, patch);
-
-        if (user.sessions === undefined) {
-            delete user.sessions;
-        }
-
-        if (user.budget === undefined) {
-            delete user.budget;
-        }
-
-        if (user.avatar === undefined) {
-            delete user.avatar;
-        }
-
+    setName(name: string): void {
+        this.#config.owner.name = name;
         this.save();
     }
 
-    /** Remove someone (never the owner), and the invites they made, which could no longer be used. */
-    removeUser(id: string): void {
-        this.#config.users = this.#config.users.filter(
-            (user) => user.id !== id || user.role === "owner",
-        );
-
-        if (!this.#config.users.some((user) => user.id === id)) {
-            this.#config.invites = this.#config.invites?.filter(
-                (invite) => invite.createdBy !== id,
-            );
-        }
-
-        this.save();
-    }
-
-    /** Keep a new invite. A person keeps at most `MAX_INVITES` live: beyond that, their oldest ends. */
-    addInvite(code: string, invite: Omit<StoredInvite, "codeHash">): void {
+    /** Keep a new invite. At most `MAX_INVITES` live at once: beyond that, the oldest end. */
+    addInvite(code: string, expiresAt: number): void {
         this.#pruneInvites();
-        const theirs = (this.#config.invites ?? []).filter(
-            (each) => each.createdBy === invite.createdBy,
-        );
-        const ending = new Set(theirs.slice(0, Math.max(0, theirs.length - MAX_INVITES + 1)));
+        const live = this.#config.invites ?? [];
+        const kept = live.slice(Math.max(0, live.length - MAX_INVITES + 1));
 
-        this.#config.invites = [
-            ...(this.#config.invites ?? []).filter((each) => !ending.has(each)),
-            { codeHash: hashToken(code), ...invite },
-        ];
+        this.#config.invites = [...kept, { codeHash: hashToken(code), expiresAt }];
         this.save();
     }
 
@@ -678,15 +650,8 @@ export class ConfigStore {
         const token = newToken();
 
         this.#config.ownerToken = token;
-        const owner = this.#config.users.find((user) => user.role === "owner");
-
-        if (owner !== undefined) {
-            owner.tokenHash = hashToken(token);
-        }
-
-        if (this.#config.invites !== undefined) {
-            this.#config.invites = this.#config.invites.filter((invite) => invite.role !== "owner");
-        }
+        this.#config.owner.tokenHash = hashToken(token);
+        delete this.#config.invites;
 
         this.save();
 

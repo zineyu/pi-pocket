@@ -76,7 +76,7 @@ function ask(id: ConversationId, subject: string, createdAt: number, extra = {})
     return request.id;
 }
 
-const row = (id: ConversationId) => app.sessions(owner(app)).find((each) => each.id === id)!;
+const row = (id: ConversationId) => app.sessions().find((each) => each.id === id)!;
 
 test("a session that waits carries its oldest call, and how many wait", async () => {
     const id = await newSession(app);
@@ -163,7 +163,7 @@ test("a finished subagent hidden from its bar stays hidden until it does somethi
     const child = await record();
     const newest = Math.max(child.askedAt ?? 0, child.answeredAt ?? 0);
     const flaky = () =>
-        app.subagents(owner(app)).find((each) => each.name === "flaky" && each.id === Number(id))!;
+        app.subagents().find((each) => each.name === "flaky" && each.id === Number(id))!;
 
     // What was seen is older than what it did: not hidden.
     assert.deepEqual(

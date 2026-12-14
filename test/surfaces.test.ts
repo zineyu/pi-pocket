@@ -5,7 +5,6 @@ import {
     type App,
     cleanUp,
     context,
-    fakeTab,
     lastText,
     loadTools,
     newSession,
@@ -14,7 +13,6 @@ import {
     root,
     scriptedModel,
     until,
-    work,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -329,34 +327,6 @@ test("a person's action is checked: an unbound path and a value that does not fi
     assert.equal((await act(me(), id, sid, { pv: card.pv })).status, 400);
     assert.equal((await act(me(), id, "s99", { pv: 1, set: { "/note": "x" } })).status, 404);
 });
-
-test("who may act: a viewer and a guest are refused on an owner card; steer opens it to guests and invited guests; a stranger's session is hidden", async () => {
-    const { id, card } = await show(cleanup);
-    const steer = await show({ ...cleanup, title: "Steer", who: "steer" });
-    const guest = app.config.addUser("Riley", "guest");
-    const viewer = app.config.addUser("Vera", "viewer");
-    const invited = app.config.addUser("Ines", "guest", [String(steer.id)]);
-    const elsewhere = app.config.addUser("Sam", "guest", [String(id)]);
-    const set = (token: string, on: { id: ConversationId; card: Surface }) =>
-        act(token, on.id, on.card.id, { pv: on.card.pv, set: { "/note": "hi" } });
-
-    assert.equal((await set(viewer.token, { id, card })).status, 403);
-    assert.equal(
-        (await set(guest.token, { id, card })).status,
-        403,
-        "a guest on an owner-only card",
-    );
-    assert.equal((await set(viewer.token, steer)).status, 403, "a viewer on a steer card");
-    assert.equal((await set(guest.token, steer)).status, 200);
-    assert.equal((await set(invited.token, steer)).status, 200, "a guest invited to that session");
-    assert.equal((await set(elsewhere.token, steer)).status, 404, "a session not shared with them");
-    assert.equal((await set(me(), { id, card })).status, 200);
-
-    const anyone = await show({ ...cleanup, title: "Anyone", who: "anyone" });
-
-    assert.equal((await set(viewer.token, anyone)).status, 200, "a viewer on an anyone card");
-});
-
 test("a stale pv is refused, and a second resolving action is too", async () => {
     const { id, card } = await show(cleanup);
 
@@ -514,29 +484,6 @@ test("expressions: sum, pick, bytes, formatString, and the limit on depth", () =
 
     assert.match(String(checkExpr(deep)), /too deep/);
 });
-
-test("a tab gets each surface projected for its person, with no task or wait key", async () => {
-    const { id, card } = await show({ ...cleanup, title: "Projected", who: "steer" });
-    const guest = app.config.addUser("Gil", "guest");
-    const tabs = [fakeTab(id, owner(app)), fakeTab(id, guest.user)];
-
-    for (const tab of tabs) {
-        await app.attach(tab.client);
-    }
-
-    await until(() => tabs.every((tab) => tab.field("surfaces") !== undefined), "the views");
-
-    for (const tab of tabs) {
-        const shown = (tab.field("surfaces") as Record<string, Record<string, unknown>>)[card.id]!;
-
-        assert.equal(shown.waiting, true);
-        assert.equal("taskId" in shown || "wait" in shown, false);
-        assert.deepEqual(Object.keys(shown.can as object).includes("delete"), true);
-    }
-
-    assert.equal(work.length > 0, true);
-});
-
 test("plan mode lets a card be shown, as it does a question", () => {
     assert.equal(blockedInPlanMode("ui", { action: "show", title: "x" }), undefined);
 });
@@ -676,7 +623,7 @@ test("surface client model helpers (web/surfaces-model.js)", async () => {
     assert.equal(model.controlState(makeSurface(), "go").enabled, true);
     assert.deepEqual(model.controlState(makeSurface(), "tick"), {
         enabled: false,
-        why: "Only Maria and the owner can use this",
+        why: "Only the owner can use this",
     });
     assert.equal(model.controlState(makeSurface(), "none").enabled, false);
     assert.equal(

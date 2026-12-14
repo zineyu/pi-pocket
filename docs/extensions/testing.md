@@ -71,15 +71,15 @@ The test copies the module into a temporary data folder, turns it on as the owne
 Pi Pocket's own tests show more:
 
 - `test/docs-examples.test.ts` loads the examples of these docs as drop-ins, and uses them.
-- `test/extension-commands.test.ts` runs a module's commands as different people, across a restart and a reload.
-- `test/extension-web.test.ts` calls routes over HTTP as different people.
+- `test/extension-commands.test.ts` runs a module's commands across a restart and a reload.
+- `test/extension-web.test.ts` calls routes over HTTP.
 - `test/extension-ui.test.ts` loads the app in a real Chromium, and uses a module's rail button and page.
 
 ## Check it on a copy
 
 A copy of Pi Pocket runs your code on a temporary data folder, with a scripted model that answers "echo: …". Use it to check routes, browser modules, and commands. The scripted model does not call your tools: use a test for them.
 
-1. In Pi Pocket's folder, start a copy: `node test/serve.ts`. It prints its data folder, and sign-in links for an owner and a guest.
+1. In Pi Pocket's folder, start a copy: `node test/serve.ts`. It prints its data folder and the owner's sign-in link.
 2. Copy your module into `extensions/` in the copy's `data/` folder.
 3. Open the owner's link, and turn on the module in Menu → Extensions.
 4. Keep the browser's console open, and use what the module adds.

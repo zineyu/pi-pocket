@@ -5,7 +5,7 @@ import { actions, attempt, closeSheet, navigate, notify, openSheet, store } from
 import { DESKTOP, html, Icon, Loader, Sheet, shortPath, timeAgo } from "../ui.js";
 
 /** Only the owner: Pi's sessions are the owner's files. */
-export const piSessionsAvailable = () => store.state.me?.role === "owner";
+export const piSessionsAvailable = () => store.state.me != null;
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 

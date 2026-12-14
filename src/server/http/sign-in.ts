@@ -20,7 +20,7 @@ function page(title: string, body: string): string {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>${escapeHtml(title)}</title><link rel="stylesheet" href="/style.css"></head><body class="plain-page"><main class="plain">${body}</main></body></html>`;
 }
 
-/** `/login`: sign this browser in with a token from a link, after asking when it would switch accounts. */
+/** `/login`: sign this browser in with a token from a link. */
 export async function login(
     auth: Auth,
     request: IncomingMessage,
@@ -49,28 +49,10 @@ export async function login(
             page(
                 "Pi Pocket",
                 once === null
-                    ? `<h1>Link expired</h1><p>That login link is not valid. Use the link Pi Pocket prints when it starts, or ask someone signed in for a new invite.</p><p><a href="/">Back to sign in</a></p>`
+                    ? `<h1>Link expired</h1><p>That login link is not valid. Use the link Pi Pocket prints when it starts, or ask the owner for a new invite.</p><p><a href="/">Back to sign in</a></p>`
                     : `<h1>Link expired</h1><p>This one-time sign-in link was used already, or it is more than a minute old. Open Pi Pocket again from its icon in the menu bar or the notification area.</p><p><a href="/">Back to sign in</a></p>`,
             ),
             "text/html; charset=utf-8",
-        );
-    }
-
-    const current = auth.user(request);
-
-    // The question below would put the token in the page. A one-time link is the owner's own app window, which signs in
-    // as the owner, so it switches without asking.
-    if (!posted && once === null && current !== undefined && current.id !== signingIn.id) {
-        // Signed in as someone else: switching takes a tap, so a link on another site cannot do it unnoticed.
-        return send(
-            response,
-            200,
-            page(
-                "Switch account? · Pi Pocket",
-                `<h1>Switch account?</h1><p>This browser is signed in as ${escapeHtml(current.name)}. The link you opened signs it in as ${escapeHtml(signingIn.name)} instead.</p><form method="post" action="/login"><input type="hidden" name="token" value="${escapeHtml(token)}"><input type="hidden" name="next" value="${escapeHtml(next)}"><button type="submit">Sign in as ${escapeHtml(signingIn.name)}</button></form><p><a href="/">Stay signed in as ${escapeHtml(current.name)}</a></p>`,
-            ),
-            "text/html; charset=utf-8",
-            { "referrer-policy": "no-referrer" },
         );
     }
 
@@ -118,9 +100,7 @@ export async function join(
         return;
     }
 
-    const grant = auth.invite(code);
-
-    if (grant === undefined) {
+    if (!auth.inviteValid(code)) {
         return send(
             response,
             410,
@@ -132,19 +112,12 @@ export async function join(
         );
     }
 
-    const current = auth.user(request);
-    // Signed in as someone else: say so, as switching accounts does.
-    const switching =
-        current !== undefined && current.role !== "owner"
-            ? `<p>This browser is signed in as ${escapeHtml(current.name)}. It will change to the owner.</p>`
-            : "";
-
     return send(
         response,
         200,
         page(
             "Sign in as owner · Pi Pocket",
-            `<h1>Sign in as owner</h1><p>This device will sign in as you, the owner. It gets full control of Pi Pocket and of this machine.</p>${switching}<form method="post"><button type="submit">Sign in as owner</button></form>`,
+            `<h1>Sign in as owner</h1><p>This device will sign in as you, the owner. It gets full control of Pi Pocket and of this machine.</p><form method="post"><button type="submit">Sign in as owner</button></form>`,
         ),
         "text/html; charset=utf-8",
         { "referrer-policy": "no-referrer" },

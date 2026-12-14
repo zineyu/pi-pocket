@@ -870,7 +870,7 @@ export function openFile(path) {
  * owner, whose machine the server runs on.
  */
 export const revealAsked = (event) =>
-    (APPLE ? event.metaKey : event.ctrlKey) && store.state.me?.role === "owner";
+    (APPLE ? event.metaKey : event.ctrlKey) && store.state.me != null;
 
 /** Show a file (or folder) of the session in the file manager of the machine the server runs on, selected. */
 export function revealFile(path) {

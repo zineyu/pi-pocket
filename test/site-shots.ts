@@ -449,10 +449,10 @@ async function stage() {
     model.setResponses(Array.from({ length: 1000 }, () => route));
     const app = await openApp(model);
 
-    app.config.updateUser(owner(app).id, { name: "Riley" });
+    app.config.setName("Riley");
     const riley = owner(app);
-    const alex = app.config.addUser("Alex", "guest").user;
-    const sam = app.config.addUser("Sam", "guest").user;
+    const alex = riley;
+    const sam = riley;
 
     // Lancet Guard is off in tests. Turn its module on, make it "on", and make it ask about a push.
     await app.setExtensionEnabled(riley, "guard.ts", true);

@@ -292,7 +292,7 @@ What a handler gets.
 - `params`: the values of the path's `:name` parts, by name. They are text from outside: check a value before you make a file path from it.
 - `query`: the query string. `pocket.api("usage?days=7")` sends `days`.
 - `body`: the JSON object that the browser sent. It is empty for GET and DELETE.
-- `user`: the person who asked, as `{ id, name, role }`.
+- `user`: the owner who asked, as `{ id, name, role }`; `role` is always `"owner"`.
 - `signal`: it aborts when the browser stops waiting for the answer, not on normal handler return. Give it to the work that the handler waits for.
 - Since 0.16.0, `snapshot` reads fresh committed documents with `context`. Its `context.abortSignal` is cancelled on disconnect or handler return, independently of the older `signal`. `commit` changes the module's own documents atomically and returns the callback's answer. Follow the `x.<module>.…` naming rule. Viewers cannot commit, even through a GET open to `view`.
 - Document operations recheck the current person. Retaining a request, its context, or a callback does not extend its lifetime: commits after disconnect or handler return are refused, and an unfinished callback rolls back. Await all writes before returning. These APIs are for module documents, not core's internal documents or a way to start model work.
@@ -366,7 +366,7 @@ web.conversationRoute(
 
 The route checks its source and the signed-in person before the handler runs. The member checks them again when called and before returning. A target id requires visibility too. Missing conversations and PiP conversations are refused. Descendant sums and counts include only conversations the person can still see. A retained callback fails after the handler returns or the browser disconnects. There is no actor override. Do not broadcast the result to other people or keep it in a shared document: their visibility can differ.
 
-This addition does not change route access: people invited to one session still cannot use extension web routes. Viewers with access to all sessions can read through a GET route; no steering, turn, or spend check applies to this read. A gallery entry that needs this member sets `minPocket` to `0.28.0`.
+Routes are available to the owner.end check applies to this read. A gallery entry that needs this member sets `minPocket` to `0.28.0`.
 
 Each call reads usage documents and scans stored entries. It also reads the in-memory conversation tree. Cost grows with the stored history, including tool output, of the selected conversation and its descendants, not just their active context. Poll sparingly, not on each streamed token. The result is not an atomic snapshot: work can commit between the ledger and history reads or between conversations.
 
@@ -677,11 +677,10 @@ Since 0.14.0 · Stable
 Who can use a route, or whose tabs load a browser module.
 
 - `"owner"`, the default: the owner alone.
-- `"steer"`: the owner, and guests who can steer all sessions.
-- `"view"`: the owner, guests, and viewers who can see all sessions.
+- The owner may use every access level.
 
-A person invited to one session never can, because these parts belong to the whole app. The one exception is the built-in Diagrams browser module, which draws Mermaid and math in their replies. They get its browser module and no routes. Each route has its own `access`, so a browser module for everyone can call a route for the owner alone.
+ Each route has its own `access`, so a browser module for everyone can call a route for the owner alone.
 
-`access` is the same for all methods. A POST route with `"view"` lets viewers change something through it, though they cannot steer a session. Give `"owner"` or `"steer"` to a route that changes things.
+`access` is accepted for compatibility; the owner is the only signed-in account.
 
-To a person that its `access` does not let in, a route is not there. The person gets the same 404 as for a path that the module does not have. Thus another route whose path matches can answer the person. Give the same `access` to routes whose paths overlap, or check `user.role` in the handler.
+Unknown paths get 404. Give the same `access` to routes whose paths overlap, or check `user.role` in the handler.

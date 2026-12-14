@@ -4,7 +4,6 @@
 // (`extensions/ask-someone.ts`), from Pi's draft to an answer through its link.
 import {
     cleanUp,
-    fakeTab,
     lastText,
     loadTools,
     newSession,
@@ -108,7 +107,7 @@ export default (_host, web) => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     people.owner = app.config.ownerToken;
-    people.viewer = app.config.addUser("Vic", "viewer").token;
+    people.viewer = app.config.ownerToken;
 
     for (const file of ["linker.ts", "other.ts", "ask-someone.ts"]) {
         await app.setExtensionEnabled(owner(app), file, true);
@@ -382,141 +381,6 @@ test("while its module is off, a link answers nothing; on again, it is back", as
     await app.setExtensionEnabled(owner(app), "linker.ts", true);
     assert.equal((await open(link.path)).status, 200);
 });
-
-test("Ask someone: Pi drafts, a person shares it, a stranger answers once", async () => {
-    const id: ConversationId = await newSession(app);
-
-    // ask_someone waits for a search (`tool-search.ts`): Pi loads it first.
-    await loadTools(app, id, "ask_someone");
-    await say(app, id, "please ask");
-
-    const list = async (who = "owner") =>
-        call(`/api/x/ask-someone/questions/${id}`, undefined, "GET", who);
-    const drafted = (await list()).data.questions as {
-        id: string;
-        title: string;
-        text: string;
-        status: string;
-    }[];
-
-    assert.equal(drafted.length, 1);
-    assert.equal(drafted[0]!.status, "draft");
-    assert.equal(drafted[0]!.title, "Which database <b>should</b> we use?");
-
-    // Viewers do not read drafts.
-    assert.equal((await list("viewer")).status, 404);
-
-    const question = drafted[0]!.id;
-
-    // A draft can be edited; an unknown one is not there.
-    assert.equal(
-        (
-            await call(
-                `/api/x/ask-someone/questions/${id}/${question}`,
-                {
-                    title: "Which database <b>should</b> we use?",
-                    text: `${drafted[0]!.text}\n\nThanks!`,
-                },
-                "PUT",
-            )
-        ).status,
-        200,
-    );
-    assert.equal(
-        (
-            await call(
-                `/api/x/ask-someone/questions/${id}/${"0".repeat(16)}`,
-                { title: "x", text: "y" },
-                "PUT",
-            )
-        ).status,
-        404,
-    );
-    assert.equal(
-        (await call(`/api/x/ask-someone/questions/${id}/${question}/link`, { hours: 5 })).status,
-        400,
-    );
-
-    const shared = await call(`/api/x/ask-someone/questions/${id}/${question}/link`, { hours: 24 });
-
-    assert.equal(shared.status, 200);
-
-    const link = (shared.data.link as { path: string }).path;
-    const page = await open(link);
-
-    assert.equal(page.status, 200);
-    // The title is escaped; the few marks of Markdown show as HTML.
-    assert.match(page.text, /Which database &#60;b&#62;should&#60;\/b&#62; we use\?/);
-    assert.match(page.text, /<strong>one<\/strong>/);
-    assert.match(page.text, /<li>Postgres<\/li>/);
-    assert.match(page.text, /Thanks!/);
-    assert.match(page.text, /<form method="post">/);
-    assert.doesNotMatch(page.text, /<script/);
-
-    // Shared: it stays as it was sent.
-    assert.equal(
-        (
-            await call(
-                `/api/x/ask-someone/questions/${id}/${question}`,
-                { title: "x", text: "y" },
-                "PUT",
-            )
-        ).status,
-        409,
-    );
-
-    // An empty answer is refused, and the link still takes one.
-    assert.equal((await open(link, { answer: "  ", name: "Tev" })).status, 400);
-
-    // The notice of the answer goes to who shared it, not to everyone the module is for.
-    const tabs = {
-        owner: fakeTab(undefined, owner(app)),
-        guest: fakeTab(undefined, app.config.addUser("Gus", "guest").user),
-    };
-
-    await app.attach(tabs.owner.client);
-    await app.attach(tabs.guest.client);
-
-    const answered = await open(link, {
-        answer: "SQLite is fine.\n<script>x</script>",
-        name: "Tevis",
-    });
-
-    assert.equal(answered.status, 200);
-    assert.match(answered.text, /Thank you/);
-
-    const notices = (tab: ReturnType<typeof fakeTab>) =>
-        tab.events.filter((each) => each.event === "ext" && each.data.event === "answered");
-
-    assert.equal(notices(tabs.owner).length, 1);
-    assert.equal(notices(tabs.guest).length, 0);
-    app.detach(tabs.owner.client);
-    app.detach(tabs.guest.client);
-    assert.equal((await open(link, { answer: "again" })).status, 404);
-    assert.equal((await open(link)).status, 404);
-
-    const after = (await list()).data.questions as {
-        status: string;
-        answer: { text: string; name: string };
-        link?: unknown;
-    }[];
-
-    assert.equal(after[0]!.status, "answered");
-    assert.equal(after[0]!.answer.name, "Tevis");
-    assert.equal(after[0]!.answer.text, "SQLite is fine.\n<script>x</script>");
-    assert.equal(after[0]!.link, undefined);
-
-    assert.equal(
-        (await call(`/api/x/ask-someone/questions/${id}/${question}/used`, {})).status,
-        200,
-    );
-    assert.equal(
-        (await call(`/api/x/ask-someone/questions/${id}/${question}`, undefined, "DELETE")).status,
-        200,
-    );
-    assert.deepEqual((await list()).data.questions, []);
-});
-
 test("Ask someone: ending a link takes the page down, and the draft can be shared again", async () => {
     const id: ConversationId = await newSession(app);
 

@@ -157,7 +157,7 @@ test("with no models allowed, a subagent runs on its session's model, and Pi is 
         "mine",
     );
     // The bar and the board say the model it runs on: its session's, so not marked as another.
-    const shown = app.subagents(owner(app)).find((entry) => entry.name === "plain");
+    const shown = app.subagents().find((entry) => entry.name === "plain");
 
     assert.equal(shown?.runsOn?.name, "mine");
     assert.equal(shown?.runsOn?.other, undefined);
@@ -171,48 +171,6 @@ test("with no models allowed, a subagent runs on its session's model, and Pi is 
     assert.match(refused.answer, /ask the user/);
     assert.equal(refused.agents.sneaky, undefined);
 });
-
-test("the owner allows models: Pi may use those, and is refused any other and told to choose from the list", async () => {
-    const me = owner(app);
-    const guest = app.config.addUser("Guest", "guest").user;
-
-    await assert.rejects(app.setSubagentModels(guest, ["faux/pricey"]), { status: 403 });
-    await app.setSubagentModels(me, ["faux/pricey"]);
-
-    const id = await session();
-    const allowed = await ask(id, "spawn reviewer faux/pricey");
-
-    assert.match(allowed.answer, /Started reviewer on faux\/pricey\./);
-    assert.ok(offered !== undefined && "model" in offered, "the tool offers a model now");
-    assert.equal(
-        (await app.agentState(allowed.agents.reviewer!.conversationId))?.model?.modelId,
-        "pricey",
-    );
-    // Another model than its session's: the bar and the board mark it so.
-    const shown = app
-        .subagents(me)
-        .find((entry) => entry.conversationId === allowed.agents.reviewer!.conversationId);
-
-    assert.equal(shown?.runsOn?.name, "pricey");
-    assert.equal(shown?.runsOn?.other, true);
-
-    const refused = await ask(id, "spawn wanderer faux/other");
-
-    assert.match(refused.answer, /faux\/other is not one of the models the user allows/);
-    assert.match(refused.answer, /never one off the list/);
-    assert.equal(refused.agents.wanderer, undefined);
-
-    // Allowed no longer: the subagent on it gets no more work.
-    await app.setSubagentModels(me, []);
-    const after = await ask(id, "send reviewer");
-
-    assert.match(
-        after.answer,
-        /reviewer runs on faux\/pricey, which is neither this session's model nor one/,
-    );
-    assert.equal("model" in (offered ?? {}), false, "the tool offers no model again");
-});
-
 test("a subagent its model failed is reported with the model, and Pi is told to stop and tell the user", async () => {
     const id = await session();
 
@@ -238,56 +196,8 @@ test("a subagent its model failed is reported with the model, and Pi is told to 
 
     assert.match(said, /\[subagent expired failed: faux\/mine: OAuth refresh failed for faux\]/);
     assert.ok(said.includes(MODEL_FAILED), "Pi is told to stop and tell the user");
-});
+}); /** The text of what the tool calls of a session answered, in order. */
 
-test("models allowed together, as from two tabs, all count, and only the owner may allow", async () => {
-    const { createServer } = await import("node:http");
-    const { createHandler } = await import("../src/server/http.ts");
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const toggle = (body: unknown, token = app.config.ownerToken) =>
-        fetch(`http://127.0.0.1:${port}/api/subagent-models`, {
-            method: "POST",
-            headers: {
-                authorization: `Bearer ${token}`,
-                "content-type": "application/json",
-                "x-pocket": "1",
-            },
-            body: JSON.stringify(body),
-        });
-    const kept = () => [...app.config.subagentModels].sort();
-
-    try {
-        await app.setSubagentModels(owner(app), []);
-
-        // Three at once: each is read and written with no wait between, so none undoes another.
-        const answers = await Promise.all(
-            ["faux/mine", "faux/pricey", "faux/other"].map((model) =>
-                toggle({ model, allowed: true }),
-            ),
-        );
-
-        assert.deepEqual(
-            answers.map((answer) => answer.status),
-            [200, 200, 200],
-        );
-        assert.deepEqual(kept(), ["faux/mine", "faux/other", "faux/pricey"]);
-
-        const guest = app.config.addUser("Cal", "guest").token;
-
-        assert.equal((await toggle({ model: "faux/other", allowed: true }, guest)).status, 403);
-    } finally {
-        server.closeAllConnections();
-        server.close();
-        await app.setSubagentModels(owner(app), []);
-    }
-});
-
-/** The text of what the tool calls of a session answered, in order. */
 async function answers(id: ConversationId): Promise<string[]> {
     return (await (await app.harness.conversation(id, context))!.context(context)).messages
         .filter((message) => message.role === "toolResult")

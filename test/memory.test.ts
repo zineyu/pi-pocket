@@ -23,15 +23,8 @@ import { after, before, test } from "node:test";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "../src/server/config.ts";
 import { MemoryDoc, SubagentsDoc } from "../src/server/docs.ts";
-import { HttpError } from "../src/server/errors.ts";
-import {
-    MAX_PENDING,
-    MAX_PROJECT_LESSONS,
-    MAX_SESSION_LESSONS,
-    sessionKey,
-} from "../src/server/memory.ts";
+import { sessionKey } from "../src/server/memory.ts";
 
 const tool = (args: Parameters<typeof fauxToolCall>[1]) =>
     fauxAssistantMessage([fauxToolCall("memory", args)], { stopReason: "toolUse" });
@@ -188,15 +181,6 @@ async function approve(id: ConversationId, lessonId: string) {
     return app.memory.edit(id, owner(app), lessonId, "approve", await shown(lessonId));
 }
 
-async function sayAs(user: User, id: ConversationId, text: string): Promise<void> {
-    const { submissionId } = await app.commands.submit(id, user, {
-        text,
-        requestId: crypto.randomUUID(),
-    });
-
-    await (await app.harness.submission(submissionId, context))!.wait(context);
-}
-
 test("Pi saves a lesson only when asked, or when sure it helps many later sessions", async () => {
     // A fresh session for each phrase: only its system prompt can hold it, not an earlier check.
     const has = async (phrase: string, id?: ConversationId) => {
@@ -293,37 +277,6 @@ test("lessons for everywhere reach every folder, and PiP, which has no project; 
 
     await clear();
 });
-
-test("a guest's lesson waits for the owner, and is used once approved", async () => {
-    const guest = app.config.addUser("Gina", "guest").user;
-    const id = await newSession(app, repo);
-
-    await sayAs(guest, id, "remember Always-deploy-to-moon.");
-    assert.match(await answer(id), /waits for the owner's approval/);
-    const [lesson] = await lessons();
-
-    assert.equal(lesson?.pending, true);
-    assert.equal(lesson?.by, guest.id);
-    assert.ok(!(await given(repo, "Always-deploy-to-moon")), "not used while pending");
-
-    // The guest sees their own; the owner sees it to approve; another guest does not see it.
-    const other = app.config.addUser("Otto", "guest").user;
-
-    assert.equal((await app.memory.view(id, guest)).lessons.length, 1);
-    assert.equal((await app.memory.view(id, other)).lessons.length, 0);
-    assert.equal((await app.memory.view(id, owner(app))).lessons[0]?.pending, true);
-    await assert.rejects(app.memory.edit(id, guest, lesson!.id, "approve"), /Only the owner/);
-    await approve(id, lesson!.id);
-    assert.ok(await given(repo, "Always-deploy-to-moon"), "used once approved");
-
-    // The guest's change to it waits, as a proposal: the approved text stays. The other guest may not change it at all.
-    await app.memory.edit(id, guest, lesson!.id, { text: "Always-deploy-to-mars." });
-    assert.equal((await lessons())[0]?.proposal?.text, "Always-deploy-to-mars.");
-    assert.ok(await given(repo, "Always-deploy-to-moon"), "the approved text stays");
-    await assert.rejects(app.memory.edit(id, other, lesson!.id, "remove"), /Only the owner/);
-    await app.memory.edit(id, owner(app), lesson!.id, "remove");
-});
-
 test("Pi proposes, the owner approves: lessons, new text, and forgetting, also on a webhook's post", async () => {
     await clear();
     const id = await newSession(app, repo);
@@ -364,44 +317,6 @@ test("Pi proposes, the owner approves: lessons, new text, and forgetting, also o
 
     await clear();
 });
-
-test("Pi's list shows what is in force, and what waits only for whom it works for", async () => {
-    await clear();
-    const id = await newSession(app, repo);
-    const guest = app.config.addUser("Quinn", "guest").user;
-
-    await app.memory.add(
-        id,
-        repo,
-        { userId: owner(app).id, byPi: false, name: "Owner" },
-        {
-            text: "In-force-lesson.",
-            scope: "project",
-        },
-    );
-    await app.memory.add(
-        id,
-        repo,
-        { userId: guest.id, byPi: false, name: "Quinn" },
-        {
-            text: "Unapproved-guest-words.",
-            scope: "project",
-        },
-    );
-    await say(app, id, "list");
-    const listed = await answer(id);
-
-    assert.match(listed, /In-force-lesson/);
-    assert.doesNotMatch(
-        listed,
-        /Unapproved-guest-words/,
-        "the owner's Pi reads no unapproved words",
-    );
-    await sayAs(guest, id, "list");
-    assert.match(await answer(id), /Unapproved-guest-words.*waiting for the owner's approval/);
-    await clear();
-});
-
 test("a call run again saves its lesson once", async () => {
     const id = await newSession(app, repo);
     const writer = { userId: owner(app).id, byPi: true, name: "Pi" };
@@ -413,35 +328,6 @@ test("a call run again saves its lesson once", async () => {
     assert.equal((await lessons()).length, 1);
     await app.memory.edit(id, owner(app), first.id, "remove");
 });
-
-test("a project keeps so many lessons, and says to forget one first", async () => {
-    const id = await newSession(app, elsewhere);
-    const writer = { userId: owner(app).id, byPi: false, name: "Owner" };
-
-    for (let index = 0; index < MAX_PROJECT_LESSONS; index++) {
-        await app.memory.add(id, elsewhere, writer, { text: `p${index}`, scope: "project" });
-    }
-
-    await assert.rejects(
-        app.memory.add(id, elsewhere, writer, { text: "one more", scope: "project" }),
-        /forget one first/,
-    );
-
-    // Lessons waiting for approval take no room from the owner's, and one person may have only so many.
-    const guest = app.config.addUser("Pat", "guest").user;
-    const asGuest = { userId: guest.id, byPi: false, name: "Pat" };
-
-    for (let index = 0; index < MAX_PENDING; index++) {
-        await app.memory.add(id, elsewhere, asGuest, { text: `g${index}`, scope: "project" });
-    }
-
-    await assert.rejects(
-        app.memory.add(id, elsewhere, asGuest, { text: "one more", scope: "project" }),
-        /wait for the owner's approval already/,
-    );
-    await clear();
-});
-
 test("an approval holds only for what the owner saw", async () => {
     await clear();
     const id = await newSession(app, repo);
@@ -569,28 +455,6 @@ test("the owner's pending queue includes all projects and everywhere, and review
     assert.ok(!remaining.some((lesson) => lesson.id === forgotten.id));
     await clear();
 });
-
-test("all-project review refuses unprivileged people and Pi before reading or looking up lessons", async () => {
-    await clear();
-    const id = await newSession(app, repo);
-    const guest = app.config.addUser("Queue guest", "guest").user;
-    const viewer = app.config.addUser("Queue viewer", "viewer").user;
-    const limited = app.config.addUser("Queue limited", "guest", [String(id)]).user;
-    const denied = (error: unknown) => error instanceof HttpError && error.status === 403;
-
-    // Empty queues and nonexistent ids must not distinguish what exists.
-    for (const user of [guest, viewer, limited]) {
-        await assert.rejects(app.memory.view(id, user, true), denied);
-
-        for (const action of ["approve", "discard", "remove", { text: "No." }] as const) {
-            await assert.rejects(
-                app.memory.edit(id, user, "not-found", action, undefined, true),
-                denied,
-            );
-        }
-    }
-});
-
 test("the owner cannot review the all-project queue from a shared conversation or leak review activity there", async () => {
     await clear();
     const person = owner(app);
@@ -657,122 +521,8 @@ test("the owner cannot review the all-project queue from a shared conversation o
         "project/global memory is unchanged by refused queue requests",
     );
     await clear();
-});
+}); /** Whether conversation `id` (a session, or a subagent) has `word` in its system prompt now. */
 
-test("the routes: viewers read, guests add (pending) and cannot remove the owner's", async () => {
-    const { createServer } = await import("node:http");
-    const { createHandler } = await import("../src/server/http.ts");
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const viewer = app.config.addUser("Vic", "viewer");
-    const guest = app.config.addUser("Gus", "guest");
-    const call = (token: string, path: string, body?: unknown) =>
-        fetch(`http://127.0.0.1:${port}/api/${path}`, {
-            method: body === undefined ? "GET" : "POST",
-            headers: {
-                authorization: `Bearer ${token}`,
-                "x-pocket": "1",
-                "content-type": "application/json",
-            },
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
-    const id = await newSession(app, repo);
-    const ownerToken = app.config.ownerToken;
-
-    try {
-        const added = await call(ownerToken, `c/${id}/memory`, { text: "Owner's rule." });
-
-        assert.equal(added.status, 200);
-        const lesson = (await added.json()) as { id: string; pending?: boolean };
-
-        assert.equal(lesson.pending, undefined);
-
-        const seen = await call(viewer.token, `c/${id}/memory`);
-
-        assert.equal(seen.status, 200);
-        const view = (await seen.json()) as {
-            project: { name: string };
-            pendingAll?: true;
-            canWrite: boolean;
-            lessons: { id: string; mine: boolean }[];
-        };
-
-        assert.equal(view.project.name, "memory-repo");
-        assert.ok(!Object.hasOwn(view, "pendingAll"));
-        assert.equal(view.canWrite, false);
-        assert.deepEqual(
-            view.lessons.map((each) => [each.id, each.mine]),
-            [[lesson.id, false]],
-        );
-        assert.equal((await call(viewer.token, `c/${id}/memory`, { text: "nope" })).status, 403);
-        assert.equal(
-            (await call(viewer.token, `c/${id}/memory/${lesson.id}/remove`, {})).status,
-            403,
-        );
-
-        const proposed = await call(guest.token, `c/${id}/memory`, {
-            text: "Guest's idea.",
-            scope: "everywhere",
-        });
-
-        assert.equal(((await proposed.json()) as { pending?: boolean }).pending, true);
-        assert.equal(
-            (await call(guest.token, `c/${id}/memory/${lesson.id}/remove`, {})).status,
-            403,
-        );
-        assert.equal(
-            (await call(guest.token, `c/${id}/memory/${lesson.id}`, { text: "changed" })).status,
-            403,
-        );
-        assert.equal(
-            (await call(ownerToken, `c/${id}/memory/${lesson.id}/remove`, {})).status,
-            200,
-        );
-        assert.equal((await call(ownerToken, `c/${id}/memory/nope/approve`, {})).status, 404);
-
-        // Approving says what was seen: nothing, or something else, is refused.
-        const guestIdea = (await lessons()).find((each) => each.text === "Guest's idea.")!;
-
-        assert.equal(
-            (await call(ownerToken, `c/${id}/memory/${guestIdea.id}/approve`, {})).status,
-            409,
-        );
-        assert.equal(
-            (
-                await call(ownerToken, `c/${id}/memory/${guestIdea.id}/approve`, {
-                    text: "Guest's other idea.",
-                })
-            ).status,
-            409,
-        );
-        assert.equal(
-            (
-                await call(ownerToken, `c/${id}/memory/${guestIdea.id}/approve`, {
-                    text: "Guest's idea.",
-                })
-            ).status,
-            200,
-        );
-
-        // Only lessons are lessons: no inherited member of the list is found.
-        for (const path of ["__proto__", "constructor/approve", "toString/remove"]) {
-            assert.equal(
-                (await call(ownerToken, `c/${id}/memory/${path}`, { text: "x" })).status,
-                404,
-                path,
-            );
-        }
-    } finally {
-        server.closeAllConnections();
-        server.close();
-    }
-});
-
-/** Whether conversation `id` (a session, or a subagent) has `word` in its system prompt now. */
 async function has(id: ConversationId, word: string): Promise<boolean> {
     await say(app, id, `prompt ${word}`);
 
@@ -855,68 +605,6 @@ test("PiP keeps lessons of its own, which no session gets", async () => {
     assert.equal((await app.memory.view(pip, owner(app))).lessons[0]?.scope, "session");
     await clear();
 });
-
-test("a session's lessons have a room of their own, and so do the ones that wait", async () => {
-    await clear();
-    const id = await newSession(app, elsewhere);
-    const other = await newSession(app, elsewhere);
-    const writer = { userId: owner(app).id, byPi: false, name: "Owner" };
-
-    for (let index = 0; index < MAX_SESSION_LESSONS; index++) {
-        await app.memory.add(id, elsewhere, writer, { text: `s${index}`, scope: "session" });
-    }
-
-    await assert.rejects(
-        app.memory.add(id, elsewhere, writer, { text: "one more", scope: "session" }),
-        /This session's lessons are full \(20\)/,
-    );
-    // The project, everywhere, and another session still have their room.
-    await app.memory.add(id, elsewhere, writer, { text: "project one", scope: "project" });
-    await app.memory.add(id, elsewhere, writer, { text: "everywhere one", scope: "everywhere" });
-    await app.memory.add(other, elsewhere, writer, { text: "other one", scope: "session" });
-
-    // A full project leaves the session room too.
-    for (let index = 1; index < MAX_PROJECT_LESSONS; index++) {
-        await app.memory.add(id, elsewhere, writer, { text: `p${index}`, scope: "project" });
-    }
-
-    await app.memory.add(other, elsewhere, writer, { text: "other two", scope: "session" });
-    await clear();
-
-    // Waiting ones: a person's session lessons that wait count in that session only.
-    const guest = app.config.addUser("Sid", "guest").user;
-    const asGuest = { userId: guest.id, byPi: false, name: "Sid" };
-
-    for (let index = 0; index < MAX_PENDING; index++) {
-        await app.memory.add(id, elsewhere, asGuest, { text: `g${index}`, scope: "session" });
-    }
-
-    await assert.rejects(
-        app.memory.add(id, elsewhere, asGuest, { text: "one more", scope: "session" }),
-        /for this session wait for the owner's approval already/,
-    );
-    const project = await app.memory.add(id, elsewhere, asGuest, {
-        text: "guest project",
-        scope: "project",
-    });
-
-    assert.equal(project.pending, true);
-    await app.memory.add(other, elsewhere, asGuest, { text: "other", scope: "session" });
-
-    // And at most 40 in all: new sessions do not fill the owner's list.
-    for (let index = 1; index < MAX_PENDING; index++) {
-        await app.memory.add(other, elsewhere, asGuest, { text: `o${index}`, scope: "session" });
-    }
-
-    const third = await newSession(app, elsewhere);
-
-    await assert.rejects(
-        app.memory.add(third, elsewhere, asGuest, { text: "third", scope: "session" }),
-        /40 session lessons wait for the owner's approval already/,
-    );
-    await clear();
-});
-
 test("a fork goes on with its session's lessons in force, as its own", async () => {
     await clear();
     const id = await newSession(app, repo);

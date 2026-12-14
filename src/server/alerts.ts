@@ -250,7 +250,7 @@ export class Alerts {
             for (const userId of await this.participants(root)) {
                 const user = app.config.userById(userId);
 
-                if (user !== undefined && user.role !== "viewer") {
+                if (user !== undefined) {
                     void this.push(userId, root, "limit", message);
                 }
             }
@@ -261,7 +261,7 @@ export class Alerts {
     ownerAlert(conversationId: ConversationId, title: string, body: string): void {
         const app = this.#app;
         const root = app.rootOf(conversationId);
-        const ownerId = app.config.users.find((user) => user.role === "owner")?.id;
+        const ownerId = app.config.owner.id;
 
         app.ownerNotice("warning", `${title}: ${body}`);
 
@@ -303,13 +303,13 @@ export class Alerts {
                 let people = await this.participants(root);
 
                 if (people.size === 0) {
-                    people = new Set(app.config.users.map((each) => each.id));
+                    people = new Set([app.config.owner.id]);
                 }
 
                 for (const userId of people) {
                     const user = app.config.userById(userId);
 
-                    if (user === undefined || user.role === "viewer") {
+                    if (user === undefined) {
                         continue;
                     }
 

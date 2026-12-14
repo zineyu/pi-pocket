@@ -10,7 +10,6 @@ import { createHandler } from "../src/server/http.ts";
 
 let app: App;
 let server: Server;
-let base: string;
 let calls = 0;
 const tools = createArtifacts({} as PocketHost).tools!;
 
@@ -39,7 +38,6 @@ before(async () => {
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
     );
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
 after(async () => {
@@ -70,24 +68,6 @@ test("each artifact is one entry, with the number of its latest version and how 
     // Newest first: notes was published last.
     assert.ok(list.indexOf(notes!) < list.indexOf(chart!));
 });
-
-test("a person sees only the artifacts of the sessions shared with them, over the route", async () => {
-    const { id: shared } = await app.commands.createSession(owner(app), { cwd: work });
-    const { id: hidden } = await app.commands.createSession(owner(app), { cwd: work });
-
-    await publish(shared, { id: "open-one", title: "Open", content: "<p>o</p>" });
-    await publish(hidden, { id: "closed-one", title: "Closed", content: "<p>c</p>" });
-
-    const { token } = app.config.addUser("Guest", "guest", [String(shared)]);
-    const response = await fetch(new URL("/api/artifacts", base), {
-        headers: { authorization: `Bearer ${token}` },
-    });
-    const ids = ((await response.json()) as { id: string }[]).map((entry) => entry.id);
-
-    assert.equal(response.status, 200);
-    assert.deepEqual(ids, ["open-one"]);
-});
-
 test("a session whose artifacts cannot be read does not hide the others", async () => {
     const { id: good } = await app.commands.createSession(owner(app), { cwd: work });
     const { id: bad } = await app.commands.createSession(owner(app), { cwd: work });
@@ -117,26 +97,5 @@ test("a session whose artifacts cannot be read does not hide the others", async 
     } finally {
         app.harness.snapshot = snapshot as never;
         console.error = log;
-    }
-});
-
-test("a share removed while the overview is read takes its entries out", async () => {
-    const { id: shared } = await app.commands.createSession(owner(app), { cwd: work });
-
-    await publish(shared, { id: "was-shared", title: "Shared", content: "<p>s</p>" });
-
-    const { user } = app.config.addUser("Late guest", "guest", [String(shared)]);
-    const snapshot = app.harness.snapshot.bind(app.harness) as (...args: unknown[]) => unknown;
-
-    app.harness.snapshot = (async (...args: unknown[]) => {
-        app.config.updateUser(user.id, { sessions: [] });
-
-        return snapshot(...args);
-    }) as never;
-
-    try {
-        assert.deepEqual(await app.artifactOverview(user), []);
-    } finally {
-        app.harness.snapshot = snapshot as never;
     }
 });

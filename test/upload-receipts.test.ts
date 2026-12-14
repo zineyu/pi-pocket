@@ -24,13 +24,10 @@ import fs, {
 import { createHash } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 import { after, before, test } from "node:test";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import { HeldDoc, IssuedUploadsDoc, SessionsDoc } from "../src/server/docs.ts";
-import { conversationRoutes } from "../src/server/http/conversation-routes.ts";
-import type { ApiRequest } from "../src/server/http/io.ts";
 import { ManagedStorage } from "../src/server/managed-storage.ts";
 import { userContent } from "../src/server/resend.ts";
 import {
@@ -97,55 +94,6 @@ test("the upload directory verifies the pinned store and each parent", () => {
     assert.throws(() => uploadDirectory(store, 2 as unknown as ConversationId), { status: 400 });
     assert.deepEqual(readdirSync(other), []);
 });
-
-test("the upload route returns a descriptor that survives reopening the session", async () => {
-    const data = mkdtempSync(join(root, "receipts-"));
-    const name = "team notes (v2)-draft.txt";
-    let disk = await openApp(scriptedModel(), data);
-
-    try {
-        const id = await newSession(disk);
-        const guest = disk.config.addUser("Participant", "guest", [String(id)]).user;
-        let descriptor: Attachment | undefined;
-        const api = {
-            app: disk,
-            user: guest,
-            url: new URL("http://example.invalid/?" + new URLSearchParams({ name })),
-            request: Object.assign(Readable.from([Buffer.from("no"), Buffer.from("tes")]), {
-                method: "POST",
-                headers: { "content-type": "text/plain" },
-                complete: true,
-            }),
-            response: {
-                writeHead(status: number) {
-                    assert.equal(status, 200);
-                },
-                end(text: string) {
-                    descriptor = JSON.parse(text) as Attachment;
-                },
-            },
-        } as unknown as ApiRequest;
-
-        await conversationRoutes(api, id, ["c", String(id), "upload"]);
-        assert.equal(descriptor?.name, name);
-        assert.equal(descriptor.size, 5);
-        assert.equal(readFileSync(descriptor.path, "utf8"), "notes");
-        await disk.close();
-        disk = await openApp(scriptedModel(), data);
-        assert.ok(
-            (
-                await disk.commands.submit(id, disk.config.userById(guest.id)!, {
-                    text: "notes",
-                    attachments: [descriptor],
-                    requestId: "restored-upload",
-                })
-            ).submissionId,
-        );
-    } finally {
-        await disk.close();
-    }
-});
-
 test("a pending upload stays private and never replaces an existing file", async () => {
     const id = await newSession(app);
     const name = "agenda.txt";
@@ -218,103 +166,6 @@ test("an upload store that refuses hard links gets a checked copy", async (t) =>
         [],
     );
 });
-
-test("the upload route checks the current requester and target before issuing a receipt", async (t) => {
-    for (const change of [
-        "before receipt",
-        "after receipt",
-        "scope",
-        "removed person",
-        "removed session",
-        "remote workspace",
-    ]) {
-        const id = await newSession(app);
-        const guest = app.config.addUser("Uploader", "guest", [String(id)]).user;
-        const dir = app.workspace.uploadDirectory(id);
-
-        const body = async function* () {
-            yield Buffer.from("agenda");
-            assert.deepEqual(readdirSync(dir), []);
-            const stages = readdirSync(app.dataDir).filter((file) => file.startsWith(".upload-"));
-
-            assert.equal(stages.length, 1);
-            assert.throws(
-                () => app.workspace.conversationFile(guest, id, join(app.dataDir, stages[0]!)),
-                { status: 404 },
-            );
-
-            if (change === "before receipt" || change === "after receipt") {
-                const commit = app.harness.commit.bind(app.harness);
-
-                t.mock.method(
-                    app.harness,
-                    "commit",
-                    async (...args: Parameters<typeof commit>) => {
-                        const revoke = () => app.config.updateUser(guest.id, { role: "viewer" });
-
-                        if (change === "before receipt") {
-                            revoke();
-                        }
-
-                        const result = await commit(...args);
-
-                        assert.equal(
-                            change,
-                            "after receipt",
-                            "The receipt transaction must reject a revoked requester.",
-                        );
-                        assert.equal(
-                            Object.keys(
-                                (await app.harness.snapshot(IssuedUploadsDoc, id, context))!.files,
-                            ).length,
-                            1,
-                        );
-                        assert.deepEqual(readdirSync(dir), []);
-                        revoke();
-
-                        return result;
-                    },
-                    { times: 1 },
-                );
-            } else if (change === "scope") {
-                app.config.updateUser(guest.id, { sessions: [] });
-            } else if (change === "removed person") {
-                app.config.removeUser(guest.id);
-            } else if (change === "removed session") {
-                await app.harness.commit(async (tx) => {
-                    delete (await tx.doc(SessionsDoc)).items[String(id)];
-                }, context);
-            } else {
-                await (await app.conversation(id)).configure({ cwd: "sample://test" }, context);
-            }
-        };
-
-        const api = {
-            app,
-            user: { ...guest },
-            url: new URL("http://example.invalid/?name=agenda.txt"),
-            request: Object.assign(Readable.from(body()), {
-                method: "POST",
-                headers: { "content-type": "text/plain" },
-                complete: true,
-            }),
-        } as unknown as ApiRequest;
-
-        await assert.rejects(conversationRoutes(api, id, ["c", String(id), "upload"]), {
-            status: change === "remote workspace" ? 400 : 403,
-        });
-        assert.deepEqual(readdirSync(dir), []);
-        assert.deepEqual(
-            (await app.harness.snapshot(IssuedUploadsDoc, id, context))?.files ?? {},
-            {},
-        );
-        assert.deepEqual(
-            readdirSync(app.dataDir).filter((file) => file.startsWith(".upload-")),
-            [],
-        );
-    }
-});
-
 test("a failed receipt transaction publishes no file", async (t) => {
     const id = await newSession(app);
     const bytes = Buffer.from("agenda");

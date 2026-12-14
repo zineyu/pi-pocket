@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { join } from "node:path";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { createHandler } from "../src/server/http.ts";
 import {
     cleanUp,
-    context,
     fakeTab,
     modelTexts,
     newSession,
@@ -19,7 +16,6 @@ import {
     say,
     scriptedModel,
     until,
-    work,
 } from "./helpers.ts";
 
 after(cleanUp);
@@ -179,120 +175,6 @@ test("the last provider wins; a disposer removes its own; a stale answer fails",
         await app.close();
     }
 });
-
-test("only the owner can start, move, or link a session to a workspace URI", async () => {
-    const app = await openApp(scriptedModel());
-    const remove = app.registerWorkspaceProvider("ssh", provider());
-
-    try {
-        const { user } = app.config.addUser("Guest", "guest");
-        const before = app.sessions().length;
-
-        await assert.rejects(app.commands.createSession(user, { cwd: uri }), /owner/);
-        assert.equal(app.sessions().length, before);
-        const id = await newSession(app);
-        const { submissionId } = await app.commands.submit(id, user, {
-            text: "hello",
-            requestId: "guest-1",
-        });
-
-        await (await app.harness.submission(submissionId, context))!.wait(context);
-        await assert.rejects(app.commands.configure(id, user, { cwd: uri }), /owner/);
-        assert.equal(app.cwdOf(id), work);
-        await assert.rejects(
-            app.linkedSessions.start(id, { message: "go", cwd: uri }, "guest-link"),
-            /owner/,
-        );
-        // The owner's remote session, shared: a guest steers it, but starts nothing from its folder.
-        const shared = await newSession(app, uri);
-        const asked = await app.commands.submit(shared, user, { text: "hi", requestId: "g-2" });
-
-        await (await app.harness.submission(asked.submissionId, context))!.wait(context);
-        const count = app.sessions().length;
-
-        await assert.rejects(
-            app.linkedSessions.start(shared, { message: "go" }, "guest-link-2"),
-            /owner/,
-        );
-        await assert.rejects(app.commands.fork(shared, user, {}), /owner/);
-        const page = await (await app.conversation(shared)).entries({}, 9, undefined, context);
-        const entryId = Number(page.items.find((entry) => entry.kind === "pi.user")!.id);
-
-        await assert.rejects(app.commands.resend(shared, user, { entryId }), /owner/);
-        assert.equal(app.sessions().length, count);
-    } finally {
-        remove();
-        await app.close();
-    }
-});
-
-test("a route starts a session with request.createSession only on an owner route", async () => {
-    const app = await openApp(scriptedModel());
-
-    writeFileSync(
-        join(app.dataDir, "extensions", "workspace-route.ts"),
-        `/** Starts sessions. */
-export default (host, web) => {
-    web.onDispose(host.registerWorkspaceProvider("ssh", {
-        env: () => ({ cwd: ${JSON.stringify(uri)} }),
-        resolveCwd: async (cwd) => cwd,
-    }));
-    const start = (request) => request.createSession({ cwd: request.body.cwd });
-    web.route("POST", "owner", start);
-    web.route("POST", "steer", start, { access: "steer" });
-};`,
-    );
-    await app.setExtensionEnabled(owner(app), "workspace-route.ts", true);
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const call = (token: string, route: string, cwd: string) =>
-        fetch(`http://127.0.0.1:${port}/api/x/workspace-route/${route}`, {
-            method: "POST",
-            headers: {
-                authorization: `Bearer ${token}`,
-                "x-pocket": "1",
-                "content-type": "application/json",
-            },
-            body: JSON.stringify({ cwd }),
-        });
-
-    try {
-        const guest = app.config.addUser("Guest", "guest");
-        const before = app.sessions().length;
-
-        assert.equal((await call(guest.token, "steer", work)).status, 403);
-        assert.equal(app.sessions().length, before);
-        const answer = await call(app.config.ownerToken, "owner", uri);
-
-        const { id } = (await answer.json()) as { id: number };
-
-        assert.equal(answer.status, 200);
-        assert.equal(app.cwdOf(id as never), uri);
-        // An upload to it is refused: the file would land on this machine, not there.
-        const upload = await fetch(`http://127.0.0.1:${port}/api/c/${id}/upload?name=a.txt`, {
-            method: "POST",
-            body: "x",
-            headers: { authorization: `Bearer ${app.config.ownerToken}`, "x-pocket": "1" },
-        });
-
-        assert.equal(upload.status, 400);
-        // The folder picker's Recent holds only folders it can open.
-        const folders = await fetch(`http://127.0.0.1:${port}/api/fs?path=${work}`, {
-            headers: { authorization: `Bearer ${app.config.ownerToken}`, "x-pocket": "1" },
-        });
-
-        assert.ok(!((await folders.json()) as { recent: string[] }).recent.includes(uri));
-    } finally {
-        server.closeAllConnections();
-        server.close();
-        await app.close();
-    }
-});
-
 test("a remote session refuses what would act on this machine: a task and a file", async () => {
     const page = join(root, "server-only.html");
     const app = await openApp(

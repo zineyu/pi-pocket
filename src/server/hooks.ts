@@ -413,7 +413,6 @@ export class Hooks {
     /** The hooks a person may see and remove: their own; the owner's sees every one. Newest first. */
     async list(user: User): Promise<HookView[]> {
         return (await this.#all())
-            .filter((hook) => user.role === "owner" || hook.by === user.id)
             .sort((a, b) => b.createdAt - a.createdAt)
             .map((hook) => this.view(hook));
     }
@@ -431,7 +430,6 @@ export class Hooks {
         }
 
         app.requireSee(user, target);
-        app.requireSteer(user);
 
         if (app.sessionMeta(target) === undefined) {
             throw new HttpError(400, "Webhooks message sessions, or PiP.");
@@ -479,7 +477,6 @@ export class Hooks {
     }
 
     async update(user: User, id: string, instructions: unknown): Promise<HookView> {
-        this.#app.requireSteer(user);
 
         if (typeof instructions !== "string") {
             throw new HttpError(400, "instructions must be a string.");
@@ -495,7 +492,7 @@ export class Hooks {
             const { items } = await tx.doc(HooksDoc);
             const item = Object.hasOwn(items, id) ? items[id] : undefined;
 
-            if (item === undefined || (user.role !== "owner" && item.by !== user.id)) {
+            if (item === undefined) {
                 throw new HttpError(404, "No such webhook");
             }
 
@@ -514,7 +511,7 @@ export class Hooks {
             // Own keys only: an id like `__proto__` names no hook.
             const item = Object.hasOwn(items, id) ? items[id] : undefined;
 
-            if (item === undefined || (user.role !== "owner" && item.by !== user.id)) {
+            if (item === undefined) {
                 throw new HttpError(404, "No such webhook");
             }
 
@@ -532,7 +529,7 @@ export class Hooks {
             const doc = await tx.doc(HooksDoc);
             const hook = Object.hasOwn(doc.items, id) ? doc.items[id] : undefined;
 
-            if (hook === undefined || (user.role !== "owner" && hook.by !== user.id)) {
+            if (hook === undefined) {
                 throw new HttpError(404, "No such webhook");
             }
 
@@ -642,7 +639,6 @@ export class Hooks {
 
         if (
             person === undefined ||
-            person.role === "viewer" ||
             meta === undefined ||
             !app.canSee(person, target)
         ) {

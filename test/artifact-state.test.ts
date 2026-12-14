@@ -69,46 +69,6 @@ async function call(token: string, path: string, body?: unknown) {
     return { status: response.status, json: (await response.json()) as Record<string, unknown> };
 }
 
-test("a person's state comes back as saved, and each person has their own", async () => {
-    const id = await sessionWithArtifact();
-    const me = app.config.ownerToken;
-    const other = app.config.addUser("Riley", "guest");
-    const path = `c/${id}/artifact-state/calc`;
-
-    try {
-        assert.deepEqual((await call(me, path)).json, { state: null, at: null }, "none yet");
-
-        const saved = await call(me, path, { state: { rate: 4.5, years: 30 }, schema: "v1" });
-
-        assert.equal(saved.status, 200);
-        assert.equal(typeof saved.json.at, "number");
-        assert.deepEqual((await call(me, `${path}?schema=v1`)).json.state, {
-            rate: 4.5,
-            years: 30,
-        });
-        assert.equal(
-            (await call(me, `${path}?schema=v2`)).json.state,
-            null,
-            "another schema reads as none",
-        );
-        assert.equal((await call(me, path)).json.state, null, "and so does none");
-        assert.equal((await call(other.token, `${path}?schema=v1`)).json.state, null, "theirs");
-
-        await call(other.token, path, { state: ["theirs"], schema: "v1" });
-        assert.deepEqual((await call(me, `${path}?schema=v1`)).json.state, {
-            rate: 4.5,
-            years: 30,
-        });
-
-        // Cleared with null.
-        assert.equal((await call(me, path, { state: null })).status, 200);
-        assert.equal((await call(me, `${path}?schema=v1`)).json.state, null);
-        assert.deepEqual((await call(other.token, `${path}?schema=v1`)).json.state, ["theirs"]);
-    } finally {
-        app.config.removeUser(other.user.id);
-    }
-});
-
 test("limits: size, schema, saves in a row, and only the session's own artifacts", async () => {
     const id = await sessionWithArtifact();
     const me = app.config.ownerToken;
@@ -128,26 +88,6 @@ test("limits: size, schema, saves in a row, and only the session's own artifacts
     assert.equal(statuses.filter((status) => status === 200).length, 20);
     assert.equal(statuses.at(-1), 429, "past 20 saves in 10 seconds");
 });
-
-test("only people who see the session read or save there, viewers too, each their own", async () => {
-    const id = await sessionWithArtifact();
-    const other = await sessionWithArtifact();
-    const viewer = app.config.addUser("Vee", "viewer");
-    const elsewhere = app.config.addUser("Sam", "guest", [String(other)]);
-    const path = `c/${id}/artifact-state/calc`;
-
-    try {
-        assert.equal((await call(viewer.token, path, { state: { mine: true } })).status, 200);
-        assert.deepEqual((await call(viewer.token, path)).json.state, { mine: true });
-        assert.equal((await call(elsewhere.token, path)).status, 404);
-        assert.equal((await call(elsewhere.token, path, { state: 1 })).status, 404);
-        assert.equal((await fetch(`http://127.0.0.1:${port}/api/${path}`)).status, 401);
-    } finally {
-        app.config.removeUser(viewer.user.id);
-        app.config.removeUser(elsewhere.user.id);
-    }
-});
-
 test("a fork starts with no saved state, and the original keeps its own", async () => {
     const id = await sessionWithArtifact();
     const me = app.config.ownerToken;

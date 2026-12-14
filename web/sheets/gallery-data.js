@@ -11,7 +11,7 @@ import { html, Icon } from "../ui.js";
 
 /** The owner's, while its module is on. */
 export const galleryAvailable = () =>
-    store.state.me?.role === "owner" &&
+    store.state.me != null &&
     store.state.server?.extensions?.includes("pocket-gallery") === true;
 
 /** The gallery's routes: GET without a body, POST with one; `options.signal` stops it. */
@@ -43,7 +43,7 @@ export const revocation = (entry, commit) =>
 /** Who a browser module or a route is for, in words. */
 export const ACCESS_WORDS = {
     owner: "the owner",
-    steer: "people who can steer",
+    steer: "the owner",
     view: "everyone who sees every session",
 };
 

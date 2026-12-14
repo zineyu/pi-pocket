@@ -207,7 +207,7 @@ export class ExtensionCommands {
         const current = () => {
             const user = this.#app.steeringUser(runtime.conversationId, input.by);
 
-            if (user === undefined || (input.scope === "global" && user.role !== "owner")) {
+            if (user === undefined) {
                 throw new HttpError(403, "The person who ran this command no longer has access.");
             }
 
@@ -220,7 +220,7 @@ export class ExtensionCommands {
         const answer = await awaitWithContext(
             Promise.resolve(
                 command.handler(input.args, {
-                    user: { id: user.id, name: user.name, role: user.role },
+                    user: { id: user.id, name: user.name, role: "owner" },
                     conversationId: runtime.conversationId,
                     cwd: this.#app.cwdOf(runtime.conversationId),
                     signal: runtime.signal,
@@ -280,11 +280,7 @@ export class ExtensionCommands {
         this.#app.requireSee(user, id);
 
         if (scope === "global") {
-            if (user.role !== "owner") {
-                throw new HttpError(403, "Only the owner can run global extension commands.");
-            }
-        } else {
-            this.#app.requireSteer(user);
+            return;
         }
     }
 
@@ -309,7 +305,6 @@ export class ExtensionCommands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         await app.conversation(id);
 
         if (
@@ -479,17 +474,12 @@ export class ExtensionCommands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const task = Number.isSafeInteger(taskId)
             ? await app.harness.getTask(taskId as TaskId, context)
             : undefined;
 
         if (task === undefined || task.kind !== TASK || task.conversationId !== id) {
             throw new HttpError(404, "No such extension command here.");
-        }
-
-        if ((task.input as CommandInput).scope !== "conversation" && user.role !== "owner") {
-            throw new HttpError(403, "Only the owner can stop global extension commands.");
         }
 
         if (task.state.status !== "terminal") {

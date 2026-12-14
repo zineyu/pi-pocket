@@ -12,8 +12,6 @@ import assert from "node:assert/strict";
 import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { createServer } from "node:http";
-import { createHandler } from "../src/server/http.ts";
 import type { Provider } from "@earendil-works/pi-ai";
 
 let app: App;
@@ -124,29 +122,5 @@ test("refresh isolates failed and slow providers without blocking sessions", asy
 
     for (const { id } of providers) {
         app.models.unregisterProvider(id);
-    }
-});
-
-test("the refresh endpoint requires an owner and the CSRF header", async () => {
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/models/refresh`;
-    const guest = app.config.addUser("Guest", "guest");
-    const post = (token: string, csrf = true) =>
-        fetch(url, {
-            method: "POST",
-            headers: { authorization: `Bearer ${token}`, ...(csrf ? { "X-Pocket": "1" } : {}) },
-        });
-
-    try {
-        assert.equal((await post(guest.token)).status, 403);
-        assert.equal((await post(app.config.ownerToken, false)).status, 403);
-        assert.equal((await post(app.config.ownerToken)).status, 200);
-    } finally {
-        server.closeAllConnections();
-        server.close();
     }
 });

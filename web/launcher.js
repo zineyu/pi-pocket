@@ -233,7 +233,7 @@ function actionItems() {
                 icon: "sparkle",
                 run: () => openSheet({ type: "model" }),
             },
-        store.state.me?.role === "owner" &&
+        store.state.me != null &&
             store.state.server?.defaultModel !== undefined && {
                 label: "Default model",
                 detail: "fallback for new sessions",
@@ -507,13 +507,13 @@ function actionItems() {
             run: () => openSheet({ type: "notifications" }),
         },
         triggersOn() &&
-            me?.role !== "viewer" && {
+            {
                 label: "Webhooks and watches",
                 keywords: "github hooks triggers watch pull request",
                 icon: "external",
                 run: () => openSheet({ type: "hooks" }),
             },
-        me?.role === "owner" && {
+        me != null && {
             label: "Providers",
             keywords: "sign in api key models",
             icon: "key",
@@ -551,7 +551,7 @@ function actionItems() {
             icon: "users",
             run: () => openSheet({ type: "name" }),
         },
-        me?.role === "owner" &&
+        me != null &&
             server?.supervised && {
                 label: "Restart server",
                 detail: "running work resumes",

@@ -367,10 +367,6 @@ export default async function createDesign(host: PocketHost, web?: ExtensionWeb)
                 }
 
                 if (words !== undefined && words !== found.text) {
-                    if (found.by !== request.user.id && request.user.role !== "owner") {
-                        throw web.error(403, "Only its author changes a comment's words.");
-                    }
-
                     found.text = words;
                 }
 
@@ -405,10 +401,6 @@ export default async function createDesign(host: PocketHost, web?: ExtensionWeb)
 
                 if (item === undefined || at === -1) {
                     throw web.error(404, "No such comment.");
-                }
-
-                if (item.comments[at]!.by !== request.user.id && request.user.role !== "owner") {
-                    throw web.error(403, "Only its author deletes a comment.");
                 }
 
                 item.comments.splice(at, 1);

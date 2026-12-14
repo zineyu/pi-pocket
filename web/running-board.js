@@ -259,9 +259,8 @@ const shortPath = (path) => path?.replace(/^\/home\/[^/]+/, "~").replace(/^\/roo
 
 /** Who set a schedule up, as its sheet says: you, a person, or Pi (for someone). */
 function setBy(schedule) {
-    const { users, me } = store.state;
-    const name = (id) =>
-        id === me?.id ? "you" : (users.find((user) => user.id === id)?.name ?? "someone");
+    const { me } = store.state;
+    const name = (id) => (id === me?.id ? "you" : "someone");
 
     if (schedule.by !== undefined) {
         return name(schedule.by);
@@ -274,9 +273,9 @@ function heldWhy(schedule) {
     const { held } = schedule;
 
     if (held?.startsWith("they ") && schedule.by !== undefined) {
-        const who = store.state.users.find((user) => user.id === schedule.by)?.name;
+        const who = schedule.by === store.state.me?.id ? "You" : "Someone";
 
-        return `${who ?? "The person who set it up"} ${held.slice("they ".length)}`;
+        return `${who} ${held.slice("they ".length)}`;
     }
 
     return held;

@@ -497,7 +497,7 @@ export default function setup(pocket) {
     pocket.sheet({ id: "edit", title: "Edit tags", component: EditSheet, size: "form" });
     pocket.sessionAction({ id: "edit", label: "Edit tags", iconPath: TAG_PATH, sheet: "edit" });
 
-    if (pocket.me()?.role !== "viewer") {
+    if (pocket.me() != null) {
         const editOpen = () => {
             const id = pocket.conversationId();
 

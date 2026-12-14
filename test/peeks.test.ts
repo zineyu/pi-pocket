@@ -271,45 +271,6 @@ test("each connection has its own list: a duplicated tab or a reconnect does not
         app.detach(twin.client);
     }
 });
-
-test("peeks leave out sessions the person may not see, and end with the tab or the access", async () => {
-    const mine = await newSession(app);
-    const theirs = await newSession(app);
-    const sam = app.config.addUser("Sam", "guest", [String(mine)]).user;
-    const tab = fakeTab(undefined, sam);
-
-    try {
-        await app.attach(tab.client);
-        app.setPeeks(sam, tab.client.connection, [
-            theirs,
-            mine,
-            99_999 as unknown as ConversationId,
-        ]);
-        assert.deepEqual([...(tab.client.peeks ?? [])], [mine]);
-        await until(() => peeks(tab).length > 0, "Sam's peek");
-        await settle(200);
-        assert.ok(peeks(tab).every((peek) => peek.conversationId === mine));
-        const room = await app.room(mine);
-
-        // Narrowed to another session, the tile stops.
-        app.setAccess(owner(app), sam.id, { sessions: [String(theirs)] });
-        assert.equal(tab.client.peeks?.has(mine), false);
-        await until(() => room.peekers.size === 0, "the tile to end with the access");
-
-        // A tab that goes takes its tiles with it.
-        app.setPeeks(sam, tab.client.connection, [theirs]);
-        const theirRoom = await app.room(theirs);
-
-        await until(() => theirRoom.peekers.size === 1, "the new tile");
-        app.detach(tab.client);
-        assert.equal(tab.client.peeks, undefined);
-        await until(() => theirRoom.peekers.size === 0, "the tile to end with the tab");
-    } finally {
-        app.detach(tab.client);
-        app.config.removeUser(sam.id);
-    }
-});
-
 test("a call waiting for approval shows on its session's tile, and goes when answered", async () => {
     const id = await newSession(app);
     const tab = fakeTab(undefined, owner(app));

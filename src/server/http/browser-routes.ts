@@ -42,7 +42,7 @@ export async function browserRoutes(
     /** Pi Pocket's own TCP port, left out of the local servers offered; none on a Unix socket. */
     port: number | undefined,
 ): Promise<void> {
-    const { app, request, response, url, user } = api;
+    const { app, request, response, url } = api;
     const method = request.method ?? "GET";
 
     if (!app.browserOn()) {
@@ -130,11 +130,6 @@ export async function browserRoutes(
     }
 
     if (action === "servers" && method === "GET") {
-        // What runs on this machine, and its pages' titles, is the owner's to see.
-        if (user.role !== "owner") {
-            return json(response, 200, { servers: [] });
-        }
-
         return json(response, 200, {
             servers: await localServers(port === undefined ? [] : [port]),
         });
@@ -144,7 +139,6 @@ export async function browserRoutes(
         throw new HttpError(404, "Unknown browser route");
     }
 
-    app.requireSteer(user);
     await app.conversation(id);
     const body = await readJson<Record<string, unknown>>(request);
 
@@ -179,7 +173,7 @@ export async function browserRoutes(
     const target =
         action === "navigate"
             ? normalizeUrl(String(body.url ?? ""), {
-                  trusted: user.role === "owner",
+                  trusted: true,
                   cwd: app.cwdOf(id),
               })
             : undefined;
@@ -187,9 +181,7 @@ export async function browserRoutes(
     if (action === "navigate" && target === undefined) {
         throw new HttpError(
             400,
-            user.role === "owner"
-                ? "That is not an address: try localhost:5173, example.com, or a file path."
-                : "That is not a web address: try localhost:5173 or example.com.",
+            "That is not an address: try localhost:5173, example.com, or a file path.",
         );
     }
 

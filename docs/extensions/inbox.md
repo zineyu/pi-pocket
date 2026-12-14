@@ -78,7 +78,7 @@ Pi reads the instructions first, then who sent it, then the text between `<tell-
 
 `deliver` checks the delivery before it does anything. A delivery that cannot be right throws an error with `status` 400, whatever the session.
 
-- `by` is the id of a person of this app. The person must be able to see the session and steer in it, and must not be a viewer. Pi works for that person on the message, and that person's checks apply. Give the id of the owner or of the person who set the source up, never an id from the outside.
+- `by` is the id of the owner. The owner must be able to see the session. Pi works for the owner on the message, and the owner's checks apply. Never use an id from the outside.
 - `via` is a short label. Core removes brackets and control characters and cuts it to 80 characters.
 - `payload` is text. Core makes it safe between the tags (no closing tag survives) and cuts it to 8,000 characters.
 - `key` is 1 to 512 characters.
@@ -129,7 +129,7 @@ Rules that follow:
 | Status | Meaning                                                                                 | What to do                                    |
 | ------ | --------------------------------------------------------------------------------------- | --------------------------------------------- |
 | 400    | The delivery cannot be right.                                                           | Fix the code or drop the event. Do not retry. |
-| 410    | The session is gone, or its person cannot see it or cannot steer.                       | Stop or ask the owner. A retry will not help. |
+| 410    | The session is gone, or the owner cannot see it.                                      | Stop; a retry will not help.                    |
 | 503    | The session is PiP, and PiP is turned off.                                              | Try again later with the same key.            |
 | 429    | The `bucket` has reached its cap.                                                       | Drop the event, or wait for the hour to pass. |
 | 409    | The session does not take messages now (someone else drives, a spend limit, and so on). | Try again later with the same key.            |

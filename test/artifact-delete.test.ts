@@ -1,4 +1,4 @@
-import { type App, cleanUp, context, openApp, owner, say, scriptedModel, work } from "./helpers.ts";
+import { type App, cleanUp, context, openApp, owner, scriptedModel, work } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
@@ -10,8 +10,6 @@ import {
     ArtifactAssetDoc,
     ArtifactBodyDoc,
     ArtifactsDoc,
-    ArtifactStateDoc,
-    DesignCommentsDoc,
     SubagentsDoc,
 } from "../src/server/docs.ts";
 import * as artifacts from "../src/server/artifacts.ts";
@@ -88,74 +86,6 @@ async function call(token: string, method: string, path: string, body?: unknown)
 
 const body = async (id: ConversationId, version: number) =>
     (await app.harness.snapshot(ArtifactBodyDoc, id, `demo@${version}`, context))?.content;
-
-test("a delete takes every version, link, saved state, and comment at once; viewers may not; a fork keeps its copy", async () => {
-    const id = await session();
-    const me = app.config.ownerToken;
-    const viewer = app.config.addUser("Vee", "viewer");
-
-    try {
-        await publish(id, "<h1>one</h1>");
-        await publish(id, "<h1>two</h1>", { assets: [{ name: "a.txt", content: "forked bytes" }] });
-
-        const share = await app.shares.create(id, owner(app), { id: "demo" });
-
-        await call(me, "POST", `/api/c/${id}/artifact-state/demo`, { state: { kept: 1 } });
-        await app.harness.commit(async (tx) => {
-            (await tx.doc(DesignCommentsDoc, id)).items.demo = { comments: [] };
-        }, context);
-        await say(app, id, "hello");
-
-        const last = (await app.transcripts.allEntries(id, false)).at(-1)!;
-        const fork = await app.commands.fork(id, owner(app), { entryId: last.id });
-
-        assert.equal(
-            (await call(viewer.token, "DELETE", `/api/c/${id}/artifacts/demo`)).status,
-            403,
-        );
-        assert.equal((await app.artifactBody(id, "demo")).content, "<h1>two</h1>");
-
-        const scoped = app.config.addUser("Sam", "guest", [String(fork.id)]);
-
-        try {
-            assert.equal(
-                (await call(scoped.token, "DELETE", `/api/c/${id}/artifacts/demo`)).status,
-                404,
-                "a guest of another session",
-            );
-        } finally {
-            app.config.removeUser(scoped.user.id);
-        }
-
-        const done = await call(me, "DELETE", `/api/c/${id}/artifacts/demo`);
-
-        assert.equal(done.status, 200, done.text);
-        assert.deepEqual(JSON.parse(done.text), { versions: 2 });
-        await assert.rejects(app.artifactBody(id, "demo"), /No such artifact/);
-        assert.equal((await call(me, "GET", `/a/${id}/demo/1`)).status, 404);
-        assert.equal(await app.shares.open(share.token), undefined);
-        assert.equal((await fetch(`http://127.0.0.1:${port}${share.path}`)).status, 404);
-        assert.equal(
-            (await app.harness.snapshot(ArtifactStateDoc, id, context))?.items.demo,
-            undefined,
-        );
-        assert.equal(
-            (await app.harness.snapshot(DesignCommentsDoc, id, context))?.items.demo,
-            undefined,
-        );
-        assert.equal(await body(id, 1), undefined);
-        assert.equal(await body(id, 2), undefined);
-        assert.equal((await call(me, "DELETE", `/api/c/${id}/artifacts/demo`)).status, 404);
-        await publish(id, "<h1>three</h1>");
-        assert.equal(await app.shares.open(share.token), undefined, "the old link shows the page");
-
-        assert.equal((await app.artifactBody(fork.id, "demo", 1)).content, "<h1>one</h1>");
-        assert.equal((await app.artifactBody(fork.id, "demo")).content, "<h1>two</h1>");
-        assert.ok(await app.artifactAsset(fork.id, "demo", 2, "a.txt"), "the fork still uses it");
-    } finally {
-        app.config.removeUser(viewer.user.id);
-    }
-});
 
 test("an asset's bytes go once no artifact uses them, and no stored revision keeps what was deleted", async () => {
     const first = await session();

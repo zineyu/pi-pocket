@@ -85,7 +85,7 @@ function listen(app: App): Ended[] {
 }
 
 const row = (app: App, id: ConversationId) =>
-    app.sessions(owner(app)).find((each) => each.id === Number(id))!;
+    app.sessions().find((each) => each.id === Number(id))!;
 
 async function stored(app: App, id: ConversationId): Promise<string | undefined> {
     return (await app.harness.snapshot(RunFailureDoc, id, context))?.text;

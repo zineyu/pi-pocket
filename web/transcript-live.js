@@ -55,7 +55,7 @@ export function runStart(conversationId, entries, busy) {
 
 /** A question can be yours to answer without the call beside it being yours to allow. */
 function pendingText(approvals) {
-    const { me, server, users } = store.state;
+    const { me } = store.state;
     const questions = approvals.some((each) => each.form);
 
     if (questions && approvals.some((each) => !each.form)) {
@@ -68,15 +68,7 @@ function pendingText(approvals) {
         return yours ? "Waiting for your answer" : "Waiting for an answer";
     }
 
-    const yours =
-        me &&
-        canSteer() &&
-        approvals.some(
-            ({ requestedBy, ownerOnly }) =>
-                users?.some((user) => user.id === requestedBy && user.role !== "viewer") &&
-                (me.role === "owner" ||
-                    (!ownerOnly && (server?.approvalRule !== "others" || requestedBy !== me.id))),
-        );
+    const yours = me && canSteer() && approvals.length > 0;
 
     return yours ? "Waiting for your approval" : "Waiting for approval";
 }

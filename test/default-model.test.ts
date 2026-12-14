@@ -56,57 +56,6 @@ test("new sessions start with the owner's default, whatever was picked since", a
     assert.equal((await app.hello(owner(app))).server.defaultModel, null);
     assert.deepEqual(await startsWith(), { model: "other", thinkingLevel: "low" });
 });
-
-test("the settings route sets and clears the default, for the owner only", async () => {
-    const { createServer } = await import("node:http");
-    const { createHandler } = await import("../src/server/http.ts");
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const settings = (token: string, defaultModel: unknown, more: object = {}) =>
-        fetch(`http://127.0.0.1:${port}/api/settings`, {
-            method: "POST",
-            headers: {
-                authorization: `Bearer ${token}`,
-                "content-type": "application/json",
-                "x-pocket": "1",
-            },
-            body: JSON.stringify({ defaultModel, ...more }),
-        });
-
-    try {
-        const choice = { provider: "faux", modelId: "other", thinkingLevel: "low" };
-        const guest = app.config.addUser("Bea", "guest").token;
-
-        assert.equal((await settings(guest, choice)).status, 403);
-        assert.equal(app.config.defaultModel, undefined);
-        assert.equal((await settings(app.config.ownerToken, choice)).status, 200);
-        assert.deepEqual(app.config.defaultModel, choice);
-        assert.equal((await settings(app.config.ownerToken, null)).status, 200);
-        assert.equal(app.config.defaultModel, undefined);
-
-        // One setting at a time: one that fails must not leave the other changed.
-        const rule = app.config.approvalRule;
-
-        assert.equal(
-            (
-                await settings(app.config.ownerToken, choice, {
-                    approvalRule: rule === "anyone" ? "others" : "anyone",
-                })
-            ).status,
-            400,
-        );
-        assert.equal(app.config.defaultModel, undefined);
-        assert.equal(app.config.approvalRule, rule);
-    } finally {
-        server.closeAllConnections();
-        server.close();
-    }
-});
-
 test("a default that is not signed in stays the default: no other model is put in its place", async () => {
     // A model Pi knows, of a provider nobody signed in to here.
     const away = app.models.getModels("anthropic")[0]!;

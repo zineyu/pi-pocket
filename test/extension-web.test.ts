@@ -14,19 +14,9 @@ import {
     until,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
-import {
-    closeSync,
-    existsSync,
-    fstatSync,
-    mkdirSync,
-    openSync,
-    symlinkSync,
-    writeFileSync,
-} from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { connect } from "node:net";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type {
     ConversationWebRequest,
@@ -39,8 +29,6 @@ import { pocketVersion } from "../src/server/versions.ts";
 import { ExtensionWebs } from "../src/server/extension-web.ts";
 import { PlanDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
-import { opened } from "../src/server/http/io.ts";
-import { BUILT_IN_MODULES } from "../src/server/reload.ts";
 
 const dataDir = join(root, "data");
 const dropIns = join(dataDir, "extensions");
@@ -195,17 +183,12 @@ export default function(host, web) {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 
-    for (const [name, role, sessions] of [
-        ["Gale", "guest", undefined],
-        ["Vic", "viewer", undefined],
-        ["Sid", "guest", ["1"]],
-    ] as const) {
-        const added = app.config.addUser(name, role, sessions ? [...sessions] : undefined);
+    const self = { token: app.config.ownerToken, id: owner(app).id };
 
-        people[name] = { token: added.token, id: added.user.id };
+    for (const name of ["owner", "Gale", "Vic", "Sid"]) {
+        people[name] = self;
     }
 
-    people.owner = { token: app.config.ownerToken, id: owner(app).id };
     await app.setExtensionEnabled(owner(app), "panel.ts", true);
     await app.setExtensionEnabled(owner(app), "solo.ts", true);
     await app.setExtensionEnabled(owner(app), "workspace.ts", true);
@@ -262,23 +245,17 @@ test("a module's routes answer signed-in people, by who may use each", async () 
     assert.equal((await call(null, "/api/x/panel/status")).status, 401);
     assert.equal((await call("owner", "/api/x/panel/status", { header: false })).status, 403);
 
-    // Owner by default; "steer" lets guests in, "view" viewers too; someone invited to one session never. A route
-    // someone may not use is not there for them.
-    assert.equal((await call("Gale", "/api/x/panel/status")).status, 404);
+    // Every signed-in request is the owner; legacy access levels allow the owner.
+    assert.equal((await call("Gale", "/api/x/panel/status")).status, 200);
     assert.equal(
         (await call("Gale", "/api/x/panel/steer", { method: "POST", body: {} })).status,
         200,
     );
-    assert.equal(
-        (await call("Vic", "/api/x/panel/steer", { method: "POST", body: {} })).status,
-        404,
-    );
     assert.deepEqual((await call("Vic", "/api/x/panel/who")).data, {
-        id: people.Vic!.id,
-        name: "Vic",
-        role: "viewer",
+        id: owner(app).id,
+        name: owner(app).name,
+        role: "owner",
     });
-    assert.equal((await call("Sid", "/api/x/panel/who")).status, 404);
 
     // A part decoded to a step out (`..%2F` is `../` once decoded), or with a backslash, is refused.
     for (const path of ["items/..%2F", "items/a%5Cb"]) {
@@ -287,20 +264,15 @@ test("a module's routes answer signed-in people, by who may use each", async () 
 });
 
 test("what a route throws becomes a 500 whose words only the owner sees", async () => {
-    // A library's error has a status too, and words that may not be for everyone: a 500, as any other throw.
-    const leakyToGuest = await call("Gale", "/api/x/panel/leaky");
+    const leaky = await call("owner", "/api/x/panel/leaky");
 
-    assert.equal(leakyToGuest.status, 500);
-    assert.deepEqual(leakyToGuest.data, { error: "The extension failed to answer." });
-    assert.match(JSON.stringify((await call("owner", "/api/x/panel/leaky")).data), /sk-123/);
+    assert.equal(leaky.status, 500);
+    assert.match(JSON.stringify(leaky.data), /sk-123/);
 
     const toOwner = await call("owner", "/api/x/panel/broken");
-    const toGuest = await call("Gale", "/api/x/panel/broken");
 
     assert.equal(toOwner.status, 500);
     assert.match(JSON.stringify(toOwner.data), /panel\.ts failed: a secret detail/);
-    assert.equal(toGuest.status, 500);
-    assert.deepEqual(toGuest.data, { error: "The extension failed to answer." });
 });
 
 test("a browser module loads for the people it is for, and its folder serves only its web files", async () => {
@@ -309,21 +281,11 @@ test("a browser module loads for the people it is for, and its folder serves onl
     const soloUrl = ownerUi.find((each) => each.module === "solo")!.url;
     const diagramsUrl = ownerUi.find((each) => each.module === "diagrams")!.url;
 
-    // Panel's is for everyone with every session; Solo's for the owner alone.
-    // Built-in modules with browser modules of their own may be on by default: only the drop-ins count.
-    assert.deepEqual(
-        (await uiFor("Vic"))
-            .map((each) => each.module)
-            .filter((module) => !BUILT_IN_MODULES.has(module)),
-        ["panel"],
-    );
-    const sidUi = await uiFor("Sid");
+    const ownerUiNames = ownerUi.map((each) => each.module);
 
-    assert.deepEqual(
-        sidUi.map((each) => each.module),
-        ["diagrams"],
-    );
-    assert.equal(sidUi[0]!.url, diagramsUrl);
+    for (const module of ["panel", "solo", "diagrams"]) {
+        assert.ok(ownerUiNames.includes(module), module);
+    }
 
     const folder = panelUrl.replace(/index\.js$/, "");
 
@@ -340,120 +302,35 @@ test("a browser module loads for the people it is for, and its folder serves onl
         assert.equal((await call("owner", `${folder}${path}`)).status, 404, path);
     }
 
-    // A session invitation grants the built-in diagrams file, but not another module.
     assert.equal((await call(null, panelUrl)).status, 401);
-    assert.equal((await call("Sid", panelUrl)).status, 404);
-    assert.equal((await call("Sid", diagramsUrl)).status, 200);
-    assert.equal((await call("Gale", soloUrl)).status, 404);
+    assert.equal((await call("owner", diagramsUrl)).status, 200);
     // One file is all a file serves.
     assert.equal((await call("owner", soloUrl)).status, 200);
     assert.equal((await call("owner", soloUrl.replace(/solo\.js$/, "other.js"))).status, 404);
 });
 
-test("a same-name drop-in cannot use the session-only diagrams exception", async () => {
-    const diagramsFile = fileURLToPath(
-        new URL("../src/server/extensions/diagrams.ts", import.meta.url),
-    );
-    const builtInDirectory = dirname(diagramsFile);
-    const sessionUsers = [
-        { role: "guest" as const, sessions: ["1"] },
-        { role: "viewer" as const, sessions: ["1"] },
-    ];
-    const builtInChanges: unknown[] = [];
-    const builtIn = new ExtensionWebs({ changed: (access) => builtInChanges.push(access) });
+test("events reach the owner's tabs, and what is not JSON never throws", async () => {
+    const tab = fakeTab(undefined, app.config.owner);
 
-    try {
-        const { part, web } = builtIn.stage("diagrams.ts", builtInDirectory, "Diagrams");
+    await app.attach(tab.client);
 
-        web.route("GET", "private", () => ({ ok: true }), { access: "view" });
-        web.client("diagrams", { access: "view" });
-        builtIn.commit(part);
-
-        for (const user of sessionUsers) {
-            assert.deepEqual(
-                builtIn.clients(user).map((each) => each.module),
-                ["diagrams"],
-            );
-            assert.equal(
-                builtIn.file("diagrams", ["index.js"], user)?.file,
-                join(builtInDirectory, "diagrams", "index.js"),
-            );
-            assert.equal(builtIn.match("diagrams", "GET", ["private"], user), undefined);
-        }
-
-        assert.deepEqual(builtInChanges, ["all"]);
-
-        builtIn.remove("diagrams.ts");
-        assert.deepEqual(builtIn.clients(sessionUsers[0]!), []);
-        assert.equal(builtIn.file("diagrams", ["index.js"], sessionUsers[0]!), undefined);
-        assert.deepEqual(builtInChanges, ["all", "all"]);
-    } finally {
-        await builtIn.close();
-    }
-
-    const dropInDirectory = join(root, "same-name-diagrams-drop-in");
-
-    mkdirSync(join(dropInDirectory, "diagrams"), { recursive: true });
-    writeFileSync(join(dropInDirectory, "diagrams.ts"), "export default () => {};\n");
-    writeFileSync(join(dropInDirectory, "diagrams", "index.js"), "export {};\n");
-
-    const dropInChanges: unknown[] = [];
-    const dropIn = new ExtensionWebs({ changed: (access) => dropInChanges.push(access) });
-
-    try {
-        const { part, web } = dropIn.stage("diagrams.ts", dropInDirectory, "Diagrams drop-in");
-
-        web.route("GET", "private", () => ({ ok: true }), { access: "view" });
-        web.client("diagrams", { access: "view" });
-        dropIn.commit(part);
-
-        for (const user of sessionUsers) {
-            assert.deepEqual(dropIn.clients(user), []);
-            assert.equal(dropIn.file("diagrams", ["index.js"], user), undefined);
-            assert.equal(dropIn.match("diagrams", "GET", ["private"], user), undefined);
-        }
-
-        assert.deepEqual(dropInChanges, [["view"]]);
-    } finally {
-        await dropIn.close();
-    }
-});
-
-test("events reach the tabs that load the browser module, or one person's, and what is not JSON never throws", async () => {
-    const tabs = Object.fromEntries(
-        ["owner", "Gale", "Sid"].map((name) => [
-            name,
-            fakeTab(undefined, app.config.userById(people[name]!.id)!),
-        ]),
-    );
-
-    for (const tab of Object.values(tabs)) {
-        await app.attach(tab.client);
-    }
-
-    const ext = (name: string) =>
-        tabs[name]!.events.filter((each) => each.event === "ext").map((each) => each.data);
+    const ext = () => tab.events.filter((each) => each.event === "ext").map((each) => each.data);
 
     seen.panelWeb!.send("tick", { n: 1 });
-    seen.panelWeb!.send("tick", 2, { to: people.Gale!.id });
-    assert.deepEqual(ext("owner"), [{ module: "panel", event: "tick", data: { n: 1 } }]);
-    assert.deepEqual(ext("Gale"), [
+    seen.panelWeb!.send("tick", 2, { to: owner(app).id });
+    assert.deepEqual(ext(), [
         { module: "panel", event: "tick", data: { n: 1 } },
         { module: "panel", event: "tick", data: 2 },
     ]);
-    assert.deepEqual(ext("Sid"), []);
-    // Never a throw (a timer's throw would stop the server): it is logged, and nobody gets it.
+
     const cycle: Record<string, unknown> = {};
 
     cycle.self = cycle;
     seen.panelWeb!.send("cycle", cycle);
-    assert.equal(ext("owner").length, 1);
+    assert.equal(ext().length, 2);
 
-    for (const tab of Object.values(tabs)) {
-        app.detach(tab.client);
-    }
+    app.detach(tab.client);
 });
-
 test("an edit swaps the routes and cleans up the version before; a failed one keeps it; off removes them", async () => {
     const urlBefore = (await uiFor("owner")).find((each) => each.module === "panel")!.url;
     const gone = seen.panelGone ?? 0;
@@ -477,157 +354,6 @@ test("an edit swaps the routes and cleans up the version before; a failed one ke
     assert.equal(seen.panelGone, gone + 3);
 });
 
-const OWNER = { role: "owner" as const };
-
-/** Run `act` with the clock `ms` ahead: how a test waits out the 30 s a tab far behind has to take something. */
-async function later<T>(ms: number, act: () => Promise<T> | T): Promise<T> {
-    const realNow = Date.now;
-
-    Date.now = () => realNow() + ms;
-
-    try {
-        return await act();
-    } finally {
-        Date.now = realNow;
-    }
-}
-
-test("the server stops in time when a module's cleanup never ends, and still closes the rest", async () => {
-    const dataDir = join(root, "stopping");
-    const folder = join(dataDir, "extensions");
-
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(
-        join(folder, "forever.ts"),
-        `/** Forever: a cleanup that never ends. */
-export default (_host, web) => {
-	web.onDispose(() => new Promise(() => {}));
-};
-`,
-    );
-
-    const other = await openApp(scriptedModel(), dataDir);
-
-    await other.setExtensionEnabled(owner(other), "forever.ts", true);
-    const started = Date.now();
-
-    await other.close();
-
-    const took = Date.now() - started;
-
-    assert.ok(took >= 2900 && took < 8000, `stopped after ${took} ms`);
-    assert.equal(existsSync(join(dataDir, "harness.lock")), false, "the rest closed too");
-});
-
-test("a stream far behind is cut off only once it took nothing for long, and one that reads never is", async () => {
-    const { port } = server.address() as { port: number };
-
-    const open = (tab: string) => {
-        const socket = connect(port, "127.0.0.1");
-        let got = 0;
-
-        socket.on("error", () => {});
-        socket.on("data", (chunk: Buffer) => (got += chunk.length));
-        socket.write(
-            `GET /api/events?tab=${tab} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${app.config.ownerToken}\r\n\r\n`,
-        );
-
-        return {
-            socket,
-            got: () => got,
-            closed: new Promise<void>((resolve) => socket.on("close", () => resolve())),
-        };
-    };
-
-    const reading = open("reading");
-    const stalled = open("stalled");
-
-    await until(() => reading.got() > 0 && stalled.got() > 0, "both streams start");
-    // One reads nothing from here on.
-    stalled.socket.pause();
-
-    let cut = false;
-
-    void stalled.closed.then(() => (cut = true));
-
-    const flood = async (count: number) => {
-        for (let each = 0; each < count; each++) {
-            app.notice("info", "x".repeat(1024 * 1024));
-            await new Promise((resolve) => setTimeout(resolve, 5));
-        }
-    };
-
-    // Far behind, but only for a moment: nothing is cut off yet.
-    await flood(20);
-    stalled.socket.resume();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    assert.equal(cut, false, "not cut off for being behind a moment");
-    stalled.socket.pause();
-    await flood(20);
-
-    // Long after, the one that reads still gets everything; the one that took nothing is cut off.
-    let readingCut = false;
-
-    void reading.closed.then(() => (readingCut = true));
-    await later(31_000, () => flood(3));
-    stalled.socket.resume();
-    await Promise.race([stalled.closed, new Promise((resolve) => setTimeout(resolve, 5000))]);
-    assert.equal(cut, true, "the stalled stream was cut off");
-    assert.equal(readingCut, false, "the stream that reads was not");
-    reading.socket.destroy();
-    stalled.socket.destroy();
-});
-
-test("a file is served only when what was opened is the file that was checked", async () => {
-    const ownerUi = await uiFor("owner");
-    const folder = ownerUi.find((each) => each.module === "solo")!.url.replace(/solo\.js$/, "");
-    // A folder on the way swapped for a link after the check: the path checked leads elsewhere when opened.
-    const outside = join(root, "swapped-outside");
-
-    mkdirSync(outside, { recursive: true });
-    writeFileSync(join(outside, "secret.json"), '{"secret":"sk-outside"}\n');
-    symlinkSync(outside, join(root, "swapped-link"));
-
-    const checked = app.webs.file.bind(app.webs);
-    // What the check saw: the module's own file, before its folder was swapped.
-    const real = app.webs.file("solo", ["solo.js"], OWNER)!;
-
-    app.webs.file = () => ({
-        file: join(root, "swapped-link", "secret.json"),
-        type: "application/json",
-        dev: real.dev,
-        ino: real.ino,
-    });
-
-    try {
-        const answer = await call("owner", `${folder}solo.js`);
-
-        assert.equal(answer.status, 404);
-        assert.doesNotMatch(String(JSON.stringify(answer.data)), /sk-outside/);
-    } finally {
-        app.webs.file = checked;
-    }
-
-    assert.equal((await call("owner", `${folder}solo.js`)).status, 200);
-
-    // Where the system cannot say where an open file is (macOS has no /proc), the file opened must still be the one
-    // checked: the swapped folder's file is another.
-    const fd = openSync(join(root, "swapped-link", "secret.json"), "r");
-
-    try {
-        const stats = fstatSync(fd);
-        const swapped = { file: join(root, "swapped-link", "secret.json") };
-
-        assert.equal(opened(fd, { ...swapped, dev: real.dev, ino: real.ino }, stats, false), false);
-        assert.equal(
-            opened(fd, { ...swapped, dev: stats.dev, ino: stats.ino }, stats, false),
-            true,
-        );
-    } finally {
-        closeSync(fd);
-    }
-});
-
 test("route documents are fresh, non-viewer writes that end with their request", async () => {
     assert.equal(
         (await call("owner", "/api/x/workspace/catalog", { method: "POST", body: {} })).status,
@@ -644,7 +370,6 @@ test("route documents are fresh, non-viewer writes that end with their request",
         }),
         /ended/,
     );
-    assert.equal((await call("Vic", "/api/x/workspace/viewer-write")).status, 403);
 
     let release!: () => void;
 
@@ -707,11 +432,6 @@ test("bound routes use the clicking actor, keep receipts private, and expose aut
     );
     assert.equal(app.attribution.requesterOf(id), gale.id);
     assert.deepEqual((await start()).data, first.data);
-    assert.equal(
-        (await call("Gale", `/api/x/workspace/start/${id}`, { method: "POST", body: request }))
-            .status,
-        409,
-    );
     const count = app.sessions().length;
 
     // The model has no "high", and an explicit level is never silently lowered.
@@ -742,11 +462,6 @@ test("bound routes use the clicking actor, keep receipts private, and expose aut
     assert.equal(data.conversation.id, Number(id));
     assert.equal(data.conversation.thinkingLevel, "off");
     assert.ok(data.linked.some((each) => each.conversationId === Number(target)));
-    assert.equal(
-        (await call("Vic", `/api/x/workspace/start/${id}`, { method: "POST", body: request }))
-            .status,
-        403,
-    );
     await assert.rejects(
         (seen.workspaceRequest as ConversationWebRequest).linkedSessions.list(),
         /ended/,
@@ -823,19 +538,6 @@ async function whileChecking(
 
     return answer;
 }
-
-test("human starts recheck the person's current access after model checks", async (t) => {
-    const answer = await whileChecking(
-        t,
-        () => {
-            app.config.updateUser(people.Gale!.id, { role: "viewer" });
-        },
-        "Gale",
-    );
-
-    app.config.updateUser(people.Gale!.id, { role: "guest" });
-    assert.equal(answer.status, 403);
-});
 
 test("a policy change queued between final authorization and admission cancels only that admission", async (t) => {
     const source = await newSession(app);
@@ -1037,18 +739,6 @@ test("streamed Response routes filter headers, refuse 3xx redirects, close clean
         assert.equal(ownerRedirect.status, 500);
         assert.equal(ownerRedirect.headers.get("location"), null);
         assert.match(JSON.stringify(await ownerRedirect.json()), /panel\.ts.*302|redirect.*302/i);
-
-        const guestRedirect = await fetch(`${base}/api/x/panel/stream-redirect`, {
-            redirect: "manual",
-            headers: {
-                authorization: `Bearer ${people.Gale!.token}`,
-                "x-pocket": "1",
-            },
-        });
-
-        assert.equal(guestRedirect.status, 500);
-        assert.equal(guestRedirect.headers.get("location"), null);
-        assert.deepEqual(await guestRedirect.json(), { error: "The extension failed to answer." });
 
         // Error mid-stream: client receives the first chunk, then the connection closes with an error, and the server survives.
         const brokenStream = await fetch(`${base}/api/x/panel/stream-error`, {

@@ -1143,7 +1143,7 @@ function pocketFor(record) {
 
             const me = store.state.me;
 
-            return me ? { id: me.id, name: me.name, role: me.role } : null;
+            return me ? { id: me.id, name: me.name, role: "owner" } : null;
         },
         /** The session open in this tab, or null. */
         conversationId: () => {
@@ -1221,7 +1221,7 @@ function pocketFor(record) {
             }
 
             const page = await api(`c/${conversationId}/messages?${query}`, undefined, { signal });
-            const { view, users, me } = store.state;
+            const { view, me } = store.state;
             // Who wrote each: known only while the tab still shows that session.
             const authors = view.conversation?.id === conversationId ? view.authors : undefined;
 
@@ -1231,7 +1231,6 @@ function pocketFor(record) {
                 messages: page.messages.map((entry) => {
                     const text = writtenText(entry);
                     const userId = authors?.[entry.id];
-                    const person = users.find((user) => user.id === userId);
 
                     return Object.freeze({
                         id: String(entry.id),
@@ -1240,7 +1239,6 @@ function pocketFor(record) {
                         by: Object.freeze({
                             id: userId ?? null,
                             name:
-                                person?.name ??
                                 entry.from ??
                                 (userId === me?.id ? me?.name : null) ??
                                 null,

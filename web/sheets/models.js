@@ -953,7 +953,7 @@ function AssistantHero({ owner, focus }) {
         title = "Assistant";
         summary = html`<${Loader} label="Checking" />`;
     } else if (hush.state === "hidden") {
-        title = "Dictation is not for viewers";
+        title = "Dictation is off";
         summary = html`<p>${HIDDEN_WORDS}</p>`;
     } else if (hush.state === "unavailable") {
         title = "Dictation is not available here";
@@ -1085,7 +1085,7 @@ function AssistantHero({ owner, focus }) {
 export function ModelsSheet({ focus = null }) {
     const [, setRevision] = useState(0);
     const [confirm, setConfirm] = useState(null);
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
     const { statuses } = modelsState();
 
     useEffect(() => {

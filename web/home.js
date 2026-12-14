@@ -48,7 +48,7 @@ function ResumeRow({ session, digit }) {
     const title = session.title ?? "New session";
     const path = shortPath(session.cwd, server?.home);
     const folder = path.startsWith("sandbox:") ? path : nameOf(session.cwd, server?.home);
-    const source = me?.role === "owner" && session.worktree?.source;
+    const source = me != null && session.worktree?.source;
     const draftId = `home-draft-${session.id}`;
     const alt = `Alt+${digit}`;
     const bare = digit <= BARE_DIGITS;
@@ -59,7 +59,7 @@ function ResumeRow({ session, digit }) {
         data-part="home-recent-row"
         aria-keyshortcuts=${bare ? `${digit} ${alt}` : alt}
         aria-describedby=${draftId}
-        title=${`${title} · ${shortcut}${me?.role === "owner" ? `\n${path}` : ""}`}
+        title=${`${title} · ${shortcut}${me != null ? `\n${path}` : ""}`}
         onClick=${() => navigate(session.id)}
     >
         <span class="splash-key" data-part="home-recent-key">${bare ? digit : alt}</span>
@@ -175,7 +175,7 @@ export function Splash() {
         return () => removeEventListener("keydown", onKey);
     }, []);
     const rows = [
-        ["you", `${me?.name ?? "?"} (${me?.role ?? "?"})`],
+        ["you", `${me?.name ?? "?"}`],
         [
             "guard",
             guard?.enabled
@@ -202,7 +202,7 @@ export function Splash() {
         "--o-accent",
         "--o-fg",
     ];
-    const needsProvider = models.length === 0 && me?.role === "owner";
+    const needsProvider = models.length === 0 && me != null;
     const attention = [requests && `${requests} waiting`, failures && `${failures} failed`]
         .filter(Boolean)
         .join(" · ");

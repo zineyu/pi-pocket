@@ -97,10 +97,7 @@ export function pendingApprovalsFor(app: PocketApp): PendingApprovalsApi {
             target !== undefined &&
             target.pip === undefined &&
             app.canSee(user, source) &&
-            app.canSee(user, request.conversationId) &&
-            app.config.users
-                .filter((each) => app.canSee(each, source))
-                .every((each) => app.canSee(each, request.conversationId))
+            app.canSee(user, request.conversationId)
         );
     }
 

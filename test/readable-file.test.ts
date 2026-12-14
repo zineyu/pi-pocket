@@ -1,4 +1,4 @@
-import { cleanUp, newSession, openApp, root, scriptedModel, work } from "./helpers.ts";
+import { cleanUp, root } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -6,36 +6,6 @@ import { after, test } from "node:test";
 import { filePolicy } from "../src/server/file-policy.ts";
 
 after(() => cleanUp());
-
-test("the same protected-name classification applies to previews and reads", async () => {
-    const app = await openApp(scriptedModel(), join(root, "readable-data"));
-
-    try {
-        const id = await newSession(app);
-        const guest = app.config.addUser("Gale", "guest").user;
-        const spelled = [
-            join(root, "AGENT", "sample.txt"),
-            join(root, "READABLE-DATA", "sample.txt"),
-            join(root, "READABLE-DATA", "UPLOADS", "42", "sample.txt"),
-        ];
-        const note = join(work, "note.txt");
-
-        for (const file of [...spelled, note]) {
-            mkdirSync(dirname(file), { recursive: true });
-            writeFileSync(file, "x");
-        }
-
-        for (const file of spelled) {
-            assert.throws(() => app.workspace.readableFile(guest, id, file), { status: 404 });
-            assert.throws(() => app.workspace.conversationFile(guest, id, file), { status: 404 });
-        }
-
-        assert.equal(app.workspace.readableFile(guest, id, note), note);
-    } finally {
-        await app.close();
-    }
-});
-
 test("an unexpected data directory grants neither upload paths nor transferable references", async () => {
     const dataDir = join(root, "other-data");
     const sample = join(dataDir, "uploads", "17", "sample.txt");

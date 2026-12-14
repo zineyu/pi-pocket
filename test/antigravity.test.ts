@@ -130,18 +130,12 @@ const argv = () => readFileSync(argvFile, "utf8").split("\0").slice(0, -1);
 let app: App;
 let server: Server;
 let baseUrl: string;
-let guest: User;
-let guestToken: string;
 const sessions = new Set<ConversationId>();
 
 before(async () => {
     writeFake();
     app = await openApp(scriptedModel(route));
     app.background.timing = { look: 50, grace: 400, starting: 300, sweep: 60_000 };
-    const added = app.config.addUser("Gale", "guest");
-
-    guest = added.user;
-    guestToken = added.token;
     server = createServer(
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
     );
@@ -445,16 +439,6 @@ test("Antigravity is off until the owner turns it on", async () => {
     await settings({ binary: fake, approve: false });
 });
 
-test("only the owner may hand Antigravity a task", { skip }, async () => {
-    const id = await session();
-
-    await say(id, `ag ${JSON.stringify({ action: "start", task: "do it" })}`, guest);
-    assert.match(await answers(id), /Only the owner can use Antigravity/);
-    assert.equal((await runs(id)).length, 0);
-    await say(id, `ag ${JSON.stringify({ action: "list" })}`, guest);
-    assert.equal((await answers(id)).match(/Only the owner/g)?.length, 2);
-});
-
 test(
     "a run passes the task as one argument, in plan mode, and Pi hears when it ends",
     { skip },
@@ -539,43 +523,35 @@ test("a missing binary is told to Pi, and nothing starts", { skip }, async () =>
     await settings({ binary: fake });
 });
 
-test(
-    "by default each run waits for the owner's approval, and a guest cannot allow it",
-    { skip },
-    async () => {
-        const id = await session();
+test("by default each run waits for the owner's approval", { skip }, async () => {
+    const id = await session();
 
-        await settings({ approve: true });
+    await settings({ approve: true });
 
-        const asked = async (allow: boolean) => {
-            const { submissionId } = await app.commands.submit(id, owner(app), {
-                text: `ag ${JSON.stringify({ action: "start", task: `approve me ${allow}` })}`,
-                requestId: crypto.randomUUID(),
-            });
+    const asked = async (allow: boolean) => {
+        const { submissionId } = await app.commands.submit(id, owner(app), {
+            text: `ag ${JSON.stringify({ action: "start", task: `approve me ${allow}` })}`,
+            requestId: crypto.randomUUID(),
+        });
 
-            await until(() => app.approvals.forConversation(id).length === 1, "the approval card");
+        await until(() => app.approvals.forConversation(id).length === 1, "the approval card");
 
-            const card = app.approvals.forConversation(id)[0]!;
+        const card = app.approvals.forConversation(id)[0]!;
 
-            assert.equal(card.tool, "antigravity");
-            assert.equal(card.ownerOnly, true);
-            assert.match(card.subject, new RegExp(`approve me ${allow}`));
-            await assert.rejects(
-                app.answerApproval(card.id, true, guest),
-                /Only the owner can allow this call/,
-            );
-            assert.equal(await app.answerApproval(card.id, allow, owner(app)), true);
-            await (await app.harness.submission(submissionId, context))!.wait(context);
-        };
+        assert.equal(card.tool, "antigravity");
+        assert.equal(card.ownerOnly, true);
+        assert.match(card.subject, new RegExp(`approve me ${allow}`));
+        assert.equal(await app.answerApproval(card.id, allow, owner(app)), true);
+        await (await app.harness.submission(submissionId, context))!.wait(context);
+    };
 
-        await asked(false);
-        assert.match(await answers(id), /Owner did not allow this Antigravity run/);
-        assert.equal((await runs(id)).length, 0);
-        await asked(true);
-        assert.match(await answers(id), /Started Antigravity run/);
-        await settings({ approve: false });
-    },
-);
+    await asked(false);
+    assert.match(await answers(id), /Owner did not allow this Antigravity run/);
+    assert.equal((await runs(id)).length, 0);
+    await asked(true);
+    assert.match(await answers(id), /Started Antigravity run/);
+    await settings({ approve: false });
+});
 
 test(
     "turning approve off skips approval on automated or relayed inbox turns too",
@@ -605,30 +581,10 @@ test(
     { skip },
     async () => {
         const ownerCookie = await cookieFor(app.config.ownerToken);
-        const guestCookie = await cookieFor(guestToken);
-
-        const guestModels = await fetch(`${baseUrl}/api/x/antigravity/models`, {
-            headers: { cookie: guestCookie, "X-Pocket": "1" },
-        });
-
-        assert.equal(guestModels.status, 404);
-
         const ownerClients = app.webs.clients(owner(app));
-        const guestClients = app.webs.clients(guest);
         const entry = ownerClients.find((client) => client.module === "antigravity");
 
         assert.ok(entry !== undefined, "owner sees the antigravity browser module");
-        assert.equal(
-            guestClients.find((client) => client.module === "antigravity"),
-            undefined,
-            "guest does not see the antigravity browser module",
-        );
-
-        const guestClient = await fetch(`${baseUrl}${entry.url}`, {
-            headers: { cookie: guestCookie },
-        });
-
-        assert.equal(guestClient.status, 404);
 
         const ownerClient = await fetch(`${baseUrl}${entry.url}`, {
             headers: { cookie: ownerCookie },
@@ -685,12 +641,6 @@ test(
                 bakedEffort: true,
             },
         ]);
-
-        const guestAgents = await fetch(`${baseUrl}/api/x/antigravity/agents`, {
-            headers: { cookie: guestCookie, "X-Pocket": "1" },
-        });
-
-        assert.equal(guestAgents.status, 404);
 
         const ownerAgents = await fetch(`${baseUrl}/api/x/antigravity/agents`, {
             headers: { cookie: ownerCookie, "X-Pocket": "1" },
@@ -916,18 +866,11 @@ test(
     async () => {
         const id = await session();
         const ownerCookie = await cookieFor(app.config.ownerToken);
-        const guestCookie = await cookieFor(guestToken);
 
         await say(id, `ag ${JSON.stringify({ action: "start", task: "WAIT live run" })}`);
         await until(async () => (await runs(id))[0]?.status === "running", "run to start");
 
         const run = (await runs(id))[0]!;
-
-        const guestRuns = await fetch(`${baseUrl}/api/x/antigravity/runs/${id}`, {
-            headers: { cookie: guestCookie, "X-Pocket": "1" },
-        });
-
-        assert.equal(guestRuns.status, 404);
 
         let inspected:
             | {
@@ -957,14 +900,6 @@ test(
         assert.equal(inspected!.model, "gemini-4-neon-high");
         assert.equal(inspected!.lastTool, "read_file (src/app.ts)");
         assert.ok(inspected!.conversationId !== undefined);
-
-        const guestStop = await fetch(`${baseUrl}/api/x/antigravity/runs/${id}/${run.id}/stop`, {
-            method: "POST",
-            headers: { cookie: guestCookie, "X-Pocket": "1", "content-type": "application/json" },
-            body: "{}",
-        });
-
-        assert.equal(guestStop.status, 404);
 
         const ownerStop = await fetch(`${baseUrl}/api/x/antigravity/runs/${id}/${run.id}/stop`, {
             method: "POST",

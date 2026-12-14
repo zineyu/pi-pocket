@@ -76,22 +76,6 @@ async function withTabs(tabs: Tab[], use: () => Promise<void>): Promise<void> {
     }
 }
 
-test("a look reaches the same person's tabs, and nobody else's", async () => {
-    const me = owner(app);
-    const guest = app.config.addUser("Guest", "guest").user;
-    const { id, ended } = await finished();
-    const here = fakeTab(undefined, me);
-    const there = fakeTab(undefined, me);
-    const other = fakeTab(undefined, guest);
-
-    await withTabs([here, there, other], async () => {
-        app.seen.add(me, [{ id: Number(id), at: ended }]);
-        assert.deepEqual(seen(here), [{ [Number(id)]: ended }]);
-        assert.deepEqual(seen(there), [{ [Number(id)]: ended }]);
-        assert.deepEqual(seen(other), [], "a guest hears nothing of the owner's looks");
-    });
-});
-
 test("only the first look that reads the last run counts, cut to the server's now", async () => {
     const me = owner(app);
     const { id, ended } = await finished();
@@ -118,61 +102,6 @@ test("only the first look that reads the last run counts, cut to the server's no
         assert.deepEqual(seen(tab).at(-1), { [Number(id)]: next }, "the next run is read anew");
     });
 });
-
-test("sessions that are gone, not shared, or never ran are left out, and the rest count", async () => {
-    const mine = await finished();
-    const theirs = await finished();
-    const quiet = await newSession(app);
-    const scoped = app.config.addUser("Scoped", "guest", [String(theirs.id)]).user;
-    const tab = fakeTab(undefined, scoped);
-
-    await withTabs([tab], async () => {
-        const at = Date.now();
-
-        app.seen.add(scoped, [
-            { id: Number(mine.id), at },
-            { id: 987_654, at },
-            { id: Number(quiet), at },
-            { id: Number(theirs.id), at },
-        ]);
-        assert.deepEqual(seen(tab), [{ [Number(theirs.id)]: at }], "only the session shared");
-    });
-});
-
-test("a tab that comes later hears the looks that still read a run, and only its person's", async () => {
-    const me = owner(app);
-    const guest = app.config.addUser("Late guest", "guest").user;
-    const kept = await finished();
-    const passed = await finished();
-
-    app.seen.add(me, [
-        { id: Number(kept.id), at: kept.ended },
-        { id: Number(passed.id), at: passed.ended },
-    ]);
-    await run(passed.id);
-
-    const mine = fakeTab(undefined, me);
-    const theirs = fakeTab(undefined, guest);
-
-    await app.attach(mine.client);
-    await app.attach(theirs.client);
-
-    try {
-        const looks = seen(mine).at(-1) as Record<number, number>;
-
-        assert.equal(looks[Number(kept.id)], kept.ended);
-        assert.equal(
-            looks[Number(passed.id)],
-            undefined,
-            "a look from before the last run is not sent",
-        );
-        assert.deepEqual(seen(theirs), [], "a guest is not told what the owner saw");
-    } finally {
-        app.detach(mine.client);
-        app.detach(theirs.client);
-    }
-});
-
 const post = (body: unknown) =>
     fetch(`${base}/api/seen`, {
         method: "POST",

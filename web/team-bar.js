@@ -397,11 +397,7 @@ function StopConfirm({ item, onClose }) {
 /** Allow or deny a call from its row, as from its tile: a command that does not show whole opens instead. */
 function Approval({ approval }) {
     const [busy, setBusy] = useState(false);
-    const { me, server } = store.state;
-    const own =
-        server?.approvalRule === "others" &&
-        me?.role !== "owner" &&
-        approval.requestedBy === me?.id;
+    const own = false;
 
     const answer = (allow) => {
         setBusy(true);
@@ -783,7 +779,7 @@ function Finished({ items, onClear }) {
  * Reports a spend limit holds back: why they wait, and for the owner the way to raise it. They go once it is raised.
  */
 function Held({ why }) {
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
 
     return html`<div class="agents-held" role="status">
         <span>Reports wait: ${why}.</span>

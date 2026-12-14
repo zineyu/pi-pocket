@@ -631,7 +631,7 @@ function ConsolePane({ conversationId, logs, steer, onClose }) {
 /** What shows on a blank page: where to go, with the web servers running on this machine. */
 function StartScreen({ steer }) {
     const [servers, setServers] = useState(null);
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
 
     useEffect(() => {
         if (!owner) {

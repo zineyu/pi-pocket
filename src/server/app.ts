@@ -89,7 +89,7 @@ import {
 } from "./docs.ts";
 import { describe, HttpError } from "./errors.ts";
 import { ExtensionCommands } from "./extension-commands.ts";
-import { ExtensionWebs, mayUse } from "./extension-web.ts";
+import { ExtensionWebs } from "./extension-web.ts";
 import { FolderFavorites } from "./folder-favorites.ts";
 import { Gallery } from "./gallery.ts";
 import { Goals } from "./goals.ts";
@@ -201,7 +201,6 @@ import {
     type OwnerSettingsAccess,
     reloadExtension,
     removeLocalClassifier,
-    setApprovalRule,
     setClassifierModel,
     setDefaultModel,
     setExtensionEnabled,
@@ -817,15 +816,12 @@ export class PocketApp {
             builtIn: join(APP_ROOT, "web", "themes"),
             dataDir: options.dataDir,
             notify: (message) => this.ownerNotice("warning", message),
-            // Everyone's tabs: a theme anyone may have chosen changed, or one came or went.
+            // A theme the owner may have chosen changed, or one came or went.
             changed: () => {
-                const lists = { owner: this.themes.list(true), others: this.themes.list(false) };
+                const themes = this.themes.list(true);
 
                 for (const client of this.#clients) {
-                    client.send(
-                        "themes",
-                        client.user.role === "owner" ? lists.owner : lists.others,
-                    );
+                    client.send("themes", themes);
                 }
 
                 void this.#themeDefaultStillHere();
@@ -836,10 +832,7 @@ export class PocketApp {
             changed: (access) => this.#websChanged(access),
             deliver: (part, access, event, data, to) => {
                 for (const client of this.#clients) {
-                    if (
-                        (to === undefined || client.user.id === to) &&
-                        mayUse(client.user, access)
-                    ) {
+                    if (to === undefined || client.user.id === to) {
                         client.send("ext", { module: part.module, event, data });
                     }
                 }
@@ -993,7 +986,7 @@ export class PocketApp {
             this.#websTimer = undefined;
             this.#websFor.clear();
             this.#websAll = false;
-            void this.#refreshClients((user) => all || changed.some((each) => mayUse(user, each)));
+            void this.#refreshClients(() => all || changed.length > 0);
         }, 50);
     }
 
@@ -1542,7 +1535,6 @@ export class PocketApp {
                 change.record.kind === SpendDoc.definition.kind &&
                 change.kind === "change"
             ) {
-                this.spend.countedChanged(change.value as { people: Record<string, number> });
                 alreadyPaid = true;
             }
         }
@@ -2200,13 +2192,6 @@ export class PocketApp {
         );
     }
 
-    /** A workspace URI reaches a provider's machines and keys: they are the owner's. */
-    requireWorkspaceOwner(user: User, cwd: string): void {
-        if (user.role !== "owner" && this.workspaceScheme(cwd.trim()) !== undefined) {
-            throw new HttpError(403, "Only the owner can use a remote workspace.");
-        }
-    }
-
     async resolveCwd(cwd: string, signal?: AbortSignal): Promise<string> {
         const scheme = this.workspaceScheme(cwd);
 
@@ -2299,11 +2284,10 @@ export class PocketApp {
         this.#log(`[${level}] ${message}`);
 
         for (const client of this.#clients) {
-            // Server-wide notices can name other sessions' folders: people invited to one session do not get them. One
-            // about PiP reaches the tabs with its panel open too: the panel has no notices of its own.
+            // A notice about PiP reaches the tabs with its panel open too: the panel has no notices of its own.
             const reaches =
                 conversationId === undefined
-                    ? client.user.sessions === undefined
+                    ? true
                     : (client.conversationId === conversationId ||
                           client.pip?.conversationId === conversationId) &&
                       this.canSee(client.user, conversationId);
@@ -2330,14 +2314,12 @@ export class PocketApp {
         return true;
     }
 
-    /** A notice for the owner's tabs alone: about what only they may change. */
+    /** A notice about what only the owner may change. */
     ownerNotice(level: "info" | "warning" | "error", message: string): void {
         this.#log(`[${level}] ${message}`);
 
         for (const client of this.#clients) {
-            if (client.user.role === "owner") {
-                client.send("notice", { level, message });
-            }
+            client.send("notice", { level, message });
         }
     }
 
@@ -2419,8 +2401,6 @@ export class PocketApp {
      * right after a restart, when every browser reconnects at once): `detach` has then run, and the tab must not be added.
      */
     async attach(client: Client): Promise<void> {
-        const arriving = !this.#online(client.user.id);
-
         this.#clients.add(client);
         const hello = await this.hello(client.user);
 
@@ -2429,17 +2409,13 @@ export class PocketApp {
         }
 
         client.send("hello", this.#helloFor(client, hello));
-        this.#sendSessions(client, this.sessions(client.user));
+        this.#sendSessions(client, this.sessions());
         this.seen.attached(client);
         this.#sendPip(client);
         this.#sendUsage(client);
 
-        if (client.user.role === "owner" && this.themes.failure !== undefined) {
+        if (this.themes.failure !== undefined) {
             client.send("notice", { level: "warning", message: this.themes.failure });
-        }
-
-        if (arriving) {
-            this.#peopleChanged(client.user.id);
         }
 
         await this.#enter(client);
@@ -2531,8 +2507,7 @@ export class PocketApp {
                 return;
             }
 
-            // The person's access can change while the room opens (`setAccess` evicts only tabs already there): asked
-            // again now, as nothing of the session has gone yet.
+            // The session may be removed while its room opens: asked again now, before anything of it has gone.
             if (!this.canSee(client.user, id)) {
                 this.releaseRoom(room);
                 client.conversationId = undefined;
@@ -2578,10 +2553,6 @@ export class PocketApp {
 
         client.peeks = undefined;
         this.#closePip(client);
-
-        if (!this.#online(client.user.id)) {
-            this.#peopleChanged(client.user.id);
-        }
 
         if (client.conversationId === undefined) {
             return;
@@ -2861,9 +2832,9 @@ export class PocketApp {
         };
     }
 
-    /** The owner's usage, or undefined for anyone else: those who may open Providers may see it. */
-    usageFor(user: User): UsageSnapshot | undefined {
-        return user.role === "owner" ? this.usageSnapshot() : undefined;
+    /** The owner's usage. */
+    usageFor(_user: User): UsageSnapshot {
+        return this.usageSnapshot();
     }
 
     /** Fetch fresh usage on demand for configured subscription providers (or one named provider), subject to cooldown. */
@@ -2886,13 +2857,10 @@ export class PocketApp {
 
         this.#usageTimer = setTimeout(() => {
             this.#usageTimer = undefined;
-            let snapshot: UsageSnapshot | undefined;
+            const snapshot = this.usageSnapshot();
 
             for (const client of this.#clients) {
-                if (client.user.role === "owner") {
-                    snapshot ??= this.usageSnapshot();
-                    this.#sendUsage(client, snapshot);
-                }
+                this.#sendUsage(client, snapshot);
             }
         }, 1_500);
         this.#usageTimer.unref();
@@ -2901,11 +2869,8 @@ export class PocketApp {
     /** Send an owner's tab the usage, unless it is what the tab last got (apart from the time). */
     #sendUsage(
         client: Client,
-        snapshot: UsageSnapshot | undefined = this.usageFor(client.user),
+        snapshot: UsageSnapshot = this.usageFor(client.user),
     ): void {
-        if (snapshot === undefined || client.user.role !== "owner") {
-            return;
-        }
 
         const json = JSON.stringify(snapshot.providers);
 
@@ -2934,16 +2899,6 @@ export class PocketApp {
 
             client.visible = visible;
         }
-    }
-
-    #online(userId: string): boolean {
-        for (const client of this.#clients) {
-            if (client.user.id === userId) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -2984,13 +2939,13 @@ export class PocketApp {
         return false;
     }
 
-    /** Change one's own name: shown on their messages and in the people list. */
+    /** Change the owner's name: shown on their messages. */
     rename(user: User, name: string): void {
-        this.config.updateUser(user.id, { name });
-        this.#peopleChanged();
+        this.config.setName(name);
+        void this.#refreshUser(user.id);
     }
 
-    /** Is this person looking at this conversation right now, in a visible tab? */
+    /** Is the owner looking at this conversation right now, in a visible tab? */
     watching(userId: string, id: ConversationId): boolean {
         for (const client of this.#clients) {
             if (
@@ -3004,49 +2959,6 @@ export class PocketApp {
 
         // Assistant mode shows PiP's answer to a turn without its panel.
         return this.assistantTurns.following(userId, id);
-    }
-
-    /** Someone came, went, or changed: remember when they were last here and tell everyone. */
-    #peopleChanged(userId?: string): void {
-        if (userId !== undefined && this.config.userById(userId) !== undefined) {
-            // Only a timestamp: a full disk must not stop the server on every connect and close.
-            try {
-                this.config.updateUser(userId, { lastSeen: Date.now() });
-            } catch (error) {
-                this.#log(`last seen not saved: ${describe(error)}`);
-            }
-        }
-
-        for (const client of this.#clients) {
-            client.send("users", this.people(client.user));
-        }
-    }
-
-    /**
-     * The people with access to this server as `viewer` may see them: who is online now, and when the others were last
-     * here. People invited to one session see only those who share it, and not which sessions others are limited to.
-     */
-    people(viewer: User) {
-        const scope = viewer.sessions;
-
-        return this.config.users
-            .filter(
-                (each) =>
-                    scope === undefined ||
-                    each.sessions === undefined ||
-                    each.sessions.some((id) => scope.includes(id)),
-            )
-            .map((each) => ({
-                id: each.id,
-                name: each.name,
-                role: each.role,
-                ...(each.avatar === undefined ? {} : { avatar: each.avatar }),
-                online: this.#online(each.id),
-                ...(each.lastSeen === undefined ? {} : { lastSeen: each.lastSeen }),
-                ...(each.sessions === undefined || scope !== undefined
-                    ? {}
-                    : { sessions: each.sessions.map(Number) }),
-            }));
     }
 
     // ─── Access ─────────────────────────────────────────────────────────────
@@ -3083,32 +2995,18 @@ export class PocketApp {
         return current;
     }
 
-    /**
-     * People invited to one session see only that session and its subagents. A PiP is its own person's alone: its tools
-     * act as them, so anyone else who could write to it would act as them too.
-     */
-    canSee(user: User, id: ConversationId): boolean {
+    /** A removed session grants no access. The single owner sees every other session. */
+    canSee(_user: User, id: ConversationId): boolean {
         const root = this.rootOf(id);
 
-        if (this.#removed.has(String(root)) || this.#removed.has(String(id))) {
-            return false;
-        }
-
-        const pip = this.#sessions[String(root)]?.pip;
-
-        if (pip !== undefined && pip !== user.id) {
-            return false;
-        }
-
-        return user.sessions === undefined || user.sessions.includes(String(root));
+        return !this.#removed.has(String(root)) && !this.#removed.has(String(id));
     }
 
-    /** Resolve the recorded person again before deferred work acts. A removed session or person grants no access. */
+    /** Resolve the recorded owner again before deferred work acts. A removed session grants no access. */
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined {
         const person = personId ? this.config.userById(personId) : undefined;
 
         return person !== undefined &&
-            (person.role === "owner" || person.role === "guest") &&
             this.sessionMeta(this.rootOf(id)) !== undefined &&
             this.canSee(person, id)
             ? person
@@ -3117,17 +3015,7 @@ export class PocketApp {
 
     requireSee(user: User, id: ConversationId): void {
         if (!this.canSee(user, id)) {
-            throw new HttpError(404, "This session is not shared with you.");
-        }
-    }
-
-    /** Viewers read, chat, and react; they never make Pi do anything. */
-    requireSteer(user: User): void {
-        if (user.role === "viewer") {
-            throw new HttpError(
-                403,
-                "You can view this session but not steer Pi. Ask the owner for steering rights.",
-            );
+            throw new HttpError(404, "This session is not available.");
         }
     }
 
@@ -3295,28 +3183,19 @@ export class PocketApp {
         return this.#subagentMeta.get(conversationId);
     }
 
-    /** Visible session ids in the same linked-session family as `source`, walked in O(team size). */
-    linkedFamilyIds(source: ConversationId, user: User): number[] {
+    /** Session ids in the same linked-session family as `source`, walked in O(team size). */
+    linkedFamilyIds(source: ConversationId, _user: User): number[] {
         const start = Number(source);
         const startMeta = this.#sessions[String(start)];
 
-        if (
-            startMeta === undefined ||
-            startMeta.pip !== undefined ||
-            (user.sessions !== undefined && !user.sessions.includes(String(start)))
-        ) {
+        if (startMeta === undefined || startMeta.pip !== undefined) {
             return [];
         }
 
         const visible = (id: number): boolean => {
-            const key = String(id);
-            const meta = this.#sessions[key];
+            const meta = this.#sessions[String(id)];
 
-            return (
-                meta !== undefined &&
-                meta.pip === undefined &&
-                (user.sessions === undefined || user.sessions.includes(key))
-            );
+            return meta !== undefined && meta.pip === undefined;
         };
 
         const found = new Set<number>([start]);
@@ -3483,17 +3362,13 @@ export class PocketApp {
     }
 
     /**
-     * Every subagent in the sessions this person can see, for the subagents board, but a session's oldest finished ones
-     * past `BOARD_FINISHED`. Archived sessions are left out, unless one of their subagents works or waits there.
+     * Every subagent for the subagents board, but a session's oldest finished ones past `BOARD_FINISHED`. Archived
+     * sessions are left out, unless one of their subagents works or waits there.
      */
-    subagents(user?: User): SubagentEntry[] {
+    subagents(_user?: User): SubagentEntry[] {
         const all: SubagentEntry[] = [];
 
         for (const [id, list] of this.#subagentsBySession()) {
-            if (user?.sessions !== undefined && !user.sessions.includes(id)) {
-                continue;
-            }
-
             if (this.#sessions[id]?.archived === true && !list.some((entry) => entry.busy)) {
                 continue;
             }
@@ -3526,7 +3401,7 @@ export class PocketApp {
             client.boardSent = undefined;
 
             if (on) {
-                this.#sendBoard(client, this.subagents(client.user));
+                this.#sendBoard(client, this.subagents());
             }
         }
     }
@@ -3600,7 +3475,6 @@ export class PocketApp {
     async hello(user: User) {
         return {
             user: helloUser(user),
-            users: this.people(user),
             models: await this.modelList(),
             guard: await this.guardStatus(),
             server: {
@@ -3615,16 +3489,9 @@ export class PocketApp {
                 // The browser modules this person's tabs load (`extension-ui.js`), each with the tools its module
                 // installs: the only ones whose calls it may describe (`pocket.toolCall`).
                 ui: this.#browserModules(user),
-                // The commands this person may run: viewers none, guests the ones for conversations.
-                extensionCommands: this.webs
-                    .commands()
-                    .filter(
-                        (command) =>
-                            user.role === "owner" ||
-                            (user.role === "guest" && command.scope === "conversation"),
-                    ),
-                // Manual refresh reloads shared model configuration and catalogs; only the owner may start it.
-                refreshModels: user.role === "owner",
+                extensionCommands: this.webs.commands(),
+                // Manual refresh reloads shared model configuration and catalogs.
+                refreshModels: true,
                 // Tells the web app this server sends peek tiles (`POST /api/peeks`, `peek` events).
                 peeks: true,
                 // Tells the web app it may show another session on the connection it has (`POST /api/switch`).
@@ -3637,19 +3504,14 @@ export class PocketApp {
                 deviceCache: process.env.PI_POCKET_SESSION_CACHE !== "off",
                 // This server's clock: peek tiles compare the browser's looks with when runs ended here.
                 now: Date.now(),
-                approvalRule: this.config.approvalRule,
                 // The model and thinking level new sessions start with, or null for the last one picked.
                 defaultModel: this.config.defaultModel ?? null,
                 // The theme and colors of browsers that have not chosen their own, or null for the app's own.
                 themeDefault: this.config.themeDefault ?? null,
-                // The models Pi may start subagents on: the owner's to see and change.
-                ...(user.role === "owner"
-                    ? {
-                          subagentModels: [...this.config.subagentModels],
-                          classifierModel: this.config.classifierModel ?? null,
-                          localClassifier: this.localClassifier.status(),
-                      }
-                    : {}),
+                // The models Pi may start subagents on, and the shared classifier.
+                subagentModels: [...this.config.subagentModels],
+                classifierModel: this.config.classifierModel ?? null,
+                localClassifier: this.localClassifier.status(),
                 // This person may have a PiP, the assistant over every screen (`pip.ts`).
                 pip: this.pip.available(user),
                 // Tokens of context above which PiP compacts itself once idle; 0: only as sessions do.
@@ -3662,7 +3524,7 @@ export class PocketApp {
             // Read after the guard's wait, so a connecting device does not replace a live update with an older list.
             folderFavorites: await this.folderFavorites.list(user),
             // Every theme folder, for Appearance and for the look this tab uses (`theme.js`).
-            themes: this.themes.list(user.role === "owner"),
+            themes: this.themes.list(true),
         };
     }
 
@@ -3703,25 +3565,12 @@ export class PocketApp {
             let board: SubagentEntry[] | undefined;
 
             for (const client of this.#clients) {
-                const scope = client.user.sessions;
-
-                if (scope === undefined) {
-                    this.#sendSessions(client, all, allJson);
-                } else {
-                    // Scoped lists need their own metadata projection, not just a filter over the global list.
-                    this.#sendSessions(client, this.sessions(client.user));
-                }
-
+                this.#sendSessions(client, all, allJson);
                 this.#sendPip(client);
 
                 if (client.board === true) {
                     board ??= this.subagents();
-                    this.#sendBoard(
-                        client,
-                        scope === undefined
-                            ? board
-                            : board.filter((entry) => scope.includes(String(entry.id))),
-                    );
+                    this.#sendBoard(client, board);
                 }
             }
         }, 400);
@@ -3822,8 +3671,8 @@ export class PocketApp {
         this.#scheduleSessions();
     }
 
-    /** The session list, with who is in each session and its newest chat message. Scoped people see only theirs. */
-    sessions(user?: User) {
+    /** The session list, with its current work and newest message. */
+    sessions() {
         const waiting = new Set(
             this.approvals.all().map((approval) => String(this.rootOf(approval.conversationId))),
         );
@@ -3853,10 +3702,9 @@ export class PocketApp {
 
         return Object.entries(this.#sessions)
             .filter(
-                ([id, meta]) =>
+                ([, meta]) =>
                     // PiP is not a session people pick: it shows in its own panel (`pip.ts`).
-                    meta.pip === undefined &&
-                    (user?.sessions === undefined || user.sessions.includes(id)),
+                    meta.pip === undefined,
             )
             .map(([id, meta]) => {
                 const model = this.#agents.get(Number(id) as unknown as ConversationId)?.model;
@@ -3884,11 +3732,7 @@ export class PocketApp {
                 // Linking does not share the origin: do not leak its id to someone who only sees the new chat.
                 const origin =
                     linkedFrom === undefined ? undefined : this.#sessions[String(linkedFrom.id)];
-                const visibleOrigin =
-                    origin !== undefined &&
-                    origin.pip === undefined &&
-                    (user === undefined ||
-                        this.canSee(user, linkedFrom!.id as unknown as ConversationId));
+                const visibleOrigin = origin !== undefined && origin.pip === undefined;
 
                 const linkage: { linkedFrom?: SessionMeta["linkedFrom"]; linkedOrigin?: true } =
                     linkedFrom === undefined
@@ -4295,14 +4139,9 @@ export class PocketApp {
     }
 
     /**
-     * Why this person may not allow a call, or undefined when they may. With the "others" rule, a guest cannot allow a
-     * call their own message led to; the owner always can. Denying is open to anyone who can steer.
+     * Why the owner may not allow a call, or undefined when they may. Denying is always open.
      */
     cannotAllow(user: User, request: ApprovalRequest): string | undefined {
-        if (user.role === "viewer") {
-            return "You can view this session but not steer Pi.";
-        }
-
         if (request.requestedBy === undefined) {
             return "Nobody is known to have asked for this call. It can only be declined.";
         }
@@ -4311,24 +4150,12 @@ export class PocketApp {
             return "The person who requested this call can no longer steer here.";
         }
 
-        // An ask is personal. Anyone who can steer can decline it.
-        if (request.form !== undefined) {
-            return request.requestedBy === user.id
-                ? undefined
-                : "Only the person Pi works for here can answer this.";
+        // An ask is personal.
+        if (request.form !== undefined && request.requestedBy !== user.id) {
+            return "Only the person Pi works for here can answer this.";
         }
 
-        if (request.ownerOnly === true && user.role !== "owner") {
-            return "Only the owner can allow this call.";
-        }
-
-        if (this.config.approvalRule !== "others" || user.role === "owner") {
-            return undefined;
-        }
-
-        return request.requestedBy === user.id
-            ? "Someone else has to allow a call that your message led to."
-            : undefined;
+        return undefined;
     }
 
     async answerApproval(
@@ -4343,7 +4170,6 @@ export class PocketApp {
             return false;
         }
 
-        this.requireSteer(current);
         const request = this.approvals.all().find((each) => each.id === id);
 
         if (request === undefined || !this.canSee(current, request.conversationId)) {
@@ -4423,146 +4249,6 @@ export class PocketApp {
         await Promise.all([queues, this.surfacePending.cancelRevoked(personId), ...stops]);
     }
 
-    #accessChanged(personId: string): Promise<void> {
-        const denied = [...this.#agents.keys()].filter(
-            (id) => this.steeringUser(id, personId) === undefined,
-        );
-        const cleanup = this.#cancelRevoked(denied, personId);
-
-        void cleanup.catch((error: unknown) =>
-            this.log(`Cannot cancel work after an access change: ${describe(error)}`),
-        );
-
-        return cleanup;
-    }
-
-    /** The owner changes what someone may do: their role, or which session they may open. */
-    setAccess(
-        owner: User,
-        userId: string,
-        patch: { role?: unknown; sessions?: unknown },
-    ): Promise<void> {
-        if (owner.role !== "owner") {
-            throw new HttpError(403, "Only the owner can do that");
-        }
-
-        const target = this.config.userById(userId);
-
-        if (target === undefined) {
-            throw new HttpError(404, "No such person");
-        }
-
-        if (target.role === "owner") {
-            throw new HttpError(400, "The owner can do everything");
-        }
-
-        const change: { role?: "guest" | "viewer"; sessions?: string[] | undefined } = {};
-
-        if (patch.role !== undefined) {
-            if (patch.role !== "guest" && patch.role !== "viewer") {
-                throw new HttpError(400, "role must be guest or viewer");
-            }
-
-            change.role = patch.role;
-        }
-
-        if (patch.sessions !== undefined) {
-            if (patch.sessions === null) {
-                change.sessions = undefined;
-            } else if (
-                Array.isArray(patch.sessions) &&
-                patch.sessions.every((each) => this.#sessions[String(each)] !== undefined)
-            ) {
-                change.sessions = patch.sessions.map(String);
-            } else {
-                throw new HttpError(400, "sessions must be null or a list of session ids");
-            }
-        }
-
-        this.config.updateUser(userId, change);
-        const cleanup = this.#accessChanged(userId);
-        const updated = this.config.userById(userId);
-
-        for (const client of [...this.#clients]) {
-            if (client.user.id !== userId || updated === undefined) {
-                continue;
-            }
-
-            if (
-                client.conversationId !== undefined &&
-                !this.canSee(updated, client.conversationId)
-            ) {
-                this.#evict(client, "This session is no longer shared with you.");
-            }
-
-            for (const id of client.peeks ?? []) {
-                if (!this.canSee(updated, id)) {
-                    client.peeks?.delete(id);
-                    this.#unpeek(client, id);
-                }
-            }
-        }
-
-        void this.#refreshUser(userId);
-        this.#peopleChanged();
-
-        return cleanup;
-    }
-
-    removeUser(owner: User, userId: string): Promise<void> {
-        if (owner.role !== "owner") {
-            throw new HttpError(403, "Only the owner can do that");
-        }
-
-        if (this.config.userById(userId)?.role === "owner") {
-            throw new HttpError(400, "The owner cannot be removed");
-        }
-
-        return this.#forget(userId);
-    }
-
-    /**
-     * How other devices reach this server, from the launcher. People who signed in through another Cloudflare quick
-     * tunnel can never sign in again (its address is gone, and their cookie works only there), so they are removed.
-     */
-    setReach(access: AccessInfo | undefined): void {
-        this.access = access;
-        let current: string | undefined;
-
-        try {
-            current = access?.url === undefined ? undefined : new URL(access.url).host;
-        } catch {}
-
-        for (const user of [...this.config.users]) {
-            if (user.role !== "owner" && user.tunnel !== undefined && user.tunnel !== current) {
-                this.#forget(user.id);
-            }
-        }
-    }
-
-    #forget(userId: string): Promise<void> {
-        this.config.removeUser(userId);
-        const cleanup = this.#accessChanged(userId);
-
-        this.pushStore?.removeUser(userId);
-        this.seen.forget(userId);
-
-        // Their open tabs end now; reconnecting fails, so they land on the sign-in screen.
-        for (const client of [...this.#clients]) {
-            if (client.user.id !== userId) {
-                continue;
-            }
-
-            client.send("closing", {});
-            this.detach(client);
-            client.close?.();
-        }
-
-        this.#peopleChanged();
-
-        return cleanup;
-    }
-
     /** Take a tab out of a conversation it may no longer see; it keeps app-wide events. */
     #evict(client: Client, message: string): void {
         const id = client.conversationId;
@@ -4576,7 +4262,7 @@ export class PocketApp {
         this.#leaveRoom(client, id);
     }
 
-    /** Someone's rights changed: their tabs get a fresh hello and session list. */
+    /** The owner's tabs get a fresh hello and session list. */
     async #refreshUser(userId: string): Promise<void> {
         const user = this.config.userById(userId);
 
@@ -4590,12 +4276,11 @@ export class PocketApp {
             }
 
             client.send("hello", this.#helloFor(client, await this.hello(user)));
-            this.#sendSessions(client, this.sessions(user));
+            this.#sendSessions(client, this.sessions());
 
-            // An open board too: it must not keep subagents of sessions no longer shared.
             if (client.board === true) {
                 client.boardSent = undefined;
-                this.#sendBoard(client, this.subagents(user));
+                this.#sendBoard(client, this.subagents());
             }
         }
     }
@@ -4673,10 +4358,6 @@ export class PocketApp {
 
     setupGuardModel(user: User): Promise<void> {
         return setupGuardModel(this, this.#owner, user);
-    }
-
-    setApprovalRule(user: User, rule: unknown): Promise<void> {
-        return setApprovalRule(this, this.#owner, user, rule);
     }
 
     setLimitWaitHours(user: User, hours: unknown): Promise<void> {

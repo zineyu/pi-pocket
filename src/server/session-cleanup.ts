@@ -426,7 +426,7 @@ export class SessionCleanup {
     }
 
     #requireOwner(userId: string): void {
-        if (this.#app.config.userById(userId)?.role !== "owner") {
+        if (this.#app.config.userById(userId) === undefined) {
             throw new HttpError(403, "Only the owner can clean up sessions.");
         }
     }

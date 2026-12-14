@@ -237,7 +237,7 @@ export function createDocks(env) {
 
         const row = (comment) => {
             const number = pinNumber(comments, comment, shown);
-            const mine = comment.by === me?.id || me?.role === "owner";
+            const mine = comment.by === me?.id || me != null;
 
             return html`<li
                 class=${`dsn-comment ${comment.resolved ? "done" : ""}`}

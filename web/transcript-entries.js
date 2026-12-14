@@ -699,7 +699,7 @@ export function PendingShells({ conversationId, rows }) {
 }
 
 export function EntryView({ entry }) {
-    const { view, users } = store.state;
+    const { view } = store.state;
 
     if (entry.kind === "shell") {
         return html`<${ShellEntry} entry=${entry} />`;
@@ -718,7 +718,7 @@ export function EntryView({ entry }) {
     }
 
     if (entry.kind === "user") {
-        return html`<${UserEntry} entry=${entry} view=${view} users=${users} />`;
+        return html`<${UserEntry} entry=${entry} view=${view} />`;
     }
 
     if (entry.kind === "compaction" || entry.kind === "reset" || entry.kind === "fromPi") {

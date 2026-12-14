@@ -282,7 +282,7 @@ test(
                 "true",
                 "a change clears the peek immediately without opening either session",
             );
-            assert.ok(app.sessions(owner(app)).every((s) => !s.title?.includes("Nightjar")));
+            assert.ok(app.sessions().every((s) => !s.title?.includes("Nightjar")));
 
             await page.navigate(`${base}/`);
             await until(async () => (await labels(".splash")).length === 3, "Home draft labels");
@@ -345,7 +345,7 @@ test("files attached to a draft are this person's, and go with their sign-out", 
         `);
         await until(async () => (await kept()).length === 1, "the file kept with the draft");
         // Under the person's own id, so another one signed in on this browser does not get it.
-        assert.deepEqual(await kept(), [`pocket.person.${app.config.users[0]!.id}:attached.${id}`]);
+        assert.deepEqual(await kept(), [`pocket.person.${app.config.owner.id}:attached.${id}`]);
 
         await inPage(`void (await import("/store.js")).signOut(); return "null"`);
         await until(

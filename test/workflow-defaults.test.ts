@@ -106,15 +106,12 @@ test("upgrades keep legacy implicit off, explicit on, explicit off, and mixed ch
         const saved = JSON.stringify({
             version: 1,
             ownerToken: token,
-            users: [
-                {
-                    id: "legacy-owner",
-                    name: "Owner",
-                    role: "owner",
-                    tokenHash: createHash("sha256").update(token).digest("hex"),
-                    createdAt: 1,
-                },
-            ],
+            owner: {
+                id: "legacy-owner",
+                name: "Owner",
+                tokenHash: createHash("sha256").update(token).digest("hex"),
+                createdAt: 1,
+            },
             ...choice,
         });
 

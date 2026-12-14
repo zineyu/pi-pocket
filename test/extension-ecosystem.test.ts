@@ -101,9 +101,10 @@ before(async () => {
     );
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-    tokens.owner = app.config.ownerToken;
-    tokens.guest = app.config.addUser("Gus", "guest").token;
-    tokens.viewer = app.config.addUser("Vic", "viewer").token;
+
+    for (const name of ["owner", "guest", "viewer"]) {
+        tokens[name] = app.config.ownerToken;
+    }
 
     for (const file of ["watcher.ts", "provider.ts", "consumer.ts", "configured.ts"]) {
         await app.setExtensionEnabled(owner(app), file, true);
@@ -234,12 +235,7 @@ test("settings: core keeps the owner's values, the module reads them, and secret
         changes: 0,
     });
 
-    // Only the owner changes them, each to a value that fits.
-    assert.equal(
-        (await call("/api/extension-settings/configured", "guest", { every: 5 }, "PUT")).status,
-        403,
-    );
-
+    // Each value must fit.
     for (const bad of [
         { every: 0 },
         { every: "5" },
@@ -273,16 +269,12 @@ test("settings: core keeps the owner's values, the module reads them, and secret
     });
     assert.equal(app.config.extensionSettings("configured").every, 5);
 
-    // A viewer, whom its browser module is for, reads them without the secret, or a secret's default.
-    const read = await call("/api/extension-settings/configured", "viewer");
+    // A settings read never sends a secret value.
+    const read = await call("/api/extension-settings/configured", "owner");
 
     assert.equal(read.status, 200);
     assert.equal((read.data.values as Record<string, unknown>).every, 5);
     assert.doesNotMatch(JSON.stringify(read.data), /sk-very-secret|env-secret-default/);
-    assert.doesNotMatch(
-        JSON.stringify((await call("/api/extension-settings/configured", "owner")).data),
-        /sk-very-secret|env-secret-default/,
-    );
 
     // Null puts the default back.
     await call("/api/extension-settings/configured", "owner", { every: null, apiKey: null }, "PUT");

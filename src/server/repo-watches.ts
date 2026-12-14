@@ -266,7 +266,6 @@ export class RepoWatches {
     /** The watches a person may see and remove: their own; the owner's sees every one. Newest first. */
     async list(user: User): Promise<RepoWatchView[]> {
         return (await this.#all())
-            .filter((watch) => user.role === "owner" || watch.by === user.id)
             .sort((a, b) => b.createdAt - a.createdAt)
             .map((watch) => this.view(watch));
     }
@@ -282,10 +281,6 @@ export class RepoWatches {
 
         if (!this.running) {
             throw new HttpError(409, "Triggers are turned off in Extensions.");
-        }
-
-        if (person.role === "viewer") {
-            throw new HttpError(403, "Viewers cannot set up watches.");
         }
 
         if (app.steeringUser(request.target, person.id) === undefined) {
@@ -408,7 +403,7 @@ export class RepoWatches {
     async remove(user: User, id: string): Promise<RepoWatchView> {
         const watch = (await this.#all()).find((each) => each.id === id.trim());
 
-        if (watch === undefined || (user.role !== "owner" && watch.by !== user.id)) {
+        if (watch === undefined) {
             throw new HttpError(404, `There is no repository watch ${id}.`);
         }
 
@@ -430,7 +425,7 @@ export class RepoWatches {
             const doc = await tx.doc(RepoWatchesDoc);
             const item = Object.values(doc.items).find((each) => each.id === id.trim());
 
-            if (item === undefined || (user.role !== "owner" && item.by !== user.id)) {
+            if (item === undefined) {
                 throw new HttpError(404, `There is no repository watch ${id}.`);
             }
 

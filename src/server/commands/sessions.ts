@@ -90,17 +90,10 @@ export class SessionCommands {
     ): Promise<{ id: ConversationId }> {
         const app = this.#app;
 
-        app.requireSteer(user);
-
-        if (user.sessions !== undefined) {
-            throw new HttpError(403, "You were invited to one session and cannot start new ones.");
-        }
-
         const given = optionalText(request.title, "title");
         const title = (given === undefined ? undefined : oneLine(given)) || undefined;
         const requested = optionalText(request.cwd, "cwd") ?? app.defaultCwd;
 
-        app.requireWorkspaceOwner(user, requested);
         const remote = app.workspaceScheme(requested) !== undefined;
 
         if (remote && request.worktree === true) {
@@ -488,7 +481,6 @@ export class SessionCommands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const worktree = app.sessionMeta(id)?.worktree;
 
         if (app.workspaceScheme(app.cwdOf(id)) !== undefined) {
@@ -861,7 +853,6 @@ export class SessionCommands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         optionalText(patch.title, "title");
 
         if (patch.archived !== undefined && typeof patch.archived !== "boolean") {

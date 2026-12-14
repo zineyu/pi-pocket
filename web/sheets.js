@@ -339,9 +339,8 @@ function sheetBody(sheet) {
         case "models":
             body = html`<${ModelsSheet} focus=${sheet.focus ?? null} />`;
             break;
-        // Only the owner has any: the menu's Providers is theirs too.
         case "usage":
-            body = me?.role === "owner" ? html`<${UsageSheet} />` : null;
+            body = html`<${UsageSheet} />`;
             break;
         case "extensions":
         case "gallery":
@@ -564,7 +563,7 @@ function sheetBody(sheet) {
                     await api("me", { name: value });
                     const hello = await api("me");
 
-                    store.set({ me: hello.user, users: hello.users });
+                    store.set({ me: hello.user });
                 }}
             />`;
             break;

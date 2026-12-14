@@ -153,7 +153,6 @@ let chatC: ConversationId;
 let runADone = "";
 let runALive = "";
 let runBLive = "";
-let guestToken = "";
 
 async function inPage<T>(target: BrowserPage, script: string): Promise<T> {
     return JSON.parse(await target.evaluate(script)) as T;
@@ -196,10 +195,6 @@ before(async () => {
     chatC = await newSession(app);
     await loadTools(app, chatA, "antigravity");
     await loadTools(app, chatB, "antigravity");
-
-    const addedGuest = app.config.addUser("Guest Reader", "guest", [String(chatA)]);
-
-    guestToken = addedGuest.token;
 
     await say(chatA, "API Refactor — auth middleware");
     await say(chatB, "Frontend Polish — auth UI");
@@ -723,127 +718,80 @@ test(
     },
 );
 
-test(
-    "guest and disabled-extension paths expose no Antigravity UI or API access",
-    real,
-    async () => {
-        const guestBrowsers = new Browsers({
-            dataDir: join(root, "antigravity-ui-guest"),
-            load: async () => undefined,
-            save: () => {},
-        });
-
-        try {
-            const guestPage = await guestBrowsers.open(1);
-
-            await guestPage.setViewport({ width: 1280, height: 800, scale: 1, mobile: false });
-            await guestPage.navigate(`${base}/login?token=${encodeURIComponent(guestToken)}`);
-            await guestPage.navigate(`${base}/s/${chatA}`);
-            await until(
-                async () =>
-                    await inPage<boolean>(
-                        guestPage,
-                        `const { store } = await import("/store.js"); return JSON.stringify(store.state.view.conversation?.id === ${Number(chatA)})`,
-                    ),
-                "guest loaded Chat A",
-                15_000,
-            );
-
-            const guestCheck = await inPage<{
-                hasPill: boolean;
-                hasTopbar: boolean;
-                apiStatus: number;
-            }>(
-                guestPage,
+test("disabled-extension paths expose no Antigravity UI or API access", real, async () => {
+    // Disabling Background tasks while Antigravity stays enabled hides stale live pills and marks runs ineligible.
+    await page.setViewport({ width: 1280, height: 800, scale: 1, mobile: false });
+    await page.navigate(`${base}/s/${chatA}`);
+    await until(
+        async () =>
+            await inPage<boolean>(
+                page,
+                `return JSON.stringify((document.querySelector('.status-line')?.innerText ?? '').includes('Antigravity'))`,
+            ),
+        "owner sees Antigravity pill on Chat A before disabling background",
+        10_000,
+    );
+    await app.setExtensionEnabled(owner(app), "background.ts", false);
+    await page.navigate(`${base}/s/${chatA}`);
+    await until(
+        async () =>
+            await inPage<boolean>(
+                page,
                 `const res = await fetch('/api/x/antigravity/runs/${Number(chatA)}', { headers: { 'X-Pocket': '1' } });
-            return JSON.stringify({
-                hasPill: (document.querySelector('.status-line')?.innerText ?? '').includes('Antigravity'),
-                hasTopbar: document.querySelector('.topbar [title^="Antigravity runs"]') !== null,
-                apiStatus: res.status,
-            });`,
-            );
-
-            assert.equal(guestCheck.hasPill, false, "guest sees no Antigravity status pill");
-            assert.equal(guestCheck.hasTopbar, false, "guest sees no Antigravity topbar button");
-            assert.equal(guestCheck.apiStatus, 404, "guest gets 404 on Antigravity runs route");
-        } finally {
-            await guestBrowsers.closeAll({ final: true });
-        }
-
-        // Disabling Background tasks while Antigravity stays enabled hides stale live pills and marks runs ineligible.
-        await page.setViewport({ width: 1280, height: 800, scale: 1, mobile: false });
-        await page.navigate(`${base}/s/${chatA}`);
-        await until(
-            async () =>
-                await inPage<boolean>(
-                    page,
-                    `return JSON.stringify((document.querySelector('.status-line')?.innerText ?? '').includes('Antigravity'))`,
-                ),
-            "owner sees Antigravity pill on Chat A before disabling background",
-            10_000,
-        );
-        await app.setExtensionEnabled(owner(app), "background.ts", false);
-        await page.navigate(`${base}/s/${chatA}`);
-        await until(
-            async () =>
-                await inPage<boolean>(
-                    page,
-                    `const res = await fetch('/api/x/antigravity/runs/${Number(chatA)}', { headers: { 'X-Pocket': '1' } });
                     const data = await res.json();
                     return JSON.stringify(
                         data.eligible === false &&
                         data.reason === 'background-off' &&
                         !(document.querySelector('.status-line')?.innerText ?? '').includes('Antigravity')
                     );`,
-                ),
-            "disabling Background tasks marks Antigravity runs ineligible and clears pill",
-            10_000,
-        );
-        await app.setExtensionEnabled(owner(app), "background.ts", true);
+            ),
+        "disabling Background tasks marks Antigravity runs ineligible and clears pill",
+        10_000,
+    );
+    await app.setExtensionEnabled(owner(app), "background.ts", true);
 
-        // Safe mode (?noext=1) falls back cleanly to generic ModuleSettings in Extensions inspector.
-        await page.navigate(`${base}/s/${chatA}?noext=1`);
-        await page.evaluate(`
+    // Safe mode (?noext=1) falls back cleanly to generic ModuleSettings in Extensions inspector.
+    await page.navigate(`${base}/s/${chatA}?noext=1`);
+    await page.evaluate(`
             const { openSheet } = await import("/store.js");
             openSheet({ type: "extensions", tab: "installed" });
         `);
-        await until(
-            async () =>
-                await inPage<boolean>(
-                    page,
-                    `return JSON.stringify(document.querySelector('.library-row[data-file="antigravity.ts"]') !== null)`,
-                ),
-            "Antigravity row appears in safe mode Extensions",
-            10_000,
-        );
-        await page.evaluate(
-            `document.querySelector('.library-row[data-file="antigravity.ts"]').click()`,
-        );
-        await until(
-            async () =>
-                await inPage<boolean>(
-                    page,
-                    `return JSON.stringify(document.querySelector('.ext-inspector .ext-settings') !== null)`,
-                ),
-            "safe mode falls back to generic ModuleSettings form",
-            10_000,
-        );
+    await until(
+        async () =>
+            await inPage<boolean>(
+                page,
+                `return JSON.stringify(document.querySelector('.library-row[data-file="antigravity.ts"]') !== null)`,
+            ),
+        "Antigravity row appears in safe mode Extensions",
+        10_000,
+    );
+    await page.evaluate(
+        `document.querySelector('.library-row[data-file="antigravity.ts"]').click()`,
+    );
+    await until(
+        async () =>
+            await inPage<boolean>(
+                page,
+                `return JSON.stringify(document.querySelector('.ext-inspector .ext-settings') !== null)`,
+            ),
+        "safe mode falls back to generic ModuleSettings form",
+        10_000,
+    );
 
-        // Leave safe mode and verify disabling Antigravity unloads its UI and closes any open sheet.
-        await page.navigate(`${base}/s/${chatA}`);
-        await app.setExtensionEnabled(owner(app), "antigravity.ts", false);
-        await until(
-            async () =>
-                await inPage<boolean>(
-                    page,
-                    `return JSON.stringify(
+    // Leave safe mode and verify disabling Antigravity unloads its UI and closes any open sheet.
+    await page.navigate(`${base}/s/${chatA}`);
+    await app.setExtensionEnabled(owner(app), "antigravity.ts", false);
+    await until(
+        async () =>
+            await inPage<boolean>(
+                page,
+                `return JSON.stringify(
                     !(document.querySelector('.status-line')?.innerText ?? '').includes('Antigravity') &&
                     document.querySelector('.topbar [title^="Antigravity runs"]') === null
                 )`,
-                ),
-            "disabling Antigravity removes all in-session chrome",
-            10_000,
-        );
-        await app.setExtensionEnabled(owner(app), "antigravity.ts", true);
-    },
-);
+            ),
+        "disabling Antigravity removes all in-session chrome",
+        10_000,
+    );
+    await app.setExtensionEnabled(owner(app), "antigravity.ts", true);
+});

@@ -161,9 +161,11 @@ export function whoOf(surface: Surface, control: string): Who {
     return typeof own === "string" ? (own as Who) : surface.who;
 }
 
-/** Whether a person may act: the owner always; `requester` also the person Pi worked for; `steer` guests; `anyone` viewers. */
-export function mayAct(person: { id: string; role: string }, who: Who, by: string): boolean {
-    if (person.role === "owner") {
+export type SurfacePerson = { id: string; role?: string };
+
+/** Whether a person may act: the app owner always; a relay viewer only on `anyone` controls. */
+export function mayAct(person: SurfacePerson, who: Who, by: string): boolean {
+    if (person.role === undefined || person.role === "owner") {
         return true;
     }
 
@@ -179,10 +181,7 @@ export function mayAct(person: { id: string; role: string }, who: Who, by: strin
 }
 
 /** Every control of a surface that a person with `can` may use: the ids the browser enables. */
-export function controlsFor(
-    surface: Surface,
-    person: { id: string; role: string },
-): Record<string, boolean> {
+export function controlsFor(surface: Surface, person: SurfacePerson): Record<string, boolean> {
     const out: Record<string, boolean> = {};
 
     for (const [id, component] of Object.entries(surface.components)) {

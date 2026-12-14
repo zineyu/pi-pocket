@@ -16,7 +16,6 @@ import {
     watch,
 } from "node:fs";
 import { extname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { User } from "./config.ts";
 import { describe } from "./errors.ts";
 import type {
@@ -61,7 +60,6 @@ const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DE
 const ACCESS: ReadonlySet<string> = new Set(["owner", "steer", "view"]);
 /** A module with a web part needs a name that is one part of an address as it is. */
 const MODULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const TRUSTED_DIAGRAMS_FILE = fileURLToPath(new URL("./extensions/diagrams.ts", import.meta.url));
 const SEGMENT = /^(?::[A-Za-z_][A-Za-z0-9_]*|[A-Za-z0-9._~-]+)$/;
 /** A browser module's file or folder: a name that is one part of an address as it is. */
 const ENTRY = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -160,42 +158,13 @@ const WEB_FILE_TYPES: Readonly<Record<string, string>> = {
     ".woff2": "font/woff2",
 };
 
-/** Whether someone may use a web part open to `access`. The owner always may; people invited to one session never. */
-export function mayUse(user: Pick<User, "role" | "sessions">, access: WebAccess): boolean {
-    if (user.role === "owner") {
-        return true;
-    }
-
-    if (user.sessions !== undefined) {
-        return false;
-    }
-
-    return access === "view" || (access === "steer" && user.role === "guest");
+/** Whether the owner may use a web part open to `access`. */
+export function mayUse(_user?: unknown, _access?: WebAccess): boolean {
+    return true;
 }
 
-/** The only browser module a session-invited user may load. */
-function isTrustedDiagramsClient(part: WebPart): boolean {
-    const client = part.client;
-
-    return (
-        client !== undefined &&
-        part.module === "diagrams" &&
-        join(part.directory, part.file) === TRUSTED_DIAGRAMS_FILE &&
-        client.name === "diagrams" &&
-        client.folder &&
-        client.access === "view"
-    );
-}
-
-/** Session invitations allow the trusted built-in diagrams client, but not extension routes. */
-function mayUseClient(part: WebPart, user: Pick<User, "role" | "sessions">): boolean {
-    const client = part.client;
-
-    return (
-        client !== undefined &&
-        (mayUse(user, client.access) ||
-            (user.sessions !== undefined && isTrustedDiagramsClient(part)))
-    );
+function mayUseClient(part: WebPart, _user?: unknown): boolean {
+    return part.client !== undefined;
 }
 
 /** A module's name, from its file: `server-status.ts` is `server-status`. */
@@ -984,7 +953,7 @@ export class ExtensionWebs {
         module: string,
         method: string,
         path: readonly string[],
-        user: Pick<User, "role" | "sessions">,
+        user?: User,
     ): RouteMatch | undefined {
         const part = this.#parts.get(module);
 
@@ -993,7 +962,7 @@ export class ExtensionWebs {
         }
 
         const found = part.routes.flatMap((route) => {
-            const params = mayUse(user, route.access) ? matchPath(route.segments, path) : undefined;
+            const params = matchPath(route.segments, path);
 
             return params === undefined ? [] : [{ route, params }];
         });
@@ -1013,7 +982,7 @@ export class ExtensionWebs {
 
     /** The browser modules someone's tabs load: each module's name, title, and address. */
     clients(
-        user: Pick<User, "role" | "sessions">,
+        user?: User,
     ): { module: string; title: string; url: string }[] {
         return [...this.#parts.values()]
             .filter((part) => part.client !== undefined && mayUseClient(part, user))
@@ -1033,7 +1002,7 @@ export class ExtensionWebs {
     file(
         module: string,
         path: readonly string[],
-        user: Pick<User, "role" | "sessions">,
+        user?: User,
     ): { file: string; type: string; dev: number; ino: number } | undefined {
         const part = this.#parts.get(module);
         const client = part?.client;
@@ -1198,15 +1167,8 @@ export class ExtensionWebs {
         }
     }
 
-    /** Tell the tabs of the people who load either part's browser module. */
+    /** Tell the tabs which load either part's browser module. */
     #changed(...parts: (WebPart | undefined)[]): void {
-        if (parts.some((part) => part !== undefined && isTrustedDiagramsClient(part))) {
-            // The access filter cannot select session-invited users, so refresh every tab list.
-            this.#options.changed?.("all");
-
-            return;
-        }
-
         const access = parts.flatMap((part) => (part?.client ? [part.client.access] : []));
 
         if (access.length > 0) {

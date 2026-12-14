@@ -747,7 +747,7 @@ test("createGondolin binds apply to reviewed patchHash and exposes sandboxByConv
         assert.equal(status.sandboxByConversation[42], sbId);
 
         // Modify a file inside the VM, inspect diff, then mutate again before apply: apply must reject with 409!
-        const session = await app.commands.createSession(app.config.users[0]!, {
+        const session = await app.commands.createSession(app.config.owner, {
             cwd: createdCwd,
         });
         const env = app.envFor(session.id);
@@ -1281,7 +1281,7 @@ test("deleting a sandbox locks its session read-only (409 on submit), auto-archi
     const driver = new FakeDriver();
     let disposeFn: (() => Promise<void> | void) | undefined;
     const routes = new Map<string, (req: Record<string, unknown>) => Promise<unknown>>();
-    const owner = app.config.users[0]!;
+    const owner = app.config.owner;
 
     try {
         const fakeHost = {
@@ -1637,7 +1637,7 @@ test("sandbox tool lets owner host sessions start/list/diff/stop sandboxes with 
 
         // 6. Diff inspects edits made inside the sandbox, and stop snapshots & stops the VM.
         const env = app.envFor(
-            (await app.commands.createSession(app.config.users[0]!, { cwd: sandboxUri(sbId) })).id,
+            (await app.commands.createSession(app.config.owner, { cwd: sandboxUri(sbId) })).id,
         );
 
         await env.writeFile("README.md", "# Demo\nhello\nagent change\n", BACKGROUND_CONTEXT);

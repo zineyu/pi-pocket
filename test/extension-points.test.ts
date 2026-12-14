@@ -27,7 +27,6 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { findBrowser } from "../src/server/browser/discovery.ts";
-import { HttpError } from "../src/server/errors.ts";
 import { CommandEnvs, commandEnvLimits, HiddenValues, wrapEnv } from "../src/server/hidden.ts";
 
 const SECRET = "s3cr3t-token-value";
@@ -475,113 +474,6 @@ test("any tool's result hides the value before it is stored, its details too", a
     assert.match(transcript, /the value is \[secret TOKEN\]/);
     assert.doesNotMatch(transcript, new RegExp(SECRET));
 });
-
-test("host.roleOf gives a person's role by id, and nothing for an id that is not a person", async () => {
-    const guest = app.config.addUser("Rae", "guest").user;
-    const viewer = app.config.addUser("Vic", "viewer").user;
-
-    const ask = async (id: string) => {
-        const { createHandler } = await import("../src/server/http.ts");
-        const server = createServer(
-            createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-        );
-
-        await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-
-        try {
-            const response = await fetch(
-                `http://127.0.0.1:${(server.address() as { port: number }).port}/api/x/points/role`,
-                {
-                    method: "POST",
-                    headers: {
-                        authorization: `Bearer ${app.config.ownerToken}`,
-                        "x-pocket": "1",
-                        "content-type": "application/json",
-                    },
-                    body: JSON.stringify({ id }),
-                },
-            );
-
-            return ((await response.json()) as { role: string | null }).role;
-        } finally {
-            server.closeAllConnections();
-            server.close();
-        }
-    };
-
-    assert.equal(await ask(owner(app).id), "owner");
-    assert.equal(await ask(guest.id), "guest");
-    assert.equal(await ask(viewer.id), "viewer");
-    assert.equal(await ask("nobody"), null);
-
-    app.config.updateUser(guest.id, { role: "viewer" });
-    assert.equal(await ask(guest.id), "viewer");
-    app.config.removeUser(guest.id);
-    assert.equal(await ask(guest.id), null);
-});
-
-test("an ask's card is answered by the person Pi works for, and its values reach only the extension", async () => {
-    const id = await newSession(app);
-    const me = owner(app);
-    const guest = app.config.addUser("Gus", "guest").user;
-
-    await app.commands.submit(id, me, { text: "please sign in", requestId: crypto.randomUUID() });
-    await until(() => app.approvals.forConversation(id).length === 1, "the card");
-
-    const [card] = app.approvals.forConversation(id);
-
-    assert.equal(card!.form?.title, "Sign in to example.test");
-    assert.deepEqual(
-        card!.form?.fields.map((field) => field.name),
-        ["user", "password"],
-    );
-    assert.equal(card!.requestedBy, me.id);
-
-    // Its peek tile knows it is a question, which is answered on its card (Open and Decline, never Allow).
-    const tile = (await app.room(id)).peek()?.approvals[0];
-
-    assert.equal(tile?.form, true);
-    assert.doesNotMatch(JSON.stringify(tile), /fields/);
-
-    // Someone else in the session cannot answer it; a plain Allow, or a missing field, is no answer.
-    await assert.rejects(
-        app.answerApproval(card!.id, true, guest, { user: "x", password: "y" }),
-        (error) => error instanceof HttpError && error.status === 403,
-    );
-    await assert.rejects(
-        app.answerApproval(card!.id, true, me),
-        (error) => error instanceof HttpError && error.status === 400,
-    );
-    await assert.rejects(
-        app.answerApproval(card!.id, true, me, { user: "tevis" }),
-        /Fill in Password/,
-    );
-    await assert.rejects(
-        app.answerApproval(card!.id, true, me, { user: "tevis", password: "pw", extra: "z" }),
-        /not a field/,
-    );
-
-    assert.equal(
-        await app.answerApproval(card!.id, true, me, { user: "tevis", password: "correct-horse" }),
-        true,
-    );
-    await until(async () => (await stored(id)).includes("ok: filled"), "the answer");
-
-    const transcript = await stored(id);
-
-    assert.match(transcript, /filled 5\+13/);
-    assert.doesNotMatch(transcript, /correct-horse|tevis/);
-
-    // Anyone who can steer declines one.
-    await app.commands.submit(id, me, { text: "again sign in", requestId: crypto.randomUUID() });
-    await until(() => app.approvals.forConversation(id).length === 1, "the second card");
-    assert.equal(
-        await app.answerApproval(app.approvals.forConversation(id)[0]!.id, false, guest),
-        true,
-    );
-    await until(async () => (await stored(id)).includes("Gus declined"), "the decline");
-});
-
 test(
     "an extension drives the session's page and fills a password Pi never sees",
     real,

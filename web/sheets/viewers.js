@@ -36,8 +36,8 @@ function themeQuery() {
     })}`;
 }
 
-/** Whether this person may delete an artifact: anyone who steers the session, as the server checks. */
-const mayDelete = (me) => me?.role !== undefined && me.role !== "viewer";
+/** Whether the signed-in owner may delete an artifact. */
+const mayDelete = (me) => me != null;
 
 /** Resolves true when it is gone. */
 export function deleteArtifact(conversationId, artifact) {
@@ -212,7 +212,7 @@ export function ArtifactViewer({ id, version }) {
     const theme = artifact?.type === "markdown" ? themeQuery() : "";
     const src = `/a/${view.conversation.id}/${encodeURIComponent(id)}/${shown ?? "latest"}${theme}`;
     // A published page is out of the reach of an invite to one session, so only those who see every session publish.
-    const shareable = me?.role !== "viewer" && me?.sessions === undefined && me?.role !== undefined;
+    const shareable = me != null;
     // The Design canvas (a built-in module) shows an HTML page with its versions, comments, and tweaks.
     const designable =
         artifact?.type === "html" && browserModuleState("design")?.status === "ready";
@@ -278,7 +278,7 @@ export function ArtifactViewer({ id, version }) {
                 }
                 ${
                     artifact &&
-                    me?.role !== undefined &&
+                    me != null &&
                     html`<button
                         class="button small"
                         title=${shareable ? "Download or publish a link" : "Download this artifact"}
@@ -377,7 +377,7 @@ export function ArtifactShareSheet({ id, version }) {
     const [fresh, setFresh] = useState(null);
     const makingNow = useRef(false);
     // As the server checks: only people who steer and see every session publish or end a link.
-    const steer = me?.role !== undefined && me.role !== "viewer" && me.sessions === undefined;
+    const steer = me != null;
     const selectedVersion = version ?? artifact?.versions.at(-1)?.version;
     const assets = artifact?.versions.find((each) => each.version === selectedVersion)?.assets ?? 0;
     const downloadHref = `/api/c/${view.conversation.id}/artifacts/${encodeURIComponent(id)}/download${selectedVersion !== undefined ? `?version=${selectedVersion}` : ""}`;

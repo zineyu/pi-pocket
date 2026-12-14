@@ -1,11 +1,9 @@
 import {
     cleanUp,
     context,
-    modelTexts,
     newSession,
     openApp,
     owner,
-    say,
     scriptedModel,
     until,
     type App,
@@ -129,53 +127,6 @@ test("a run that ended with no result answers that it failed, and runs again", a
     await app.extensionCommands.run(id, owner(app), request("count-here"));
     assert.equal(await runs(id), 2);
 });
-
-test("a viewer runs no command, and a global command is the owner's alone", async () => {
-    const id = await newSession(app);
-    const viewer = app.config.addUser("Viewer", "viewer").user;
-    const guest = app.config.addUser("Guest", "guest").user;
-
-    await assert.rejects(app.extensionCommands.run(id, viewer, request("count-here")), {
-        status: 403,
-    });
-    await assert.rejects(app.extensionCommands.run(id, guest, request("count-all")), {
-        status: 403,
-    });
-    assert.equal(await runs(id), 0);
-    // A handler's own error words are the owner's to read, not the guest's.
-    assert.equal(
-        (
-            (await app.extensionCommands.run(id, guest, request("count-here", "throw"))) as {
-                message?: string;
-            }
-        ).message,
-        "The command failed.",
-    );
-    assert.equal(
-        (await app.extensionCommands.run(id, guest, request("count-here"))).status,
-        "done",
-    );
-    assert.equal(await runs(id), 1);
-});
-
-test("a card shows in the transcript, never in Pi's context, and does not change whom Pi works for", async () => {
-    const id = await newSession(app);
-    const guest = app.config.addUser("Card guest", "guest").user;
-
-    await say(app, id, "Hello");
-    assert.equal(
-        (await app.extensionCommands.run(id, guest, request("count-here", "card"))).type,
-        "card",
-    );
-
-    const entries = (await (await app.conversation(id)).context(context)).entries;
-
-    assert.ok(entries.some((entry) => entry.kind === "pocket.extension-command"));
-    assert.equal(app.attribution.requesterOf(id), owner(app).id);
-    await say(app, id, "Again");
-    assert.ok(!(await modelTexts(app, id)).some((text) => text.includes("CARD_SENTINEL")));
-});
-
 test("a failed reload keeps the commands, and turning the module off takes them away", async () => {
     const before = commandId("count-here");
 

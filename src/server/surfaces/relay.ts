@@ -75,7 +75,7 @@ export function relayActor(message: RelayMessage, person: Actor | undefined): Ac
     }
 
     return message.trusted === true && message.ownerIds.includes(message.author.id)
-        ? { id: person.id, name: person.name, role: person.role }
+        ? { id: person.id, name: person.name, role: "owner" }
         : {
               id: `relay:${message.author.id}`,
               name: message.author.name ?? message.author.id,

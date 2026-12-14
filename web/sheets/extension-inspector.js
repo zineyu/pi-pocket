@@ -83,31 +83,6 @@ function GuardModel({ owner, busy, model, onStart }) {
     </div>`;
 }
 
-/** Who may allow a risky call: anyone who can steer, or (for guests) someone other than whoever asked for it. */
-function ApprovalRule({ owner, onChanged }) {
-    const others = store.state.server?.approvalRule === "others";
-    const change = () =>
-        attempt(async () => {
-            await api("settings", { approvalRule: others ? "anyone" : "others" });
-            await onChanged();
-        });
-
-    return html`<div class="setting">
-        <div class="grow">
-            <div>Approvals need someone else</div>
-            <div class="muted small">
-                A guest cannot allow a call that their own message led to. You always can.
-            </div>
-        </div>
-        <${Switch}
-            on=${others}
-            disabled=${!owner}
-            label=${`Approvals need someone else: ${others ? "on" : "off"}`}
-            onChange=${change}
-        />
-    </div>`;
-}
-
 // A native select clips a long value to one line: the label wraps under it.
 function SettingChoice({ id, field, value, disabled, invalid, describedBy, onChange }) {
     const selected = field.choices.find((choice) => choice.value === value);
@@ -446,7 +421,7 @@ export function ModuleInspector(props) {
 }
 
 function Inspector({ module, data, onChanged, installed, galleryManaged = false }) {
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
     const [busy, setBusy] = useState(false);
     const [confirm, setConfirm] = useState(false);
     const cancel = useRef(null);
@@ -678,7 +653,6 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
                 <${Icon} name="sliders" size=${15} />
                 ${customSettings ? "Owner-wide settings" : "Settings"}
             </summary>
-            ${guard && html`<${ApprovalRule} owner=${owner} onChanged=${onChanged} />`}
             ${pip && html`<${PipCompactAt} owner=${owner} onChanged=${onChanged} />`}
             ${
                 owner &&

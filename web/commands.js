@@ -314,7 +314,7 @@ const COMMANDS = [
         name: "remember",
         args: "<lesson>",
         description: "Keep a lesson for Pi in every session of this project",
-        available: () => memoryAvailable() && store.state.me?.role !== "viewer",
+        available: () => memoryAvailable(),
         run: async (arg) => {
             if (arg === "") {
                 return openSheet({ type: "memory" });

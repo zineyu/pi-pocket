@@ -38,7 +38,7 @@ export class ExtensionRequest implements RequestActor {
     }
 
     async createSession(request: { cwd: string; title?: string }): Promise<{ id: number }> {
-        if (this.#access !== "owner" || this.current().role !== "owner") {
+        if (this.#access !== "owner") {
             throw new HttpError(403, "Only the owner can start an app-wide session here.");
         }
 
@@ -53,7 +53,7 @@ export class ExtensionRequest implements RequestActor {
     }
 
     async archiveSession(id: number, archived = true): Promise<void> {
-        if (this.#access !== "owner" || this.current().role !== "owner") {
+        if (this.#access !== "owner") {
             throw new HttpError(403, "Only the owner can archive a session here.");
         }
 
@@ -68,7 +68,7 @@ export class ExtensionRequest implements RequestActor {
     }
 
     async folders(): Promise<{ defaultCwd: string; favorites: string[] }> {
-        if (this.#access !== "owner" || this.current().role !== "owner") {
+        if (this.#access !== "owner") {
             throw new HttpError(403, "Only the owner can list folders here.");
         }
 
@@ -129,7 +129,6 @@ export class ExtensionRequest implements RequestActor {
         const user = this.current();
 
         if (mutation) {
-            this.#app.requireSteer(user);
         }
 
         return user;

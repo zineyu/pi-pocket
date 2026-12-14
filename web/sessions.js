@@ -3224,14 +3224,7 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
             onToggleFamily=${canExpand ? onToggleFamily : null}
             answering=${session.approval !== undefined && answered.has(session.approval.id)}
             glow=${moved === session.id && group.slot !== "needs"}
-            ownCall=${
-                session.approval !== undefined &&
-                server?.approvalRule === "others" &&
-                me?.role !== "owner" &&
-                // Nobody known to have asked is not someone else: the server leaves that one to the owner.
-                (session.approval.requestedBy === undefined ||
-                    session.approval.requestedBy === me?.id)
-            }
+            ownCall=${false}
             onReview=${onReview}
             onAnswer=${onAnswer}
             onDismiss=${onDismiss}
@@ -4084,7 +4077,6 @@ function Rail({ folded = false, mobile = false }) {
     );
     const needs = useMemo(() => needsYouCount(sessions), [sessions, unread, peekSeen, server]);
     const keys = APPLE ? "⌘B" : "Ctrl+B";
-    const role = me?.role === "owner" ? "owner" : me?.role === "viewer" ? "view only" : "guest";
     const more = useScrollMore();
     const root = useRef(null);
     const assistantHold = useTouchHoldToTalk({ onBeforeStart: closeSheet });
@@ -4247,11 +4239,11 @@ function Rail({ folded = false, mobile = false }) {
             "Account",
             me
                 ? html`<${Avatar}
-                      person=${store.state.users.find((each) => each.id === me.id) ?? me}
+                      person=${me}
                       size=${20}
                   />`
                 : html`<${Icon} name="users" size=${19} />`,
-            { title: `${me?.name ?? "Account"} · ${role}` },
+            { title: `${me?.name ?? "Account"}` },
         )}
     </nav>`;
 }

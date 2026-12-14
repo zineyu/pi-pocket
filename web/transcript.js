@@ -297,10 +297,9 @@ const NO_APPROVALS = [];
  * rendering, and a long thread stays cheap while Pi streams into its newest message.
  */
 function rowDeps(entry) {
-    const { view, users, me, server } = store.state;
+    const { view, me, server } = store.state;
     const deps = [
         entry,
-        users,
         me,
         server,
         view.conversation?.id,
@@ -339,7 +338,7 @@ function rowDeps(entry) {
  * same for every answer of a draw).
  */
 function replyDeps(item, actions, latest, busy) {
-    const { view, users, me, server } = store.state;
+    const { view, me, server } = store.state;
     const { entry } = item;
 
     return [
@@ -349,7 +348,6 @@ function replyDeps(item, actions, latest, busy) {
         item.anchor,
         latest,
         busy,
-        users,
         me,
         server,
         view.conversation?.id,

@@ -111,7 +111,6 @@ export class Workspace {
     async branches(id: ConversationId, user: User): Promise<Branches> {
         this.#app.requireSee(user, id);
         this.requireLocal(id);
-        this.#app.requireSteer(user);
 
         const cwd = this.#app.cwdOf(id);
 
@@ -137,13 +136,7 @@ export class Workspace {
     ): Promise<{ branch: string }> {
         this.#app.requireSee(user, id);
         this.requireLocal(id);
-        this.#app.requireSteer(user);
 
-        if (user.sessions !== undefined) {
-            throw new HttpError(403, "You were invited to one session.");
-        }
-
-        this.#app.requireSteer(user);
 
         const track = typeof request.track === "string" ? request.track : undefined;
         const name =
@@ -241,11 +234,6 @@ export class Workspace {
      * one asked for. Returns its path.
      */
     makeFolder(user: User, path: string): string {
-        this.#app.requireSteer(user);
-
-        if (user.sessions !== undefined) {
-            throw new HttpError(403, "You were invited to one session.");
-        }
 
         const written = path.trim();
 
@@ -326,9 +314,7 @@ export class Workspace {
             throw new HttpError(404, "No such session");
         }
 
-        return user.role === "owner" && user.sessions === undefined
-            ? undefined
-            : this.#policy(id, user.role === "guest" && user.sessions === undefined);
+        return undefined;
     }
 
     /** The same path boundary applies to previews, downloads, the viewer and file mentions. Routes check their roles. */
@@ -383,7 +369,6 @@ export class Workspace {
     /** File mentions prune inaccessible directories and count only visible files. */
     async fileList(id: ConversationId, user: User): Promise<FileListing> {
         this.#app.requireSee(user, id);
-        this.#app.requireSteer(user);
         await this.#app.conversation(id);
 
         return this.#files.get(this.#app.cwdOf(id), this.#requestPolicy(user, id));
@@ -399,18 +384,16 @@ export class Workspace {
         path: string,
     ): Promise<{ path: string; display: string } & FileView> {
         this.#app.requireSee(user, id);
-        this.#app.requireSteer(user);
         await this.#app.conversation(id);
 
         try {
-            const policy = this.#requestPolicy(user, id);
-            const file = this.#file(id, path, policy);
+            const file = this.#file(id, path, this.#requestPolicy(user, id));
             const name = typeof file === "string" ? file : file.path;
 
             return {
                 path: name,
                 display: displayPath(name, this.#app.cwdOf(id)),
-                ...(await viewFile(file, policy?.allow)),
+                ...(await viewFile(file)),
             };
         } catch (error) {
             if (error instanceof HttpError && error.status !== 404) {
@@ -432,7 +415,6 @@ export class Workspace {
     async revertChange(id: ConversationId, user: User, path: string): Promise<void> {
         this.#app.requireSee(user, id);
         this.requireLocal(id);
-        this.#app.requireSteer(user);
 
         if (this.#app.isBusy(id)) {
             throw new HttpError(
@@ -441,7 +423,7 @@ export class Workspace {
             );
         }
 
-        const kind = await revertFile(this.#app.cwdOf(id), path, user.sessions !== undefined).catch(
+        const kind = await revertFile(this.#app.cwdOf(id), path, false).catch(
             (error: unknown) => {
                 throw new HttpError(409, describe(error));
             },
@@ -459,10 +441,8 @@ export class Workspace {
     async changes(id: ConversationId, user: User): Promise<Changes> {
         this.#app.requireSee(user, id);
         this.requireLocal(id);
-        this.#app.requireSteer(user);
 
-        // Someone invited to this session only sees the files in its folder, here as in `conversationFile`.
-        const onlyHere = user.sessions !== undefined;
+        const onlyHere = false;
         const key = `${id}:${onlyHere}`;
         const underWay = this.#changesUnderWay.get(key);
 
@@ -521,10 +501,9 @@ export class Workspace {
     async changeDiff(id: ConversationId, user: User, path: string): Promise<string> {
         this.#app.requireSee(user, id);
         this.requireLocal(id);
-        this.#app.requireSteer(user);
 
         try {
-            return await diffOf(this.#app.cwdOf(id), path, user.sessions !== undefined);
+            return await diffOf(this.#app.cwdOf(id), path, false);
         } catch (error) {
             throw new HttpError(404, describe(error));
         }

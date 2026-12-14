@@ -534,29 +534,6 @@ test("a fork keeps every version its cards name, and an update there leaves the 
     assert.equal((await page(me, id, "loan-calc/3")).status, 404, "the original has no version 3");
     assert.equal((await results(fork.id)).length, 2, "the fork has the same cards");
 });
-
-test("who may read a card's page: people who see the session, a viewer too, not another session's guest", async () => {
-    const id = await newSession(app);
-    const other = await newSession(app);
-
-    await say(app, id, "show a calculator");
-
-    const invited = app.config.addUser("Ivy", "guest", [String(id)]);
-    const viewer = app.config.addUser("Vee", "viewer");
-    const elsewhere = app.config.addUser("Sam", "guest", [String(other)]);
-
-    try {
-        assert.equal((await page(invited.token, id, "loan-calc/1")).text, PAGE, "an invite to it");
-        assert.equal((await page(viewer.token, id, "loan-calc/1")).text, PAGE, "a viewer");
-        assert.notEqual((await page(elsewhere.token, id, "loan-calc/1")).status, 200);
-        assert.equal((await page(undefined, id, "loan-calc/1")).status, 401);
-    } finally {
-        for (const added of [invited, viewer, elsewhere]) {
-            app.config.removeUser(added.user.id);
-        }
-    }
-});
-
 test("cards and versions survive closing and reopening the storage", async () => {
     const dataDir = join(root, "restart-data");
     const model = scriptedModel(route);

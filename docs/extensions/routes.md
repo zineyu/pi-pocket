@@ -30,7 +30,7 @@ web.route("GET", "items/:id", ({ params }) => {
 - `params`: the `:name` parts of the path.
 - `query`: the query string, as `URLSearchParams`. For example, `pocket.api("usage?days=7")` sends `days`.
 - `body`: the JSON object that the browser sent. It is empty for `GET` and `DELETE`.
-- `user`: who asked, as `{ id, name, role }`.
+- `user`: who asked, as `{ id, name, role }`; `role` is always `"owner"`.
 - `signal`: aborted when the browser stops waiting. Normal handler return does not abort this signal.
 - Since 0.20.0 (experimental), `sessions()`: the sessions that this person can see now, as their session list shows them (`{ id, title, cwd, archived, updatedAt }`). Check the session ids that a browser sends against it, and leave out data about sessions that the person cannot see.
 - Since 0.16.0, `snapshot` and `context` read fresh module documents. Unlike `signal`, `context.abortSignal` is cancelled on disconnect or handler return, ending the new document and linked-session capabilities. `commit(change)` writes them atomically and returns the callback's answer. It refuses viewers, and callbacks that finish after the request ends roll back. Await writes before returning; do not keep request capabilities in timers. Follow the `x.<module>.…` document naming rule. These are not APIs for changing core documents.
@@ -104,13 +104,11 @@ Routes and the browser module are for the owner alone, unless their `access` say
 
 | `access`            | Who                                                  |
 | ------------------- | ---------------------------------------------------- |
-| `"owner"` (default) | The owner                                            |
-| `"steer"`           | The owner, and guests who can steer every session    |
-| `"view"`            | The owner, guests, and viewers who see every session |
+| Any access          | The owner                                            |
 
-- A person invited to one session never may use them: these parts belong to the whole app. The one exception is the built-in Diagrams browser module, which draws Mermaid and math in their replies. They get its browser module and no routes.
-- Each route checks its own `access`. So a browser module for everyone can have a route for the owner alone.
-- `access` is the same for each method. A `POST` route open to `"view"` lets viewers change something through it, though they cannot steer a session. Give a route that changes things `"owner"` or `"steer"`.
-- A browser module runs with the rights of the person whose tab loads it. So it can do nothing in a guest's tab that the guest cannot do.
+- These parts belong to the app. The owner may use every route and browser module.
 
-To other people, a route is not there. They get the same 404 as for a path that the module does not have, and a 405 names only the methods that they may use. So another route whose path matches can answer them: `items/:id` answers `items/new`, with `id` `"new"`. Give routes whose paths overlap the same `access`, or check `user.role` in the handler.
+- `access` is accepted for compatibility; the owner is the only signed-in account.
+
+
+Unknown paths get 404; a matching path with another method gets 405.

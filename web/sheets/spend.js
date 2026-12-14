@@ -1,4 +1,4 @@
-// Spend: what each session and person cost, and their limits.
+// Spend: what each session cost, and its limit.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { personStorage } from "../person-storage.js";
 import { api, attempt, closeSheet, store } from "../store.js";
@@ -227,9 +227,9 @@ function SessionSpend({ data, owner, save }) {
     }`;
 }
 
-/** What Pi spent, by person and by session, with the owner's limits. */
+/** What Pi spent, by session, with its limits. */
 export function SpendSheet() {
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
 
@@ -247,7 +247,6 @@ export function SpendSheet() {
         load();
     }, []);
     const save = (target) => async (budget) => setData(await api("spend", { ...target, budget }));
-    const peopleMax = largest(data?.people ?? []);
 
     return html`<${Sheet} title="Spend" onClose=${closeSheet} wide=${true} size="list">
         ${
@@ -264,29 +263,8 @@ export function SpendSheet() {
             </p>`
         }
         <p class="muted small">
-            Billed to whoever requested the work. Past a limit, active runs stop, new messages are refused, and reports wait until the limit is raised.
+            Past a limit, active runs stop, new messages are refused, and reports wait until the limit is raised.
         </p>
-        ${
-            data &&
-            html`<div class="group">
-                <div class="group-title">People</div>
-                <div class="sheet-list">
-                    ${data.people.map(
-                        (person) => html`<div class="spend-row" key=${person.id}>
-                            <span class="grow">${person.name}</span>
-                            <${Usage} row=${person} max=${peopleMax} />
-                            <span class="mono">${money(person.spent)}</span>
-                            <${SpendLimit}
-                                budget=${person.budget}
-                                editable=${owner && person.id !== store.state.me?.id}
-                                save=${save({ person: person.id })}
-                                label=${`Change limit for ${person.name}`}
-                            />
-                        </div>`,
-                    )}
-                </div>
-            </div>
-            <${SessionSpend} data=${data} owner=${owner} save=${save} />`
-        }
+        ${data && html`<${SessionSpend} data=${data} owner=${owner} save=${save} />`}
     <//>`;
 }

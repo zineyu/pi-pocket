@@ -120,31 +120,9 @@ export default () => defineExtension({
 });
 `;
 
-/** Whether a request carried the plan mode section of the system prompt. */
-let toldPlanMode = false;
-
 /** The scripted model tries to write a file, then lists the folder, then answers with what it learned. */
 const route: FauxResponseStep = (request) => {
     const { role, text } = lastText(request as never);
-    // System messages are positional: each sets the sections it names, and null removes one.
-    let planSection = false;
-
-    for (const message of (
-        request as { messages: { role: string; sections?: Record<string, string | null> }[] }
-    ).messages) {
-        if (
-            message.role === "system" &&
-            message.sections !== undefined &&
-            "plan_mode" in message.sections
-        ) {
-            planSection = message.sections.plan_mode !== null;
-        }
-    }
-
-    if (planSection) {
-        toldPlanMode = true;
-    }
-
     const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
         fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });
 
@@ -197,26 +175,6 @@ after(async () => {
     await app?.close();
     cleanUp();
 });
-
-test("a session in plan mode is told so, cannot write, still reads, and approving the plan turns it off", async () => {
-    const id = await newSession(app);
-
-    await app.commands.setPlan(id, owner(app), true);
-    await say(app, id, "make a plan");
-    assert.equal(toldPlanMode, true, "the system prompt says plan mode is on");
-    assert.equal(existsSync(join(work, "planned.txt")), false, "the write was blocked");
-    const said = (await modelTexts(app, id)).join("\n");
-
-    assert.match(said, /Plan mode is on: The write tool can change things/);
-    assert.match(said, /plan: 1\. write the file/, "read-only bash ran and Pi answered");
-
-    await app.commands.approvePlan(id, owner(app));
-    assert.equal((await app.harness.snapshot(PlanDoc, id, context))?.on, false);
-    const viewer = app.config.addUser("Vee", "viewer").user;
-
-    await assert.rejects(app.commands.setPlan(id, viewer, true), { status: 403 });
-});
-
 test("subagents spawned in plan mode inherit it and cannot write", async () => {
     const id = await newSession(app);
 

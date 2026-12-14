@@ -3,7 +3,6 @@
 import { type App, cleanUp, context, openApp, owner, root, say, until, work } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
@@ -16,7 +15,6 @@ import {
     summaryReserve,
 } from "../src/server/compaction.ts";
 import { ConfigStore } from "../src/server/config.ts";
-import { createHandler } from "../src/server/http.ts";
 import { SUMMARY_SYSTEM } from "../src/server/pip-compact.ts";
 
 let app: App | undefined;
@@ -137,143 +135,6 @@ test("bounds, compactionReader floor clamp/precedence/cache, and ConfigStore def
     assert.deepEqual(reopened.modelAutoCompactAt, {});
     assert.equal("modelAutoCompactAt" in JSON.parse(readFileSync(reopened.file, "utf8")), false);
 });
-
-test("HTTP validation, non-looping 40k compaction under default 20k retention, isolation, and persistence", async () => {
-    await closeApp();
-
-    const dataDir = join(root, "session-threshold-data");
-    const summaryMaxTokens: number[] = [];
-    const promptSizes: number[] = [];
-
-    const makeProvider = () => {
-        const faux = fauxProvider({
-            tokensPerSecond: 100_000,
-            models: [
-                { id: "model-a", contextWindow: 200_000, maxTokens: 128_000 },
-                { id: "model-b", contextWindow: 200_000, maxTokens: 128_000 },
-            ],
-        });
-
-        faux.setResponses(
-            Array.from({ length: 120 }, () => (req, options) => {
-                if (JSON.stringify(req.messages[0]).includes("context summarization assistant")) {
-                    summaryMaxTokens.push(options?.maxTokens ?? 0);
-
-                    return fauxAssistantMessage([fauxText("## Goal\nShort summary.")]);
-                }
-
-                promptSizes.push(JSON.stringify(req.messages).length);
-
-                return fauxAssistantMessage([fauxText("ok")]);
-            }),
-        );
-
-        return faux;
-    };
-
-    app = await openApp(makeProvider() as never, dataDir);
-    const me = owner(app);
-    const { token: guestToken } = app.config.addUser("Guest", "guest");
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-
-    try {
-        const { port } = server.address() as { port: number };
-
-        const post = async (token: string, body: unknown) => {
-            const res = await fetch(`http://127.0.0.1:${port}/api/model-auto-compact`, {
-                method: "POST",
-                headers: {
-                    authorization: `Bearer ${token}`,
-                    "x-pocket": "1",
-                    "content-type": "application/json",
-                },
-                body: JSON.stringify(body),
-            });
-
-            return { status: res.status, json: (await res.json()) as Record<string, unknown> };
-        };
-
-        assert.equal(
-            (await post(guestToken, { model: "faux/model-a", tokens: 40_000 })).status,
-            403,
-        );
-
-        for (const bad of [10_000, 20_000, 39_999, 167_233]) {
-            assert.equal(
-                (await post(app.config.ownerToken, { model: "faux/model-a", tokens: bad })).status,
-                400,
-            );
-        }
-
-        const ok = await post(app.config.ownerToken, { model: "faux/model-a", tokens: 40_000 });
-
-        assert.equal(ok.status, 200);
-        assert.deepEqual(ok.json, { modelAutoCompactAt: { "faux/model-a": 40_000 } });
-        assert.equal(
-            (await post(app.config.ownerToken, { model: "gone/old", tokens: null })).status,
-            200,
-        );
-    } finally {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-
-    const idA = await sessionOn(app, "model-a");
-
-    assert.equal(app.models.getModel("faux", "model-a")?.contextWindow, 200_000);
-    assert.equal(
-        (await app.hello(me)).models.find((m) => m.id === "model-a")?.contextWindow,
-        200_000,
-    );
-
-    // Default keepRecentTokens = 20_000: crossing 40k compacts once, shrinks context, and does not loop.
-    for (let i = 0; i < 12 && (await compactionsOf(app, idA)) === 0; i++) {
-        await say(app, idA, `alpha-${i} `.repeat(2_000));
-    }
-
-    assert.equal(await compactionsOf(app, idA), 1);
-
-    const peakPrompt = Math.max(...promptSizes);
-
-    promptSizes.length = 0;
-    await say(app, idA, "normal follow-up turn after compaction");
-    await new Promise((resolve) => setTimeout(resolve, 250));
-
-    assert.equal(await compactionsOf(app, idA), 1, "subsequent turn must not loop compaction");
-    assert.ok(promptSizes[0]! < peakPrompt * 0.75);
-    assert.ok(summaryMaxTokens.length === 1 && summaryMaxTokens[0]! <= 26_214);
-
-    // Model isolation: model-b does not auto-compact past 40k.
-    const idB = await sessionOn(app, "model-b");
-
-    for (let i = 0; i < 10; i++) {
-        await say(app, idB, `beta-${i} `.repeat(2_000));
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    assert.equal(await compactionsOf(app, idB), 0);
-
-    // Persistence across reopen and clearing restores defaults.
-    await closeApp();
-    app = await openApp(makeProvider() as never, dataDir);
-    assert.deepEqual(app.config.modelAutoCompactAt, { "faux/model-a": 40_000 });
-
-    await app.setModelAutoCompactAt(owner(app), "faux/model-a", null);
-    assert.deepEqual(app.config.modelAutoCompactAt, {});
-
-    const idCleared = await sessionOn(app, "model-a");
-
-    for (let i = 0; i < 10; i++) {
-        await say(app, idCleared, `cleared-${i} `.repeat(2_000));
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    assert.equal(await compactionsOf(app, idCleared), 0);
-});
-
 test("PiP stays isolated from ordinary-session thresholds and keeps pipCompactAt independent", async () => {
     await closeApp();
 

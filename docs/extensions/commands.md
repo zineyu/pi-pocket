@@ -27,7 +27,7 @@ The [clock example](../examples/clock.ts) has a command: `/clock-zone Europe/Ber
 
 `handler(args, ctx)` gets all the text after the name as one string, up to a [length](reference/limits.md#commands).
 
-- `ctx.user` is who ran the command, as `{ id, name, role }`.
+- `ctx.user` is who ran the command, as `{ id, name, role }`; `role` is always `"owner"`.
 - `ctx.conversationId` is the session, and `ctx.cwd` its folder.
 - To read a document, use `ctx.snapshot(Doc, ctx.conversationId, ctx.context)`.
 - To change documents, use `await ctx.commit(async (tx) => …)`. It returns what its function returns. Keep work outside Pi Pocket out of the commit.
@@ -50,14 +50,14 @@ The [clock example](../examples/clock.ts) has a command: `/clock-zone Europe/Ber
 
 `scope` says who may run the command:
 
-- **`"conversation"`**: each person who may steer the session. While people take turns, only the person who drives. Guests invited to one session can run it there.
-- **`"global"`**: the owner alone, in each session that the owner sees. Use it for settings of the whole app. Its card still goes to the session where the owner typed it, for all the people in it. While another person drives, the app shows the owner no message box in that session: the owner runs the command from another session, or takes the wheel first.
+- **`"conversation"`**: the owner, in any session.
+- **`"global"`**: the owner, app-wide. Its card goes to the session where it was typed.
 - Viewers run no commands, and see none in the suggestions.
 
-The handler runs with the owner's rights, as all of the module does. A conversation command is offered to each person who can steer the session, also to people invited to that session only. So:
+The handler runs with the owner's rights, as all of the module does. A conversation command is offered in its session.
 
 - Its `args` are untrusted text. Check them.
-- Check `ctx.user.role` and `ctx.conversationId` before you change anything outside that session.
+- Check `ctx.conversationId` before you change anything outside that session.
 
 ## Runs
 
@@ -65,7 +65,7 @@ Each run is a durable task, kept by the person who ran it, the session, and the 
 
 - When a reply gets lost, the same text sent again from the same browser, also after a reload, finds the first run, and gets its result. The handler runs one time. Pi Pocket keeps the ids of a person's recent runs only ([limits](reference/limits.md#commands)).
 - A restart of the server never runs a handler again. The person hears that it was stopped, because it can have done a part of its work.
-- Menu → **Running now** shows a command while it runs, and can stop it. People who steer stop conversation commands; the owner stops global commands.
+- Menu → **Running now** shows a command while it runs, and the owner can stop it.
 - To stop a run aborts `ctx.signal`. It does not undo what the handler did. A stop just after the handler wrote its card leaves the card, and the run says that it was stopped.
 
 A command has no time limit. The handler must watch `ctx.signal`, and end when it aborts.

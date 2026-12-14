@@ -15,7 +15,7 @@ export function createApp(pocket, store, shell) {
     const data = createData(pocket, store);
     const systemData = createSystemData(pocket, store, data);
     const parts = createParts(pocket);
-    const canEdit = () => app.state.me?.role !== undefined && app.state.me.role !== "viewer";
+    const canEdit = () => app.state.me != null;
     /** The mode goes off, so an editor's comments or edits dock goes too, or its tab stays lit. */
     const modeless = () =>
         canEdit() && ["comments", "edits"].includes(store.get().dock) ? { dock: null } : {};

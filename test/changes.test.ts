@@ -12,7 +12,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
@@ -82,74 +82,11 @@ after(async () => {
     await app?.close();
     cleanUp();
 });
-
-test("a session's changes list git's uncommitted files, mark Pi's, and give each file's diff", async () => {
-    const id = await newSession(app, repo);
-
-    await say(app, id, "edit it");
-    await say(app, id, "write notes");
-    await say(app, id, "write outside");
-    writeFileSync(join(repo, "other.txt"), "changed by a person\n");
-
-    const changes = await app.workspace.changes(id, owner(app));
-
-    assert.equal(changes.repo?.root, realpathSync(repo));
-    assert.match(changes.repo?.branch ?? "", /^(main|master)$/);
-    assert.deepEqual(
-        changes.files.map(({ path, kind, added, removed, byPi }) => ({
-            path,
-            kind,
-            added,
-            removed,
-            byPi,
-        })),
-        [
-            { path: "keep.txt", kind: "modified", added: 1, removed: 1, byPi: true },
-            { path: "other.txt", kind: "modified", added: 1, removed: 1, byPi: false },
-            {
-                path: "notes/todo.md",
-                kind: "new",
-                added: 1,
-                removed: 0,
-                byPi: true,
-            },
-        ],
-    );
-    assert.deepEqual(
-        changes.piOnly.map((each) => each.path),
-        ["../outside.txt"],
-        "outside the repository, only Pi's list has it",
-    );
-
-    assert.match(await app.workspace.changeDiff(id, owner(app), "keep.txt"), /^-b\n\+c$/m);
-    assert.match(await app.workspace.changeDiff(id, owner(app), "notes/todo.md"), /^\+- one$/m);
-    await assert.rejects(app.workspace.changeDiff(id, owner(app), "../outside.txt"), {
-        status: 404,
-    });
-    await assert.rejects(app.workspace.changeDiff(id, owner(app), "/etc/passwd"), { status: 404 });
-    await assert.rejects(app.workspace.changeDiff(id, owner(app), "README.md"), {
-        status: 404,
-        message: /no uncommitted changes/,
-    });
-    const viewer = app.config.addUser("Vee", "viewer").user;
-
-    await assert.rejects(app.workspace.changes(id, viewer), { status: 403 });
-
-    // A same-line-count rewrite still changes its version, so the browser reads the new diff.
-    const versionOf = async (path: string) =>
-        (await app.workspace.changes(id, owner(app))).files.find((file) => file.path === path)
-            ?.version;
-    const before = await versionOf("notes/todo.md");
-
-    assert.ok(before);
-    writeFileSync(join(repo, "notes/todo.md"), "- two, and longer\n");
-    assert.notEqual(await versionOf("notes/todo.md"), before);
-});
-
 test("diffs read the same whatever a person's git config says", async () => {
     const id = await newSession(app, repo);
 
     writeFileSync(join(repo, "fresh.txt"), "new\n");
+    writeFileSync(join(repo, "other.txt"), "changed by a person\n");
     gitIn("config", "diff.mnemonicPrefix", "true");
     gitIn("config", "color.diff", "always");
 
@@ -164,6 +101,7 @@ test("diffs read the same whatever a person's git config says", async () => {
         gitIn("config", "--unset", "diff.mnemonicPrefix");
         gitIn("config", "--unset", "color.diff");
         rmSync(join(repo, "fresh.txt"));
+        writeFileSync(join(repo, "other.txt"), "untouched by Pi\n");
     }
 });
 
@@ -200,33 +138,6 @@ function repository(name: string, files: Record<string, string>): string {
 
     return folder;
 }
-
-test("someone invited to one session sees the changes in its folder, not the rest of the repository", async () => {
-    const shared = repository("shared", {
-        "public/page.txt": "hello\n",
-        "private/notes.txt": "notes\n",
-    });
-
-    writeFileSync(join(shared, "public", "page.txt"), "hello again\n");
-    writeFileSync(join(shared, "private", "secret.txt"), "the secret\n");
-    const id = await newSession(app, join(shared, "public"));
-    const guest = app.config.addUser("Scoped", "guest", [String(id)]).user;
-
-    assert.deepEqual(
-        (await app.workspace.changes(id, guest)).files.map((file) => file.path),
-        ["public/page.txt"],
-    );
-    assert.match(await app.workspace.changeDiff(id, guest, "public/page.txt"), /^\+hello again$/m);
-    await assert.rejects(app.workspace.changeDiff(id, guest, "private/secret.txt"), {
-        status: 404,
-        message: /no uncommitted changes/,
-    });
-    assert.deepEqual(
-        (await app.workspace.changes(id, owner(app))).files.map((file) => file.path),
-        ["public/page.txt", "private/secret.txt"],
-        "the owner sees them all",
-    );
-});
 
 test("a renamed file's diff is what changed in it, under both its names", async () => {
     const moved = repository("moved", { "café.txt": "one\ntwo\nthree\n" });

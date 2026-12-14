@@ -260,7 +260,7 @@ me(): Person | null;
 
 Since 0.14.0 · Stable
 
-The person who uses this tab, as `{ id, name, role }`, or `null` before sign-in.
+The owner using this tab, as `{ id, name, role }` (`role` is `"owner"`), or `null` before sign-in.
 
 ### `conversationId`
 

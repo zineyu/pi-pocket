@@ -10,7 +10,6 @@ import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../compaction.
 import type { User } from "../config.ts";
 import { describe, HttpError } from "../errors.ts";
 import { changeSettings, shownSettings } from "../extension-settings.ts";
-import { mayUse } from "../extension-web.ts";
 import type { GuardStatus } from "../lancet.ts";
 import { LOCAL_CLASSIFIER_SPEC, type LocalClassifierStatus } from "../local-classifier.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "../models.ts";
@@ -58,36 +57,24 @@ export async function guardStatus(app: PocketApp): Promise<GuardStatus> {
     };
 }
 
-/** The extension modules, as this person may see them: where the server keeps files is for the owner only. */
+/** The extension modules, with their paths, routes, and errors. */
 export async function extensions(
     app: PocketApp,
-    user: User,
+    _user?: User,
 ): Promise<{ modules: ExtensionInfo[]; guard: GuardStatus; dropIns?: string }> {
-    const owner = user.role === "owner";
     // A load error can name the server's folders too.
-    // Modules' routes are the owner's to know: others see only whose tabs load a browser module.
-    const modules = app.loader.list().map(({ path, error, web, ...module }) =>
-        owner
-            ? {
-                  ...module,
-                  ...(path === undefined ? {} : { path }),
-                  ...(web === undefined ? {} : { web }),
-                  ...(error === undefined ? {} : { error }),
-              }
-            : {
-                  ...module,
-                  ...(web?.client === undefined || !mayUse(user, web.client)
-                      ? {}
-                      : { web: { routes: [], client: web.client } }),
-                  ...(error === undefined ? {} : { error: "It failed to load." }),
-              },
-    );
+    const modules = app.loader.list().map(({ path, error, web, ...module }) => ({
+        ...module,
+        ...(path === undefined ? {} : { path }),
+        ...(web === undefined ? {} : { web }),
+        ...(error === undefined ? {} : { error }),
+    }));
 
     // The guard row shows Pi's own setting, so the owner can tell "off here" from "off everywhere".
     return {
         modules,
         guard: await app.guard.status({ verifyClassifier: app.guardOn() }),
-        ...(owner ? { dropIns: join(app.dataDir, "extensions") } : {}),
+        dropIns: join(app.dataDir, "extensions"),
     };
 }
 
@@ -188,9 +175,6 @@ export async function setupGuardModel(
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     const current = await app.guard.model();
 
@@ -225,35 +209,6 @@ export async function setupGuardModel(
     ).finally(refresh);
 }
 
-/** The owner changes who may allow risky calls. */
-export async function setApprovalRule(
-    app: PocketApp,
-    internal: OwnerSettingsAccess,
-    user: User,
-    rule: unknown,
-): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
-
-    if (rule !== "anyone" && rule !== "others") {
-        throw new HttpError(400, "approvalRule must be anyone or others");
-    }
-
-    if (rule === app.config.approvalRule) {
-        return;
-    }
-
-    app.config.approvalRule = rule;
-    await internal.refreshClients();
-    app.notice(
-        "info",
-        rule === "others"
-            ? `${user.name} made approvals need someone other than who asked.`
-            : `${user.name} let anyone who can steer allow risky calls.`,
-    );
-}
-
 /**
  * The owner chooses how many hours a run waits for a provider's limit to clear, at most; 0 turns waiting off, and
  * runs that wait now go on at once.
@@ -264,9 +219,6 @@ export async function setLimitWaitHours(
     user: User,
     hours: unknown,
 ): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     if (typeof hours !== "number" || !LIMIT_WAIT_CHOICES.includes(hours)) {
         throw new HttpError(400, `limitWaitHours must be one of ${LIMIT_WAIT_CHOICES.join(", ")}`);
@@ -292,14 +244,10 @@ export async function setLimitWaitHours(
  * A module's settings as `user` may see them: the owner, and whoever its browser module is for. A secret's value
  * never leaves the server: only whether it is set. 404 for anyone else, and for a module that is off or has none.
  */
-export function extensionSettings(app: PocketApp, user: User, module: string) {
+export function extensionSettings(app: PocketApp, _user: User, module: string) {
     const fields = app.webs.settingsOf(module);
-    const access = app.webs.clientAccess(module);
 
-    if (
-        fields === undefined ||
-        (user.role !== "owner" && (access === undefined || !mayUse(user, access)))
-    ) {
+    if (fields === undefined) {
         throw new HttpError(404, "That module has no settings here.");
     }
 
@@ -308,9 +256,6 @@ export function extensionSettings(app: PocketApp, user: User, module: string) {
 
 /** The owner changes a module's settings; the module hears it (`web.onSettings`). */
 export function setExtensionSettings(app: PocketApp, user: User, module: string, change: unknown) {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     const fields = app.webs.settingsOf(module);
 
@@ -341,9 +286,6 @@ export async function setPipCompactAt(
     user: User,
     tokens: unknown,
 ): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     if (typeof tokens !== "number" || !PIP_COMPACT_CHOICES.includes(tokens)) {
         throw new HttpError(400, `pipCompactAt must be one of ${PIP_COMPACT_CHOICES.join(", ")}`);
@@ -367,10 +309,6 @@ export async function setThemeDefault(
     user: User,
     choice: unknown,
 ): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner sets the default theme");
-    }
-
     if (choice === null) {
         app.config.themeDefault = undefined;
     } else {
@@ -454,9 +392,6 @@ export async function setDefaultModel(
     user: User,
     choice: unknown,
 ): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     if (choice === null) {
         if (app.config.defaultModel !== undefined) {
@@ -525,9 +460,6 @@ export async function setSubagentModels(
     user: User,
     models: unknown,
 ): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     if (
         !Array.isArray(models) ||
@@ -565,9 +497,6 @@ export async function setSubagentModels(
 
 /** Status of the optional local Pulse Nano classifier bundle and ONNX runtime. */
 export function localClassifierStatus(app: PocketApp, user: User): LocalClassifierStatus {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     return app.localClassifier.status();
 }
@@ -581,9 +510,6 @@ export async function setupLocalClassifier(
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<LocalClassifierStatus> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     const current = app.localClassifier.status();
 
@@ -635,9 +561,6 @@ export async function removeLocalClassifier(
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<LocalClassifierStatus> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     await app.localClassifier.removeModel();
 
@@ -659,9 +582,6 @@ export function classifierModels(
     app: PocketApp,
     user: User,
 ): { spec: string; name: string; provider: string }[] {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     const remote = app.models
         .getModelsOfType("classifier")
@@ -696,9 +616,6 @@ export async function setClassifierModel(
     user: User,
     spec: unknown,
 ): Promise<void> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     if (spec === null || spec === "") {
         if (app.config.classifierModel !== undefined) {
@@ -768,9 +685,6 @@ export async function allowSubagentModel(
     model: unknown,
     allowed: unknown,
 ): Promise<readonly string[]> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     if (typeof model !== "string" || typeof allowed !== "boolean") {
         throw new HttpError(400, "Send model (provider/modelId) and allowed (true or false).");
@@ -834,7 +748,7 @@ async function saveSubagentModels(
         }
     }
 
-    await internal.refreshClients((user) => user.role === "owner");
+    await internal.refreshClients();
     // What changed: the checklist shows the rest.
     const added = chosen.filter((each) => !before.includes(each));
     const removed = before.filter((each) => !chosen.includes(each));
@@ -856,9 +770,6 @@ export async function setModelAutoCompactAt(
     model: unknown,
     tokens: unknown,
 ): Promise<Readonly<Record<string, number>>> {
-    if (user.role !== "owner") {
-        throw new HttpError(403, "Only the owner can do that");
-    }
 
     const spec = typeof model === "string" ? model.trim() : "";
     const slash = spec.indexOf("/");

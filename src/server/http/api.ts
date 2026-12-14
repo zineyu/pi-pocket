@@ -14,7 +14,6 @@ import {
     type Auth,
     COOKIE,
     clearAuthCookie,
-    type InviteGrant,
     origin,
     parseCookies,
     SIGN_IN_LINK_MS,
@@ -145,19 +144,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         return user;
-    };
-
-    const requireOwner = (user: User): void => {
-        if (user.role !== "owner") {
-            throw new HttpError(403, "Only the owner can do that");
-        }
-    };
-
-    /** Only the owner may make an invite, and an invite only signs another device in as the owner. */
-    const inviteGrant = (user: User): InviteGrant => {
-        requireOwner(user);
-
-        return { role: "owner" };
     };
 
     return async (
@@ -478,7 +464,7 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 theme:
                     theme === null
                         ? null
-                        : { ...theme, wallpaper: theme.wallpaper && user.role === "owner" },
+                        : { ...theme, wallpaper: theme.wallpaper },
             });
         }
 
@@ -486,7 +472,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         // only the owner adds, edits, and removes them.
         // The app icon's colors, which the owner's browser reports for the requests that carry no cookie (`icon-store.ts`).
         if (first === "app-icon" && second === undefined && method === "PUT") {
-            requireOwner(user);
 
             const { colors } = await readJson<{ colors?: unknown }>(request);
 
@@ -500,7 +485,7 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "themes" && second === undefined && method === "GET") {
-            return json(response, 200, { themes: app.themes.list(user.role === "owner") });
+            return json(response, 200, { themes: app.themes.list(true) });
         }
 
         if (first === "themes" && second === "default" && method === "PUT") {
@@ -513,7 +498,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "themes" && second === "duplicate" && method === "POST") {
-            requireOwner(user);
             const body = await readJson<{ from?: unknown; name?: unknown; colors?: unknown }>(
                 request,
             );
@@ -528,7 +512,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "themes" && second !== undefined && third === "fonts" && method === "PUT") {
-            requireOwner(user);
             app.themes.setFonts(
                 second,
                 await readJson<{ sans?: unknown; mono?: unknown; ligatures?: unknown }>(request),
@@ -538,7 +521,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "themes" && second !== undefined && third === "edit" && method === "GET") {
-            requireOwner(user);
 
             return json(response, 200, app.themes.edit(second));
         }
@@ -549,17 +531,12 @@ export function createApi(options: HttpOptions, auth: Auth) {
             third === undefined &&
             method === "DELETE"
         ) {
-            requireOwner(user);
             app.themes.remove(second);
 
             return json(response, 200, { ok: true });
         }
 
         if (first === "theme" && second === "wallpaper" && method === "GET") {
-            if (user.role !== "owner") {
-                throw new HttpError(403, "Only the owner sees the desktop's wallpaper");
-            }
-
             const file = await wallpaperFile();
 
             if (file === undefined) {
@@ -579,13 +556,11 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
         // Usage left of each provider: for whoever may open the Providers sheet, the owner.
         if (first === "usage" && second === undefined && method === "GET") {
-            requireOwner(user);
 
             return json(response, 200, app.usageSnapshot());
         }
 
         if (first === "usage" && second === "refresh" && method === "POST") {
-            requireOwner(user);
 
             const body = await readJson<{ provider?: unknown }>(request);
             const provider =
@@ -597,13 +572,11 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "spend" && method === "GET") {
-            return json(response, 200, app.spend.summary(user));
+            return json(response, 200, app.spend.summary());
         }
 
         if (first === "spend" && method === "POST") {
-            const body = await readJson<{ session?: unknown; person?: unknown; budget?: unknown }>(
-                request,
-            );
+            const body = await readJson<{ session?: unknown; budget?: unknown }>(request);
 
             if (body.session !== undefined) {
                 await app.spend.setSessionBudget(
@@ -611,17 +584,15 @@ export function createApi(options: HttpOptions, auth: Auth) {
                     conversationId(String(body.session)),
                     body.budget,
                 );
-            } else if (typeof body.person === "string") {
-                app.spend.setPersonBudget(user, body.person, body.budget);
             } else {
-                throw new HttpError(400, "Say which session or person");
+                throw new HttpError(400, "Say which session");
             }
 
-            return json(response, 200, app.spend.summary(user));
+            return json(response, 200, app.spend.summary());
         }
 
         if (first === "sessions" && second === undefined && method === "GET") {
-            return json(response, 200, app.sessions(user));
+            return json(response, 200, app.sessions());
         }
 
         if (first === "artifacts" && second === undefined && method === "GET") {
@@ -724,12 +695,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "fs" && method === "GET") {
-            app.requireSteer(user);
-
-            if (user.sessions !== undefined) {
-                throw new HttpError(403, "You were invited to one session.");
-            }
-
             const requested = url.searchParams.get("path") || "~";
             const path = app.workspace.checkDirectory(requested);
             const showHidden = url.searchParams.get("hidden") === "1";
@@ -771,7 +736,7 @@ export function createApi(options: HttpOptions, auth: Auth) {
             dirs.sort((a, b) => a.name.localeCompare(b.name));
             // A workspace URI is not a folder the picker can open: its provider's module starts sessions there.
             const local = app
-                .sessions(user)
+                .sessions()
                 .map((session) => session.cwd)
                 .filter((cwd) => app.workspaceScheme(cwd) === undefined);
             const recent = [...new Set(local)].slice(0, 8);
@@ -799,7 +764,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
         if (first === "settings" && method === "POST") {
             const body = await readJson<{
-                approvalRule?: unknown;
                 defaultModel?: unknown;
                 pipCompactAt?: unknown;
                 subagentModels?: unknown;
@@ -810,7 +774,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             // One at a time: a second that fails must not leave the first changed.
             if (
                 [
-                    body.approvalRule,
                     body.defaultModel,
                     body.pipCompactAt,
                     body.subagentModels,
@@ -838,10 +801,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             // How long a run waits for a provider's limit to clear: the owner's (checked in `app.ts`).
             if (body.limitWaitHours !== undefined) {
                 await app.setLimitWaitHours(user, body.limitWaitHours);
-            }
-
-            if (body.approvalRule !== undefined) {
-                await app.setApprovalRule(user, body.approvalRule);
             }
 
             // Null clears it: new sessions start with the last model picked again.
@@ -909,7 +868,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             }
 
             if (method === "PUT") {
-                requireOwner(user);
 
                 return json(
                     response,
@@ -929,7 +887,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             third === undefined &&
             method === "POST"
         ) {
-            requireOwner(user);
             const body = await readJson<{ enabled?: unknown }>(request);
 
             if (typeof body.enabled !== "boolean") {
@@ -947,7 +904,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             third === "reload" &&
             method === "POST"
         ) {
-            requireOwner(user);
             await app.reloadExtension(second);
 
             return json(response, 200, await app.extensions(user));
@@ -959,14 +915,12 @@ export function createApi(options: HttpOptions, auth: Auth) {
             third === undefined &&
             method === "POST"
         ) {
-            requireOwner(user);
 
             return json(response, 200, await app.providers.modelRefresh.refresh());
         }
 
         // OpenAI-compatible endpoints, in Pi's models.json: the owner's alone, as they hold keys and decide models.
         if (first === "custom-providers") {
-            requireOwner(user);
             const providers = app.customProviders;
 
             if (second === undefined && method === "GET") {
@@ -998,11 +952,9 @@ export function createApi(options: HttpOptions, auth: Auth) {
         // comes with the models): one that can no longer be renewed shows as needing sign-in. Others see what was last
         // found, so nobody else makes the server ask providers.
         if (first === "providers" && second === undefined && method === "GET") {
-            if (user.role === "owner") {
-                await app.providers.checkAll(3_000);
-            }
+            await app.providers.checkAll(3_000);
 
-            return json(response, 200, app.providers.list(user.role === "owner"));
+            return json(response, 200, app.providers.list(true));
         }
 
         if (
@@ -1011,7 +963,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             third === "login" &&
             method === "POST"
         ) {
-            requireOwner(user);
             const body = await readJson<{ type?: string }>(request);
 
             return json(response, 200, {
@@ -1029,7 +980,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             third === "logout" &&
             method === "POST"
         ) {
-            requireOwner(user);
             await app.providers.logout(second);
 
             return json(response, 200, { ok: true });
@@ -1061,15 +1011,13 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 throw new HttpError(400, "Say which invite.");
             }
 
-            // Only whoever made it ends it; for anyone else it stays as it was, and nothing says whether it exists.
-            auth.cancelInvite(body.code, user);
+            auth.cancelInvite(body.code);
 
             return json(response, 200, { ok: true });
         }
 
         if (first === "invite" && second === undefined && method === "POST") {
-            const grant = inviteGrant(user);
-            const invite = auth.createInvite(user);
+            const invite = auth.createInvite();
             const here = origin(request);
             const loopback = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(
                 here,
@@ -1090,14 +1038,13 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 margin: 1,
                 color: { dark: "#000000", light: "#ffffff" },
             }).catch((error: unknown) => {
-                auth.cancelInvite(invite.code, user);
+                auth.cancelInvite(invite.code);
 
                 throw error;
             });
 
             return json(response, 200, {
                 ...invite,
-                grant,
                 url: link,
                 svg,
                 alternatives: (tunnel === undefined ? lan.slice(1) : lan).map(
@@ -1111,7 +1058,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
         // A one-time sign-in link for a window of the desktop app, which asks with the owner's token (docs/desktop-app.md).
         if (first === "sign-in-link" && second === undefined && method === "POST") {
-            requireOwner(user);
 
             return json(response, 200, {
                 path: `/login?once=${auth.createSignInLink()}`,
@@ -1120,7 +1066,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "restart" && method === "POST") {
-            requireOwner(user);
 
             if (!app.supervised) {
                 throw new HttpError(

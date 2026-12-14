@@ -42,7 +42,7 @@ Pi then uses it like a built-in component: `{ "type": "x.stars.Rating", "label":
 - Every key of a component but `type`, `bind`, and `who` is a prop, and the whole set must fit `props`. Props are literals.
 - `bind` is one data path. Without a `bind` schema the component binds nothing. A person's change is a `set` of that path: the server checks the value against `bind` and the control's `who`, as it does for a text field.
 - The renderer is the owner's installed code, never the card's. It reads props and data, binds one value, and makes no new kinds of action: `act(buttonId)` presses a Button the card already has.
-- A browser without the module (it is off, or the person is invited to one session, where extension browser modules do not load) shows the string that `text(props, data)` gives. `text` goes into the transcript, exports, forks, a chat, and the push form too, so it must not throw and must not hold secrets. It is cut to 500 characters.
+- A browser without the module (it is off) shows the string that `text(props, data)` gives. `text` goes into the transcript, exports, forks, a chat, and the push form too, so it must not throw and must not hold secrets. It is cut to 500 characters.
 - A card that was shown while the module was on stays valid when the module goes off: the card shows the text, and Pi's patches to other parts still work. Pi cannot show a new card with the type until the module is on again.
 
 ## A2UI

@@ -7,7 +7,7 @@ import type { PushStore } from "./push.ts";
 export const PUSH_COOKIE = "pocket_push";
 export const COOKIE = "pocket_auth";
 
-/** How long an invite may last, in minutes: 15 minutes (the default, and always for an owner invite), an hour, a day, or a week. */
+/** How long an invite may last, in minutes: 15 minutes. */
 export const INVITE_MINUTES = [15, 60, 24 * 60, 7 * 24 * 60] as const;
 export type InviteMinutes = (typeof INVITE_MINUTES)[number];
 
@@ -110,9 +110,6 @@ export function clearAuthCookie(response: ServerResponse): void {
     );
 }
 
-/** What an invite grants: signing a device in as the owner, with the owner's token. */
-export type InviteGrant = { role: "owner" };
-
 /** Invites live in `config.json` (by their codes' hashes), so one that lasts a day or a week outlives a restart. */
 export class Auth {
     readonly #config: ConfigStore;
@@ -180,17 +177,13 @@ export class Auth {
         return false;
     }
 
-    /** End a previous account's browser push binding before redeeming a one-time invite. */
+    /** End a previous browser push binding before redeeming a one-time invite. */
     switchBrowserForInvite(request: IncomingMessage, code: string): boolean {
-        const invite = this.#usable(code);
-
-        if (invite === undefined) {
+        if (!this.inviteValid(code)) {
             return false;
         }
 
-        const next = this.#config.userById(invite.createdBy);
-
-        return this.switchBrowser(request, next);
+        return this.switchBrowser(request, this.#config.owner);
     }
 
     #deviceUser(device: string): string | undefined {
@@ -234,7 +227,7 @@ export class Auth {
     }
 
     /** A new invite that signs another device in as the owner: it lasts 15 minutes. */
-    createInvite(by: User): { code: string; expiresAt: number; minutes: number } {
+    createInvite(): { code: string; expiresAt: number; minutes: number } {
         // Unambiguous characters, easy to type on a phone.
         const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
         const bytes = randomBytes(10);
@@ -247,41 +240,19 @@ export class Auth {
         const lasts = INVITE_MINUTES[0];
         const expiresAt = Date.now() + lasts * 60_000;
 
-        this.#config.addInvite(code, { role: "owner", expiresAt, createdBy: by.id });
+        this.#config.addInvite(code, expiresAt);
 
         return { code, expiresAt, minutes: lasts };
     }
 
-    /** End an invite before its time, if `by` made it: when the sheet that showed it moves on to another. */
-    cancelInvite(code: string, by: User): void {
-        if (this.#config.invite(code)?.createdBy === by.id) {
-            this.#config.removeInvite(code);
-        }
+    /** End an invite before its time: when the sheet that showed it moves on to another. */
+    cancelInvite(code: string): void {
+        this.#config.removeInvite(code);
     }
 
-    /** The grant of a live invite, or undefined when it expired or was used. */
-    invite(code: string): InviteGrant | undefined {
-        const invite = this.#usable(code);
-
-        if (invite === undefined) {
-            return undefined;
-        }
-
-        return { role: "owner" };
-    }
-
-    /** The owner who made an invite, while they are still the owner. Otherwise the invite grants nothing. */
-    #maker(invite: StoredInvite): User | undefined {
-        const creator = this.#config.userById(invite.createdBy);
-
-        return invite.role === "owner" && creator?.role === "owner" ? creator : undefined;
-    }
-
-    /** A live invite whose maker may still make it: what the join page offers is what joining gives. */
-    #usable(code: string): StoredInvite | undefined {
-        const invite = this.#config.invite(code);
-
-        return invite !== undefined && this.#maker(invite) !== undefined ? invite : undefined;
+    /** A live invite, or undefined when it expired or was used. */
+    invite(code: string): StoredInvite | undefined {
+        return this.#config.invite(code);
     }
 
     inviteValid(code: string): boolean {
@@ -290,17 +261,11 @@ export class Auth {
 
     /** Spend an invite on another device: it gets the owner and the owner's token, and the invite is gone. */
     redeem(code: string): { user: User; token: string } | undefined {
-        const invite = this.#config.invite(code);
-
-        if (invite === undefined || !this.#config.removeInvite(code)) {
+        if (!this.#config.removeInvite(code)) {
             return undefined;
         }
 
-        const creator = this.#maker(invite);
-
-        return creator === undefined
-            ? undefined
-            : { user: creator, token: this.#config.ownerToken };
+        return { user: this.#config.owner, token: this.#config.ownerToken };
     }
 
     /**

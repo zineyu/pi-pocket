@@ -14,7 +14,6 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { FauxResponseStep, Message } from "@earendil-works/pi-ai";
@@ -27,7 +26,6 @@ import {
     SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { createHandler } from "../src/server/http.ts";
 import { PiSessionError, readPiSession } from "../src/server/pi-sessions.ts";
 
 /** The messages of the newest request to the model. */
@@ -335,48 +333,6 @@ test("only files Pi lists, from a Pi this one knows, in a folder that is there",
     assert.equal((await app.piSessions.preview(owner(app), gone)).cwdExists, false);
     await assert.rejects(app.commands.continuePiSession(owner(app), gone), /is not there/);
 });
-
-test("only the owner can list, look at, or continue Pi's sessions", async () => {
-    const path = save(rich(), "owners");
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const guest = app.config.addUser("Guest", "guest");
-    const call = (token: string, route: string, body?: unknown) =>
-        fetch(`http://127.0.0.1:${port}/api/pi-sessions${route}`, {
-            method: body === undefined ? "GET" : "POST",
-            headers: {
-                authorization: `Bearer ${token}`,
-                "x-pocket": "1",
-                "content-type": "application/json",
-            },
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
-    const preview = `/preview?path=${encodeURIComponent(path)}`;
-
-    try {
-        assert.equal((await call(guest.token, "")).status, 403);
-        assert.equal((await call(guest.token, preview)).status, 403);
-        assert.equal((await call(guest.token, "/continue", { path })).status, 403);
-        assert.equal((await call(app.config.ownerToken, "/continue", {})).status, 400);
-        assert.equal((await call(app.config.ownerToken, "")).status, 200);
-        assert.equal((await call(app.config.ownerToken, preview)).status, 200);
-        const made = await call(app.config.ownerToken, "/continue", { path });
-
-        assert.equal(made.status, 200);
-        const { id } = (await made.json()) as { id: ConversationId };
-
-        assert.equal(app.sessionMeta(id)?.title, "Fix the checkout total");
-    } finally {
-        server.closeAllConnections();
-        server.close();
-        app.config.removeUser(guest.user.id);
-    }
-});
-
 test("two compactions, the second keeping messages from before the first: Pi's context still", async () => {
     const manager = SessionManager.inMemory(work);
 

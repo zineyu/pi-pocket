@@ -158,7 +158,7 @@ export function ModelPicker() {
             ? null
             : () => modelAnchor(fromBoard ? ".pip-board-model" : ".model-chip"),
     );
-    const owner = me?.role === "owner";
+    const owner = me != null;
     const chosen = server?.defaultModel ?? null;
     const isDefault = (model) =>
         chosen?.provider === model?.provider && chosen?.modelId === (model?.id ?? model?.modelId);

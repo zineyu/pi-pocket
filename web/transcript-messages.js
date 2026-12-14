@@ -161,13 +161,13 @@ function MessageExtras({ entry, attachments }) {
     `;
 }
 
-function authorName(entryId, view, users) {
+function authorName(entryId, view) {
     const userId = view.authors?.[entryId];
 
     if (userId) {
-        const user = users.find((each) => each.id === userId);
+        const me = store.state.me;
 
-        return user ? user.name : "Someone";
+        return userId === me?.id ? me.name : "Someone";
     }
 
     return undefined;
@@ -262,19 +262,19 @@ function CodedText({ text }) {
  * else's, then who sent it and when, and what they wrote. An input a module presents is one line, or an anchor when
  * this browser hides it, until it is opened.
  */
-export function UserEntry({ entry, view, users }) {
+export function UserEntry({ entry, view }) {
     if (entry.presentation !== undefined) {
-        return html`<${PresentedUser} entry=${entry} view=${view} users=${users} />`;
+        return html`<${PresentedUser} entry=${entry} view=${view} />`;
     }
 
-    return html`<${UserMessage} entry=${entry} view=${view} users=${users} />`;
+    return html`<${UserMessage} entry=${entry} view=${view} />`;
 }
 
 /**
  * One presented input: the message, a card of one line (its label, summary, and time) that opens to the text as Pi's
  * groups do, or an anchor Find can still reach.
  */
-function PresentedUser({ entry, view, users }) {
+function PresentedUser({ entry, view }) {
     const kind = entry.presentation.entryKind;
     const [fresh] = useState(() => settledFor !== null && settledFor === view.conversation?.id);
     const unrolled = useRef(-Infinity);
@@ -331,7 +331,7 @@ function PresentedUser({ entry, view, users }) {
     const { label, summary } = entry.presentation;
 
     if (draw === "message") {
-        return html`<${UserMessage} entry=${{ ...entry, text }} view=${view} users=${users} />`;
+        return html`<${UserMessage} entry=${{ ...entry, text }} view=${view} />`;
     }
 
     if (draw === "anchor") {
@@ -488,7 +488,7 @@ function AgentMessage({ entry, view, cards, attachments, fresh }) {
 }
 
 /** A person's message, including one a module presents when this browser shows it open. */
-function UserMessage({ entry, view, users }) {
+function UserMessage({ entry, view }) {
     const authorId = view.authors?.[entry.id];
     // A late author lookup must not start a second entrance.
     const [arrival] = useState(() => {
@@ -499,7 +499,7 @@ function UserMessage({ entry, view, users }) {
         return authorId && authorId === store.state.me?.id ? "sent" : "enter";
     });
     const author =
-        authorName(entry.id, view, users) ??
+        authorName(entry.id, view) ??
         entry.from ??
         (view.conversation?.kind === "subagent" ? "Main agent" : undefined);
     const [written, attachments] = splitAttachments(entry.text);

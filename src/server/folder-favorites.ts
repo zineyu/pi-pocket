@@ -25,11 +25,6 @@ export class FolderFavorites {
     async set(user: User, request: { path?: unknown; starred?: unknown }): Promise<void> {
         const app = this.#app;
 
-        app.requireSteer(user);
-
-        if (user.sessions !== undefined) {
-            throw new HttpError(403, "You were invited to one session and cannot start new ones.");
-        }
 
         if (
             typeof request.path !== "string" ||

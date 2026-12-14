@@ -231,7 +231,7 @@ export class ExtensionSessions implements SessionsApi {
 
         const current = this.#app.steeringUser(source, user.id);
 
-        if (current === undefined || current.sessions !== undefined) {
+        if (current === undefined) {
             throw new HttpError(403, "This person can no longer start sessions.");
         }
 

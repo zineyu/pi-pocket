@@ -580,30 +580,8 @@ test("PiP starts a session in a repository: its checkout here, or a clone made o
     assert.equal(github.calls.filter((call) => call[0] === "repo").length, 1);
     assert.equal(await app.pip.checkout(id, "acme/clone-me"), first, "found again, not cloned");
     assert.equal(github.calls.filter((call) => call[0] === "repo").length, 1);
-});
+}); /** A session of the owner's with the scripted model. */
 
-test("a guest cannot set up a repository watch on the owner's PiP", async () => {
-    const id = await pip();
-    const added = await app.pip.addRepoWatch(id, { repo: "acme/api", events: ["ci"] }, "k-3");
-
-    const guest = app.config.addUser("Gus", "guest").user;
-
-    await assert.rejects(
-        app.repoWatches.add(guest, {
-            repo: "acme/api",
-            events: ["issues"],
-            target: id,
-            byPi: false,
-        }),
-        /Watches message sessions this person can reach/,
-    );
-    await assert.rejects(app.repoWatches.remove(guest, added.id), /no repository watch/);
-    assert.equal((await app.commands.hooks(owner(app))).repoWatches[0]?.repo, "acme/api");
-    assert.deepEqual((await app.commands.hooks(guest)).repoWatches, []);
-    await app.repoWatches.remove(owner(app), added.id);
-});
-
-/** A session of the owner's with the scripted model. */
 async function session(): Promise<ConversationId> {
     const { id } = await app.commands.createSession(owner(app), { cwd: work });
 

@@ -87,7 +87,7 @@ function gate(name: string): () => void {
     return open;
 }
 
-const owner = { role: "owner" as const };
+const owner = { id: "owner", name: "Owner", tokenHash: "x", createdAt: 0 };
 
 const answer = (webs: ExtensionWebs, module: string) => {
     const found = webs.match(module, "GET", ["v"], owner);

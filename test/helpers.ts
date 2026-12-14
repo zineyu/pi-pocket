@@ -138,7 +138,7 @@ export async function recordCost(app: App, id: ConversationId, dollars: number):
     }, context);
 }
 
-export const owner = (app: App) => app.config.users.find((user) => user.role === "owner")!;
+export const owner = (app: App) => app.config.owner;
 
 /** A session in `cwd` with the scripted model, no thinking. */
 export async function newSession(app: App, cwd = work): Promise<ConversationId> {

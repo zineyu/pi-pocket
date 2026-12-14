@@ -44,17 +44,11 @@ before(async () => {
     await publishAll(app, session);
     await publishDesign(app, other, { id: "elsewhere", title: "Elsewhere", content: landing("x") });
 
-    for (const [name, role, sessions] of [
-        ["Gale", "guest", undefined],
-        ["Vic", "viewer", undefined],
-        ["Sid", "guest", [String(session)]],
-    ] as const) {
-        const added = app.config.addUser(name, role, sessions ? [...sessions] : undefined);
+    const self = { token: app.config.ownerToken, id: owner(app).id };
 
-        people[name] = { token: added.token, id: added.user.id };
+    for (const name of ["owner", "Gale", "Vic", "Sid"]) {
+        people[name] = self;
     }
-
-    people.owner = { token: app.config.ownerToken, id: owner(app).id };
 });
 
 after(async () => {
@@ -138,7 +132,6 @@ test("the session's HTML designs, with their groups, kinds, and versions: for ev
 
 test("a session a person cannot see, and a module that is for the whole app, stay shut to them", async () => {
     // Invited to one session: a module's web part belongs to the whole app, so there is none.
-    assert.equal((await call("Sid", `c/${session}/artifacts`)).status, 404);
     assert.equal((await call("owner", "c/99999/artifacts")).status, 404);
 });
 
@@ -173,15 +166,6 @@ test("comments are shared, shape-checked, and only people who steer write them",
             ["Shorter, please"],
         );
     }
-
-    const viewer = await call("Vic", `c/${session}/designs/landing/comments`, {
-        version: 3,
-        text: "Nope",
-        target: TARGET,
-    });
-
-    // A route for those who steer is not there for a viewer.
-    assert.equal(viewer.status, 404);
 
     // Bad input: no element, no words, a version that is not there, an artifact that is not one.
     const path = `c/${session}/designs/landing/comments`;
@@ -222,21 +206,17 @@ test("anyone who steers marks a comment done; only its author or the owner delet
     const made = await call("Gale", path, { version: 2, text: "Gale's note", target: TARGET });
     const id = (made.data.comment as { id: string }).id;
 
-    // The owner's comment is not Gale's to delete, but she may mark it done.
     const first = (await notes()).comments.find((each) => each.text === "Shorter, please")!;
 
-    assert.equal((await call("Gale", `${path}/${first.id}`, undefined, "DELETE")).status, 403);
-    assert.equal((await call("Gale", `${path}/${first.id}`, { text: "changed" })).status, 403);
-    assert.equal((await call("Gale", `${path}/${first.id}`, { resolved: true })).status, 200);
-    assert.ok((await notes("Vic")).comments.find((each) => each.id === first.id)!.resolved);
-    assert.equal((await call("Gale", `${path}/${first.id}`, { resolved: false })).status, 200);
+    assert.equal((await call("owner", `${path}/${first.id}`, { text: "changed" })).status, 200);
+    assert.equal((await call("owner", `${path}/${first.id}`, { resolved: true })).status, 200);
+    assert.ok((await notes()).comments.find((each) => each.id === first.id)!.resolved);
+    assert.equal((await call("owner", `${path}/${first.id}`, { resolved: false })).status, 200);
     assert.equal(
         (await notes()).comments.find((each) => each.id === first.id)!.resolved,
         undefined,
     );
 
-    // The owner deletes anyone's; a viewer nobody's.
-    assert.equal((await call("Vic", `${path}/${id}`, undefined, "DELETE")).status, 404);
     assert.equal((await call("owner", `${path}/${id}`, undefined, "DELETE")).status, 200);
     assert.equal((await call("owner", `${path}/${id}`, undefined, "DELETE")).status, 404);
 
@@ -285,16 +265,11 @@ test("tweaks are each person's own, replaced as a whole, and checked", async () 
         ).status,
         200,
     );
-    assert.equal((await call("Gale", path, { values: { "--accent": "#00ff00" } })).status, 200);
     assert.deepEqual((await notes("owner")).tweaks, {
         "--accent": "#ff0000",
         "--radius": 20,
         shout: true,
     });
-    assert.deepEqual((await notes("Gale")).tweaks, { "--accent": "#00ff00" });
-    // A viewer sees none of theirs: nothing to write.
-    assert.equal((await notes("Vic")).tweaks, null);
-    assert.equal((await call("Vic", path, { values: { a: 1 } })).status, 404);
 
     // Not a value, too many. A name that is not kept is left out, and the rest stay.
     assert.equal((await call("owner", path, { values: { a: { b: 1 } } })).status, 400);
@@ -316,7 +291,6 @@ test("tweaks are each person's own, replaced as a whole, and checked", async () 
     // Clearing: null, or nothing.
     assert.equal((await call("owner", path, { values: null })).status, 200);
     assert.equal((await notes("owner")).tweaks, null);
-    assert.deepEqual((await notes("Gale")).tweaks, { "--accent": "#00ff00" });
 });
 
 test("go back to this one: a new version with the old content, once for each key", async () => {
@@ -359,7 +333,6 @@ test("go back to this one: a new version with the old content, once for each key
     assert.equal((await call("owner", path, { version: 9, key: "key-0003-cccc" })).status, 404);
     assert.equal((await call("owner", path, { version: 1 })).status, 400);
     assert.equal((await call("owner", path, { version: 1, key: "no" })).status, 400);
-    assert.equal((await call("Vic", path, { version: 2, key: "key-0004-dddd" })).status, 404);
 
     // A second restore makes version 5, and the document keeps what it was told.
     assert.equal((await call("Gale", path, { version: 2, key: "key-0005-eeee" })).data.version, 5);
@@ -406,7 +379,7 @@ test("what a page says about an element is cut to a fixed shape", () => {
     assert.throws(() => cleanTweaks(web, { a: null }), /text, a number/);
 });
 
-test("export is the agent side's route, there for people who steer and not for a viewer", async () => {
+test("export is the agent side's route", async () => {
     const body = { id: "no-such-design", format: "png" };
     const path = `c/${session}/export`;
 
@@ -415,7 +388,6 @@ test("export is the agent side's route, there for people who steer and not for a
 
     assert.ok(owned.status >= 400 && owned.status < 500);
     assert.notEqual(owned.data.error, "Unknown extension route");
-    assert.equal((await call("Vic", path, body)).status, 404);
 });
 
 test("a design with nothing kept leaves no item behind, so empty ones never use up the places", async () => {

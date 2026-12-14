@@ -189,25 +189,6 @@ test("a share closes at its time, and when it is ended", async () => {
     await assert.rejects(app.shares.revoke(owner(app), id, ended.token), { status: 404 });
     assert.deepEqual(await app.shares.list(id, owner(app)), []);
 });
-
-test("only people who see every session publish or end one, and only for their own sessions", async () => {
-    const id = await publish("<p>mine</p>");
-    const guest = app.config.addUser("Guest", "guest").user;
-    const viewer = app.config.addUser("Viewer", "viewer").user;
-    const scoped = app.config.addUser("Scoped", "guest", [String(id)]).user;
-
-    await assert.rejects(app.shares.create(id, scoped, { id: "demo" }), { status: 403 });
-    await assert.rejects(app.shares.create(id, viewer, { id: "demo" }), { status: 403 });
-
-    const theirs = await app.shares.create(id, guest, { id: "demo" });
-
-    await assert.rejects(app.shares.revoke(scoped, id, theirs.token), { status: 403 });
-    await assert.rejects(app.shares.create(id, guest, { id: "missing" }), { status: 404 });
-    await assert.rejects(app.shares.create(id, guest, { id: "demo", hours: 5 }), { status: 400 });
-    assert.equal((await get(theirs.path)).status, 200);
-    await app.shares.revoke(owner(app), id, theirs.token);
-});
-
 test("a share is asked for without a cookie, and its page is the API's own answer to a signed-in reader", async () => {
     const id = await publish("<p>public</p>");
     const share = await app.shares.create(id, owner(app), { id: "demo" });
@@ -234,58 +215,6 @@ test("a share is asked for without a cookie, and its page is the API's own answe
     assert.ok(listed.shares.some((each) => each.token === share.token));
     assert.ok("base" in listed);
 });
-
-test("only people who may publish see a share's address", async () => {
-    const id = await publish("<p>listed</p>");
-    const share = await app.shares.create(id, owner(app), { id: "demo" });
-    const member = app.config.addUser("Member", "guest").user;
-    const viewer = app.config.addUser("Watcher", "viewer").user;
-    const scoped = app.config.addUser("Invited", "guest", [String(id)]);
-    const scopedViewer = app.config.addUser("Invited viewer", "viewer", [String(id)]).user;
-
-    assert.deepEqual(
-        (await app.shares.list(id, member)).map((each) => each.token),
-        [share.token],
-    );
-    assert.deepEqual(await app.shares.list(id, viewer), []);
-    assert.deepEqual(await app.shares.list(id, scoped.user), []);
-    assert.deepEqual(await app.shares.list(id, scopedViewer), []);
-
-    // Through the API too: someone invited to this session reads no address.
-    const response = await fetch(`http://127.0.0.1:${port}/api/c/${id}/shares`, {
-        headers: { authorization: `Bearer ${scoped.token}` },
-    });
-
-    assert.equal(response.status, 200);
-    assert.deepEqual(((await response.json()) as { shares: unknown[] }).shares, []);
-});
-
-test("a share is ended only through its own session", async () => {
-    const id = await publish("<p>here</p>");
-    const other = await publish("<p>there</p>");
-    const share = await app.shares.create(id, owner(app), { id: "demo" });
-    const member = app.config.addUser("Ender", "guest").user;
-
-    await assert.rejects(app.shares.revoke(member, other, share.token), { status: 404 });
-    await assert.rejects(app.shares.revoke(owner(app), other, share.token), { status: 404 });
-
-    const response = await fetch(`http://127.0.0.1:${port}/api/c/${other}/shares/${share.token}`, {
-        method: "POST",
-        headers: {
-            authorization: `Bearer ${app.config.ownerToken}`,
-            "x-pocket": "1",
-            "content-type": "application/json",
-        },
-        body: "{}",
-    });
-
-    assert.equal(response.status, 404);
-    assert.equal((await get(share.path)).status, 200, "still open");
-
-    await app.shares.revoke(member, id, share.token);
-    assert.equal((await get(share.path)).status, 404);
-});
-
 test("only shares in force count toward a session's limit, and closed ones are dropped", async () => {
     const id = await publish("<p>many</p>");
     const tokens: string[] = [];

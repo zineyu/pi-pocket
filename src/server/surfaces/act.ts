@@ -110,8 +110,8 @@ function answeredBy(app: PocketApp, surface: Surface): string {
     return by === undefined ? "" : ` by ${by}`;
 }
 
-/** Who acts: a person of the app, or a person of a chat the relay brings (`relay.ts`), who is a viewer at most. */
-export type Actor = Pick<User, "id" | "name" | "role">;
+/** Who acts: the app owner, or a person of a chat the relay brings (`relay.ts`), marked as viewer. */
+export type Actor = { id: string; name: string; role?: string };
 
 /** The action of a surface for a person: see the file's comment. Throws `HttpError` for each refusal. */
 export async function actOnSurface(
@@ -318,7 +318,7 @@ export async function actAs(
                 throw new HttpError(413, "The values of this action are too large");
             }
 
-            acted = { name: event.name, by: `${actor.name} (${actor.role})`, at: now, values };
+            acted = { name: event.name, by: `${actor.name} (${actor.role ?? "owner"})`, at: now, values };
         }
 
         // The signal comes first: it reads the task, and Pi Durable wants that before the commit's first write.
@@ -400,7 +400,11 @@ export async function actAs(
                         text: said,
                         by: surface.by,
                         actorChecked: true,
-                        sender: { name: actor.name, id: actor.id, trusted: actor.role === "owner" },
+                        sender: {
+                            name: actor.name,
+                            id: actor.id,
+                            trusted: actor.role === undefined || actor.role === "owner",
+                        },
                     },
                 ];
                 queued = true;

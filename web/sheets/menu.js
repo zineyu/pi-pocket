@@ -797,7 +797,7 @@ function ShortcutSetting({ disabled }) {
 function settings() {
     const { me, server } = store.state;
     const embedder = hostMenu();
-    const owner = me?.role === "owner";
+    const owner = me != null;
     const p = prefs();
     const speech = speechProvider();
     const hasSpeech = speechAvailable();
@@ -909,7 +909,6 @@ function extensionGroup() {
     return menuGroup("Application", [
         item("Extensions", () => openSheet({ type: "extensions" }), extensionsHint()),
         triggersOn() &&
-            store.state.me?.role !== "viewer" &&
             item("Webhooks and watches", () => openSheet({ type: "hooks" })),
         extensionMenuItems().map((each) => item(each.label, each.run, each.hint)),
     ]);

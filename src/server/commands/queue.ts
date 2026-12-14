@@ -66,7 +66,6 @@ export class RunQueue {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         // Until the run has stopped, a message sent waits for it (`stopped`): it goes in after the Stop, not into its run.
         let ended!: () => void;
         const stopping = new Promise<void>((resolve) => {
@@ -371,8 +370,6 @@ export class RunQueue {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
-        app.requireSteer(user);
 
         if (app.pip.ownerOf(id) !== undefined && !app.pip.available(user)) {
             throw new HttpError(409, "PiP is turned off in Extensions.");
@@ -398,7 +395,6 @@ export class RunQueue {
 
                         await this.gate(tx, id);
                         // The wheel may have moved since the first check, or between two of these.
-                        app.requireSteer(user);
 
                         app.spend.check(this.requireRequester(id, user.id), id);
                         const allowed = canRequeue(id, item.requestId, this.#canSteer);
@@ -436,11 +432,9 @@ export class RunQueue {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const item = await this.#heldItem(id, key);
 
         if (item.by !== user.id) {
-            app.requireSteer(user);
         }
 
         await this.#unhold(id, key);
@@ -455,7 +449,6 @@ export class RunQueue {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const item = await this.#heldItem(id, key);
 
         if (item.by !== user.id) {
@@ -527,11 +520,9 @@ export class RunQueue {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const by = await app.attribution.submitter(submissionId);
 
         if (by !== user.id) {
-            app.requireSteer(user);
         }
 
         await this.#discardReports(id, submissionId);
@@ -552,7 +543,6 @@ export class RunQueue {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         if (!Number.isInteger(submissionId) || submissionId <= 0) {
             throw new HttpError(400, "Say which queued message to edit.");
@@ -601,7 +591,6 @@ export class RunQueue {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         if (!Number.isInteger(submissionId) || submissionId <= 0) {
             throw new HttpError(400, "Say which queued message to move.");
@@ -619,7 +608,6 @@ export class RunQueue {
         // To the queue, it only waits longer. To Steer or Interrupt, it acts on the run now: that is the driver's turn,
         // as sending is.
         if (mode !== "followUp") {
-            app.requireSteer(user);
         }
 
         if (mode !== "interrupt") {
@@ -636,7 +624,6 @@ export class RunQueue {
 
                 // To Steer, with the wheel checked again here: it may have moved meanwhile.
                 if (mode !== "followUp") {
-                    app.requireSteer(user);
                 }
 
                 item.mode = mode;
@@ -692,9 +679,6 @@ export class RunQueue {
 
                     await this.gate(tx, id, false);
                     // Only the driver interrupts: checked again here, as the wheel may have moved meanwhile.
-                    app.requireSteer(
-                        this.requireRequester(id, requestPerson(input.requestId)?.userId),
-                    );
 
                     const items = (await tx.doc(InboxDoc, id)).items;
                     const item =

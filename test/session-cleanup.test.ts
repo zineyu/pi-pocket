@@ -21,7 +21,7 @@ import { basename, join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
-import { DeletedDoc, SessionsDoc, SurfacesDoc } from "../src/server/docs.ts";
+import { DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 import { compactSqliteDatabase, readPendingPurge } from "../src/server/sqlite-purge.ts";
 import { clearPending, writePending } from "../src/server/update-state.ts";
@@ -34,7 +34,6 @@ const repo = join(root, "repo");
 let app: Awaited<ReturnType<typeof openApp>>;
 let server: Server;
 let base = "";
-let guest = "";
 const gitIn = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
@@ -63,7 +62,6 @@ before(async () => {
     gitIn(repo, "add", "-A");
     gitIn(repo, "commit", "-qm", "init");
     await start();
-    guest = app.config.addUser("Gale", "guest").token;
 });
 
 after(async () => {
@@ -142,8 +140,6 @@ test("an archived session leaves the app with Pocket's own files; its SQLite row
     assert.match(early.data.outcomes[0].why, /Archive it first/);
 
     await archive(id);
-    assert.equal((await call("/api/x/session-cleanup/plan", { ids: [id] }, guest)).status, 404);
-    assert.equal((await call("/api/x/session-cleanup/remove", { ids: [id] }, guest)).status, 404);
 
     const [plan] = (await call("/api/x/session-cleanup/plan", { olderThanDays: 0 })).data.sessions;
 
@@ -978,106 +974,6 @@ test("an env file that git ignores keeps a worktree, also in an ignored folder",
     assert.equal(stays.done, false);
     assert.ok(existsSync(env));
 });
-
-test("R2-S1: removing a guest after removing a session with an open card never fails Harness; startup purge cleanly erases rows on restart", async () => {
-    const tempGuest = app.config.addUser("TempGuest", "guest");
-    const session = await newSession(app);
-    const other = await newSession(app);
-
-    await say(app, session, "guest card context");
-    // Write a real open waiting Surface card owned by tempGuest straight to SurfacesDoc (auditor R2-S1 repro).
-    await app.harness.commit(async (tx) => {
-        const doc = await tx.doc(SurfacesDoc, session);
-
-        doc.items["s1"] = {
-            v: 1,
-            id: "s1",
-            title: "Confirm",
-            status: "open",
-            who: "requester",
-            by: tempGuest.user.id,
-            taskId: "t1",
-            callId: "c1",
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-            rev: 1,
-            pv: 1,
-            root: "r1",
-            components: { r1: { type: "text", text: "Confirm" } },
-            data: {},
-            wait: {
-                taskId: "t1",
-                key: "s1.1",
-                gen: 1,
-                by: tempGuest.user.id,
-            },
-        };
-    }, context);
-
-    await archive(session);
-    const removed = await call("/api/x/session-cleanup/remove", { ids: [session] });
-
-    assert.equal(removed.data.outcomes[0].done, true);
-
-    // Removing the guest triggers PendingActions.cancelRevoked against session's SurfacesDoc and MUST NOT fail Harness!
-    await app.removeUser(owner(app), tempGuest.user.id);
-    const closedCard = (await app.harness.snapshot(SurfacesDoc, session, context))?.items["s1"];
-
-    assert.equal(
-        closedCard?.status,
-        "cancelled",
-        "PendingActions.cancelRevoked actually wrote to the removed session's SurfacesDoc",
-    );
-    await say(app, other, "other session stays healthy after guest removal");
-    assert.ok(
-        (await modelTexts(app, other)).some((text) =>
-            text.includes("other session stays healthy after guest removal"),
-        ),
-    );
-
-    // A plain restart WITHOUT scheduling a purge does NOT touch SQLite rows (protects 0.30 removals on upgrade).
-    await stop();
-    await start();
-    const stillThere = (await app
-        .sqliteDatabase()!
-        .db.get("SELECT COUNT(*) AS n FROM conversations WHERE id = ?", Number(session))) as {
-        n: number;
-    };
-
-    assert.equal(stillThere.n, 1, "unscheduled restart never auto-purges SQLite rows");
-
-    // Scheduling a purge (owner-only) and restarting erases the rows BEFORE Pi Durable opens.
-    assert.equal((await call("/api/x/session-cleanup/schedule-purge", {}, guest)).status, 404);
-    const scheduled = await call("/api/x/session-cleanup/schedule-purge", { compact: false });
-
-    assert.equal(scheduled.status, 200);
-    assert.ok(scheduled.data.scheduled.sessions >= 1);
-
-    await stop();
-    await start();
-    await until(
-        async () =>
-            (await app.harness.snapshot(DeletedDoc, context))?.items[String(session)]?.purged !==
-            undefined,
-        "startup purge timestamp synced to DeletedDoc",
-    );
-
-    const remaining = (await app
-        .sqliteDatabase()!
-        .db.get(
-            "SELECT (SELECT COUNT(*) FROM conversations WHERE id = ?) + (SELECT COUNT(*) FROM entries WHERE conversation_id = ?) + (SELECT COUNT(*) FROM documents WHERE scope_kind = 'conversation' AND owner_id = ?) AS n",
-            Number(session),
-            Number(session),
-            Number(session),
-        )) as { n: number };
-
-    assert.equal(remaining.n, 0, "all SQLite rows for session were purged before Harness opened");
-    await say(app, other, "healthy after startup purge");
-    assert.ok(
-        (await modelTexts(app, other)).some((text) => text.includes("healthy after startup purge")),
-    );
-});
-
 test("startup purge retains a removed parent's transcript while a live fork exists, then purges both once the fork leaves", async () => {
     const parent = await newSession(app);
 

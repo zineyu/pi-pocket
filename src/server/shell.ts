@@ -256,7 +256,6 @@ export class Shell {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         await app.conversation(id);
         const command = typeof request.command === "string" ? request.command.trim() : "";
 
@@ -275,17 +274,6 @@ export class Shell {
                 400,
                 "This command holds a hidden value, which would be stored and shown. Use the variable that carries it instead, such as $NAME.",
             );
-        }
-
-        if (user.role !== "owner" && app.guardOn()) {
-            const judged = await app.guard.judge("bash", { command }, app.cwdOf(id));
-
-            if (judged !== undefined && judged.decision.action !== "allow") {
-                throw new HttpError(
-                    403,
-                    `Lancet Guard does not allow this command to run unasked: ${judged.decision.reason}. Ask Pi to run it instead.`,
-                );
-            }
         }
 
         const input: ShellInput = {
@@ -352,7 +340,6 @@ export class Shell {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const task = Number.isInteger(taskId)
             ? await app.harness.getTask(taskId as unknown as TaskId, BACKGROUND_CONTEXT)
             : undefined;

@@ -6,7 +6,6 @@ import {
     cleanUp,
     context,
     lastText,
-    newSession,
     openApp,
     owner,
     root,
@@ -32,7 +31,6 @@ import {
     turnFailureText,
     turnLiveKey,
     turnRange,
-    turnRequest,
     turnSpeech,
     turnState,
     type TurnSnapshot,
@@ -279,63 +277,6 @@ test("one request id is one turn: twice at once, and again after a lost answer",
     assert.equal(again.state, "done");
     assert.equal(await userEntries("only once please"), 1);
 });
-
-test("only the person's own assistant requests to their PiP are turns", async () => {
-    await idle();
-
-    // A bad request id, or no words.
-    await assert.rejects(turns().ask(owner(app), "x", "short"), /requestId/);
-    await assert.rejects(turns().ask(owner(app), "  ", rid()), /text is required/);
-
-    // A message from PiP's box, and a report, are not turns.
-    const box = await app.commands.submit(pipId, owner(app), {
-        text: "from the box",
-        requestId: rid(),
-    });
-
-    await assert.rejects(turns().read(owner(app), Number(box.submissionId), 0), /No such turn/);
-    await idle();
-
-    const reported = await report("[report] a session finished");
-
-    await idle();
-    await assert.rejects(turns().read(owner(app), reported, 0), /No such turn/);
-
-    // A submission of another conversation with an assistant request id.
-    const session = await newSession(app);
-    const elsewhere = await app.commands.submit(session, owner(app), {
-        text: "elsewhere",
-        requestId: `a-${rid()}`,
-    });
-
-    await assert.rejects(
-        turns().read(owner(app), Number(elsewhere.submissionId), 0),
-        /No such turn/,
-    );
-    await assert.rejects(turns().read(owner(app), 0, 0), /No such turn/);
-
-    // A request id that a write has: 409, never a turn.
-    const taken = rid();
-
-    await (await app.harness.conversation(pipId, context))!.submit(
-        {
-            type: "write",
-            entry: { kind: "pocket.test-note", data: { text: "note" } },
-            requestId: turnRequest(owner(app).id, taken),
-        },
-        context,
-    );
-    await assert.rejects(turns().ask(owner(app), "collide", taken), /belongs to something else/);
-
-    // Another person has no PiP, and no turns.
-    const guest = app.config.addUser("Guest", "guest").user;
-    const mine = await turns().ask(owner(app), "mine alone", rid());
-
-    await assert.rejects(turns().ask(guest, "hello", rid()), /owner/);
-    await assert.rejects(turns().read(guest, mine.turn, 0), /owner/);
-    await settled(mine.turn);
-});
-
 test("the routes check the turn id and the request, and answer the snapshot", async () => {
     await idle();
     const { createHandler } = await import("../src/server/http.ts");

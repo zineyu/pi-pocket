@@ -240,7 +240,7 @@ roleOf(personId: string): Role | undefined;
 
 Since 0.27.0 · Experimental
 
-The role of a person by id: `"owner"`, `"guest"`, or `"viewer"`. It is `undefined` for an id that is not a person here. It reads the role that core uses, so a module does not keep its own copy. Use it with `requesterOf` to know if Pi works for the owner. It can change in a minor release. Check that it is there first: `host.roleOf?.(id)`.
+The role of a person by id: `"owner"` for the owner, or `undefined` for any other id. It reads the role that core uses, so a module does not keep its own copy. Use it with `requesterOf` to know if Pi works for the owner. It can change in a minor release. Check that it is there first: `host.roleOf?.(id)`.
 
 ### `heldBack`
 
@@ -576,7 +576,7 @@ Makes a top-level session and, when `message` is given, sends that text as its f
 - `model` is `provider/modelId`. It must be a model known here whose provider can be used now. Without it, the session starts on the model a new session would get. The owner's list of models for subagents does not apply.
 - `thinking` is any level. Pi Pocket lowers it to the highest level the model has, or uses the model's lowest when it has none that low. Without it, the session keeps the thinking level it started with.
 - The new session has no `linkedFrom`. It is its own row in the session list, and it can start linked sessions of its own.
-- A source past its spend limit, a person invited to one session, and a PiP source are refused, and nothing is made.
+- A source past its spend limit, or a PiP source, is refused, and nothing is made.
 - A blank `message` is refused, and nothing is made. A `message` is also refused when the session gets no model: no `model` and no default model.
 
 ## Compaction
@@ -634,7 +634,7 @@ Since 0.29.0 · Experimental
 
 Sends one message to `target`, as `[via <via>]`. Pi reads the person's `instructions` first, then whether the sender is trusted, then the payload between `<tag>` tags, then a line that says the payload is data.
 
-- `by`: the id of the person Pi works for on it. The person must be able to see and steer the session, and not be a viewer.
+- `by`: the owner's id. The owner must be able to see and steer the session.
 - `payload`: the text that came. Core makes it safe between the tags (no closing tag survives) and cuts it to 8,000 characters.
 - `key`: delivers once. A second delivery with the same key sends nothing and returns `{ sent: false }`, also after a restart. Use the source's own id for the event.
 - `tag` and `attributes`: the fence's tag (default `outside-data`) and up to 8 attributes, each made one line without quotes.

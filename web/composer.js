@@ -1870,13 +1870,9 @@ export function Composer({ focusOnOpen = true }) {
     const inbox = view.inbox ?? [];
     const released = release && !filled;
     const reserve = released && release.order === view.order && release.inbox === view.inbox;
-    const { me, users } = store.state;
+    const { me } = store.state;
     const queuedBy = (item) =>
-        item.by === undefined
-            ? ""
-            : item.by === me?.id
-              ? " · you"
-              : ` · ${users.find((user) => user.id === item.by)?.name ?? "someone"}`;
+        item.by === undefined ? "" : item.by === me?.id ? " · you" : " · someone";
 
     useDock(dock);
     const unavailable = view.workspaceUnavailable ?? null;

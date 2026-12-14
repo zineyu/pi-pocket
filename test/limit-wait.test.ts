@@ -71,30 +71,6 @@ const replies = async (app: App, id: ConversationId) =>
 const lastStop = async (app: App, id: ConversationId) =>
     (await replies(app, id)).at(-1)?.stopReason;
 
-test("a run that hits a limit waits inside its request and answers by itself, with no failure on record", async () => {
-    const { state, model } = limited();
-    const app = await open(model);
-    const id = await newSession(app);
-
-    await send(app, id, "hello");
-    await until(() => waits(app, id) !== undefined, "the run to wait");
-    assert.ok(app.isBusy(id));
-    assert.deepEqual((await app.room(id)).peek()?.lines.at(-1), {
-        kind: "event",
-        text: "Waiting to retry: faux is overloaded",
-    });
-
-    // Only someone who may steer sends the request now.
-    await assert.rejects(app.commands.retryLimit(id, app.config.addUser("Vee", "viewer").user), {
-        status: 403,
-    });
-    state.limited = false;
-    assert.equal(await app.commands.retryLimit(id, owner(app)), true);
-    await until(async () => (await lastStop(app, id)) === "stop", "the answer");
-
-    assert.ok(!(await replies(app, id)).some((reply) => reply.stopReason === "error"));
-});
-
 test("Stop and Interrupt end a wait at once, and no request goes out for the stopped run", async () => {
     const { state, model } = limited();
     const app = await open(model);
@@ -186,22 +162,6 @@ test("an account limit keeps its gate through a sign-in renewal and a restart, a
     await until(async () => (await lastStop(app, id)) === "stop", "the answer", 15_000);
     assert.equal(app.limits.gates().length, 0);
 });
-
-test("only the owner sets the longest wait, and turning it off lets a waiting run go on at once", async () => {
-    const { state, model } = limited();
-    const app = await open(model);
-    const id = await newSession(app);
-
-    await assert.rejects(app.setLimitWaitHours(app.config.addUser("Gil", "guest").user, 1), {
-        status: 403,
-    });
-    await send(app, id, "hello");
-    await until(() => waits(app, id) !== undefined, "the run to wait");
-    await app.setLimitWaitHours(owner(app), 0);
-    await until(async () => (await lastStop(app, id)) === "error", "the failure");
-    assert.equal(state.calls, 2);
-});
-
 test("an idle session's manual compaction waits for a limit too, with a view and Retry now", async () => {
     const { state, model } = limited();
     const app = await open(model);

@@ -248,7 +248,7 @@ function Topbar() {
     const cwd = view.agent?.cwd ?? conversation?.cwd;
     const sandboxMatch = String(cwd ?? "").match(/^gondolin:\/\/([^/]+)(?:\/(.*))?$/);
     const folder = sandboxMatch ? `sandbox · ${sandboxMatch[1]}` : cwd && nameOf(cwd, server?.home);
-    const source = me?.role === "owner" && conversation?.worktree?.source;
+    const source = me != null && conversation?.worktree?.source;
     const branch = headLabel(view.branch) || conversation?.worktree?.branch;
     // The top bar draws with each update of the conversation, as an answer streams: the session list is looked
     // through again only when it changes.
@@ -267,7 +267,7 @@ function Topbar() {
                 others.every(
                     ({ approval }) =>
                         approval?.requestedBy !== undefined &&
-                        (approval.form ? approval.requestedBy === me.id : me.role === "owner"),
+                        (approval.form ? approval.requestedBy === me.id : me != null),
                 ),
         };
     }, [sessions, conversationId, me]);

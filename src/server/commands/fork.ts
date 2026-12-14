@@ -282,18 +282,12 @@ export class Forks {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
-
-        if (user.sessions !== undefined) {
-            throw new HttpError(403, "You were invited to one session and cannot start new ones.");
-        }
 
         if (app.sessionMeta(id) === undefined) {
             throw new HttpError(400, "Only sessions can be forked");
         }
 
         // The fork works in this session's folder: a remote one is the owner's to start sessions in.
-        app.requireWorkspaceOwner(user, app.cwdOf(id));
 
         // A fork would carry PiP's tools and none of PiP: they act as PiP's person, which a fork is not.
         if (app.sessionMeta(id)?.pip !== undefined) {

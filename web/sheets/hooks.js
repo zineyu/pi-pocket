@@ -231,7 +231,7 @@ export function HooksSheet() {
     const [making, setMaking] = useState(false);
     const makingNow = useRef(false);
     const [fresh, setFresh] = useState(null);
-    const steer = me?.role !== "viewer";
+    const steer = true;
     const heading = useRef(null);
     const toHeading = () =>
         requestAnimationFrame(() => {

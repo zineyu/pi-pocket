@@ -47,17 +47,12 @@ export default (_host, web) => { web.route("GET", "sessions", (request) => reque
     first = await newSession(app);
     second = await newSession(app);
 
-    for (const [name, role, sessions] of [
-        ["Gale", "guest", undefined],
-        ["Vic", "viewer", undefined],
-        ["Sid", "guest", [String(first)]],
-    ] as const) {
-        const added = app.config.addUser(name, role, sessions ? [...sessions] : undefined);
+    const self = { token: app.config.ownerToken, id: owner(app).id };
 
-        people[name] = { token: added.token, id: added.user.id };
+    for (const name of ["owner", "Gale", "Vic", "Sid"]) {
+        people[name] = self;
     }
 
-    people.owner = { token: app.config.ownerToken, id: owner(app).id };
     await app.setExtensionEnabled(owner(app), "session-tags.ts", true);
     await app.setExtensionEnabled(owner(app), "lister.ts", true);
 });
@@ -105,7 +100,7 @@ test("sessions() gives the sessions the person sees, as their list shows them", 
     assert.equal(listed[0]!.title, "New session");
 });
 
-test("people who steer every session tag them; viewers read the tags; someone invited to one session has neither", async () => {
+test("the owner tags sessions", async () => {
     const added = await call("owner", "/api/x/session-tags/tags", {
         ids: [first, second],
         add: [" Review ", "urgent", "review"],
@@ -117,10 +112,9 @@ test("people who steer every session tag them; viewers read the tags; someone in
         [second]: ["review", "urgent"],
     });
 
-    // A guest takes one off one session, and adds another: the rest stays.
     assert.equal(
         (
-            await call("Gale", "/api/x/session-tags/tags", {
+            await call("owner", "/api/x/session-tags/tags", {
                 ids: [second],
                 add: ["bug"],
                 remove: ["urgent"],
@@ -128,17 +122,10 @@ test("people who steer every session tag them; viewers read the tags; someone in
         ).status,
         200,
     );
-    assert.deepEqual(await tagsOf("Vic"), {
+    assert.deepEqual(await tagsOf(), {
         [first]: ["review", "urgent"],
         [second]: ["bug", "review"],
     });
-
-    // Viewers read but do not change: only GET is there for them. Someone invited to one session has no route at all.
-    assert.equal(
-        (await call("Vic", "/api/x/session-tags/tags", { ids: [first], add: ["x"] })).status,
-        405,
-    );
-    assert.equal((await call("Sid", "/api/x/session-tags/tags")).status, 404);
 });
 
 test("a change is all or nothing, and names and ids are checked", async () => {

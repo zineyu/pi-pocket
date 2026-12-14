@@ -76,10 +76,6 @@ export class SkillsContext {
      * skills may be in folders above the session's, which someone invited to it cannot see.
      */
     projectTrust(id: ConversationId, user: User): ProjectTrust {
-        if (user.role !== "owner") {
-            throw new HttpError(403, "Only the owner decides which projects Pi trusts.");
-        }
-
         const cwd = this.#app.cwdOf(id);
 
         if (this.#app.workspaceScheme(cwd) !== undefined) {

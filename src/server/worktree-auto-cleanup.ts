@@ -316,7 +316,7 @@ export class WorktreeAutoCleanup {
     }
 
     #requireOwner(userId: string): void {
-        if (this.#app.config.userById(userId)?.role !== "owner") {
+        if (this.#app.config.userById(userId) === undefined) {
             throw new HttpError(403, "Only the owner can manage automatic worktree cleanup.");
         }
     }
@@ -689,11 +689,7 @@ export class WorktreeAutoCleanup {
         };
 
         try {
-            const ownerUser = this.#app.config.users.find((user) => user.role === "owner");
-
-            if (ownerUser === undefined) {
-                throw new Error("No owner account is configured.");
-            }
+            const ownerUser = this.#app.config.owner;
 
             const snapshot = await this.#snapshotState();
             const candidates = this.#archivedWorktreeSessions(snapshot.sessions);
@@ -1065,16 +1061,12 @@ export class WorktreeAutoCleanup {
             return { eligible: false, reason: "Session owner account is unknown." };
         }
 
-        if (creator.role !== "owner") {
-            return { eligible: false, reason: "Session belongs to another user." };
-        }
-
         const tree = app.conversationsOf(convId);
 
         for (const each of tree) {
             const requesterId = app.attribution.requesterOf(each);
 
-            if (requesterId !== undefined && app.config.userById(requesterId)?.role !== "owner") {
+            if (requesterId !== undefined && app.config.userById(requesterId) === undefined) {
                 return { eligible: false, reason: "Another user has activity in this session." };
             }
         }
@@ -1417,7 +1409,7 @@ export class WorktreeAutoCleanup {
             throw new AutoCleanupSkipError("Session or worktree state changed before removal.");
         }
 
-        if (meta.createdBy === undefined || app.config.userById(meta.createdBy)?.role !== "owner") {
+        if (meta.createdBy === undefined || app.config.userById(meta.createdBy) === undefined) {
             throw new AutoCleanupSkipError("Session ownership changed before removal.");
         }
 
@@ -1437,7 +1429,7 @@ export class WorktreeAutoCleanup {
         for (const each of tree) {
             const requesterId = app.attribution.requesterOf(each);
 
-            if (requesterId !== undefined && app.config.userById(requesterId)?.role !== "owner") {
+            if (requesterId !== undefined && app.config.userById(requesterId) === undefined) {
                 throw new AutoCleanupSkipError("Another user has activity in this session.");
             }
         }

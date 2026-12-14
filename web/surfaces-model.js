@@ -20,10 +20,6 @@ export function optionsOf(options) {
 /** Who may use a control, as the words of "Only <who> can use this". */
 function whoWord(who, by) {
     switch (who) {
-        case "requester":
-            return by ? `${by} and the owner` : "the person Pi works for and the owner";
-        case "steer":
-            return "guests who can steer and the owner";
         case "anyone":
             return "someone else";
         default:

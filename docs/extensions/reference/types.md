@@ -141,12 +141,12 @@ A person: the person who sent a request (`request.user`), who ran a command (`ct
 ### `Role`
 
 ```ts
-type Role = "owner" | "guest" | "viewer";
+type Role = "owner" | "guest" | "viewer"; // kept for compatibility; Pi Pocket is single-owner and always uses "owner"
 ```
 
 Since 0.14.0 · Stable
 
-A person's role. The [Glossary](glossary.md#owner) tells what each role can do.
+The public type kept for compatibility. Pi Pocket has one owner, so `role` is always `"owner"`.
 
 ### `NoticeLevel`
 

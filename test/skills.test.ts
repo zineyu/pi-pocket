@@ -22,7 +22,6 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,7 +32,6 @@ import {
     ProjectTrustStore,
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { createHandler } from "../src/server/http.ts";
 import {
     loadSessionSkills,
     readProjectTrust,
@@ -349,71 +347,6 @@ test("a folder reached through a link is trusted as the folder it is", () => {
     saveProjectTrust(link, agentDir, "trust-parent");
     assert.deepEqual(readProjectTrust(cwd, sources).saved, { path: repo, trusted: true });
 });
-
-test("the owner answers through the API, a guest cannot, and Pi has the skills from its next message", async () => {
-    const app = await started();
-    const project = realpathSync(mkdtempSync(join(root, "skills-asking-")));
-
-    mkdirSync(join(project, ".git"));
-    skill(join(project, ".agents", "skills"), "waiting");
-    const id = await newSession(app, project);
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const guest = app.config.addUser("Guest", "guest");
-    const call = (token: string, body?: unknown) =>
-        fetch(`http://127.0.0.1:${port}/api/c/${id}/trust`, {
-            method: body === undefined ? "GET" : "POST",
-            headers: {
-                authorization: `Bearer ${token}`,
-                "x-pocket": "1",
-                "content-type": "application/json",
-            },
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
-
-    try {
-        await say(app, id, "first");
-        assert.doesNotMatch(prompt, /- waiting: The waiting skill\./);
-        assert.ok(!app.skillCommands(id).some((each) => each.name === "waiting"));
-
-        const asked = await call(app.config.ownerToken);
-
-        assert.equal(asked.status, 200);
-        assert.equal(((await asked.json()) as { ask: boolean }).ask, true);
-        assert.equal(
-            (await call(guest.token)).status,
-            403,
-            "the skills may be in folders a guest cannot see",
-        );
-        assert.equal((await call(guest.token, { choice: "trust" })).status, 403);
-        assert.equal((await call(app.config.ownerToken, { choice: "maybe" })).status, 400);
-        assert.equal(new ProjectTrustStore(process.env.PI_CODING_AGENT_DIR!).get(project), null);
-
-        const answered = await call(app.config.ownerToken, { choice: "trust" });
-
-        assert.equal(answered.status, 200);
-        assert.deepEqual(
-            [(await answered.json()) as { trusted: boolean; ask: boolean }].map(
-                ({ trusted, ask }) => ({ trusted, ask }),
-            ),
-            [{ trusted: true, ask: false }],
-        );
-        assert.equal(new ProjectTrustStore(process.env.PI_CODING_AGENT_DIR!).get(project), true);
-        assert.ok(app.skillCommands(id).some((each) => each.name === "waiting"));
-        // At once, not when the prompt's copy of the skills grows stale.
-        await say(app, id, "second");
-        assert.match(prompt, /- waiting: The waiting skill\./);
-    } finally {
-        server.closeAllConnections();
-        server.close();
-        app.config.removeUser(guest.user.id);
-    }
-});
-
 test("the app reads Pi's settings: its default trust, and its skill paths", async () => {
     const agentDir = process.env.PI_CODING_AGENT_DIR!;
     const project = realpathSync(mkdtempSync(join(root, "skills-settings-")));

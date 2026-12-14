@@ -23,15 +23,7 @@ import {
     UsageStore,
     windowName,
 } from "../src/server/usage.ts";
-import {
-    type App,
-    cleanUp,
-    fakeTab,
-    newSession,
-    openApp,
-    owner,
-    scriptedModel,
-} from "./helpers.ts";
+import { type App, cleanUp, openApp, scriptedModel } from "./helpers.ts";
 
 const AT = 1_800_000_000_000;
 const facts = (headers: Record<string, string>, status = 200) => ({ status, headers });
@@ -509,101 +501,6 @@ after(async () => {
     await app.close();
     cleanUp();
 });
-
-test("the owner gets usage with each connected provider; a guest, a viewer, and a one-session guest get none", async () => {
-    const id = await newSession(app);
-    const ownerTab = fakeTab(undefined, owner(app));
-    const guest = fakeTab(undefined, app.config.addUser("Gus", "guest").user);
-    const viewer = fakeTab(undefined, app.config.addUser("Vee", "viewer").user);
-    const scoped = fakeTab(undefined, app.config.addUser("Sam", "guest", [String(id)]).user);
-    const tabs = [ownerTab, guest, viewer, scoped];
-
-    for (const tab of tabs) {
-        await app.attach(tab.client);
-    }
-
-    const first = ownerTab.last("usage") as
-        { providers: { id: string; status: string }[] } | undefined;
-
-    assert.ok(first, "the owner's tab got usage on connecting");
-    assert.ok(first.providers.length > 0, "the connected providers are listed");
-    assert.ok(first.providers.every((provider) => provider.status === "no-data"));
-
-    // A response comes: the owner's tabs hear it, throttled, and nobody else does.
-    const provider = first.providers[0]!.id;
-
-    app.usage.record(
-        provider,
-        facts({
-            "anthropic-ratelimit-unified-5h-utilization": "0.4",
-            "anthropic-ratelimit-unified-5h-reset": String(Date.now() / 1000 + 600),
-        }),
-    );
-
-    const heard = () =>
-        ownerTab.events.filter((event) => event.event === "usage").map((event) => event.data);
-
-    for (let i = 0; i < 100 && heard().length < 2; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-
-    const latest = heard().at(-1) as {
-        providers: { id: string; status: string; windows: { left: number }[] }[];
-    };
-    const mine = latest.providers.find((each) => each.id === provider);
-
-    assert.equal(mine?.status, "reported");
-    assert.equal(mine?.windows[0]?.left, 60);
-
-    for (const tab of [guest, viewer, scoped]) {
-        assert.equal(
-            tab.events.some((event) => event.event === "usage"),
-            false,
-        );
-        assert.equal(app.usageFor(tab.client.user), undefined);
-    }
-
-    for (const tab of tabs) {
-        app.detach(tab.client);
-    }
-});
-
-test("only the owner reads GET /api/usage", async () => {
-    const { createServer } = await import("node:http");
-    const { createHandler } = await import("../src/server/http.ts");
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/usage`;
-    const guest = app.config.addUser("Gil", "guest");
-    const viewer = app.config.addUser("Vic", "viewer");
-    const scoped = app.config.addUser("Sue", "guest", ["1"]);
-
-    try {
-        assert.equal((await fetch(url)).status, 401);
-
-        for (const person of [guest, viewer, scoped]) {
-            const response = await fetch(url, {
-                headers: { authorization: `Bearer ${person.token}` },
-            });
-
-            assert.equal(response.status, 403);
-        }
-
-        const response = await fetch(url, {
-            headers: { authorization: `Bearer ${app.config.ownerToken}` },
-        });
-
-        assert.equal(response.status, 200);
-        assert.ok(Array.isArray(((await response.json()) as { providers: unknown }).providers));
-    } finally {
-        server.closeAllConnections();
-        server.close();
-    }
-});
-
 test("the limit gate marks its provider held in the owner's usage, and a request's own wait does not", (t) => {
     const [first] = app.usageSnapshot().providers;
 

@@ -1,5 +1,5 @@
-// Spend: what each session and person cost, counted once across restarts and crashes, and limits that refuse and
-// stop work. The scripted model costs nothing, so tests record usage in `pi.usage` themselves, as a response does.
+// Spend: what each session cost, counted once across restarts and crashes, and limits that refuse and stop work.
+// The scripted model costs nothing, so tests record usage in `pi.usage` themselves, as a response does.
 import {
     type App,
     cleanUp,
@@ -25,7 +25,6 @@ import {
     UsageDoc,
     type UsageState,
 } from "@earendil-works/pi-durable";
-import type { User } from "../src/server/config.ts";
 import { SpendDoc } from "../src/server/docs.ts";
 import { usageCost } from "../src/server/projection.ts";
 import { Spend } from "../src/server/spend.ts";
@@ -56,11 +55,9 @@ const route: FauxResponseStep = (request) => {
 const model = scriptedModel(route);
 
 let app: App;
-let alex: User;
 
 before(async () => {
     app = await openApp(model);
-    alex = app.config.addUser("Alex", "guest").user;
 });
 
 after(async () => {
@@ -68,8 +65,8 @@ after(async () => {
     cleanUp();
 });
 
-async function sayAs(user: User, id: ConversationId, text: string): Promise<void> {
-    const { submissionId } = await app.commands.submit(id, user, {
+async function say(id: ConversationId, text: string): Promise<void> {
+    const { submissionId } = await app.commands.submit(id, owner(app), {
         text,
         requestId: crypto.randomUUID(),
     });
@@ -82,37 +79,32 @@ test("a conversation's spend is everything its models and tools cost", () => {
     assert.equal(usageCost(undefined), 0);
 });
 
-test("spend goes to whoever asked for the work, once, also when the server stopped before counting it", async () => {
+test("a session's spend is counted once, also when the server stopped before storing it", async () => {
     const id = await newSession(app);
 
-    await sayAs(alex, id, "do something");
+    await say(id, "do something");
     await recordCost(app, id, 1.5);
-    await until(() => app.spend.personSpent(alex.id) === 1.5, "Alex's spend to be counted");
-    assert.equal(app.spend.sessionSpent(id), 1.5);
+    await until(() => app.spend.sessionSpent(id) === 1.5, "the spend to be counted");
     await recordCost(app, id, 0.5);
-    await until(() => app.spend.personSpent(alex.id) === 2, "the new spend to be added");
-    assert.equal(app.spend.personSpent(owner(app).id), 0);
+    await until(() => app.spend.sessionSpent(id) === 2, "the new spend to be added");
 
-    // The server stops right after a response, before its spend is counted for anyone.
+    // The server stops right after a response, before its spend is stored.
     await recordCost(app, id, 1);
-    assert.equal(app.spend.personSpent(alex.id), 2, "not counted yet");
     await app.close();
     app = await openApp(model);
-    assert.equal(app.spend.personSpent(alex.id), 3, "counted on the next start, once");
-    assert.equal(app.spend.sessionSpent(id), 3);
+    assert.equal(app.spend.sessionSpent(id), 3, "counted on the next start, once");
 });
 
-test("startup recovery stops a busy run after uncounted usage crosses its payer's limit", async () => {
+test("startup recovery stops a busy run after uncounted usage crosses its session limit", async () => {
     const harness = createSession(new MemoryStorage());
-    const person = { id: "alex", name: "Alex", role: "guest", budget: 0.1 };
     const aborted: ConversationId[] = [];
     let id: ConversationId;
     const spend = new Spend({
         harness,
-        config: { userById: (id: string) => (id === person.id ? person : undefined) },
-        attribution: { requesterOf: () => person.id },
+        config: { owner: { id: "owner", name: "Owner" } },
+        attribution: { requesterOf: () => "owner" },
         rootOf: (id: ConversationId) => id,
-        sessionMeta: () => undefined,
+        sessionMeta: () => ({ budget: 0.1 }),
         busyConversations: () => [id],
         notice: () => {},
         noteStop: async () => {},
@@ -127,11 +119,8 @@ test("startup recovery stops a busy run after uncounted usage crosses its payer'
     try {
         id = await harness.commit(async (tx) => {
             const { id } = await tx.createConversation({ ownership: { kind: "ownerless" } });
-            const stored = await tx.doc(SpendDoc);
 
-            // The response committed before shutdown, but its per-person count did not.
-            stored.people[person.id] = 0;
-            stored.counted[String(id)] = 0;
+            await tx.doc(SpendDoc);
             (await tx.doc(UsageDoc, id)).models["faux/faux-1"] = {
                 input: 1,
                 output: 1,
@@ -144,11 +133,9 @@ test("startup recovery stops a busy run after uncounted usage crosses its payer'
             return id;
         }, context);
 
-        // Startup loads spend before it installs the commit subscriber that refreshes people totals.
         await spend.load([id]);
         await new Promise<void>((resolve) => setImmediate(resolve));
-        assert.equal(spend.personSpent(person.id), 0.25);
-        assert.equal(spend.heldBack(id), "Alex reached their $0.10 spend limit");
+        assert.equal(spend.heldBack(id), "this session reached its $0.10 spend limit");
         assert.deepEqual(aborted, [id], "the recovered run must stop after totals refresh");
     } finally {
         spend.close();
@@ -156,69 +143,27 @@ test("startup recovery stops a busy run after uncounted usage crosses its payer'
     }
 });
 
-test("spend goes to whoever asked for the work, also when someone else writes before it is stored", async () => {
-    const id = await newSession(app);
-    const bea = app.config.addUser("Bea", "guest").user;
-
-    await sayAs(alex, id, "do something");
-    const before = app.spend.personSpent(alex.id);
-
-    await recordCost(app, id, 2);
-    await sayAs(bea, id, "and something else");
-    await until(() => app.spend.personSpent(alex.id) === before + 2, "Alex's spend to be stored");
-    assert.equal(app.spend.personSpent(bea.id), 0);
-});
-
-test("the first start that counts spend per person bills nobody for what was spent before", async () => {
-    const id = await newSession(app);
-
-    await sayAs(alex, id, "before the upgrade");
-    // As before an upgrade: usage, and no per-person counting yet.
-    await app.harness.commit((tx) => tx.retireDoc(SpendDoc), context);
-    await recordCost(app, id, 4);
-    await app.close();
-    app = await openApp(model);
-    assert.equal(app.spend.personSpent(alex.id), 0);
-    assert.equal(app.spend.sessionSpent(id), 4, "the session still shows what it cost");
-    await recordCost(app, id, 1);
-    await until(() => app.spend.personSpent(alex.id) === 1, "new spend to be Alex's");
-});
-
-test("limits refuse new messages, for a session and for a guest, but never for the owner's own spend", async () => {
+test("a session's limit refuses new messages and shows its total at once", async () => {
     const id = await newSession(app);
 
     await recordCost(app, id, 3);
     await until(() => app.spend.sessionSpent(id) === 3, "the spend to be known");
-    await assert.rejects(app.spend.setSessionBudget(alex, id, 1), { status: 403 });
     await assert.rejects(app.spend.setSessionBudget(owner(app), id, -1), { status: 400 });
     await app.spend.setSessionBudget(owner(app), id, 2.5);
     assert.throws(() => app.spend.check(owner(app), id), {
         status: 409,
         message: "This session reached its $2.50 spend limit. The owner can raise it.",
     });
+    await assert.rejects(app.commands.submit(id, owner(app), { text: "more", requestId: "r" }), {
+        status: 409,
+    });
     await app.spend.setSessionBudget(owner(app), id, null);
     app.spend.check(owner(app), id);
 
-    app.spend.setPersonBudget(owner(app), alex.id, 1);
-    assert.throws(() => app.spend.check(alex, id), {
-        status: 409,
-        message: "You reached your $1.00 spend limit. The owner can raise it.",
-    });
-    await assert.rejects(app.commands.submit(id, alex, { text: "more", requestId: "r" }), {
-        status: 409,
-    });
-    assert.throws(() => app.spend.setPersonBudget(owner(app), owner(app).id, 1), { status: 400 });
-    app.spend.setPersonBudget(owner(app), alex.id, null);
-    app.spend.check(alex, id);
+    const summary = app.spend.summary();
 
-    const summary = app.spend.summary(alex);
-
-    assert.equal(summary.total, undefined, "only the owner sees the total");
-    assert.deepEqual(
-        summary.people.map((person) => person.name),
-        ["Alex"],
-    );
-    assert.ok(app.spend.summary(owner(app)).people.length >= 2);
+    assert.ok(summary.total >= 3);
+    assert.equal(summary.sessions.find((session) => session.id === Number(id))?.spent, 3);
 });
 
 test("compacting asks the model too, so a limit refuses it", async () => {
@@ -232,7 +177,7 @@ test("compacting asks the model too, so a limit refuses it", async () => {
     });
 });
 
-test("a run that crosses its session's limit is stopped once, and the people there are told once", async () => {
+test("a run that crosses its session's limit is stopped once, and the owner is told once", async () => {
     const id = await newSession(app);
 
     await app.spend.setSessionBudget(owner(app), id, 1);

@@ -1452,7 +1452,7 @@ export async function scanWorktreeInventory(
                         title: meta.title ?? "New session",
                         archived: meta.archived === true,
                         ...(creator === undefined ? {} : { ownerName: creator.name }),
-                        isOwner: creator?.role === "owner",
+                        isOwner: creator !== undefined,
                         ...(meta.linkedFrom === undefined
                             ? {}
                             : { linkedFrom: meta.linkedFrom.id }),
@@ -1739,7 +1739,7 @@ async function inspectOwnedSessionFolder(params: {
         title: meta.title ?? "New session",
         archived: meta.archived === true,
         ...(creator === undefined ? {} : { ownerName: creator.name }),
-        isOwner: creator?.role === "owner",
+        isOwner: creator !== undefined,
         ...(meta.linkedFrom === undefined ? {} : { linkedFrom: meta.linkedFrom.id }),
     };
 

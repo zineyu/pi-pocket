@@ -97,7 +97,7 @@ function searchText(entry, whole) {
 
 /** Who an entry is from, for a find result. */
 function speaker(entry) {
-    const { view, users, me } = store.state;
+    const { view, me } = store.state;
 
     if (entry.kind === "assistant") {
         return "Pi";
@@ -122,7 +122,7 @@ function speaker(entry) {
         return "You";
     }
 
-    return users.find((user) => user.id === userId)?.name ?? entry.from ?? "You";
+    return entry.from ?? "You";
 }
 
 /**

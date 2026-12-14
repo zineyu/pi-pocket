@@ -156,39 +156,3 @@ test("an approval reaches an embedder with the whole call, and whether its perso
         app.detach(embedder.client);
     }
 });
-
-test("another person's embedder gets nothing of a session they cannot see", async () => {
-    const id = await newSession(app);
-    const mine = embedderTab(id);
-    const guest = app.config.addUser("Desk Guest", "guest").user;
-    const theirs = embedderTab(undefined, guest);
-
-    for (const each of [mine, theirs]) {
-        await app.attach(each.client);
-        app.setVisible(each === mine ? owner(app) : guest, each.client.id, false);
-    }
-
-    try {
-        const request = {
-            id: "embedder-approval-2",
-            conversationId: id,
-            taskId: 1 as never,
-            callId: "call-embedder-2",
-            tool: "bash",
-            subject: "ls",
-            reason: "risky",
-            createdAt: Date.now(),
-        };
-        const answered = app.approvals.request(request, context);
-
-        await say(app, id, "private");
-        await until(() => mine.sent().length === 2, "the owner's notifications", 10_000);
-        assert.deepEqual(theirs.sent(), []);
-        await app.answerApproval(request.id, false, owner(app));
-        await answered;
-    } finally {
-        app.detach(mine.client);
-        app.detach(theirs.client);
-        app.config.removeUser(guest.id);
-    }
-});

@@ -185,7 +185,7 @@ if (launcher) {
     process.on("disconnect", () => void stop(0));
     process.on("message", (message: { type?: string; access?: AccessInfo }) => {
         if (message?.type === "access" && app !== undefined) {
-            app.setReach(message.access);
+            app.access = message.access;
         }
     });
 }

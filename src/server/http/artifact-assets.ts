@@ -53,7 +53,7 @@ export function assetUser(
     signed: string,
 ): { user: User; version: number } | undefined {
     const [version, id, until, mac, extra] = signed.split("~");
-    const user = app.config.users.find((each) => each.id === id);
+    const user = id === undefined ? undefined : app.config.userById(id);
 
     if (
         extra !== undefined ||

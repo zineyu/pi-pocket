@@ -338,30 +338,6 @@ test("a task in a batch a crash cut off goes in no other batch (#254)", { skip }
     );
     await until(() => !app.isBusy(id), "Pi to answer it");
 });
-
-test(
-    "tasks two people started go in a message each, as each one's work (#254)",
-    { skip },
-    async () => {
-        const id = await session();
-        const { user } = app.config.addUser("Batch guest", "guest");
-
-        await app.background.start(id, { command: "echo mine", requestedBy: owner(app).id });
-        await app.background.start(id, { command: "echo theirs", requestedBy: user.id });
-        const messages = async () =>
-            (await userTexts(id)).filter((text) => text.includes("[background] Task"));
-
-        await until(async () => (await messages()).length >= 2, "a message each");
-        assert.equal((await messages()).length, 2);
-        assert.ok(
-            (await messages()).every((text) => text.match(/\[background\] Task /g)?.length === 1),
-        );
-        await until(() => !app.isBusy(id), "Pi to answer them");
-        // With a second person, each message starts with whom it is from, which "hold" in the route does not expect.
-        app.config.removeUser(user.id);
-    },
-);
-
 test("a task told before 0.28 is not told again when the next one ends", { skip }, async () => {
     const id = await session();
     const old = await app.background.start(id, { requestedBy: owner(app).id, command: "echo old" });
@@ -615,61 +591,6 @@ test(
         assert.equal(rest?.text, "é y");
     },
 );
-
-test(
-    "the routes give a session's background tasks and their output to anyone who may see it",
-    { skip },
-    async () => {
-        const id = await session();
-        const item = await app.background.start(id, {
-            requestedBy: owner(app).id,
-            command: "echo hello; sleep 300",
-            notify: false,
-        });
-
-        await until(
-            async () => (await app.background.output(id, item.id))?.text === "hello\n",
-            "output",
-        );
-
-        const { createServer } = await import("node:http");
-        const { createHandler } = await import("../src/server/http.ts");
-        const server = createServer(
-            createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-        );
-
-        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-
-        try {
-            const port = (server.address() as { port: number }).port;
-            const get = (token: string, path: string) =>
-                fetch(`http://127.0.0.1:${port}/api/c/${String(id)}/${path}`, {
-                    headers: { authorization: `Bearer ${token}`, "x-pocket": "1" },
-                });
-            const viewer = app.config.addUser("Watcher", "viewer");
-            const list = await get(viewer.token, "background");
-
-            assert.equal(list.status, 200);
-            const tasks = ((await list.json()) as { tasks: { id: string; command: string }[] })
-                .tasks;
-
-            assert.equal(tasks[0]?.id, item.id);
-            assert.match(tasks[0]?.command ?? "", /echo hello/);
-
-            const output = await get(viewer.token, `background/${item.id}/output`);
-
-            assert.equal(output.status, 200);
-            assert.equal(((await output.json()) as { text: string }).text, "hello\n");
-            // Watching is not reading: Pi still gets all of it.
-            assert.equal((await one(id)).read, 0);
-            assert.equal((await get(viewer.token, "background/999999/output")).status, 404);
-        } finally {
-            server.close();
-            await app.background.stop(id, item.id);
-        }
-    },
-);
-
 test("a stop ends the whole group, a child that ignores SIGTERM too", { skip }, async () => {
     const id = await session();
     const item = await app.background.start(id, {
@@ -1079,46 +1000,6 @@ test(
         }
     },
 );
-
-test("Running now's Stop ends a background task, for those who may steer", { skip }, async () => {
-    const id = await session();
-    const item = await app.background.start(id, {
-        requestedBy: owner(app).id,
-        command: "sleep 300",
-        notify: false,
-    });
-    const { createServer } = await import("node:http");
-    const { createHandler } = await import("../src/server/http.ts");
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-
-    try {
-        const port = (server.address() as { port: number }).port;
-        const stop = (token: string, taskId: string) =>
-            fetch(`http://127.0.0.1:${port}/api/c/${String(id)}/background/${taskId}/stop`, {
-                method: "POST",
-                headers: {
-                    authorization: `Bearer ${token}`,
-                    "content-type": "application/json",
-                    "x-pocket": "1",
-                },
-                body: "{}",
-            });
-        const viewer = app.config.addUser("Viewer", "viewer");
-
-        assert.equal((await stop(viewer.token, String(item.taskId))).status, 403);
-        assert.equal((await stop(app.config.ownerToken, "999999")).status, 404);
-        assert.equal((await stop(app.config.ownerToken, String(item.taskId))).status, 200);
-        assert.equal((await one(id)).status, "stopped");
-        assert.equal(app.background.alive(id, item), false);
-    } finally {
-        server.close();
-    }
-});
-
 test(
     "the session list counts the commands a session runs in the background",
     { skip },
@@ -1868,45 +1749,6 @@ test(
         assert.match((await app.background.read(id, next.id))?.text ?? "", /next-ran/);
     },
 );
-
-test(
-    "a queued start, also replayed, names the session whose turn it is only to those who see it",
-    { skip: turns },
-    async () => {
-        const mine = await session();
-        const shared = await session();
-        const holder = await app.background.start(mine, {
-            requestedBy: owner(app).id,
-            command: "exec tail -f /dev/null",
-            heavy: true,
-        });
-        const request = {
-            requestedBy: owner(app).id,
-            command: "echo waited",
-            heavy: true,
-            key: "queued-replay",
-        };
-
-        assert.equal((await app.background.start(shared, request)).queued, true);
-        assert.equal((await app.background.start(shared, request)).queued, true, "a replay");
-        assert.ok((await app.background.heavyTurns(shared, owner(app).id))[0]?.title);
-
-        const guest = app.config.addUser("Sam", "guest", [String(shared)]).user;
-
-        try {
-            assert.deepEqual(
-                (await app.background.heavyTurns(shared, owner(app).id)).map((turn) => turn.title),
-                [undefined],
-            );
-        } finally {
-            app.config.removeUser(guest.id);
-        }
-
-        await app.background.stop(mine, holder.id);
-        await until(async () => (await one(shared)).status === "exited", "the queued task to run");
-    },
-);
-
 test(
     "a child that a heavy command leaves in its group keeps the turn",
     { skip: turns },

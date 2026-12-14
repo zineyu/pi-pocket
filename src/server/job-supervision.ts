@@ -97,11 +97,7 @@ export async function readJobSupervision(
             leads() &&
             meta?.linkedFrom?.id === Number(source) &&
             meta.pip === undefined &&
-            app.canSee(user, target) &&
-            (human !== undefined ||
-                app.config.users.every(
-                    (each) => !app.canSee(each, source) || app.canSee(each, target),
-                ))
+            app.canSee(user, target)
         );
     };
 

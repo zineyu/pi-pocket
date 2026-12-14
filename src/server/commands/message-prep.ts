@@ -269,11 +269,9 @@ export class MessagePrep {
         return parts;
     }
 
-    /** A message to Pi as the model gets it: with more than one person on this server, it says who is talking. */
-    messageText(user: Pick<User, "name">, text: string): string {
-        return this.#app.config.users.length > 1
-            ? `[from: ${user.name.replace(/[[\]]/g, "")}] ${text}`
-            : text;
+    /** A message to Pi as the model gets it. */
+    messageText(_user: Pick<User, "name">, text: string): string {
+        return text;
     }
 
     /**

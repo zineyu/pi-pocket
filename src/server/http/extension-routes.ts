@@ -121,7 +121,7 @@ export async function extensionRoute(
             params,
             query: url.searchParams,
             body,
-            user: { id: current.id, name: current.name, role: current.role },
+            user: { id: current.id, name: current.name, role: "owner" },
             signal: clientCancelled.signal,
             context: scope.context,
             snapshot: scope.snapshot,
@@ -133,7 +133,7 @@ export async function extensionRoute(
             folders: () => scope.folders(),
             // Read when the handler asks, as the person is then: a copy, so the handler cannot change the list.
             sessions: (): WebSession[] =>
-                app.sessions(scope.current()).map((session) => ({
+                app.sessions().map((session) => ({
                     id: session.id,
                     title: session.title ?? "New session",
                     cwd: session.cwd,
@@ -337,10 +337,7 @@ function failed(response: ServerResponse, error: unknown, file: string, user: Us
 
     console.error(`Extension ${file} failed to answer:`, error);
     json(response, 500, {
-        error:
-            user.role === "owner"
-                ? `${file} failed: ${describe(error)}`
-                : "The extension failed to answer.",
+        error: `${file} failed: ${describe(error)}`,
     });
 }
 

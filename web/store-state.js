@@ -74,7 +74,6 @@ export const transport = { connect() {}, reconnectNow() {} };
 export const store = {
     state: {
         me: undefined, // undefined: unknown, null: signed out
-        users: [],
         models: [],
         /** This tab's shared model refresh state and last result (`model-refresh.js`). */
         modelRefresh: { loading: false, result: null, error: null },
@@ -269,11 +268,9 @@ export const openId = (state = store.state) =>
 export const keptReply = (state, id, over) =>
     (over === null ? id : over.id) === openId(state) ? { replyQuotes: state.replyQuotes } : {};
 
-/** People invited to one session cannot start sessions or invite others. */
-export const scoped = () => Array.isArray(store.state.me?.sessions);
+export const scoped = () => false;
 
-/** Viewers read; they never steer Pi. */
-export const canSteer = () => store.state.me?.role !== "viewer";
+export const canSteer = () => true;
 
 /** Number the recent sidebar's shortcuts, pins and ordinary roots. The launcher also searches quiet children. */
 export function workspaceOrder(state = store.state) {

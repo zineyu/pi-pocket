@@ -1,7 +1,6 @@
 import {
     type App,
     cleanUp,
-    fakeTab,
     home,
     owner,
     root,
@@ -92,49 +91,6 @@ after(async () => {
 
 const listed = () => app.providers.list(true).find((provider) => provider.id === "expiring");
 const marked = () => modelList(app.models, app.signInNeeded).find((model) => model.id === "exp-1");
-
-test("a sign-in that cannot be renewed needs sign-in: the sheet, the models, and the owner say so", async () => {
-    // A network that fails on the way changes nothing.
-    refusal = new Error("token refresh error: fetch failed");
-    await app.providers.checkAll();
-    assert.equal(listed()?.needsSignIn, undefined);
-    assert.equal(marked()?.signIn, undefined);
-    assert.ok(renewed.length > 0, "the renewal was tried");
-
-    const tab = fakeTab(undefined, owner(app));
-    const guest = fakeTab(undefined, app.config.addUser("Guest", "guest").user);
-
-    await app.attach(tab.client);
-    await app.attach(guest.client);
-    refusal = new Error('token refresh failed (400): {"error":"invalid_grant"}');
-    await app.providers.checkAll();
-    app.detach(tab.client);
-    app.detach(guest.client);
-    // Only the owner signs in again: only they are told.
-    assert.equal(
-        guest.events.some((event) => event.event === "notice"),
-        false,
-        "a guest is not told",
-    );
-
-    assert.match(String(listed()?.needsSignIn), /invalid_grant/);
-    // Only the owner sees what the provider said.
-    assert.doesNotMatch(
-        String(app.providers.list().find((provider) => provider.id === "expiring")?.needsSignIn),
-        /invalid_grant/,
-    );
-    assert.equal(marked()?.signIn, true);
-    assert.ok(
-        tab.events.some(
-            (event) =>
-                event.event === "models" &&
-                (event.data as unknown as { id: string; signIn?: true }[]).some(
-                    (model) => model.id === "exp-1" && model.signIn === true,
-                ),
-        ),
-        "tabs get the models, marked",
-    );
-});
 
 test("a run that fails on it marks it, and a sign-in that works again clears the mark", async () => {
     refusal = undefined;

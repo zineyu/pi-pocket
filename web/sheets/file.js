@@ -235,7 +235,7 @@ export function FileView({
             <p class="muted small file-note">
                 Linked styles, scripts, and images do not load in preview.
                 ${
-                    store.state.me?.role === "owner" &&
+                    store.state.me != null &&
                     browserAvailable() &&
                     html` <button class="link small" onClick=${() => openInBrowser(file.path)}>
                         Open it in the browser
@@ -353,7 +353,7 @@ function FileActions({ file, onMention, previewable, preview, onPreview, running
         // For the owner at the server's machine, with a mouse: show it in that machine's file manager.
         // Ctrl+click (⌘+click) on a path does the same.
         file &&
-        store.state.me?.role === "owner" &&
+        store.state.me != null &&
         matchMedia("(pointer: fine)").matches &&
         html`<button
             class="icon-button"

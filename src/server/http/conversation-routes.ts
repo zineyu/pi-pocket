@@ -404,10 +404,6 @@ export async function conversationRoutes(
     if (third === "reveal" && method === "POST") {
         app.requireSee(user, id);
 
-        if (user.role !== "owner") {
-            throw new HttpError(403, "Only the owner opens the server's file manager");
-        }
-
         const body = await readJson<{ path?: unknown }>(request);
 
         if (typeof body.path !== "string" || body.path.trim() === "") {
@@ -438,7 +434,6 @@ export async function conversationRoutes(
         }
 
         // As the viewer's own route (`view`): reading a file whole takes the right to steer, not only to see.
-        app.requireSteer(user);
 
         const file = app.workspace.readableFile(user, id, requested);
         const name = basename(typeof file === "string" ? file : file.path);
@@ -760,7 +755,6 @@ export async function conversationRoutes(
         method === "POST"
     ) {
         app.requireSee(user, id);
-        app.requireSteer(user);
         const item = await app.background.byTask(id, fourth);
 
         if (item === undefined) {
@@ -869,7 +863,6 @@ export async function conversationRoutes(
     }
 
     if (third === "upload" && method === "POST") {
-        app.requireSteer(user);
 
         if (Number(request.headers["content-length"] ?? 0) > MAX_UPLOAD) {
             throw new HttpError(413, "Files can be up to 50 MB");

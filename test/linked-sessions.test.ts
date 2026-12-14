@@ -4,7 +4,6 @@ import {
     type App,
     cleanUp,
     context,
-    fakeTab,
     lastText,
     modelTexts,
     newSession,
@@ -29,7 +28,6 @@ import {
     LinkedSessionCallsDoc,
     RunFailureDoc,
     type SessionMeta,
-    SubagentsDoc,
 } from "../src/server/docs.ts";
 import { LinkedSessions } from "../src/server/linked-sessions.ts";
 
@@ -195,46 +193,6 @@ test("a repeated start or send makes one session or one message", async () => {
     await until(async () => (await sent(target)) > 1, "the messages");
     assert.equal(await sent(target), 2);
 });
-
-test("someone who cannot see the origin learns nothing of it and cannot reach it", async () => {
-    const id = await source();
-
-    await app.commands.updateSession(id, owner(app), { title: "Secret origin" });
-    const { session: target } = await start(id);
-    const { user } = app.config.addUser("Target only", "guest", [String(target)]);
-    // Someone who sees the linked session but not the origin: the origin's name stays out of the list Pi gets.
-    const [origin] = await app.linkedSessions.list(target);
-
-    assert.ok(origin !== undefined && origin.title === undefined && origin.cwd === undefined);
-    const tab = fakeTab(undefined, user);
-
-    await app.attach(tab.client);
-    // A later change goes out in a broadcast, which must be this person's own list too.
-    await app.commands.updateSession(target, owner(app), { title: "Renamed" });
-    const lists = () => tab.events.filter((each) => each.event === "sessions");
-
-    await until(() => lists().length > 1, "a list");
-    app.detach(tab.client);
-
-    for (const list of [app.sessions(user), ...lists().map((each) => each.data)]) {
-        assert.ok(!JSON.stringify(list).includes("Secret origin"));
-        assert.ok(!JSON.stringify(list).includes(`"id":${Number(id)}`));
-    }
-
-    const { submissionId } = await app.commands.submit(target, user, {
-        text: "hello",
-        requestId: "guest",
-    });
-
-    // With Pi working for them in the linked session, its peers are out of reach.
-    await (await app.harness.submission(submissionId, context))!.wait(context);
-    assert.deepEqual(await app.linkedSessions.list(target), []);
-    await assert.rejects(send(target, origin.address), /not linked/);
-    await assert.rejects(stop(target, origin.address), /not linked/);
-    await assert.rejects(archive(target, origin.address), /not linked/);
-    assert.notEqual(app.sessionMeta(id)?.archived, true);
-});
-
 test("linked sessions exchange more than 10 turns, and no message count stops them", async () => {
     const id = await source();
     const { session: target, address } = await start(id);
@@ -878,62 +836,6 @@ test("one session starts 12 linked sessions, and no count refuses one", async ()
     assert.equal(started.length, 12);
     assert.equal(new Set(started.map((session) => session.id)).size, 12);
 });
-
-test("Spend totals visible team members and their subagents once, with or without a budget", async () => {
-    const lead = await source();
-    const { session: child } = await start(lead);
-    const { session: sibling } = await start(lead);
-    const helper = await app.harness.commit(async (tx) => {
-        const agent = await tx.createConversation({ ownership: { kind: "ownerless" } });
-
-        (await tx.doc(SubagentsDoc, child)).agents.helper = {
-            conversationId: agent.id,
-            reported: [],
-        };
-
-        return agent.id;
-    }, context);
-
-    await recordCost(app, lead, 1);
-    await recordCost(app, child, 2);
-    await recordCost(app, helper, 4);
-    await recordCost(app, sibling, 8);
-    const scoped = app.config.addUser("Partial team", "guest", [String(lead), String(child)]).user;
-    const childOnly = app.config.addUser("Child only", "guest", [String(child)]).user;
-
-    for (const budget of [null, 30]) {
-        await app.spend.setSessionBudget(owner(app), lead, budget);
-        const group = app.spend
-            .summary(owner(app))
-            .teams.find((team) => team.lead === Number(lead));
-
-        assert.ok(group);
-        assert.equal(group.spent, 15);
-        assert.equal(group.members[0]?.id, Number(lead));
-        assert.deepEqual(
-            new Map(group.members.map((member) => [member.id, member.spent])),
-            new Map([
-                [Number(lead), 1],
-                [Number(child), 6],
-                [Number(sibling), 8],
-            ]),
-        );
-        const partial = app.spend.summary(scoped);
-
-        assert.equal(partial.teams.length, 1);
-        assert.equal(partial.teams[0]?.spent, 7);
-        assert.deepEqual(
-            partial.teams[0]?.members.map(({ id }) => id),
-            [Number(lead), Number(child)],
-        );
-        assert.equal(
-            partial.sessions.find(({ id }) => id === Number(lead))?.spent,
-            budget === null ? 1 : 7,
-        );
-        assert.deepEqual(app.spend.summary(childOnly).teams, []);
-    }
-});
-
 test("a session that started others shows what counts against its limit: theirs too", async () => {
     const id = await source();
     const { session: child } = await start(id);
@@ -942,7 +844,7 @@ test("a session that started others shows what counts against its limit: theirs 
     await recordCost(app, id, 0.25);
     await recordCost(app, child, 0.5);
 
-    const row = app.spend.summary(owner(app)).sessions.find((each) => each.id === Number(id));
+    const row = app.spend.summary().sessions.find((each) => each.id === Number(id));
 
     assert.equal(row?.spent, 0.75);
 });
@@ -1659,126 +1561,6 @@ test("after a restart, a run stopped with no known cause is reported as stopped,
         await second.close();
     }
 });
-
-test("the startup report sweep does not resume the harness before open finishes or before revoked work is cancelled", async () => {
-    const dataDir = join(root, "sweep-order-data");
-    const finished = /Linked session \S+ finished its run/;
-    const count = async (on: App, id: ConversationId) =>
-        (await modelTexts(on, id)).filter((text) => text.startsWith('"') && finished.test(text))
-            .length;
-    const pending = new Set<string>();
-    const waiting = scriptedModel(async (request, options) => {
-        const { text } = lastText(request as never);
-
-        if (!text.endsWith("pending")) {
-            return fauxAssistantMessage([fauxText("Done.")]);
-        }
-
-        const signal = options!.signal!;
-
-        pending.add(text);
-        signal.throwIfAborted();
-
-        return new Promise<never>((_, reject) =>
-            signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
-        );
-    });
-    const first = await openApp(waiting, dataDir);
-    let origin: ConversationId;
-    let revokedSubmission: number;
-    let ownerSubmission: number;
-
-    try {
-        origin = await newSession(first);
-        await say(first, origin, "hello");
-        await first.linkedSessions.reports(origin, { take: false }, "off");
-        const { session } = await first.linkedSessions.start(
-            origin,
-            { message: "missed work" },
-            "work",
-        );
-
-        await until(() => first.endedAt(session) !== undefined, "the worker's answer");
-        await first.linkedSessions.reports(origin, { take: true }, "on");
-
-        // Extra sessions ensure startup's revocation scan yields across commits, as a busy server does.
-        for (let i = 0; i < 20; i++) {
-            await newSession(first);
-        }
-
-        const revoked = first.config.addUser("Lee", "guest").user;
-        const revokedSession = await newSession(first);
-        const ownerSession = await newSession(first);
-
-        revokedSubmission = Number(
-            (
-                await first.commands.submit(revokedSession, revoked, {
-                    text: "revoked pending",
-                    requestId: "revoked-run",
-                })
-            ).submissionId,
-        );
-        ownerSubmission = Number(
-            (
-                await first.commands.submit(ownerSession, owner(first), {
-                    text: "owner pending",
-                    requestId: "owner-run",
-                })
-            ).submissionId,
-        );
-        await until(() => pending.size === 2, "both runs to be pending");
-        first.config.updateUser(revoked.id, { role: "viewer" });
-    } finally {
-        await first.close();
-    }
-
-    let opened = false;
-    const beforeOpen: string[] = [];
-    const seenCalls: string[] = [];
-    const second = await openApp(
-        scriptedModel((request) => {
-            const { text } = lastText(request as never);
-
-            seenCalls.push(text);
-
-            if (!opened) {
-                beforeOpen.push(text);
-            }
-
-            return fauxAssistantMessage([fauxText("Done.")]);
-        }),
-        dataDir,
-    );
-
-    opened = true;
-
-    try {
-        assert.deepEqual(beforeOpen, [], "no run resumes before PocketApp.open finishes");
-        await until(
-            async () => (await count(second, origin!)) === 1,
-            "the swept report after open",
-        );
-        const revokedRecord = await (await second.harness.submission(
-            revokedSubmission! as never,
-            context,
-        ))!.wait(context);
-        const ownerRecord = await (await second.harness.submission(
-            ownerSubmission! as never,
-            context,
-        ))!.wait(context);
-
-        assert.equal(revokedRecord.status, "unanswered");
-        assert.equal(revokedRecord.reason, "aborted");
-        assert.equal(ownerRecord.status, "done");
-        assert.ok(
-            !seenCalls.some((text) => text.includes("revoked pending")),
-            "the revoked guest's run never reached the model",
-        );
-    } finally {
-        await second.close();
-    }
-});
-
 test("a lead past its spend limit gets the report once the limit is raised", async () => {
     const isolated = await openApp(
         scriptedModel((request) =>
@@ -2337,24 +2119,6 @@ test("a key that already acted on one linked session is refused for another befo
     assert.notEqual(app.sessionMeta(second.session)?.archived, true);
     assert.equal(app.sessionMeta(first.session)?.archived, true);
 });
-
-test("a view names a linked session's peer only to someone who can see that peer", async () => {
-    const id = await source();
-    const { session: target } = await start(id);
-    const [origin] = await app.linkedSessions.list(target);
-    const guest = app.config.addUser("Target only", "guest", [String(target)]).user;
-    const views = [fakeTab(target, owner(app)), fakeTab(target, guest)];
-
-    for (const tab of views) {
-        await app.attach(tab.client);
-        await until(() => tab.field("linkedPeers") !== undefined, "the view");
-        app.detach(tab.client);
-    }
-
-    assert.deepEqual(views[0]!.field("linkedPeers"), { [origin!.address]: id });
-    assert.deepEqual(views[1]!.field("linkedPeers"), {});
-});
-
 const takes = (id: ConversationId, take: unknown, key: string = crypto.randomUUID(), on = app) =>
     on.linkedSessions.reports(id, { take } as { take: boolean }, key);
 /** The stored record of the call `key` in session `id`. */

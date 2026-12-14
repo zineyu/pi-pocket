@@ -32,7 +32,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const zone = optionalText(request.zone, "zone");
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
 
@@ -76,7 +75,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const zone = optionalText(request.zone, "zone");
         const version = optionalText(request.version, "version");
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
@@ -135,7 +133,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         if (typeof paused !== "boolean") {
             throw new HttpError(400, "paused must be true or false");
@@ -154,7 +151,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const schedule = await app.schedules.cancel(id, scheduleId);
 
         if (schedule === undefined) {
@@ -167,7 +163,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         app.spend.check(user, id);
         const asked = optionalText(pr, "pr");
         const watch = await app.watches.start(
@@ -184,7 +179,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         await app.watches.stop(id);
     }
 
@@ -270,7 +264,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         if (app.sessionMeta(id) === undefined) {
             throw new HttpError(400, "Only sessions can have a goal");
@@ -284,7 +277,6 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         await app.goals.clear(id);
     }
 }

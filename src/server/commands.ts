@@ -247,9 +247,7 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         user = this.#queue.requireRequester(id, user.id);
-        app.requireSteer(user);
 
         // PiP turned off takes nothing, from its person either: it would run without its rules, and be compacted without
         // its own summary (`pip-compact.ts`). What else goes to it (reports, schedules, watches) waits meanwhile.
@@ -486,7 +484,6 @@ export class Commands {
         // checked again: it may have moved while the message was made ready.
         const gated = async (tx: Tx) => {
             await this.#queue.gate(tx, conversation.id);
-            app.requireSteer(user);
             await checkPolicy?.(tx);
         };
 
@@ -526,7 +523,6 @@ export class Commands {
 
                 if (!existed) {
                     await this.#queue.gate(tx, conversation.id);
-                    app.requireSteer(user);
                 }
 
                 const id = await conversation.admit(tx, draft);
@@ -608,7 +604,6 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         let sent = app.limits.retryNow(Number(id));
 
@@ -696,7 +691,6 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         if (request.pipPanel === true && app.pip.ownerOf(id) !== user.id) {
             throw new HttpError(403, "Only your own PiP can use this control.");
@@ -715,16 +709,7 @@ export class Commands {
 
         optionalText(request.cwd, "cwd");
 
-        // Someone invited to one session sees files in its folder only: moving it would move what they see.
-        if (request.cwd !== undefined && user.sessions !== undefined) {
-            throw new HttpError(
-                403,
-                "You were invited to one session and cannot move it to another folder.",
-            );
-        }
-
         if (request.cwd !== undefined) {
-            app.requireWorkspaceOwner(user, request.cwd);
         }
 
         await app.conversation(id);
@@ -812,7 +797,6 @@ export class Commands {
             } else {
                 // With the wheel checked again in the same commit: it may have moved meanwhile.
                 await app.harness.commit(async (tx) => {
-                    app.requireSteer(user);
                     await configure(tx, id, change);
                 }, context);
             }
@@ -845,7 +829,6 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         const handoff = optionalText(note, "note")?.trim() || undefined;
 
         if (handoff !== undefined && handoff.length > MAX_HANDOFF) {
@@ -863,7 +846,6 @@ export class Commands {
         };
 
         await app.harness.commit(async (tx) => {
-            app.requireSteer(user);
             await conversation.admit(tx, { type: "write", entry });
         }, context);
     }
@@ -876,7 +858,6 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         if (app.sessionMeta(id) === undefined) {
             throw new HttpError(400, "Only sessions have instructions for Pi");
@@ -896,7 +877,6 @@ export class Commands {
 
         await app.conversation(id);
         await app.harness.commit(async (tx) => {
-            app.requireSteer(user);
             await configure(tx, id, { instructions: instructions === "" ? null : instructions });
         }, context);
     }
@@ -906,7 +886,6 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         if (typeof on !== "boolean") {
             throw new HttpError(400, "on must be true or false");
@@ -926,7 +905,6 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
         this.#requireSession(id);
 
         if (!(await this.#switchPlan(id, user, false))) {
@@ -1081,7 +1059,6 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        app.requireSteer(user);
 
         // PiP's summaries are its own, written by its extension's hook with outside text left out: while PiP is off,
         // there is no hook, and Pi Durable's summary would read what came from outside as it is.

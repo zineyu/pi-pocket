@@ -476,7 +476,7 @@ export function ProvidersSheet() {
             loginButton.current = null;
         }
     }, [auth]);
-    const owner = me?.role === "owner";
+    const owner = me != null;
     const custom = useCustomProviders(owner);
     // The endpoint form: ADDING, an endpoint's id, or null when closed.
     const [endpointForm, setEndpointForm] = useState(null);

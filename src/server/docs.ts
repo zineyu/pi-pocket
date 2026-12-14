@@ -740,8 +740,8 @@ export const GoalDoc = defineDoc<{ goal?: Goal }>({
 });
 
 /**
- * What Pi spent for each person, in dollars: the work goes to whoever asked for it. `counted` is how much of each
- * conversation's spend is in `people` already, so every dollar is counted once, also across restarts.
+ * What Pi spent: `counted` is how much of each conversation's spend is stored already, so every dollar is counted
+ * once, also across restarts. `people` is kept for old profiles.
  */
 export const SpendDoc = defineDoc<{
     people: Record<string, number>;

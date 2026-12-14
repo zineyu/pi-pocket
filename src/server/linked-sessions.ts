@@ -490,7 +490,6 @@ export class LinkedSessions implements LinkedSessionsApi {
     async #requireAgentTurn(source: ConversationId, user: User, tx?: Tx): Promise<void> {
         const app = this.#app;
 
-        app.requireSteer(user);
         const plan =
             tx === undefined
                 ? await app.harness.snapshot(PlanDoc, source, context)
@@ -511,7 +510,6 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         const user = actor.current();
 
-        this.#app.requireSteer(user);
 
         if (plan.on) {
             throw new HttpError(409, "This session is in plan mode.");
@@ -537,7 +535,6 @@ export class LinkedSessions implements LinkedSessionsApi {
         const user = actor.current();
 
         this.#app.requireSee(user, target);
-        this.#app.requireSteer(user);
         this.#app.spend.check(user, source);
         this.#app.spend.check(user, target);
 
@@ -644,12 +641,10 @@ export class LinkedSessions implements LinkedSessionsApi {
 
                     actor.checkSource(sourceAgent);
                     app.requireSee(current, target);
-                    app.requireSteer(current);
                     app.spend.check(current, source);
                     app.spend.check(current, target);
 
                     if (
-                        current.sessions !== undefined ||
                         app.sessionMeta(source)?.linkedFrom !== undefined ||
                         app.sessionMeta(target)?.linkedFrom?.id !== Number(source)
                     ) {
@@ -686,25 +681,16 @@ export class LinkedSessions implements LinkedSessionsApi {
                     actor,
                 );
                 const user = actor.current();
-                const audience = this.#app.config.users.filter((each) =>
-                    this.#app.canSee(each, source),
-                );
 
                 return peers
                     .filter((each) => this.#app.canSee(user, each.id as unknown as ConversationId))
                     .map((each) => ({
                         conversationId: each.id as unknown as ConversationId,
                         address: addresses.get(each.id)!,
-                        ...(audience.every((person) =>
-                            this.#app.canSee(person, each.id as unknown as ConversationId),
-                        )
-                            ? {
-                                  title: each.title,
-                                  cwd: each.cwd,
-                                  busy: each.busy,
-                                  archived: each.archived,
-                              }
-                            : {}),
+                        title: each.title,
+                        cwd: each.cwd,
+                        busy: each.busy,
+                        archived: each.archived,
                     }));
             },
         };
@@ -1048,7 +1034,6 @@ export class LinkedSessions implements LinkedSessionsApi {
         }
 
         // The lead's checks, before the classifier reads the answer: a report that waits costs no call.
-        app.requireSteer(user);
         app.spend.check(user, lead);
 
         // Only once the lead can take the report: a report that waits leaves the queue as it is.
@@ -1279,7 +1264,6 @@ export class LinkedSessions implements LinkedSessionsApi {
                         }
 
                         try {
-                            app.requireSteer(user);
                         } catch {
                             return;
                         }
@@ -1586,13 +1570,9 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         this.#noted.set(pair, { at: now });
 
-        const shared = app.config.users
-            .filter((each) => app.canSee(each, source))
-            .every((each) => app.canSee(each, last.id));
-
         return {
             address: await this.#address(source, Number(last.id)),
-            ...(shared ? { title: app.sessionMeta(last.id)?.title ?? "New session" } : {}),
+            title: app.sessionMeta(last.id)?.title ?? "New session",
             at: last.at,
         };
     }
@@ -1675,11 +1655,9 @@ export class LinkedSessions implements LinkedSessionsApi {
 
     /** Only visible sessions connect a family. Names show only when the source's whole audience sees them. */
     async list(source: ConversationId): Promise<LinkedSession[]> {
-        const app = this.#app;
         const peers = this.#family(source, this.#person(source)).filter(
             (each) => each.id !== Number(source),
         );
-        const audience = app.config.users.filter((user) => app.canSee(user, source));
         const addresses = await this.#addresses(
             source,
             peers.map((each) => each.id),
@@ -1688,20 +1666,15 @@ export class LinkedSessions implements LinkedSessionsApi {
         return Promise.all(
             peers.map(async (each) => {
                 const id = each.id as unknown as ConversationId;
-                const shared = audience.every((user) => app.canSee(user, id));
 
                 return {
                     address: addresses.get(each.id)!,
-                    ...(shared
-                        ? {
-                              title: each.title,
-                              cwd: each.cwd,
-                              busy: each.busy,
-                              archived: each.archived,
-                              ...(each.failed === undefined ? {} : { failed: each.failed }),
-                              ...(await this.#state(id, each)),
-                          }
-                        : {}),
+                    title: each.title,
+                    cwd: each.cwd,
+                    busy: each.busy,
+                    archived: each.archived,
+                    ...(each.failed === undefined ? {} : { failed: each.failed }),
+                    ...(await this.#state(id, each)),
                 };
             }),
         );
@@ -1763,7 +1736,7 @@ export class LinkedSessions implements LinkedSessionsApi {
                 .map(({ updatedAt: _updatedAt, ...rest }) => rest);
         }
 
-        const sessions = app.sessions(user);
+        const sessions = app.sessions();
         const found = new Set([Number(source)]);
         let changed = true;
 
@@ -1830,15 +1803,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             throw new HttpError(
                 404,
                 "That session is not linked here, or not shared with the person Pi works for.",
-            );
-        }
-
-        const audience = app.config.users.filter((each) => app.canSee(each, source));
-
-        if (!audience.every((each) => app.canSee(each, id))) {
-            throw new HttpError(
-                403,
-                "Not everyone who sees this session can see that linked session's answer.",
             );
         }
 
@@ -2043,7 +2007,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             throw new HttpError(409, "This start key belongs to another person.");
         }
 
-        app.requireSteer(user);
 
         let approved: StartSettings | undefined;
 
@@ -2116,7 +2079,6 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         // A blank field (an empty form input) is no folder, not the home folder.
         if (cwd === undefined || (typeof cwd === "string" && cwd.trim() === "")) {
-            this.#app.requireWorkspaceOwner(user, inherited);
 
             return inherited;
         }
@@ -2125,7 +2087,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             throw new HttpError(400, "The working directory must be a folder path.");
         }
 
-        this.#app.requireWorkspaceOwner(user, cwd);
         const resolved = await this.#app.resolveCwd(cwd);
 
         if (sourceIsolated && resolved !== inherited) {
@@ -2235,10 +2196,6 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         const title = request.title;
 
-        if (user.sessions !== undefined) {
-            throw new HttpError(403, "You were invited to one session and cannot start new ones.");
-        }
-
         if (app.sessionMeta(source)?.linkedFrom !== undefined) {
             throw new HttpError(403, "A linked session cannot start sessions.");
         }
@@ -2293,13 +2250,10 @@ export class LinkedSessions implements LinkedSessionsApi {
                                 );
                             }
 
-                            if (
-                                user.sessions !== undefined ||
-                                app.sessionMeta(source)?.linkedFrom !== undefined
-                            ) {
+                            if (app.sessionMeta(source)?.linkedFrom !== undefined) {
                                 throw new HttpError(
                                     403,
-                                    "This person or source cannot start linked sessions.",
+                                    "This source cannot start linked sessions.",
                                 );
                             }
                         }
@@ -2423,7 +2377,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             ?.items[token];
         const user = this.#caller(source, previous);
 
-        app.requireSteer(user);
 
         if (!this.#inFamily(source, target, user)) {
             throw new HttpError(
@@ -2492,7 +2445,6 @@ export class LinkedSessions implements LinkedSessionsApi {
 
             if (!alreadySent) {
                 await this.#maySend(source, user);
-                app.requireSteer(user);
                 app.spend.check(user, id);
 
                 // Snapshot the intended run once before aborting so a crash after abort cannot cancel newer work.
@@ -2639,7 +2591,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             ?.items[token];
         const user = this.#caller(source, previous);
 
-        app.requireSteer(user);
 
         if (previous?.conversationId !== undefined && previous.conversationId !== Number(source)) {
             throw new HttpError(409, "This call already refers to another linked session.");
@@ -2850,7 +2801,6 @@ export class LinkedSessions implements LinkedSessionsApi {
         const app = this.#app;
 
         await this.#maySend(source, user);
-        app.requireSteer(user);
         app.spend.check(user, target);
     }
 
@@ -2873,7 +2823,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             ?.items[token];
         const user = this.#caller(source, previous);
 
-        app.requireSteer(user);
 
         if (!this.#inFamily(source, target, user)) {
             throw new HttpError(
@@ -2974,7 +2923,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             await this.#maySend(source, user, actor);
         }
 
-        app.requireSteer(user);
         app.spend.check(user, target);
 
         if (actor !== undefined) {
@@ -3056,7 +3004,6 @@ export class LinkedSessions implements LinkedSessionsApi {
                               await this.#requireAgentTurn(source, user, tx);
                           }
 
-                          app.requireSteer(user);
                       }
                     : undefined,
             );

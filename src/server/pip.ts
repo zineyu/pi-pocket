@@ -256,9 +256,9 @@ export class Pip {
 
     // ─── Whose PiP ──────────────────────────────────────────────────────────
 
-    /** Whether this person may have a PiP: the owner, while its extension is on. */
-    available(user: User): boolean {
-        return user.role === "owner" && this.#app.loader.extensionNames().includes(PIP_EXTENSION);
+    /** Whether the owner may have a PiP: while its extension is on. */
+    available(_user?: User): boolean {
+        return this.#app.loader.extensionNames().includes(PIP_EXTENSION);
     }
 
     /** The conversation of this person's PiP, once they have one. */
@@ -279,13 +279,9 @@ export class Pip {
     async stopAll(): Promise<void> {
         const app = this.#app;
 
-        for (const user of app.config.users) {
-            const id = this.idOf(user.id);
+        const id = this.idOf(app.config.owner.id);
 
-            if (id === undefined) {
-                continue;
-            }
-
+        if (id !== undefined) {
             try {
                 await (await app.conversation(id)).abort(context);
 
@@ -332,10 +328,6 @@ export class Pip {
 
     /** This person's PiP, made the first time they open it. Its agent is set to what PiP runs with each time. */
     async ensure(user: User): Promise<ConversationId> {
-        if (user.role !== "owner") {
-            throw new HttpError(403, "PiP is the owner's for now.");
-        }
-
         if (!this.available(user)) {
             throw new HttpError(409, "PiP is turned off in Extensions.");
         }
@@ -896,9 +888,8 @@ export class Pip {
         filter: { query?: string; state?: string; archived?: boolean; limit?: number } = {},
     ): { sessions: PipSession[]; more: number; folders: string[] } {
         const app = this.#app;
-        const user = this.#person(pipId);
         const words = (filter.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-        const all = app.sessions(user).map((session): PipSession => {
+        const all = app.sessions().map((session): PipSession => {
             const counts = session.subagents;
 
             return {
@@ -1475,7 +1466,6 @@ export class Pip {
         const user = this.#person(pipId);
         const id = this.#session(pipId, user, sessionId);
 
-        app.requireSteer(user);
 
         // A replayed call finds the schedule it made; a new one is for a session PiP looked at, naming no model nobody
         // chose.
@@ -1510,7 +1500,6 @@ export class Pip {
         const user = this.#person(pipId);
         const id = this.#session(pipId, user, sessionId);
 
-        app.requireSteer(user);
         this.#requireLooked(pipId, sessionId, "cancel schedules in");
 
         return app.schedules.cancel(id, scheduleId);

@@ -292,10 +292,6 @@ export class AssistantTurns {
 
     /** The PiP conversation a turn of this person must be in; 403 and 404 as the routes answer. */
     #pipOf(user: User): ConversationId {
-        if (user.role !== "owner") {
-            throw new HttpError(403, "PiP is the owner's for now.");
-        }
-
         const id = this.#app.pip.idOf(user.id);
 
         if (id === undefined) {

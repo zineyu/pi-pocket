@@ -1146,7 +1146,7 @@ function Composer({ id, busy, board = false, children }) {
             ${children}
             ${
                 id !== undefined &&
-                store.state.me?.role === "owner" &&
+                store.state.me != null &&
                 memoryAvailable(id) &&
                 html`<${PendingMemories} id=${id} before=${board ? undefined : closePip} />`
             }
@@ -1334,7 +1334,7 @@ export function PipBoardBox({ children }) {
         agent?.reasoning && agent.thinkingLevel && agent.thinkingLevel !== "off"
             ? agent.thinkingLevel
             : "";
-    const canChangeModel = ready && me?.role !== "viewer" && !busy && !compacting;
+    const canChangeModel = ready && !busy && !compacting;
 
     return html`<footer class="composer-wrap pip-board-box" data-part="composer">
         <div class="pip-waiting"><${Waiting} id=${id} view=${view} busy=${busy} /></div>

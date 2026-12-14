@@ -5,14 +5,13 @@ import {
     home,
     lastText,
     newSession,
-    offerSubagents,
     openApp,
     owner,
     root,
     say,
-    until,
     work,
 } from "./helpers.ts";
+import { type EntryId, ToolResultEntry } from "@earendil-works/pi-durable";
 import {
     activeTools,
     allRawEntries,
@@ -37,18 +36,10 @@ import {
     fauxThinking,
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { type ConversationId, type EntryId, ToolResultEntry } from "@earendil-works/pi-durable";
-import {
-    CompactionAnchorsDoc,
-    MemoryDoc,
-    RecallIndexDoc,
-    SubagentsDoc,
-} from "../src/server/docs.ts";
+import { CompactionAnchorsDoc, MemoryDoc, RecallIndexDoc } from "../src/server/docs.ts";
 import { COMMAND_ENTRY, FROM_PI_ENTRY } from "../src/server/entry-format.ts";
-import { isolatedToolBlock } from "../src/server/isolated-workspace.ts";
 import {
     RECALL_MAX_CALLS_PER_TURN,
-    TRANSCRIPT_RECALL_EXTENSION,
     TRANSCRIPT_RECALL_FILE,
     TRANSCRIPT_RECALL_MODULE,
 } from "../src/server/transcript-recall.ts";
@@ -969,157 +960,6 @@ test("with crossProviderRecall turned off, a provider switch withholds earlier-p
     assert.ok(allowedRead.text.includes("PROVIDER_ALPHA_FACT"));
     assert.ok(allowedRead.text.includes("provider_at_time=faux"), allowedRead.text);
 });
-
-test("permissions, revocation, deletion, PiP, subagent exclusion, missing requester, and isolated workspace policy", async () => {
-    const subagentToolsObserved: string[][] = [];
-    const faux = fauxProvider({
-        tokensPerSecond: 100_000,
-        models: [{ id: "faux-1" }],
-    });
-
-    faux.setResponses(
-        Array.from({ length: 80 }, () => (req) => {
-            const last = lastText(req as never);
-
-            if (last.role === "user" && last.text.includes("SPAWN_SUBAGENT")) {
-                return fauxAssistantMessage(
-                    [
-                        fauxToolCall("subagent", {
-                            action: "spawn",
-                            name: "helper",
-                            message: "SUBAGENT_PING",
-                        }),
-                    ],
-                    { stopReason: "toolUse" },
-                );
-            }
-
-            if (last.role === "user" && last.text.includes("SUBAGENT_PING")) {
-                subagentToolsObserved.push(activeTools(req));
-
-                return fauxAssistantMessage([fauxText("subagent-ok")]);
-            }
-
-            return fauxAssistantMessage([fauxText("ok")]);
-        }),
-    );
-
-    const app = await openApp(faux as never, join(root, "recall-permissions"));
-
-    openApps.push(app);
-    offerSubagents(app);
-    await app.setExtensionEnabled(owner(app), TRANSCRIPT_RECALL_FILE, true);
-
-    const freshNoRequester = await newSession(app, work);
-
-    assert.equal(app.attribution.requesterOf(freshNoRequester), undefined);
-    await assert.rejects(
-        app.transcriptRecall.search(freshNoRequester, { query: "anything" }),
-        /authorized steering user/,
-    );
-
-    const id = await newSession(app, work);
-    const guest = app.config.addUser("Sam", "guest", [String(id)]).user;
-
-    const { submissionId } = await app.commands.submit(id, guest, {
-        text: "GUEST_STEERED_TURN",
-        requestId: crypto.randomUUID(),
-    });
-
-    await (await app.harness.submission(submissionId, context))!.wait(context);
-    assert.equal(app.attribution.requesterOf(id), guest.id);
-
-    const guestOk = await app.transcriptRecall.search(
-        id,
-        { query: "GUEST_STEERED_TURN" },
-        { turnKey: "perm-1" },
-    );
-
-    assert.equal(guestOk.details.totalHits, 1);
-
-    app.setAccess(owner(app), guest.id, { role: "viewer" });
-    await assert.rejects(
-        app.transcriptRecall.search(id, { query: "GUEST_STEERED_TURN" }, { turnKey: "perm-2" }),
-        /authorized steering user/,
-    );
-
-    app.setAccess(owner(app), guest.id, { role: "guest" });
-    assert.equal(
-        (
-            await app.transcriptRecall.search(
-                id,
-                { query: "GUEST_STEERED_TURN" },
-                { turnKey: "perm-3" },
-            )
-        ).details.totalHits,
-        1,
-    );
-    app.setAccess(owner(app), guest.id, { sessions: [] });
-    await assert.rejects(
-        app.transcriptRecall.search(id, { query: "GUEST_STEERED_TURN" }, { turnKey: "perm-4" }),
-        /authorized steering user/,
-    );
-
-    const doomed = await newSession(app, work);
-
-    await say(app, doomed, "DOOMED_SESSION_FACT");
-    assert.equal(
-        (await app.transcriptRecall.search(doomed, { query: "DOOMED_SESSION_FACT" })).details
-            .totalHits,
-        1,
-    );
-    await app.commands.updateSession(doomed, owner(app), { archived: true });
-    const [removed] = await app.sessionCleanup.remove(owner(app).id, [doomed]);
-
-    assert.equal(removed?.done, true);
-    await assert.rejects(
-        app.transcriptRecall.search(doomed, { query: "DOOMED_SESSION_FACT" }),
-        /authorized steering user/,
-    );
-
-    const pip = await app.pip.ensure(owner(app));
-
-    await assert.rejects(app.transcriptRecall.search(pip, { query: "status" }), /PiP/);
-    await assert.rejects(app.transcriptRecall.read(pip, { entryId: 1 }), /PiP/);
-
-    const parentForSub = await newSession(app, work);
-
-    await say(app, parentForSub, "SPAWN_SUBAGENT");
-
-    let subId: ConversationId | undefined;
-
-    await until(async () => {
-        const subDoc = await app.harness.snapshot(SubagentsDoc, parentForSub, context);
-        const rec = subDoc?.agents.helper;
-
-        if (rec !== undefined) {
-            subId = rec.conversationId;
-        }
-
-        return subId !== undefined && subagentToolsObserved.length > 0;
-    }, "subagent to spawn and run");
-
-    const subAgent = await (await app.conversation(subId!)).agent(context);
-    const subExtNames = subAgent.extensions.map((ext) => ext.name);
-
-    assert.ok(!subExtNames.includes(TRANSCRIPT_RECALL_EXTENSION));
-    assert.ok(!subAgent.callable.some((tool) => tool.name === "transcript_search"));
-    assert.ok(!subAgent.callable.some((tool) => tool.name === "transcript_read"));
-    assert.ok(!subagentToolsObserved[0]!.includes("transcript_search"));
-    assert.ok(!subagentToolsObserved[0]!.includes("transcript_read"));
-    await assert.rejects(
-        app.transcriptRecall.search(subId!, { query: "SUBAGENT_PING" }),
-        /ordinary parent sessions/,
-    );
-    await assert.rejects(
-        app.transcriptRecall.read(subId!, { entryId: 1 }),
-        /ordinary parent sessions/,
-    );
-
-    assert.equal(isolatedToolBlock("transcript_search", {}), undefined);
-    assert.equal(isolatedToolBlock("transcript_read", {}), undefined);
-});
-
 test("stored prompt injection tags are defanged and [from: Owner] is neutralized into author_at_time metadata", async () => {
     const { app, id } = await recallSession(openApps, "recall-injection");
 

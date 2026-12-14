@@ -181,7 +181,7 @@ export function ModePick({ mode, onPick }) {
  * them, each with Edit (its sender's) and a × to withdraw it.
  */
 export function HeldBar({ blocked, onEdit }) {
-    const { view, me, users } = store.state;
+    const { view, me } = store.state;
     const held = view.held ?? [];
     const [open, setOpen] = useState(false);
 
@@ -191,11 +191,7 @@ export function HeldBar({ blocked, onEdit }) {
 
     const steer = canSteer();
     const heldBy = (item) =>
-        item.by === undefined
-            ? ""
-            : item.by === me?.id
-              ? " · you"
-              : ` · ${users.find((user) => user.id === item.by)?.name ?? "someone"}`;
+        item.by === undefined ? "" : item.by === me?.id ? " · you" : " · someone";
 
     return html`<div class="held-bar" data-part="held">
         <span class="grow">

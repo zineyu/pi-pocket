@@ -14,7 +14,6 @@ import type {
 import type { Browsers } from "./browser.ts";
 import type { ClassifyRequest } from "./classify.ts";
 import type { Gallery } from "./gallery.ts";
-import type { Role, User } from "./config.ts";
 import type { Goals } from "./goals.ts";
 import type { LancetGuard } from "./lancet.ts";
 import type { Memory } from "./memory.ts";
@@ -40,6 +39,9 @@ import type { SurfaceComponentSpec } from "./surfaces/components.ts";
 import type { SurfacesRelayApi } from "./surfaces/relay.ts";
 
 export type { SettingField, SettingValue } from "./extension-settings.ts";
+
+/** Public extension API shape for a person's role: the app has one owner, so the value is always "owner". */
+export type Role = "owner" | "guest" | "viewer";
 
 export type { AppEventName, AppEvents } from "./app-events.ts";
 
@@ -597,7 +599,7 @@ export type CommandResult =
 
 /** Who ran a command and where, with the durable task that runs it: read and change documents through it. */
 export interface CommandContext {
-    readonly user: Readonly<Pick<User, "id" | "name" | "role">>;
+    readonly user: Readonly<{ id: string; name: string; role: Role }>;
     readonly conversationId: ConversationId;
     readonly cwd: string;
     readonly signal: AbortSignal;

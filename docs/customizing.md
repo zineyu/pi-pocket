@@ -7,7 +7,7 @@ Most changes that people ask for need no code: "always use pnpm", "review the wa
 Use Menu → **Instructions for Pi**, or `/instructions use pnpm, not npm`.
 
 - Pi gets the instructions with each message in that session, after the rest of the system prompt.
-- All the people in the session see them.
+- You see them in every session.
 - Pi Pocket stores them with the session, so they stay after restarts. A fork starts with its parent's instructions.
 
 Use them for rules that belong to one piece of work. A tool cannot set them: tell the person what to put there.
@@ -136,7 +136,7 @@ These are in the app, not in files. Tell the person where they are. Do not chang
 - **Scheduled messages** (`/schedule in 2h check the deploy`): a message to Pi later, or again and again. Pi has a `schedule` tool for its own messages.
 - **Background tasks**: Pi's `background` tool runs a command without waiting for it (a dev server, a long test run), reads its output later, and stops it; Pi gets a message when it ends. Menu → Extensions → Background tasks sets how many may run at once in a session.
 - **Extensions** (Menu → Extensions, for the owner): turn on or off the browser, subagents, codemode, Lancet Guard, a drop-in, and the rest, for all sessions.
-- **Lancet Guard and approvals** (Menu → Extensions): when the guard is on, risky commands wait for a person to allow them. "Approvals need someone else" makes that person another than the one who asked.
+- **Lancet Guard and approvals** (Menu → Extensions): when the guard is on, risky commands wait for you to allow them.
 
 See [features.md](features.md) for each of them.
 

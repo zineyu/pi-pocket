@@ -348,7 +348,7 @@ const REMOVE_WORDS =
 
 export default function setup(pocket) {
     const { html, useEffect, useState } = pocket;
-    const owner = pocket.me()?.role === "owner";
+    const owner = pocket.me() != null;
     /** The dictations listening now: a new version of the module stops them. */
     const active = new Set();
     let status = null;

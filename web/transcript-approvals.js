@@ -231,18 +231,15 @@ function initialAnswers(approval) {
 
 /** Sent only by that person, and declined by anyone who can steer. Only the `ask` tool passes what is typed on to Pi. */
 function AskCard({ approval, fresh }) {
-    const { me, users } = store.state;
+    const { me } = store.state;
     const form = approval.form;
-    const owner = users?.find?.((each) => each.role === "owner")?.id;
-    const mine = me != null && (approval.requestedBy ?? owner) === me.id;
+    const mine = me != null && (approval.requestedBy ?? me.id) === me.id;
     // A device copy can draw before /api/me unlocks this person's drafts. Only an untouched
     // card stays null: even clearing a field by hand counts as a newer edit.
     const [draft, setValues] = useState(() => (mine ? initialAnswers(approval) : null));
     const values = draft ?? emptyAnswers(form);
     const [busy, setBusy] = useState(false);
-    const who =
-        users?.find?.((each) => each.id === approval.requestedBy)?.name ??
-        "the person Pi works for";
+    const who = mine ? me.name : "the person Pi works for";
     const typed = Object.fromEntries(
         form.fields.map((field) => [
             field.name,
@@ -440,7 +437,7 @@ export function ApprovalCard({ approval }) {
         return html`<${AskCard} key=${key} approval=${approval} fresh=${fresh} />`;
     }
 
-    const { me, server } = store.state;
+    const { me } = store.state;
     const [busy, setBusy] = useState(false);
 
     const answer = (allow) => {
@@ -448,11 +445,7 @@ export function ApprovalCard({ approval }) {
         attempt(() => actions.approve(approval.id, allow)).finally(() => setBusy(false));
     };
 
-    // With approvals that need someone else, a guest cannot allow a call their own message led to (the server checks too).
-    const ownCall =
-        server?.approvalRule === "others" &&
-        me?.role !== "owner" &&
-        approval.requestedBy === me?.id;
+    const ownCall = false;
 
     return html`<div class=${`approval ${fresh ? "arriving" : ""}`} data-part="approval">
         <div class="approval-head">

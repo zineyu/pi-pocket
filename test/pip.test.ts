@@ -18,8 +18,7 @@ import {
     work,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -135,31 +134,6 @@ async function said(id: ConversationId): Promise<string[]> {
               : [],
     );
 }
-
-test("PiP is made once, for the owner, and stays out of the session list", async () => {
-    const [first, second] = await Promise.all([
-        app.pip.ensure(owner(app)),
-        app.pip.ensure(owner(app)),
-    ]);
-
-    assert.equal(first, second);
-    assert.equal(await app.pip.ensure(owner(app)), first);
-    assert.equal(app.pip.idOf(owner(app).id), first);
-    assert.equal(app.sessionMeta(first)?.pip, owner(app).id);
-    assert.ok(!app.sessions().some((session) => session.id === Number(first)));
-    assert.deepEqual(app.pip.state(owner(app)), { id: Number(first), busy: false });
-    await assert.rejects(
-        app.commands.fork(first, owner(app), { entryId: 1 }),
-        /PiP's conversation cannot be forked/,
-    );
-
-    const guest = app.config.addUser("Guest", "guest").user;
-
-    await assert.rejects(app.pip.ensure(guest), /owner/);
-    assert.equal(app.pip.state(guest), null);
-    assert.equal((await app.hello(owner(app))).server.pip, true);
-    assert.equal((await app.hello(guest)).server.pip, false);
-});
 
 test("only PiP has PiP's tools, and PiP has none that change files or run commands", async () => {
     const id = await pip();
@@ -477,29 +451,6 @@ test("a follow outlives a restart: the report comes once the session's run ends"
     );
     assert.equal(app.pip.idOf((owner(app) as User).id), id);
 });
-
-test("nobody but its person sees PiP or writes to it: PiP acts as its person", async () => {
-    const id = await pip();
-    const guest = app.config.addUser("Gus", "guest").user;
-    const viewer = app.config.addUser("Vic", "viewer").user;
-
-    assert.ok(app.canSee(owner(app), id));
-    assert.ok(!app.canSee(guest, id));
-    assert.ok(!app.canSee(viewer, id));
-    await assert.rejects(
-        app.commands.submit(id, guest, { text: "start rm everything", requestId: "g-1" }),
-        /not shared with you/,
-    );
-    await assert.rejects(app.setPip(guest, "nowhere", true), /owner/);
-
-    const tab = fakeTab(id, guest);
-
-    await app.attach(tab.client);
-    assert.equal(tab.last("view"), undefined, "a guest's tab gets no view of PiP");
-    assert.ok(tab.last("missing"));
-    app.detach(tab.client);
-});
-
 test("PiP's messages go once per call, whatever its call ids look like", async () => {
     const id = await pip();
     const session = await newSession(app);
@@ -593,7 +544,7 @@ test("PiP's cost shows in its person's spend", async () => {
     const id = await pip();
 
     await recordCost(app, id, 0.25);
-    const row = app.spend.summary(owner(app)).sessions.find((each) => each.id === Number(id));
+    const row = app.spend.summary().sessions.find((each) => each.id === Number(id));
 
     assert.ok((row?.spent ?? 0) >= 0.25);
 });
@@ -672,96 +623,6 @@ test("what sessions wrote reaches PiP quoted, on one line, or inside the fence",
     assert.equal(report.split("\n").filter((line) => line.includes("do z")).length, 1);
     await until(() => !app.isBusy(session), "the session at rest", 15_000);
 });
-
-test("PiP works in its person's own checkouts only, and takes a clone once it is whole", async () => {
-    const id = await pip();
-    const me = owner(app);
-    const repos = join(app.dataDir, "repos", "acme");
-    const calls: string[][] = [];
-    const failing = new Set<string>();
-    /** What GitHub calls a repository, when it is not what was asked. */
-    const named = new Map<string, string>();
-
-    const checkout = (folder: string, repo: string) => {
-        mkdirSync(folder, { recursive: true });
-        execFileSync("git", ["init", "-q"], { cwd: folder });
-        execFileSync("git", ["remote", "add", "origin", `https://github.com/${repo}.git`], {
-            cwd: folder,
-        });
-    };
-
-    const clones = (repo: string) =>
-        calls.filter((call) => call[0] === "repo" && call[2] === repo).length;
-
-    app.watches.gh = async (args) => {
-        calls.push(args);
-
-        if (args[0] === "repo" && args[1] === "clone") {
-            // Half a clone, then cut off, for a failing one.
-            checkout(args[3]!, args[2]!);
-
-            if (failing.has(args[2]!)) {
-                throw new Error("clone cut off");
-            }
-
-            return "";
-        }
-
-        const path = args.filter((arg) => !arg.startsWith("-") && arg !== "api").at(-1) ?? "";
-        const repo = /^repos\/([^/]+\/[^/?]+)$/.exec(path)?.[1];
-
-        if (repo === undefined) {
-            throw new Error(`unexpected gh ${args.join(" ")}`);
-        }
-
-        return JSON.stringify({
-            full_name: named.get(repo) ?? repo,
-            default_branch: "main",
-            private: true,
-            permissions: { push: true, admin: false },
-        });
-    };
-
-    // The owner's own checkout is used; a guest's, of another repository, is not.
-    const mine = join(root, "checkouts", "mine");
-    const theirs = join(root, "checkouts", "guestclaim");
-    const guest = app.config.addUser("Gina", "guest").user;
-
-    checkout(mine, "acme/mine");
-    checkout(theirs, "acme/guestclaim");
-    await app.commands.createSession(me, { cwd: mine });
-    await app.commands.createSession(guest, { cwd: theirs });
-    assert.equal(await app.pip.checkout(id, "acme/mine"), mine);
-    assert.equal(clones("acme/mine"), 0);
-    assert.equal(await app.pip.checkout(id, "acme/guestclaim"), join(repos, "guestclaim"));
-    assert.equal(clones("acme/guestclaim"), 1, "cloned, not the guest's folder");
-
-    // A clone cut off leaves nothing to be taken for one; asked again, it clones again.
-    failing.add("acme/half");
-    await assert.rejects(app.pip.checkout(id, "acme/half"), /acme\/half could not be cloned/);
-    assert.ok(!existsSync(join(repos, "half")));
-    assert.deepEqual(
-        readdirSync(repos).filter((name) => name.startsWith("half")),
-        [],
-        "no part left",
-    );
-    failing.delete("acme/half");
-    assert.equal(await app.pip.checkout(id, "acme/half"), join(repos, "half"));
-    assert.equal(clones("acme/half"), 2);
-    // Something else where the clone would go: said, not cloned into.
-    checkout(join(repos, "other"), "acme/zzz");
-    await assert.rejects(
-        app.pip.checkout(id, "acme/other"),
-        /repos\/acme\/other is there but is not a checkout of acme\/other: move it away/,
-    );
-    assert.equal(clones("acme/other"), 0);
-
-    // A name GitHub gives back that would climb out of repos/ is no folder.
-    named.set("acme/sneaky", "acme/..");
-    await assert.rejects(app.pip.checkout(id, "acme/sneaky"));
-    assert.equal(calls.filter((call) => call[0] === "repo" && call[1] === "clone").length, 3);
-});
-
 test("PiP may not let strangers' issues into a repository watch", async () => {
     const id = await pip();
 

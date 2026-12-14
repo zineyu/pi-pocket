@@ -522,7 +522,7 @@ const REMOVE_WORDS =
 
 export default function setup(pocket) {
     const { html, useEffect, useState } = pocket;
-    const owner = pocket.me()?.role === "owner";
+    const owner = pocket.me() != null;
     /** Active playback stop callbacks: a reload or disable stops them at once. */
     const active = new Set();
     /** Single shared AudioContext, unlocked inside user gestures and reused across replies. */

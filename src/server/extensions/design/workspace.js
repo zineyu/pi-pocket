@@ -526,7 +526,7 @@ export function createWorkspace(env) {
         );
         const system = useLazy("system", s.view === "system");
         const me = appState.me;
-        const canEdit = me?.role !== undefined && me.role !== "viewer";
+        const canEdit = me != null;
         const canShare = canEdit && me?.sessions === undefined;
         const seen = useRef(null);
         const seenFor = useRef(null);

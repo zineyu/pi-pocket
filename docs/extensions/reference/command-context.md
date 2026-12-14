@@ -66,7 +66,7 @@ readonly user: Person;
 
 Since 0.14.0 · Stable
 
-The person who ran the command, as `{ id, name, role }`.
+The owner who ran the command, as `{ id, name, role }`; `role` is always `"owner"`.
 
 ### `conversationId`
 

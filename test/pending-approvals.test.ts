@@ -219,78 +219,6 @@ test("supersession and cancellation resolve waits without granting permission", 
     assert.deepEqual(api.list(id), []);
     off();
 });
-
-test("the requester and whole source audience must see a wait; PiP is excluded", async () => {
-    const api = await approvalApi();
-    const shared = await source();
-    const privateSession = await source();
-    const guest = app.config.addUser("Limited", "guest", [String(shared)]).user;
-    const pip = await app.pip.ensure(owner(app));
-    const seen: string[] = [];
-    const off = api.on(shared, "created", (value) => seen.push(value.id));
-    const visible = ask(shared);
-    const hidden = ask(privateSession);
-    const privatePip = ask(pip);
-
-    try {
-        await tick();
-        assert.deepEqual(
-            api.list(shared).map((value) => value.id),
-            [visible.request.id],
-        );
-        assert.deepEqual(seen, [visible.request.id]);
-        app.config.updateUser(guest.id, { sessions: [String(shared), String(privateSession)] });
-        assert.deepEqual(
-            api
-                .list(shared)
-                .map((value) => value.id)
-                .sort(),
-            [visible.request.id, hidden.request.id].sort(),
-        );
-        assert.throws(() => api.list(pip), { status: 403 });
-        assert.throws(() => api.list(999999 as ConversationId), { status: 403 });
-        const unknownRequester = await newSession(app);
-
-        assert.throws(() => api.list(unknownRequester), { status: 403 });
-
-        // A subscription's person is re-read, not a stale User object retained before access was removed.
-        const limitedSource = await source();
-
-        app.config.updateUser(guest.id, {
-            sessions: [String(shared), String(privateSession), String(limitedSource)],
-        });
-        const { submissionId } = await app.commands.submit(
-            limitedSource,
-            app.config.userById(guest.id)!,
-            {
-                text: "hello as the requester",
-                requestId: crypto.randomUUID(),
-            },
-        );
-
-        await (await app.harness.submission(submissionId, context))!.wait(context);
-        const revoked: string[] = [];
-        const stop = api.on(limitedSource, "created", (value) => revoked.push(value.id));
-        const queued = ask(privateSession);
-
-        app.config.updateUser(guest.id, { sessions: [String(shared), String(privateSession)] });
-        await tick();
-        assert.deepEqual(revoked, []);
-        assert.throws(() => api.list(limitedSource), { status: 404 });
-        stop();
-        app.approvals.answer(queued.request.id, { allow: false, by: "cleanup" });
-        await queued.answer;
-    } finally {
-        off();
-        app.config.removeUser(guest.id);
-
-        for (const wait of [visible, hidden, privatePip]) {
-            app.approvals.answer(wait.request.id, { allow: false, by: "cleanup" });
-            await wait.answer;
-        }
-    }
-});
-
 test("listeners are isolated from decisions and one another, and disposal stops queued delivery", async () => {
     const api = await approvalApi();
     const id = await source();
@@ -328,49 +256,6 @@ test("the public approval facade has no decision or mutation methods", async () 
     assert.equal(Object.isFrozen(api), true);
     assert.equal("answer" in api || "approve" in api || "deny" in api || "request" in api, false);
 });
-
-test("a subagent's approval belongs to its top-level session and follows that session's audience", async () => {
-    const api = await approvalApi();
-    const id = await source();
-
-    await loadTools(app, id, "subagent", "bash");
-    await app.commands.submit(id, owner(app), {
-        text: "ask in a helper",
-        requestId: crypto.randomUUID(),
-    });
-    await until(
-        () => app.approvals.all().some((request) => app.rootOf(request.conversationId) === id),
-        "helper approval",
-    );
-    const wait = api.list(id).find((value) => value.session === id)!;
-
-    assert.ok(wait);
-    assert.notEqual(wait.conversationId, id);
-    assert.equal(wait.session, id);
-    const shared = await source();
-    const invited = app.config.addUser("Shared source only", "viewer", [String(shared)]).user;
-
-    try {
-        assert.equal(
-            api.list(shared).some((value) => value.id === wait.id),
-            false,
-        );
-        app.config.updateUser(invited.id, { sessions: [String(shared), String(id)] });
-        assert.equal(
-            api.list(shared).some((value) => value.id === wait.id),
-            true,
-        );
-    } finally {
-        app.config.removeUser(invited.id);
-        await app.answerApproval(wait.id, false, owner(app));
-        await until(
-            () => !app.busyConversations().includes(wait.conversationId),
-            "helper to stop waiting",
-        );
-        await until(() => !app.busyConversations().includes(id), "helper report");
-    }
-});
-
 test("a pending guard wait returns after a server restart with the same id and creation time", async () => {
     const initial = await approvalApi();
     const id = await source();

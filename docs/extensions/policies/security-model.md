@@ -5,14 +5,14 @@ This page collects, for authors, what [SECURITY.md](../../../SECURITY.md) and th
 ## Who is who
 
 - **The owner** runs Pi Pocket. The server runs as the owner's user on the machine.
-- **Guests** are people whom the owner invited with the role guest. A guest can steer, in every session or only in the sessions of the invite.
-- **Viewers** are people whom the owner invited with the role viewer. A viewer reads, reacts, and chats, in every session or only in the sessions of the invite. A viewer cannot make Pi do anything.
+- **Single owner.** The owner is the only account. Device invitations sign another device in as the owner.
+
 - **Pi** is the model. It does what people ask. It can also do what text from outside asks, if that text gets into its context (prompt injection).
 - **Other modules** run in the same server, with the same rights as yours.
 
-Owner, guest, and viewer are three separate roles. A person has one of them.
+The owner has full access.
 
-Anyone who can steer a session can make Pi call every tool that is on there. That includes guests who were invited to only that session.
+The owner can make Pi call every tool that is on in a session.
 
 ## S1. A drop-in runs with the owner's rights
 
@@ -31,7 +31,7 @@ A module's server part runs inside the server. It can read `config.json` (with t
 
 Sources: SECURITY.md, "Drop-in extensions"; [Browser modules](../browser-modules.md); [Who may use it](../routes.md#who-may-use-it); architecture.md, "Extensions' browser modules".
 
-A browser module runs in the app's own page, in the tab of each person whom its `access` lets in. It has that person's rights. In a guest's tab, it can do nothing that the guest cannot do. In the owner's tab, it can do all that the owner can do. The page's content security policy stops it from loading scripts and styles from other sites, and from requests to other sites. It does not stop all ways out: code in the page can send the page to another address, for example.
+A browser module runs in the app's own page, in the owner's tab. In the owner's tab, it can do all that the owner can do. The page's content security policy stops it from loading scripts and styles from other sites, and from requests to other sites. It does not stop all ways out: code in the page can send the page to another address, for example.
 
 - **S2.1. Use `pocket` and the module's own routes only.** Do not call the app's own API, and do not read or change the app's page.\
   _Reason:_ nothing stops a browser module from doing more, so this rule is the only limit. The app's API is internal, too.
@@ -49,8 +49,8 @@ Sources: [Routes](../routes.md); architecture.md, "A request".
 | `access`            | Who                                                 |
 | ------------------- | --------------------------------------------------- |
 | `"owner"` (default) | The owner                                           |
-| `"steer"`           | The owner, and guests who can steer every session   |
-| `"view"`            | The owner, guests, and viewers who see all sessions |
+| `"steer"`           | The owner                                           |
+| `"view"`            | The owner                                           |
 
 People who were invited to one session never reach a module's routes or its browser module. A module's public pages (`web.publicPage`, since 0.22.0) are the exception: anyone with one of its links reaches them, with no sign-in, and the token is the whole of the access ([Public pages](../public-pages.md)). Each route has its own `access`. To a person whom its `access` does not let in, a route is not there (404). Every call needs the `X-Pocket` header, a GET too, so a link or a form on another site cannot call a route.
 

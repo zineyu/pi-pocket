@@ -946,7 +946,7 @@ export function startTheme() {
 
         stop();
         checkDesktop({ animate: false });
-        reportIconsAs(state.me.role === "owner");
+        reportIconsAs(state.me != null);
     });
 }
 

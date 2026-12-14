@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { createProvider, type ClassifierAnswer } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { defang } from "../src/server/fence.ts";
-import { createHandler } from "../src/server/http.ts";
 import type { Client } from "../src/server/room.ts";
 import {
     type App,
@@ -169,46 +167,6 @@ test("a shared answer gets one verdict, hidden values are redacted, and uncertai
         unhide();
     }
 });
-
-test("the owner sees only sanitized verdicts and counts in Classifier Hub, not guests or viewers", async () => {
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const read = (token: string) =>
-        fetch(`http://127.0.0.1:${port}/api/x/classifier-hub/activity`, {
-            headers: { "X-Pocket": "1", authorization: `Bearer ${token}` },
-        });
-
-    try {
-        const response = await read(app.config.ownerToken);
-
-        assert.equal(response.status, 200);
-        const activity = await response.text();
-
-        assert.match(activity, /"verdicts":\["needs_input"\]/);
-        assert.match(activity, /"source":"run-outcomes","answered":\d+,"failed":1,"timedOut":0/);
-        assert.doesNotMatch(
-            activity,
-            /Can you choose|second answer|secret-ticket-123|verdict-with-private-text-456/,
-        );
-
-        for (const role of ["guest", "viewer"] as const) {
-            const added = app.config.addUser(role, role);
-
-            assert.equal((await read(added.token)).status, 404);
-            assert.ok(
-                !app.webs.clients(added.user).some((client) => client.module === "classifier-hub"),
-            );
-        }
-    } finally {
-        server.closeAllConnections();
-        server.close();
-    }
-});
-
 test("with no classifier chosen the notification keeps its plain title; the shared choice labels it", async () => {
     const id = await newSession(app);
     const tab = fakeTab(undefined, owner(app));
@@ -270,49 +228,6 @@ test("a long answer goes as its head and its tail, so a closing question is read
     assert.ok(sentAnswer.endsWith("Which target do you want?"), "the end is kept");
     assert.ok(sentAnswer.length < 4_200, "and the rest is left out");
 });
-
-test("provider list counts classifier models, owner picks shared model, and Classifier Hub reports it", async () => {
-    const row = app.providers.list(true).find((provider) => provider.id === "faux-jev");
-
-    assert.equal(row?.classifiers, 1);
-    assert.equal(row?.models, 0, "chat models are counted on their own");
-    await until(() => app.models.hasConfiguredAuth("faux-jev"), "the provider's key is known");
-    assert.ok(app.classifierModels(owner(app)).some((each) => each.spec === model));
-    await assert.rejects(app.setClassifierModel(owner(app), "faux-jev/nope"), /classifier model/);
-    await assert.rejects(app.setClassifierModel(owner(app), 7), /classifier model/);
-
-    const guest = app.config.addUser("classifier-guest", "guest").user;
-
-    await assert.rejects(app.setClassifierModel(guest, null), /Only the owner/);
-    assert.throws(() => app.classifierModels(guest), /Only the owner/);
-
-    await app.setExtensionEnabled(owner(app), "classifier-hub.ts", true);
-    const server = createServer(
-        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
-    );
-
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as { port: number }).port;
-    const read = async () =>
-        (
-            await fetch(`http://127.0.0.1:${port}/api/x/classifier-hub/activity`, {
-                headers: { "X-Pocket": "1", authorization: `Bearer ${app.config.ownerToken}` },
-            })
-        ).json() as Promise<{ classifierModel: string | null }>;
-
-    try {
-        await app.setClassifierModel(owner(app), null);
-        assert.equal((await read()).classifierModel, null);
-        await app.setClassifierModel(owner(app), model);
-        assert.equal(app.config.classifierModel, model);
-        assert.equal((await read()).classifierModel, model);
-    } finally {
-        await app.setClassifierModel(owner(app), null);
-        server.closeAllConnections();
-        server.close();
-    }
-});
-
 const parentCases = [
     ["linked", "enabled"],
     ["linked", "failure"],

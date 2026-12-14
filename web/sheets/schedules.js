@@ -779,7 +779,7 @@ function ScheduleRow({ schedule, now, setBy, steer, onEdit }) {
 
 /** Messages that go to Pi later or on repeat: what is coming, an editor to set one up or change one, and quick add. */
 export function SchedulesSheet() {
-    const { view, users, me } = store.state;
+    const { view, me } = store.state;
     const schedules = view.schedules ?? [];
     const [quickText, setQuickText] = useState("");
     // The schedule open in the editor: its id, "new", or none.
@@ -789,12 +789,7 @@ export function SchedulesSheet() {
     const archived = store.state.sessions.some(
         (session) => session.id === store.state.conversationId && session.archived,
     );
-    const setBy = (id) =>
-        id === undefined
-            ? "Pi"
-            : id === me?.id
-              ? "you"
-              : (users.find((user) => user.id === id)?.name ?? "someone");
+    const setBy = (id) => (id === undefined ? "Pi" : id === me?.id ? "you" : "someone");
     const open = useMemo(
         () => (editing === "new" ? undefined : schedules.find((each) => each.id === editing)),
         [editing, schedules],

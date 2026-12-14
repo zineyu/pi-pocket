@@ -479,7 +479,7 @@ function ColorsTools() {
 }
 
 /**
- * The owner's default: the theme and colors of every browser whose person has not chosen their own, guests' included.
+ * The owner's default: the theme and colors of every browser that has not chosen its own.
  * It takes the ones in use here.
  */
 function DefaultTools() {
@@ -639,7 +639,7 @@ export function AppearanceSheet() {
 }
 
 function AppearanceThemes({ desktop }) {
-    const owner = store.state.me?.role === "owner";
+    const owner = store.state.me != null;
     const themes = useRef(null);
 
     // Stacking the color cards above the settings can move the focused control far off screen.

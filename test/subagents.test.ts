@@ -5,7 +5,6 @@ import {
     type App,
     cleanUp,
     context,
-    fakeTab,
     lastText,
     newSession,
     openApp,
@@ -19,7 +18,6 @@ import {
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { isDeepStrictEqual } from "node:util";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
@@ -232,50 +230,8 @@ test("reports waiting in the parent's queue across a restart arrive once", async
         app = await openApp(scriptedModel(route), join(root, "subagents-data"));
         offerSubagents(app);
     }
-});
+}); /** A batch a courier took and then stopped with (faulted, or aborted): left in `sending`, the courier gone. */
 
-test("a tab gets a subagent's peek, as for a session's tile; someone who cannot see the session does not", async () => {
-    slow = { peeked: 3 };
-    const id = await orchestrate({ spawn: ["peeked"], rounds: 0, sleep: 0 });
-    const tab = fakeTab(id, owner(app));
-    const guest = app.config.addUser("Scoped", "guest", ["999999"]);
-    const outsider = fakeTab(undefined, guest.user);
-
-    try {
-        await until(
-            async () =>
-                (await app.harness.snapshot(SubagentsDoc, id, context))?.agents.peeked !==
-                undefined,
-            "the subagent",
-        );
-        const child = (await app.harness.snapshot(SubagentsDoc, id, context))!.agents.peeked!
-            .conversationId;
-
-        await app.attach(tab.client);
-        await app.attach(outsider.client);
-        app.setPeeks(owner(app), tab.client.connection, [child]);
-        app.setPeeks(guest.user, outsider.client.connection, [child]);
-        await until(
-            () =>
-                tab.events.some(
-                    (each) =>
-                        each.event === "peek" &&
-                        each.data.conversationId === child &&
-                        JSON.stringify(each.data.lines).includes("sleep 3"),
-                ),
-            "the subagent's call in its peek",
-        );
-        assert.equal(outsider.events.filter((each) => each.event === "peek").length, 0);
-    } finally {
-        app.setPeeks(owner(app), tab.client.connection, []);
-        app.detach(tab.client);
-        app.detach(outsider.client);
-        app.config.removeUser(guest.user.id);
-        slow = {};
-    }
-});
-
-/** A batch a courier took and then stopped with (faulted, or aborted): left in `sending`, the courier gone. */
 async function stranded(id: ConversationId, request: string, text: string): Promise<void> {
     await app.harness.commit(async (tx) => {
         const state = await tx.doc(SubagentsDoc, id);
@@ -376,53 +332,6 @@ test("a subagent whose run fails while a follow-up waits reports it, instead of 
         lateFail = new Set();
     }
 });
-
-test("an open board loses the subagents of a session no longer shared, at once", async () => {
-    const shared = await orchestrate({ spawn: ["kept"], rounds: 0, sleep: 0 });
-
-    // The plan is read when the model answers: the first one's, before the next session's.
-    await until(() => app.subagents().some((each) => each.name === "kept"), "the first subagent");
-    const unshared = await orchestrate({ spawn: ["hidden"], rounds: 0, sleep: 0 });
-    const guest = app.config.addUser("Narrowed", "guest");
-    const tab = fakeTab(undefined, guest.user);
-    const names = () =>
-        ((tab.last("subagents") ?? []) as unknown as { name: string }[])
-            .map((entry) => entry.name)
-            .filter((name) => name === "kept" || name === "hidden")
-            .sort();
-
-    // Both answered, their reports delivered, and the parents idle: nothing more would send the board on its own.
-    try {
-        await until(
-            async () =>
-                app
-                    .subagents()
-                    .filter((each) => ["kept", "hidden"].includes(each.name) && !each.busy)
-                    .length === 2 &&
-                !app.isBusy(shared) &&
-                !app.isBusy(unshared) &&
-                (await delivered(unshared)).hidden === 1,
-            "both subagents done",
-            15_000,
-        );
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        await app.attach(tab.client);
-        app.setBoard(guest.user, tab.client.connection, true);
-        assert.deepEqual(names(), ["hidden", "kept"]);
-        app.setAccess(owner(app), guest.user.id, { sessions: [String(shared)] });
-        // Nothing else changes on the server: the change of access alone sends the board again.
-        await until(
-            () => isDeepStrictEqual(names(), ["kept"]),
-            "the board without the other session",
-            2000,
-        );
-        assert.ok(unshared !== shared);
-    } finally {
-        // One person again, as the tests after expect: with more, messages say who sent them.
-        app.config.removeUser(guest.user.id);
-    }
-});
-
 test("a subagent's name cannot close its quotes in the activity line", () => {
     const line = (shown: string) => `dealt with the failure of subagent “\u2068${shown}\u2069”`;
 

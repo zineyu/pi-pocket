@@ -42,8 +42,6 @@ const outsideDir = join(root, "outside-secret");
 let app: Awaited<ReturnType<typeof openApp>>;
 let server: Server;
 let base = "";
-let guestToken = "";
-let guestUserId = "";
 
 const gitIn = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -132,10 +130,6 @@ before(async () => {
     gitIn(repo, "commit", "-qm", "init");
 
     await start();
-    const added = app.config.addUser("Gale", "guest");
-
-    guestToken = added.token;
-    guestUserId = added.user.id;
 });
 
 after(async () => {
@@ -146,34 +140,7 @@ after(async () => {
     cleanUp();
 });
 
-test("owner-only routes and core APIs reject guests; auto-cleanup is disabled by default", async () => {
-    assert.equal(
-        (await call("/api/x/session-cleanup/worktree-inventory", {}, guestToken)).status,
-        404,
-    );
-    assert.equal(
-        (await call("/api/x/session-cleanup/auto-cleanup", undefined, guestToken)).status,
-        404,
-    );
-    assert.equal(
-        (await call("/api/x/session-cleanup/auto-cleanup-preview", {}, guestToken)).status,
-        404,
-    );
-    assert.equal(
-        (await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: true }, guestToken))
-            .status,
-        404,
-    );
-
-    await assert.rejects(app.sessionCleanup.worktreeInventory(guestUserId), { status: 403 });
-    assert.throws(() => app.sessionCleanup.autoWorktreeCleanupStatus(guestUserId), { status: 403 });
-    assert.throws(() => app.sessionCleanup.setAutoWorktreeCleanup(guestUserId, { enabled: true }), {
-        status: 403,
-    });
-    await assert.rejects(app.sessionCleanup.previewAutoWorktreeCleanup(guestUserId), {
-        status: 403,
-    });
-
+test("auto-cleanup is disabled by default", async () => {
     const initial = await call("/api/x/session-cleanup/auto-cleanup");
 
     assert.equal(initial.status, 200);
@@ -406,12 +373,6 @@ test("automatic cleanup: positive removal preserves session, history, and branch
     await archiveAndAge(unknownOwnerSess, 45, { clearCreatedBy: true });
     const unknownOwnerTree = app.sessionMeta(unknownOwnerSess)!.worktree!;
 
-    const guestUser = app.config.userById(guestUserId)!;
-    const guestSess = await createWorktreeSession("Guest work", guestUser);
-
-    await archiveAndAge(guestSess, 45);
-    const guestTree = app.sessionMeta(guestSess)!.worktree!;
-
     const sharedSess = await createWorktreeSession("Shared worktree");
 
     await archiveAndAge(sharedSess, 45);
@@ -498,7 +459,6 @@ test("automatic cleanup: positive removal preserves session, history, and branch
         ["git locked", lockedTree.path],
         ["detached HEAD", detachedTree.path],
         ["unknown owner", unknownOwnerTree.path],
-        ["guest session", guestTree.path],
         ["shared worktree", sharedTree.path],
         ["linked worker", linkedWorkerTree.path],
         ["fresh commit", freshCommitTree.path],
@@ -528,7 +488,6 @@ test("automatic cleanup: positive removal preserves session, history, and branch
     assert.match(skippedById.get(Number(lockedSess))!, /locked/i);
     assert.match(skippedById.get(Number(detachedSess))!, /Pocket branch/i);
     assert.match(skippedById.get(Number(unknownOwnerSess))!, /ownership is unknown/i);
-    assert.match(skippedById.get(Number(guestSess))!, /another user/i);
     assert.match(skippedById.get(Number(sharedSess))!, /Another session works/i);
     assert.match(skippedById.get(Number(linkedWorker))!, /Linked lead/i);
     assert.match(skippedById.get(Number(freshCommitSess))!, /commits newer than 30 days/i);
@@ -562,7 +521,6 @@ test("automatic cleanup: positive removal preserves session, history, and branch
         lockedSess,
         detachedSess,
         unknownOwnerSess,
-        guestSess,
         sharedSess,
         linkedWorker,
         freshCommitSess,
