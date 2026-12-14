@@ -299,24 +299,6 @@ test("each card message keeps the numbers it displayed", async () => {
     }
 });
 
-test("unverified legacy relay records do not accept replies", async () => {
-    const { id, card } = await made(form);
-
-    await app.harness.commit(async (tx) => {
-        (await tx.doc(SurfacesDoc, id)).items[card.id]!.relay = {
-            connector: route.connector,
-            channel: "room-1",
-            msgId: "m1",
-            echoes: ["m2"],
-            pv: card.pv,
-            map: { "2": { kind: "toggle", path: "/agree" } },
-        };
-    }, context);
-    assert.equal((await fromRelay(app, id, message("2"))).handled, false);
-    assert.equal((await fromRelay(app, id, message("2", { replyTo: "m2" }))).handled, false);
-    assert.equal((await surfaces(id))[card.id]!.data.agree, false);
-});
-
 test("an echo from an older relay send cannot attach to a newer send", async () => {
     const { id, card } = await made(form);
 
@@ -371,6 +353,7 @@ test("a full queue refuses a new action and keeps the card as it was", async () 
                     name: "go",
                     text: `old ${at}`,
                     by: "",
+                    actorChecked: true,
                     sender: { name: "Me", id: "me", trusted: true },
                 }),
             );
@@ -420,6 +403,7 @@ test("an ended card with an answer not yet delivered is not removed to make room
                     name: "go",
                     text: "x",
                     by: "",
+                    actorChecked: true,
                     sender: { name: "Me", id: "me", trusted: true },
                 },
             ];

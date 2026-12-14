@@ -209,7 +209,7 @@ export async function recordEcho(
 
         const kept = surface.relay.echoes ?? [];
 
-        if (kept.some((each) => (typeof each === "string" ? each : each.id) === msgId)) {
+        if (kept.some((each) => each.id === msgId)) {
             return;
         }
 
@@ -241,7 +241,7 @@ function inThread(message: RelayMessage, thread: string | undefined, msgId?: str
     );
 }
 
-/** Select only a view delivered by this connector instance to this exact place. Legacy records have no verified revision. */
+/** Select only a view delivered by this connector instance to this exact place. */
 function cardFor(
     items: Record<string, Surface>,
     message: RelayMessage,
@@ -273,11 +273,11 @@ function cardFor(
 
         const views = [
             { view: relay as RelayView, id: relay.msgId, thread: relay.thread },
-            ...(relay.echoes ?? []).flatMap((echo) =>
-                typeof echo === "string"
-                    ? []
-                    : [{ view: echo as RelayView, id: echo.id, thread: echo.thread }],
-            ),
+            ...(relay.echoes ?? []).map((echo) => ({
+                view: echo,
+                id: echo.id,
+                thread: echo.thread,
+            })),
         ];
         const direct = present(message.replyTo)
             ? views.find((each) => each.id === message.replyTo)

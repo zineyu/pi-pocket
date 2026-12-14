@@ -83,6 +83,7 @@ const pending = (surface: Surface) => {
             by: surface.by,
             name: "go",
             text: "chosen",
+            actorChecked: true as const,
             sender: { name: "Peer", id: "peer", trusted: false },
         },
     ];
@@ -143,12 +144,6 @@ test("retry delivers only under the recorded current requester", async () => {
         assert.equal(card.pending, undefined);
     }
 
-    const legacyRelayCard = make("owner");
-
-    legacyRelayCard.relay = { connector: "old", channel: "chat", pv: 1, map: {} };
-    pending(legacyRelayCard);
-    assert.equal(await deliverPending(pocket, session, legacyRelayCard.id), true);
-    assert.equal(legacyRelayCard.pending, undefined);
     assert.deepEqual(submitted, ["peer", "owner"]);
 });
 

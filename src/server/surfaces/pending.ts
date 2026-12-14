@@ -36,7 +36,7 @@ export async function deliverPending(
     for (const mark of marks) {
         try {
             if (card?.relay !== undefined && mark.actorChecked !== true) {
-                throw new HttpError(410, "An older relay action has no verified sender record.");
+                throw new HttpError(410, "A relay action has no verified sender record.");
             }
 
             await app.inbox.deliver(id, {

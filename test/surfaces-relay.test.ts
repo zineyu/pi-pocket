@@ -380,7 +380,7 @@ test("a delayed echo cannot become a reply target after Pi sends the card again"
     const relay = (await surfaces()).find((each) => each.id === "s2")!.relay!;
 
     assert.deepEqual(
-        relay.echoes?.map((each) => (typeof each === "string" ? each : each.id)),
+        relay.echoes?.map((each) => each.id),
         [`m${sent + 2}`],
     );
     const before = (await userTexts()).filter((text) => text.includes("<relay-message")).length;

@@ -79,15 +79,14 @@ export type Surface = {
     relayPreparation?: string;
     relay?: {
         connector: string;
-        /** Absent on legacy records, whose delivery and connector identity cannot be verified. */
-        routeRevision?: string;
+        routeRevision: string;
         channel: string;
         thread?: string;
         msgId?: string;
         /** Each prepare gets a new token, even when the card's pv stays the same. */
         generation?: string;
-        /** Newest last. String entries come from older stored cards and use the original map and pv. */
-        echoes?: (string | ({ id: string; thread?: string } & RelayView))[];
+        /** Newest last. */
+        echoes?: ({ id: string; thread?: string } & RelayView)[];
         pv: number;
         map: Record<string, Target>;
     };
@@ -100,8 +99,7 @@ export type PendingDelivery = {
     text: string;
     /** The user id Pi worked for when the card was made: who the message is from, when they can still reach the session. */
     by: string;
-    /** Absent on older records, which carry no actor provenance for a card sent through a relay. */
-    actorChecked?: true;
+    actorChecked: true;
     sender: { name: string; id: string; trusted: boolean };
 };
 

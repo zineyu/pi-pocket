@@ -216,11 +216,12 @@ test("a root message can start a reply thread, but unrelated threads cannot use 
     assert.equal((await act({ text: "1", replyTo: "echo", thread: "root" })).handled, true);
 });
 
-test("unverified stored routes stay inactive until a fresh confirmed send", async () => {
+test("a stored route from another revision stays inactive until a fresh confirmed send", async () => {
     const { card, act, prepare, confirm } = fixture();
 
     card.relay = {
         connector: route.connector,
+        routeRevision: "old",
         channel: "room",
         msgId: "old",
         generation: "old",
