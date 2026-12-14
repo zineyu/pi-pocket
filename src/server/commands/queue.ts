@@ -91,7 +91,6 @@ export class RunQueue {
 
         try {
             const conversation = await app.conversation(id);
-            const busy = app.isBusy(id);
 
             await app.noteStop(id, {
                 by: cause?.by ?? "person",
@@ -101,10 +100,10 @@ export class RunQueue {
             // People's waiting messages are held, before the stop can withdraw them: they wait until someone sends them. PiP's
             // panel has no place to show them, so a Stop there withdraws them, as before. Lead and stall-watch stops withdraw
             // agent-queued messages rather than stranding them in HeldDoc.
-            const { held, withdrawn } =
+            const { withdrawn } =
                 app.pip.ownerOf(id) === undefined
                     ? await this.#hold(id, cause?.by === "lead" || cause?.by === "deadline")
-                    : { held: 0, withdrawn: 0 };
+                    : { withdrawn: 0 };
 
             // Subagents' reports go: a person meant the work stopped.
             await this.#discardReports(id);
@@ -116,21 +115,6 @@ export class RunQueue {
                     app.notice("error", `Abort failed: ${describe(error)}`, id),
                 )
                 .finally(end);
-
-            if (busy || held > 0) {
-                const what =
-                    cause === undefined
-                        ? "stopped the run"
-                        : `stopped the run, through ${cause.by === "lead" ? "Pi in the lead session" : "the stall watch of its lead"}`;
-
-                await app.collab.activity(
-                    id,
-                    user,
-                    held === 0
-                        ? what
-                        : `${what}; ${held} queued ${held === 1 ? "message waits" : "messages wait"} to be sent`,
-                );
-            }
 
             return { withdrawn };
         } finally {
@@ -388,7 +372,7 @@ export class RunQueue {
 
         app.requireSee(user, id);
         app.requireSteer(user);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
 
         if (app.pip.ownerOf(id) !== undefined && !app.pip.available(user)) {
             throw new HttpError(409, "PiP is turned off in Extensions.");
@@ -414,7 +398,7 @@ export class RunQueue {
 
                         await this.gate(tx, id);
                         // The wheel may have moved since the first check, or between two of these.
-                        await app.requireDriver(id, user, tx);
+                        app.requireSteer(user);
 
                         app.spend.check(this.requireRequester(id, user.id), id);
                         const allowed = canRequeue(id, item.requestId, this.#canSteer);
@@ -444,14 +428,6 @@ export class RunQueue {
             sent += went ? 1 : 0;
         }
 
-        if (sent > 0) {
-            await app.collab.activity(
-                id,
-                user,
-                `sent the ${sent === 1 ? "held message" : `${sent} held messages`}`,
-            );
-        }
-
         return sent;
     }
 
@@ -464,16 +440,10 @@ export class RunQueue {
         const item = await this.#heldItem(id, key);
 
         if (item.by !== user.id) {
-            await app.requireDriver(id, user);
+            app.requireSteer(user);
         }
 
         await this.#unhold(id, key);
-
-        if (item.by !== undefined && item.by !== user.id) {
-            const author = app.config.userById(item.by)?.name ?? "someone";
-
-            await app.collab.activity(id, user, `withdrew ${author}’s held message`);
-        }
     }
 
     /** Take one's own held message back into the message box, as Edit does for a queued one. */
@@ -561,7 +531,7 @@ export class RunQueue {
         const by = await app.attribution.submitter(submissionId);
 
         if (by !== user.id) {
-            await app.requireDriver(id, user);
+            app.requireSteer(user);
         }
 
         await this.#discardReports(id, submissionId);
@@ -570,12 +540,6 @@ export class RunQueue {
             context,
             id,
         );
-
-        if (by !== undefined && by !== user.id) {
-            const author = app.config.userById(by)?.name ?? "someone";
-
-            await app.collab.activity(id, user, `withdrew ${author}’s queued message`);
-        }
 
         return result;
     }
@@ -655,7 +619,7 @@ export class RunQueue {
         // To the queue, it only waits longer. To Steer or Interrupt, it acts on the run now: that is the driver's turn,
         // as sending is.
         if (mode !== "followUp") {
-            await app.requireDriver(id, user);
+            app.requireSteer(user);
         }
 
         if (mode !== "interrupt") {
@@ -672,7 +636,7 @@ export class RunQueue {
 
                 // To Steer, with the wheel checked again here: it may have moved meanwhile.
                 if (mode !== "followUp") {
-                    await app.requireDriver(id, user, tx);
+                    app.requireSteer(user);
                 }
 
                 item.mode = mode;
@@ -691,7 +655,6 @@ export class RunQueue {
             submissionId,
             requestId: ownRequest(user.id, `interrupt-${submissionId}`),
         });
-        await app.collab.activity(id, user, "interrupted the run");
     }
 
     /** Store an Interrupt and every waiting input together, before stopping only the run seen in this commit. */
@@ -729,10 +692,8 @@ export class RunQueue {
 
                     await this.gate(tx, id, false);
                     // Only the driver interrupts: checked again here, as the wheel may have moved meanwhile.
-                    await app.requireDriver(
-                        id,
+                    app.requireSteer(
                         this.requireRequester(id, requestPerson(input.requestId)?.userId),
-                        tx,
                     );
 
                     const items = (await tx.doc(InboxDoc, id)).items;

@@ -9,13 +9,11 @@ import { needOf, sessionAge, sessionMark, sessionStatus } from "./sessions.js";
 import { nameOf } from "./sheets/paths.js";
 import {
     canSteer,
-    collab,
     isUnread,
     navigate,
     openFamily,
     openSheet,
     scoped,
-    sessionUnread,
     store,
     toggleNavigation,
     workspaceOrder,
@@ -45,7 +43,7 @@ function ResumeRow({ session, digit }) {
         mark,
         unseen,
         marked: isUnread(session.id),
-        unread: collab() && sessionUnread(session),
+        unread: false,
     });
     const title = session.title ?? "New session";
     const path = shortPath(session.cwd, server?.home);

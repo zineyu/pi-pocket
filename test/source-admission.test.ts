@@ -3,12 +3,7 @@ import test from "node:test";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
 import { Commands } from "../src/server/commands.ts";
-import {
-    LinkedSessionCallsDoc,
-    LinkedSessionPeersDoc,
-    PlanDoc,
-    TurnsDoc,
-} from "../src/server/docs.ts";
+import { LinkedSessionCallsDoc, LinkedSessionPeersDoc, PlanDoc } from "../src/server/docs.ts";
 import { ExtensionSessions } from "../src/server/extension-sessions.ts";
 import { LinkedSessions } from "../src/server/linked-sessions.ts";
 import { TurnNotes } from "../src/server/turn-notes.ts";
@@ -23,7 +18,6 @@ function delivery(kind: Delivery) {
     const source = kind === "report" ? child : lead;
     const target = source === child ? lead : child;
     const allowed = new Set([source, target]);
-    const drivers = new Map<ConversationId, string>();
     const plan = new Set<ConversationId>();
     const entered = Promise.withResolvers<void>();
     const annotation = Promise.withResolvers<string | undefined>();
@@ -33,10 +27,6 @@ function delivery(kind: Delivery) {
     const sessions = [{ id: lead }, { id: child, linkedFrom: { id: lead } }];
 
     const doc = (kind: unknown, id: ConversationId) => {
-        if (kind === TurnsDoc) {
-            return { on: drivers.has(id), driver: drivers.get(id) };
-        }
-
         if (kind === PlanDoc) {
             return { on: plan.has(id) };
         }
@@ -70,7 +60,6 @@ function delivery(kind: Delivery) {
             allowed.has(id) && by === user.id ? user : undefined,
         requireSee: (_user: unknown, id: ConversationId) => assert.ok(allowed.has(id)),
         requireSteer: () => {},
-        requireDriver: PocketApp.prototype.requireDriver,
         rootOf: (id: ConversationId) => id,
         parentOf: () => undefined,
         isBusy: () => false,
@@ -90,7 +79,6 @@ function delivery(kind: Delivery) {
                 return () => {};
             },
         },
-        collab: { setTyping: () => {} },
         notice: (_level: string, text: string) => notices.push(text),
         harness: {
             snapshot: (kind: unknown, id: ConversationId) => {
@@ -163,7 +151,6 @@ function delivery(kind: Delivery) {
         entered: entered.promise,
         annotation,
         allowed,
-        drivers,
         plan,
         source,
         target,
@@ -173,19 +160,10 @@ function delivery(kind: Delivery) {
 }
 
 for (const kind of ["send", "report", "extension first message"] as const) {
-    for (const change of [
-        "requester takes the wheel",
-        "source access",
-        "source driver",
-        "target driver",
-        "source plan",
-        "target plan",
-    ] as const) {
+    for (const change of ["source access", "source plan", "target plan"] as const) {
         // A run-end report is the source's output: only the target's checks hold it (since 0.33.0).
         const rejected =
-            change === "source access" ||
-            change === "target driver" ||
-            (kind === "send" && (change === "source plan" || change === "source driver"));
+            change === "source access" || (kind === "send" && change === "source plan");
 
         test(`${kind}: ${change} during annotation ${rejected ? "blocks" : "permits"} delivery`, async () => {
             const f = delivery(kind);
@@ -200,17 +178,9 @@ for (const kind of ["send", "report", "extension first message"] as const) {
                 case "source access":
                     f.allowed.delete(f.source);
                     break;
-                case "source driver":
-                case "target driver":
-                    f.drivers.set(change === "source driver" ? f.source : f.target, "other");
-                    break;
                 case "source plan":
                 case "target plan":
                     f.plan.add(change === "source plan" ? f.source : f.target);
-                    break;
-                case "requester takes the wheel":
-                    f.drivers.set(f.source, user.id);
-                    f.drivers.set(f.target, user.id);
                     break;
             }
 
@@ -227,12 +197,7 @@ for (const kind of ["send", "report", "extension first message"] as const) {
 
             if (rejected && kind === "report") {
                 // Someone else's turn in the lead passes: the report waits for it. Lost access does not.
-                assert.match(
-                    f.notices[0]!,
-                    change === "source access"
-                        ? /report was not taken.*where Pi works for someone/
-                        : /its report waits until this session can take it.*(drive|wheel)/i,
-                );
+                assert.match(f.notices[0]!, /report was not taken.*where Pi works for someone/);
             } else if (kind === "report") {
                 assert.match(f.messages[0]!, /finished its run/);
             }
@@ -240,18 +205,14 @@ for (const kind of ["send", "report", "extension first message"] as const) {
     }
 }
 
-for (const kind of ["send", "extension first message"] as const) {
+for (const kind of ["send"] as const) {
     test(`${kind}: the plain transaction rejects a policy change when an annotator returns no note`, async () => {
         const f = delivery(kind);
         const result = f.run();
 
         await Promise.race([f.entered, result.then(() => assert.fail("no annotation"))]);
 
-        if (kind === "send") {
-            f.plan.add(f.source);
-        } else {
-            f.drivers.set(f.target, "other");
-        }
+        f.plan.add(f.source);
 
         f.annotation.resolve(undefined);
         await assert.rejects(result, { status: 409 });

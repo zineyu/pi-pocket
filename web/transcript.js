@@ -10,7 +10,6 @@ import { cardWaiting } from "./surfaces-model.js";
 import {
     actions,
     attempt,
-    collab,
     isRow,
     loadEarlier,
     loadedFrom,
@@ -42,7 +41,7 @@ function History({ firstId, results, keepPlace, conversationId }) {
     const history = store.state.history;
     const historyMeta = store.state.historyMeta;
     const { entries } = store.state.view;
-    const talk = collab();
+    const talk = false;
     const [loadingMore, setLoadingMore] = useState(false);
     // Built again only when the history or the entries change, not on each draw of the transcript.
     const items = useMemo(
@@ -336,13 +335,12 @@ function rowDeps(entry) {
 }
 
 /**
- * What a run of Pi's words shows besides its text: the answer's reactions and pin, who is looking, and the actions under
- * it (`actions`, the reply slot's `slotKey`, the same for every answer of a draw).
+ * What a run of Pi's words shows besides its text: the actions under it (`actions`, the reply slot's `slotKey`, the
+ * same for every answer of a draw).
  */
 function replyDeps(item, actions, latest, busy) {
     const { view, users, me, server } = store.state;
     const { entry } = item;
-    const reactions = view.reactions?.[entry.id];
 
     return [
         entry,
@@ -351,14 +349,10 @@ function replyDeps(item, actions, latest, busy) {
         item.anchor,
         latest,
         busy,
-        view.turns?.on,
-        view.turns?.driver,
         users,
         me,
         server,
         view.conversation?.id,
-        reactions === undefined ? "" : JSON.stringify(reactions),
-        (view.pins ?? []).some((pin) => pin.entryId === entry.id),
         markdownRevision(),
         // The actions under it: the app's and extensions', as arranged (`slots.js`).
         actions,
@@ -968,7 +962,7 @@ export function Transcript() {
     // updates bring no new entries (`mergeView`).
     const rows = useMemo(() => entries.filter(isRow), [entries]);
     const start = useMemo(() => windowStart(rows, transcriptFrom), [rows, transcriptFrom]);
-    const talk = collab();
+    const talk = false;
     const from = useMemo(() => rowsBefore(rows, start, talk), [rows, start, talk]);
     const partial = partialEntry(view.live.generation?.message?.blocks ?? []);
     const items = useMemo(

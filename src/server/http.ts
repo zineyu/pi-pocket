@@ -194,7 +194,7 @@ export function createHandler(options: HttpOptions) {
             }
 
             if (parts[0] === "join" && parts[1] !== undefined) {
-                return await joinPage(app, auth, request, response, parts[1]);
+                return await joinPage(auth, request, response, parts[1]);
             }
 
             // Shares from other apps go to the service worker (web/sw.js). One that reaches the server came before the

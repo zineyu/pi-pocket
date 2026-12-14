@@ -145,12 +145,7 @@ export class ExtensionCompaction implements CompactionApi {
         }, context);
 
         if (fresh) {
-            await app.commands.compacting(
-                source,
-                user,
-                answer.taskId,
-                "started compacting the context for an extension",
-            );
+            await app.commands.compacting(source, user, answer.taskId);
         }
 
         return answer;

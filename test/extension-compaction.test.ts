@@ -22,7 +22,6 @@ import { after, before, test } from "node:test";
 import type { FauxResponseStep, Message } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
-import { ChatDoc, TurnsDoc } from "../src/server/docs.ts";
 
 const dataDir = join(root, "data");
 
@@ -132,7 +131,7 @@ const kinds = async (id: ConversationId) =>
         (entry) => entry.kind,
     );
 
-test("start compacts as Compact does, with the instructions, and says so in the chat", async () => {
+test("start compacts as Compact does, with the instructions", async () => {
     const id = await worked();
     const before = summaries.length;
     const { status, taskId } = await app.extensionCompaction.start(
@@ -149,14 +148,6 @@ test("start compacts as Compact does, with the instructions, and says so in the 
     assert.match(summaries.at(-1)!, /keep the deploy plan/);
     assert.equal((await kinds(id))[0], "pi.compaction");
     assert.deepEqual(await running(id), []);
-
-    const chat = await app.harness.snapshot(ChatDoc, id, context);
-    const line = chat?.messages.find(
-        (message) => message.kind === "event" && message.text.includes("for an extension"),
-    );
-
-    assert.equal(line?.userId, owner(app).id);
-    assert.equal(line?.text, "started compacting the context for an extension");
 });
 
 test("one at a time: a call while one runs starts nothing, and names the task that runs", async () => {
@@ -348,17 +339,6 @@ test("the person's checks refuse, and nothing starts", async () => {
     await assert.rejects(app.extensionCompaction.start(empty, {}, "k"), { status: 403 });
 
     const id = await worked();
-
-    await app.harness.commit(async (tx) => {
-        const turns = await tx.doc(TurnsDoc, id);
-
-        turns.on = true;
-        turns.driver = "someone-else";
-    }, context);
-    await assert.rejects(app.extensionCompaction.start(id, {}, "turn"), { status: 409 });
-    await app.harness.commit(async (tx) => {
-        (await tx.doc(TurnsDoc, id)).on = false;
-    }, context);
 
     await assert.rejects(app.extensionCompaction.start(id, {}, ""), { status: 400 });
     await assert.rejects(app.extensionCompaction.start(id, {}, "  "), { status: 400 });

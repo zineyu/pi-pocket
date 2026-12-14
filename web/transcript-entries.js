@@ -2,22 +2,13 @@
 // failed and how to recover, dividers, the cards of extensions' commands and of `!` commands (also those still running),
 // and `EntryView`, which draws a stored entry that is not Pi's answer.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { jumpToHistoricalEntry } from "./chat.js";
+import { jumpToHistoricalEntry } from "./jump.js";
 import { resendable } from "./entry-presentation.js";
 import { fromServer } from "./seen.js";
 import { defineItem, slotItems } from "./slots.js";
-import { actions, attempt, canSteer, collab, discuss, notify, openSheet, store } from "./store.js";
+import { actions, attempt, canSteer, notify, openSheet, store } from "./store.js";
 import { says } from "./turns.js";
-import {
-    copyText,
-    html,
-    Icon,
-    Markdown,
-    plainText,
-    replyText,
-    Spinner,
-    writtenText,
-} from "./ui.js";
+import { copyText, html, Icon, Markdown, replyText, Spinner, writtenText } from "./ui.js";
 import { clock, settledFor } from "./transcript-shared.js";
 import { UserEntry } from "./transcript-messages.js";
 
@@ -41,87 +32,6 @@ defineItem("reply", {
             ${clock(entry.at)}
         </time>`;
     },
-});
-defineItem("reply", {
-    id: "core:react",
-    label: "React",
-    order: 100,
-    render: ({ picking, setPicking, react, reactionButton }) =>
-        html`<span
-            class="reaction-host answer-tool"
-            onKeyDown=${(event) => {
-                if (picking && event.key === "Escape" && !event.isComposing) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setPicking(false);
-                    reactionButton.current.focus({ preventScroll: true });
-                }
-            }}
-            onBlurCapture=${(event) => {
-                const next = event.relatedTarget;
-
-                if (picking && next && !event.currentTarget.contains(next)) {
-                    setPicking(false);
-                }
-            }}
-        >
-            <button
-                ref=${reactionButton}
-                class="reaction add"
-                aria-label="React"
-                aria-expanded=${picking}
-                title="React"
-                onClick=${() => setPicking(!picking)}
-            >
-                <${Icon}
-                    class="answer-mouse"
-                    size=${16}
-                    path="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 10h.01M15 10h.01M8 14a5 5 0 0 0 8 0"
-                />
-                <span class="answer-caption">☺+</span>
-            </button>
-            ${
-                picking &&
-                html`<span class="reaction-picker">
-                    ${(store.state.server?.reactions ?? []).map(
-                        (emoji) => html`<button onClick=${(event) => react(emoji, event)}>
-                            ${emoji}
-                        </button>`,
-                    )}
-                </span>`
-            }
-        </span>`,
-});
-defineItem("reply", {
-    id: "core:discuss",
-    label: "Discuss",
-    order: 200,
-    render: ({ entry, text }) =>
-        html`<button
-            class="answer-tool"
-            aria-label="Discuss"
-            title="Discuss"
-            onClick=${() => discuss(entry.id, plainText(text).replace(/\s+/g, " ").slice(0, 280))}
-        >
-            <${Icon} class="answer-mouse" name="chat" size=${16} />
-            <span class="answer-caption">Discuss</span>
-        </button>`,
-});
-defineItem("reply", {
-    id: "core:pin",
-    label: "Pin",
-    order: 300,
-    render: ({ entry, pinned }) =>
-        html`<button
-            class="answer-tool answer-pin"
-            aria-label="Pin"
-            aria-pressed=${pinned}
-            title=${pinned ? "Unpin" : "Pin"}
-            onClick=${() => attempt(() => actions.pin({ entryId: entry.id }))}
-        >
-            <${Icon} name="pin" size=${15} />
-            <span class="answer-caption">${pinned ? "Pinned" : "Pin"}</span>
-        </button>`,
 });
 defineItem("reply", {
     id: "core:copy",
@@ -160,54 +70,15 @@ defineItem("reply", {
         </button>`,
 });
 
-/** Under Pi's answers: the message time, reactions, and ways to talk about it with the people here. */
+/** Under Pi's answers: the message time and the actions on the reply, as arranged in Appearance. */
 function AnswerActions({ entry, latest }) {
-    const { view, me, users } = store.state;
-    const [picking, setPicking] = useState(false);
-    const reactionButton = useRef(null);
-    const reactions = view.reactions?.[entry.id] ?? {};
-    const pinned = (view.pins ?? []).some((pin) => pin.entryId === entry.id);
     const text = replyText(entry);
-    const names = (ids) =>
-        ids
-            .map((id) =>
-                id === me?.id ? "you" : (users.find((user) => user.id === id)?.name ?? "someone"),
-            )
-            .join(", ");
-
-    const react = (emoji, fromPicker) => {
-        if (fromPicker?.detail === 0) {
-            reactionButton.current.focus({ preventScroll: true });
-        }
-
-        setPicking(false);
-        attempt(() => actions.react(entry.id, emoji));
-    };
-
-    const items = slotItems("reply", {
-        entry,
-        text,
-        pinned,
-        picking,
-        setPicking,
-        react,
-        reactionButton,
-    });
+    const items = slotItems("reply", { entry, text });
 
     return html`<div
-        class=${`answer-actions ${latest ? "latest" : ""} ${picking ? "picking" : ""}`}
+        class=${"answer-actions " + (latest ? "latest" : "")}
         data-part="reply-actions"
     >
-        ${Object.entries(reactions).map(
-            ([emoji, ids]) =>
-                html`<button
-                    class=${`reaction ${ids.includes(me?.id) ? "mine" : ""}`}
-                    title=${`${emoji} ${names(ids)}`}
-                    onClick=${() => react(emoji)}
-                >
-                    ${emoji} <span>${ids.length}</span>
-                </button>`,
-        )}
         ${items.map(({ node }) => node)}
     </div>`;
 }
@@ -238,11 +109,10 @@ function lastPromptText() {
 
 /** Compact inline recovery buttons on the latest stopped or failed turn. */
 export function TurnRecovery({ kind, errorText = "" }) {
-    const { view, me } = store.state;
+    const { view } = store.state;
     const [working, setWorking] = useState(false);
-    const blocked = collab() && view.turns?.on && view.turns.driver !== me?.id;
 
-    if (!canSteer() || view.live?.busy || blocked) {
+    if (!canSteer() || view.live?.busy) {
         return null;
     }
 
@@ -324,8 +194,8 @@ export function TurnRecovery({ kind, errorText = "" }) {
 
 /** How one of Pi's answers ended, under its last words: a failed request, a stop, or the answer's actions. */
 function AnswerEnd({ entry, latest = false, busy = false }) {
-    // A final answer (not a step between tool calls) with something to say gets reactions and the discuss row.
-    const answer = collab() && entry.stopReason !== "toolUse" && entry.blocks.some(says);
+    // A final answer (not a step between tool calls) with something to say gets the actions under it.
+    const answer = entry.stopReason !== "toolUse" && entry.blocks.some(says);
     const errorText = entry.error || "The model request failed.";
 
     return html`${

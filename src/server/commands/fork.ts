@@ -18,12 +18,9 @@ import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import {
     AuthorsDoc,
-    ChatDoc,
     CompactionAnchorsDoc,
     DeletedDoc,
     IssuedUploadsDoc,
-    NotesDoc,
-    PinsDoc,
     PlanDoc,
     RecallIndexDoc,
     SessionsDoc,
@@ -196,9 +193,6 @@ export class Forks {
             user,
             files === undefined ? body : `${body}${ATTACHMENTS_HEADING}${files}`,
         );
-        const author =
-            (await app.harness.snapshot(AuthorsDoc, id, context))?.entries[String(entryId)] ??
-            user.id;
         const images = model.input.includes("image") ? original.images : [];
         const allows = await this.#approvedUploads(id);
         const contentByRef: Record<string, UploadContent> = {};
@@ -251,18 +245,6 @@ export class Forks {
 
             return placed;
         }, context);
-        const whose =
-            author === user.id
-                ? "a message"
-                : `${app.config.userById(author)?.name ?? "someone"}’s message`;
-        const line =
-            edit !== undefined
-                ? "edited a message and sent it again"
-                : asked !== undefined
-                  ? `sent ${whose} again to ${model.name}`
-                  : `sent ${whose} again`;
-
-        await app.collab.activity(forked, user, line, false);
         const submission = (await app.harness.submission(submissionId, context))!;
 
         this.#prep.reportUnanswered(forked, submission.wait(context));
@@ -470,8 +452,6 @@ export class Forks {
         // A new session rather than a fork gets plan mode and the notes by hand.
         const plan =
             at === undefined ? await app.harness.snapshot(PlanDoc, id, context) : undefined;
-        const notes =
-            at === undefined ? await app.harness.snapshot(NotesDoc, id, context) : undefined;
         const recallEnabledAtFork = at !== undefined && app.transcriptRecall.enabled();
         const hasSourceCompactionAnchors =
             recallEnabledAtFork &&
@@ -512,25 +492,7 @@ export class Forks {
                     Object.assign(await tx.doc(PlanDoc, forked), structuredClone(plan));
                 }
 
-                if (notes !== undefined) {
-                    Object.assign(await tx.doc(NotesDoc, forked), structuredClone(notes));
-                }
-
                 return;
-            }
-
-            // A fork copies its parent's documents. The chat is the parent's conversation, not this one's.
-            const chat = await tx.doc(ChatDoc, forked);
-
-            chat.messages.splice(0);
-            const pins = await tx.doc(PinsDoc, forked);
-
-            for (let index = pins.items.length - 1; index >= 0; index--) {
-                const pin = pins.items[index]!;
-
-                if (pin.entryId === undefined || pin.entryId > at) {
-                    pins.items.splice(index, 1);
-                }
             }
 
             // Authors of the parent's later messages did not take part here.
@@ -643,18 +605,6 @@ export class Forks {
 
                           throw error;
                       });
-        const where =
-            place.worktree === undefined
-                ? ""
-                : ` into a worktree on ${place.worktree.branch}${place.skipped.length === 0 ? "" : ` (${place.skipped.length} big new files were not copied)`}`;
-
-        await app.collab.activity(
-            forked.id,
-            user,
-            `forked this from “${fork.sourceTitle}”${where}`,
-            false,
-        );
-        await app.collab.activity(id, user, `forked “${title}” from this session${where}`, false);
 
         return forked.id;
     }

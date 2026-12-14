@@ -2,7 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { isNetworkError, NETWORK_ERROR_MESSAGE } from "./api-client.js";
 import { callHost, hostCan } from "./host.js";
-import { api, attempt, closeSheet, notify, sessionUnread } from "./store.js";
+import { api, attempt, closeSheet, notify } from "./store.js";
 import { html, Loader, Sheet, Switch } from "./ui.js";
 
 const supported =
@@ -97,7 +97,7 @@ let badged = null;
 let countedFrom = null;
 
 /**
- * The home-screen icon counts the sessions that need you: a call waits for approval, or the chat has news. An
+ * The home-screen icon counts the sessions that need you: a call waits for approval. An
  * embedder with a badge of its own (`web/host.js`) shows it on its icon and tray instead.
  */
 export function updateBadge(state) {
@@ -109,8 +109,6 @@ export function updateBadge(state) {
 
     if (
         countedFrom?.sessions === state.sessions &&
-        countedFrom.chatRead === state.chatRead &&
-        countedFrom.chatReads === state.chatReads &&
         countedFrom.me === state.me &&
         countedFrom.conversationId === state.conversationId
     ) {
@@ -119,14 +117,10 @@ export function updateBadge(state) {
 
     countedFrom = {
         sessions: state.sessions,
-        chatRead: state.chatRead,
-        chatReads: state.chatReads,
         me: state.me,
         conversationId: state.conversationId,
     };
-    const count = state.sessions.filter(
-        (session) => session.waiting || sessionUnread(session, state),
-    ).length;
+    const count = state.sessions.filter((session) => session.waiting).length;
 
     if (count === badged) {
         return;
@@ -187,8 +181,6 @@ const KINDS = [
     ["approval", "Approvals", "Lancet Guard prompts (allow or deny from the notification)"],
     ["limit", "Waiting to retry", "Waits 10+ minutes to retry"],
     ["stalled", "Stalled work", "Subagent or linked session hits its stall limit"],
-    ["mention", "Mentions", "When someone @mentions you in a chat"],
-    ["chat", "Chat messages", "In sessions you take part in"],
 ];
 
 export function NotificationsSheet() {

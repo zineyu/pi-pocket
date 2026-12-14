@@ -13,7 +13,7 @@ import {
     presentationMode,
     wasRevealed,
 } from "./entry-presentation.js";
-import { avatarSrc, initials, personColor } from "./avatar.js";
+import { initials, personColor } from "./avatar.js";
 import { quoteParts } from "./quote-text.js";
 import { Highlighted } from "./rich.js";
 import { actions, attempt, navigate, openSheet, store } from "./store.js";
@@ -538,7 +538,6 @@ function UserMessage({ entry, view, users }) {
               ? "var(--muted)"
               : personColor(authorId);
 
-    const picture = avatarSrc({ id: authorId });
     const singleLine =
         !body.includes("\n") && !attachments && !entry.images && !entry.files?.length;
 
@@ -577,7 +576,7 @@ function UserMessage({ entry, view, users }) {
                     style=${`--who:${mark}`}
                     aria-hidden="true"
                 >
-                    ${picture ? html`<img src=${picture} alt="" />` : name ? initials(name) : "›"}
+                    ${name ? initials(name) : "›"}
                 </span>
                 ${name && html`<b class="prompt-author" data-part="prompt-author">${name}</b>`}
                 ${

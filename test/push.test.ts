@@ -571,14 +571,14 @@ test("legacy registrations stop without losing the server key or notification pr
     const data = JSON.parse(readFileSync(store.file, "utf8"));
 
     data.subscriptions = [{ userId: "fixture", endpoint: "legacy", createdAt: 1 }];
-    data.prefs = { fixture: { chat: false } };
+    data.prefs = { fixture: { approval: false } };
     writeFileSync(store.file, JSON.stringify(data));
     const reopened = new PushStore(directory, () => "fixture");
 
     assert.deepEqual(reopened.subscriptions(), []);
     assert.deepEqual(JSON.parse(readFileSync(store.file, "utf8")).subscriptions, []);
     assert.equal(reopened.publicKey, store.publicKey);
-    assert.equal(reopened.prefs("fixture").chat, false);
+    assert.equal(reopened.prefs("fixture").approval, false);
 });
 
 test("a late delivery result cannot retire a replacement registration", async (t) => {

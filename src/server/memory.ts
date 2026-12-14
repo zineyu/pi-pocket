@@ -15,14 +15,12 @@ import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Tx } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
-import { addActivity } from "./collab.ts";
 import type { User } from "./config.ts";
-import { ChatDoc, type Lesson, MemoryDoc } from "./docs.ts";
+import { type Lesson, MemoryDoc } from "./docs.ts";
 import { HttpError } from "./errors.ts";
 import { INVISIBLE_CLASS } from "./fence.ts";
 import { git } from "./git.ts";
 import { workspaceScheme } from "./paths.ts";
-import { snippet } from "./projection.ts";
 
 const context: Context = BACKGROUND_CONTEXT;
 
@@ -382,19 +380,6 @@ export class Memory {
         return lesson;
     }
 
-    /** A line in the session's chat, as people see the rest of what changes. */
-    async #activity(tx: Tx, conversationId: ConversationId, writer: Writer, text: string) {
-        const root = this.#app.rootOf(conversationId);
-
-        addActivity(
-            await tx.doc(ChatDoc, root),
-            writer.byPi
-                ? { id: "pi", name: "Pi" }
-                : { id: writer.userId ?? "someone", name: writer.name },
-            text,
-        );
-    }
-
     #text(text: unknown): string {
         if (typeof text !== "string" || flat(text) === "") {
             throw new HttpError(400, "Say what to remember.");
@@ -509,12 +494,6 @@ export class Memory {
             };
 
             doc.items[id] = lesson;
-            await this.#activity(
-                tx,
-                conversationId,
-                writer,
-                `saved a lesson for ${session ? "this session" : project === undefined ? "everywhere" : project.name}: “${snippet(text, 80)}”${pending ? ", for the owner to approve" : ""}`,
-            );
 
             return copy(lesson);
         }, request.context ?? context);
@@ -553,7 +532,6 @@ export class Memory {
 
         const text = typeof change === "object" ? this.#text(change.text) : undefined;
         const here = pendingOnly ? undefined : await this.#here(conversationId, cwd);
-        const said = (tx: Tx, line: string) => this.#activity(tx, conversationId, writer, line);
 
         return app.harness.commit(async (tx) => {
             const doc = await tx.doc(MemoryDoc);
@@ -570,7 +548,6 @@ export class Memory {
             }
 
             const before = copy(lesson);
-            const quoted = `“${snippet(lesson.text, 80)}”`;
             const owner = !writer.byPi && this.#isOwner(writer.userId);
 
             if (change === "approve") {
@@ -603,17 +580,14 @@ export class Memory {
                 if (lesson.pending === true) {
                     this.#roomFor(doc, lesson);
                     delete lesson.pending;
-                    await said(tx, `approved the lesson ${quoted}`);
                 } else if (lesson.proposal?.forget === true) {
                     delete doc.items[lesson.id];
-                    await said(tx, `approved forgetting the lesson ${quoted}`);
 
                     return before;
                 } else if (lesson.proposal?.text !== undefined) {
                     lesson.text = lesson.proposal.text;
                     lesson.updatedAt = app.now();
                     delete lesson.proposal;
-                    await said(tx, `approved a lesson's new text: “${snippet(lesson.text, 80)}”`);
                 }
 
                 return copy(lesson);
@@ -626,14 +600,12 @@ export class Memory {
 
                 if (lesson.pending === true && (owner || own(lesson.by))) {
                     delete doc.items[lesson.id];
-                    await said(tx, `discarded the lesson ${quoted}`);
 
                     return before;
                 }
 
                 if (lesson.proposal !== undefined && (owner || own(proposer))) {
                     delete lesson.proposal;
-                    await said(tx, `kept the lesson ${quoted} as it was`);
 
                     return copy(lesson);
                 }
@@ -661,17 +633,12 @@ export class Memory {
                             byPi: true,
                             at: app.now(),
                         };
-                        await said(
-                            tx,
-                            `proposed forgetting the lesson ${quoted}, for the owner to approve`,
-                        );
                     }
 
                     return copy(lesson);
                 }
 
                 delete doc.items[lesson.id];
-                await said(tx, `forgot the lesson ${quoted}`);
 
                 return before;
             }
@@ -688,7 +655,6 @@ export class Memory {
                         proposal.byPi === writer.byPi
                     ) {
                         delete lesson.proposal;
-                        await said(tx, `withdrew the proposal for the lesson ${quoted}`);
                     }
 
                     return copy(lesson);
@@ -701,10 +667,6 @@ export class Memory {
                         byPi: writer.byPi,
                         at: app.now(),
                     };
-                    await said(
-                        tx,
-                        `proposed new text for the lesson ${quoted}: “${snippet(text!, 80)}”, for the owner to approve`,
-                    );
                 }
 
                 return copy(lesson);
@@ -723,10 +685,6 @@ export class Memory {
             lesson.text = text!;
             lesson.updatedAt = app.now();
             delete lesson.proposal;
-            await said(
-                tx,
-                `changed a lesson to “${snippet(lesson.text, 80)}”${lesson.pending === true ? ", for the owner to approve" : ""}`,
-            );
 
             return copy(lesson);
         }, callContext);

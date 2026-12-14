@@ -27,7 +27,6 @@ import { liveBackgroundTaskState } from "../background.ts";
 import type { User } from "../config.ts";
 import { DeletedDoc, SessionsDoc } from "../docs.ts";
 import { describe, HttpError, optionalText } from "../errors.ts";
-import { homePath } from "../paths.ts";
 import { writePiSession } from "../pi-sessions.ts";
 import { globalModelSettings, projectModelDefault, rememberedLevel } from "../project-model.ts";
 import {
@@ -482,7 +481,6 @@ export class SessionCommands {
             beforeRemove?: () => Promise<void>;
             /** Sync revalidation run before and inside `removeWorktree`'s per-repo lock right before `git worktree remove`. */
             check?: () => void;
-            activityNote?: (worktree: Worktree, cwd: string) => string;
             /** Auto-cleanup already checks live background tasks under its own caps and budget. */
             skipBackgroundCheck?: boolean;
         },
@@ -490,7 +488,7 @@ export class SessionCommands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
         const worktree = app.sessionMeta(id)?.worktree;
 
         if (app.workspaceScheme(app.cwdOf(id)) !== undefined) {
@@ -552,7 +550,7 @@ export class SessionCommands {
             }
         };
 
-        const cwd = await this.whileRemoving(worktree, async () => {
+        await this.whileRemoving(worktree, async () => {
             if (options?.skipBackgroundCheck !== true) {
                 await assertNoLiveBackground();
             }
@@ -583,13 +581,6 @@ export class SessionCommands {
 
             return this.#forget(id, moves);
         });
-
-        await app.collab.activity(
-            id,
-            user,
-            options?.activityNote?.(worktree, cwd) ??
-                `removed the worktree; the branch ${worktree.branch} stays, and Pi works in ${homePath(cwd)} again`,
-        );
     }
 
     /**
@@ -877,8 +868,6 @@ export class SessionCommands {
             throw new HttpError(400, "archived must be true or false");
         }
 
-        const before = app.sessionMeta(id);
-
         await app.harness.commit(async (tx) => {
             const sessions = await tx.doc(SessionsDoc);
             const meta = sessions.items[String(id)];
@@ -897,22 +886,6 @@ export class SessionCommands {
                 meta.archived = patch.archived;
             }
         }, context);
-        const title = patch.title === undefined ? undefined : oneLine(patch.title);
-
-        if (title !== undefined && title !== "" && title !== before?.title) {
-            await app.collab.activity(id, user, `renamed the session to “${title}”`);
-        }
-
-        if (patch.archived !== undefined && patch.archived !== (before?.archived === true)) {
-            await app.collab.activity(
-                id,
-                user,
-                patch.archived
-                    ? "archived the session"
-                    : "brought the session back from the archive",
-            );
-        }
-
         // Archiving leaves its repeating schedules running: the person is told how many.
         const repeating =
             patch.archived === true

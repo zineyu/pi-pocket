@@ -2,7 +2,6 @@
 // what was sent before (↑, Ctrl+R), fold long pastes, pick the model, stop.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { boxKey, keyBox } from "./box-keys.js";
-import { chatUnread, TypingLine } from "./chat.js";
 import {
     loadTemplates,
     parseCommand,
@@ -32,7 +31,6 @@ import {
     actions,
     attempt,
     canSteer,
-    collab,
     drafts,
     insertIntoComposer,
     dropQuote,
@@ -41,7 +39,6 @@ import {
     onItsWay,
     store,
     takeInsert,
-    typing,
     uid,
 } from "./store.js";
 import { useDock } from "./dock.js";
@@ -54,7 +51,6 @@ import { fingerprint } from "./text-hash.js";
 import { prefs } from "./theme.js";
 import { MicButton, useDictation } from "./voice.js";
 import {
-    DriverBar,
     FROM,
     GoalBar,
     HeldBar,
@@ -843,9 +839,6 @@ export function Composer({ focusOnOpen = true }) {
         if (value.startsWith("/")) {
             loadTemplates();
         }
-
-        // A command is not a message to Pi: no "typing to Pi" for it.
-        typing(value.trim() === "" || value.startsWith("/") ? null : "pi");
     };
 
     /**
@@ -1887,10 +1880,8 @@ export function Composer({ focusOnOpen = true }) {
 
     useDock(dock);
     const unavailable = view.workspaceUnavailable ?? null;
-    // View only now, unavailable workspace, or someone else took the wheel: the box goes, and dictation with it.
-    const writes =
-        unavailable === null &&
-        (!collab() || (canSteer() && !(view.turns?.on && view.turns.driver !== me?.id)));
+    // View only now, or unavailable workspace: the box goes, and dictation with it.
+    const writes = unavailable === null && canSteer();
 
     useEffect(() => {
         if (!writes) {
@@ -1905,7 +1896,6 @@ export function Composer({ focusOnOpen = true }) {
 
         return html`<footer class="composer-wrap" data-part="composer">
             <div class="dock" data-part="dock" ref=${dock}>
-                <${TypingLine} where="pi" />
                 <${TeamBar} />
             </div>
             <${ParentSessionButton} />
@@ -1929,10 +1919,9 @@ export function Composer({ focusOnOpen = true }) {
         </footer>`;
     }
 
-    if (collab() && !canSteer()) {
+    if (!canSteer()) {
         return html`<footer class="composer-wrap" data-part="composer">
             <div class="dock" data-part="dock" ref=${dock}>
-                <${TypingLine} where="pi" />
                 ${
                     inbox.length > 0 &&
                     html`<div class="queue-count">
@@ -1946,19 +1935,12 @@ export function Composer({ focusOnOpen = true }) {
             </div>
             <${ParentSessionButton} />
             <div class="view-only">
-                <span>
-                    <strong>View only.</strong> You can read along and chat here.
-                </span>
-                <button class="button small" onClick=${() => openSheet({ type: "chat" })}>
-                    <${Icon} name="chat" size=${15} /> Chat
-                </button>
+                <span><strong>View only.</strong> You can read along here.</span>
             </div>
             <${StatusLine} />
         </footer>`;
     }
 
-    const turns = view.turns;
-    const blocked = collab() && turns?.on && turns.driver !== me?.id;
     const level =
         agent?.thinkingLevel && agent.thinkingLevel !== "off" && agent.reasoning
             ? agent.thinkingLevel
@@ -1988,8 +1970,7 @@ export function Composer({ focusOnOpen = true }) {
 
     return html`<footer class="composer-wrap" data-part="composer">
         <div class="dock" data-part="dock" ref=${dock}>
-            <${TypingLine} where="pi" />
-            <${HeldBar} blocked=${blocked} onEdit=${editHeld} />
+            <${HeldBar} blocked=${false} onEdit=${editHeld} />
             ${
                 // How many wait: shown when the queue does not show them all (`dock.js`).
                 inbox.length > 0 &&
@@ -2106,8 +2087,7 @@ export function Composer({ focusOnOpen = true }) {
                     })}
                 </div>`
             }
-            ${collab() && html`<${DriverBar} />`}
-            <${PlanBar} blocked=${blocked} />
+            <${PlanBar} blocked=${false} />
             <${GoalBar} />
             <${WatchBar} />
             <${TeamBar} />
@@ -2747,9 +2727,7 @@ function StopButton() {
  */
 function PlacesButton() {
     const { browser } = store.state;
-    const news =
-        (collab() && chatUnread() > 0) ||
-        (browser?.open && browser.url !== "" && browser.url !== "about:blank");
+    const news = browser?.open && browser.url !== "" && browser.url !== "about:blank";
 
     return html`<button
         class="icon-button places-button badge-host"

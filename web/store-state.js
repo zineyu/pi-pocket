@@ -35,30 +35,6 @@ function unreadOf() {
     }
 }
 
-/** How far this browser has read a session's chat: the time of the newest message seen, in `pocket.chatRead.<id>`. */
-export const CHAT_READ_PREFIX = "pocket.chatRead.";
-
-/**
- * Every session's read time, by id, from local storage. Read once at load and kept in the store (`chatReads`): the list
- * asks for each row as it draws, and storage is slow to ask.
- */
-export function readChatReads() {
-    const reads = {};
-
-    for (let index = 0; index < localStorage.length; index++) {
-        const key = localStorage.key(index);
-        const at = key?.startsWith(CHAT_READ_PREFIX) ? Number(localStorage.getItem(key)) : 0;
-
-        if (at > 0) {
-            reads[key.slice(CHAT_READ_PREFIX.length)] = at;
-        }
-    }
-
-    return reads;
-}
-
-const firstReads = readChatReads();
-
 // A duplicated tab inherits sessionStorage, but its visibility must not change the original's.
 export const TAB = uid();
 
@@ -70,8 +46,6 @@ export const emptyView = () => ({
     inbox: [],
     agent: null,
     stats: { cost: 0 },
-    clients: 0,
-    viewers: [],
     approvals: [],
     artifacts: [],
     artifactsEnded: {},
@@ -80,9 +54,6 @@ export const emptyView = () => ({
     subagents: [],
     authors: {},
     linkedPeers: {},
-    reactions: {},
-    pins: [],
-    turns: { on: false, asks: [] },
     decisions: {},
     plan: { on: false },
     schedules: [],
@@ -129,9 +100,6 @@ export const store = {
         family: routeFamily(),
         fromIndex: routeState("fromIndex") === true,
         view: emptyView(),
-        /** How far this browser has read each session's chat, by id: what `pocket.chatRead.<id>` keeps. */
-        chatReads: firstReads,
-        ...peopleFor(routeConversation(), firstReads),
         history: null,
         /** Metadata for the loaded archived history window (`{ detached, aroundEntryId, hasOlder } | null`). */
         historyMeta: null,
@@ -153,8 +121,6 @@ export const store = {
         sheet: null,
         drawer: false,
         auth: null,
-        /** A transcript message the next chat message discusses: `{ entryId, text }`. */
-        chatQuote: null,
         /**
          * The passages Reply quoted that wait for the session's message box, in order: `[{ text }]`. The box takes each
          * as it can (not while a send is on its way). Leaving the session drops them.
@@ -205,10 +171,6 @@ export const store = {
         filesTarget: null,
         /** When someone last asked for the Files tile, and for which tab: `{ tab, at }`. */
         filesAsk: null,
-        /** The People panel shows beside the conversation on wide screens; kept for each session, like the browser's. */
-        peopleOpen: false,
-        /** The last request to show the People panel: which tab and chat message, and a count that tells requests apart. */
-        peopleAsk: { tab: null, highlight: null, n: 0 },
         /** This person's PiP, as the server last told (`{ id, busy, endedAt }`); null when they have none yet. */
         pip: null,
         /** Each provider's usage left, from its last response: `{ at, providers }`, for the owner only (`usage.js`). */
@@ -307,20 +269,11 @@ export const openId = (state = store.state) =>
 export const keptReply = (state, id, over) =>
     (over === null ? id : over.id) === openId(state) ? { replyQuotes: state.replyQuotes } : {};
 
-/**
- * Fresh people state for a conversation: no one known yet, and how far this browser has read its chat. A function
- * declaration, not a const: the store's initial state calls it before this line runs, with `reads` given.
- */
-export function peopleFor(id, reads = store.state.chatReads) {
-    return {
-        chat: [],
-        presence: [],
-        notes: null,
-        chatQuote: null,
-        replyQuotes: [],
-        chatRead: id === null ? 0 : (reads[id] ?? 0),
-    };
-}
+/** People invited to one session cannot start sessions or invite others. */
+export const scoped = () => Array.isArray(store.state.me?.sessions);
+
+/** Viewers read; they never steer Pi. */
+export const canSteer = () => store.state.me?.role !== "viewer";
 
 /** Number the recent sidebar's shortcuts, pins and ordinary roots. The launcher also searches quiet children. */
 export function workspaceOrder(state = store.state) {

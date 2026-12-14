@@ -1,7 +1,6 @@
 // The open sheet: which component shows it. The sheets themselves are in web/sheets/, and a few beside their features
 // (chat.js, notify.js, share.js).
 import { useRef } from "preact/hooks";
-import { ChatSheet } from "./chat.js";
 import { ComposerMoreSheet } from "./composer-more.js";
 import { ExtensionSheet, onExtensionsGone } from "./extension-ui.js";
 import { NotificationsSheet } from "./notify.js";
@@ -27,7 +26,7 @@ import { MenuSheet, PlacesSheet } from "./sheets/menu.js";
 import { MessageSheet } from "./sheets/message.js";
 import { ModelPicker } from "./sheets/model.js";
 import { ModelsSheet } from "./sheets/models.js";
-import { InviteSheet, MyPhoto, PeopleSheet } from "./sheets/people.js";
+import { InviteSheet } from "./sheets/people.js";
 import { AuthDialog, ProvidersSheet } from "./sheets/providers.js";
 import { UsageSheet } from "./sheets/usage.js";
 import { HooksSheet } from "./sheets/hooks.js";
@@ -407,10 +406,7 @@ function sheetBody(sheet) {
             body = html`<${ImageViewer} src=${sheet.src} alt=${sheet.alt} />`;
             break;
         case "invite":
-            body = html`<${InviteSheet} session=${sheet.session ?? null} />`;
-            break;
-        case "people":
-            body = html`<${PeopleSheet} />`;
+            body = html`<${InviteSheet} />`;
             break;
         case "notifications":
             body = html`<${NotificationsSheet} />`;
@@ -433,9 +429,6 @@ function sheetBody(sheet) {
             break;
         case "composer-more":
             body = view.conversation ? html`<${ComposerMoreSheet} />` : null;
-            break;
-        case "chat":
-            body = view.conversation ? html`<${ChatSheet} />` : null;
             break;
 
         case "rename": {
@@ -562,9 +555,8 @@ function sheetBody(sheet) {
             body = html`<${TextSheet}
                 title="Your name"
                 size="small"
-                label="Shown on your messages to others"
+                label="Shown on your messages"
                 initial=${me?.name ?? ""}
-                header=${html`<${MyPhoto} />`}
                 footer=${html`<button class="button ghost wide sheet-footer signout" onClick=${signOut}>
                     <${Icon} name="logout" size=${16} /> Sign out
                 </button>`}

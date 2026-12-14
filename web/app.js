@@ -16,7 +16,6 @@ import { folderColor } from "./avatar.js";
 import { canGoBack, goBack, replaceAddress, startHistory, useBack } from "./back.js";
 import { BrowserButton, BrowserPanel } from "./browser-panel.js";
 import { browserAvailable, setBrowserOpen, toggleBrowser } from "./browser.js";
-import { PeopleButton, PeoplePanel } from "./chat.js";
 import { Composer, openingByAlt, shortModel, StatusLine } from "./composer.js";
 import { useChanges } from "./diff.js";
 import {
@@ -80,7 +79,6 @@ import {
     openId,
     openSheet,
     panelsBeside,
-    peopleDocked,
     scoped,
     start,
     store,
@@ -208,12 +206,6 @@ defineItem("topbar", {
             ${artifacts > 0 && html`<span class="badge">${artifacts}</span>`}
         </button>`;
     },
-});
-defineItem("topbar", {
-    id: "core:people",
-    label: "People",
-    order: 700,
-    render: () => html`<${PeopleButton} />`,
 });
 defineItem("topbar", {
     id: "core:menu",
@@ -587,20 +579,6 @@ function LauncherHost() {
 }
 
 /**
- * The People panel, kept on screen a moment after it closes so it can slide out. Not when the Browser panel or the Files
- * tile takes its place.
- */
-function PeopleHost({ shown, replaced }) {
-    const [kept, leaving] = usePresence(shown || null, 180);
-
-    if (kept === null || (leaving && replaced)) {
-        return null;
-    }
-
-    return html`<${PeoplePanel} leaving=${leaving} />`;
-}
-
-/**
  * The Browser panel or the Files tile. Where it covers the conversation it is a screen pushed over it, kept a moment
  * after it closes so it can slide away; beside the conversation it goes at once.
  */
@@ -709,12 +687,11 @@ function App() {
     const filing = !placed && filesShown(state);
     // An extension's panel, in the same place: one panel at a time, so opening one closes the others.
     const paneling = !placed && !browsing && !filing && extPanelShown(state);
-    const people = !placed && !browsing && !filing && !paneling && peopleDocked(state);
     const peeking = !placed && peeksWanted(state);
     const tiles = peeking ? peekTiles(state) : [];
-    // The column takes the place beside the conversation when Browser and People leave it free; otherwise a strip,
-    // which only shows when there are tiles.
-    const peekColumn = peeking && PEEK_WIDE.matches && !browsing && !filing && !paneling && !people;
+    // The column takes the place beside the conversation when Browser leaves it free; otherwise a strip, which only
+    // shows when there are tiles.
+    const peekColumn = peeking && PEEK_WIDE.matches && !browsing && !filing && !paneling;
 
     return html`<div
         class=${`layout ${inConversation || placed ? "" : "home"} ${browsing ? "browsing" : ""} ${filing ? "filing" : ""} ${paneling ? "paneling" : ""}`}
@@ -773,7 +750,6 @@ function App() {
                                   focusOnOpen=${
                                       !openingAsk &&
                                       (!filing || panelsBeside()) &&
-                                      state.conversationId !== chatLaunch &&
                                       state.conversationId !== boardOver.current
                                   }
                               />`)
@@ -794,7 +770,7 @@ function App() {
             html`<${PeekHost}
                 shown=${peekColumn}
                 tiles=${tiles}
-                replaced=${browsing || filing || paneling || people}
+                replaced=${browsing || filing || paneling}
             />`
         }
         <${PanelHost}
@@ -808,15 +784,11 @@ function App() {
             shown=${paneling}
             panel=${ExtensionPanel}
         />
-        ${
-            inConversation &&
-            html`<${PeopleHost} shown=${people} replaced=${browsing || filing || paneling} />`
-        }
         ${!sidebar && html`<${RailNav} mobile=${true} />`}
         <${Drawer} />
         <${PipHost} />
         <${Sheets}
-            sideOccupied=${browsing || filing || paneling || people || peekColumn || state.pipOpen}
+            sideOccupied=${browsing || filing || paneling || peekColumn || state.pipOpen}
             sidebarOpen=${sidebar && !rail}
         />
         <${QuoteReplyButton} />
@@ -889,17 +861,12 @@ function focusWindow(event) {
         return;
     }
 
-    // By the window's part name, as themes know it: `sidebar`, `peeks`, `people-panel`, `browser-panel`, `files-panel`,
+    // By the window's part name, as themes know it: `sidebar`, `peeks`, `browser-panel`, `files-panel`,
     // `extension-panel`.
     const name =
-        [
-            "sidebar",
-            "peeks",
-            "people-panel",
-            "browser-panel",
-            "files-panel",
-            "extension-panel",
-        ].find((each) => win.matches(`[data-part~="${each}"]`)) ?? "pane";
+        ["sidebar", "peeks", "browser-panel", "files-panel", "extension-panel"].find((each) =>
+            win.matches(`[data-part~="${each}"]`),
+        ) ?? "pane";
 
     if (document.documentElement.dataset.focus !== name) {
         document.documentElement.dataset.focus = name;
@@ -1306,7 +1273,6 @@ startSwipes((where) => {
 });
 const root = document.getElementById("app");
 let queued = false;
-let chatLaunch = null;
 
 startKeyboardViewport(root);
 
@@ -1324,59 +1290,6 @@ store.subscribe(() => {
 render(html`<${App} />`, root);
 // Back or forward between two addresses with no session changes nothing in the store.
 addEventListener("popstate", () => queueMicrotask(() => render(html`<${App} />`, root)));
-
-// Wait for the server's view, after the initial panel layout. A cached conversation can appear first:
-// do not put the caret in Pi's box, or take it back from someone who already chose another destination.
-if (
-    new URLSearchParams(location.search).get("chat") === "1" &&
-    store.state.conversationId !== null
-) {
-    replaceAddress(location.pathname);
-    chatLaunch = store.state.conversationId;
-
-    const cancel = () => {
-        // The first server view can also mount both boxes in the render already queued above.
-        queueMicrotask(() => (chatLaunch = null));
-        stop();
-        removeEventListener("focusin", moved);
-        removeEventListener("click", moved, true);
-        removeEventListener("keydown", moved);
-    };
-
-    const moved = (event) => {
-        if (
-            event.defaultPrevented ||
-            event.target.closest?.("button, a, input, textarea, select, [contenteditable]")
-        ) {
-            cancel();
-        }
-    };
-
-    const stop = store.subscribe((state) => {
-        if (
-            state.conversationId !== chatLaunch ||
-            state.me === null ||
-            state.missing ||
-            state.sheet ||
-            state.launcher ||
-            state.board ||
-            state.page ||
-            state.drawer
-        ) {
-            cancel();
-        } else if (viewSynced(chatLaunch)) {
-            cancel();
-
-            if (state.me && state.server?.chat && !pipBoard()) {
-                openSheet({ type: "chat" });
-            }
-        }
-    });
-
-    addEventListener("focusin", moved);
-    addEventListener("click", moved, true);
-    addEventListener("keydown", moved);
-}
 
 // PiP's notifications open its panel, over whatever was open: `/?pip=1`. Opened once the server says PiP is here.
 if (new URLSearchParams(location.search).has("pip")) {

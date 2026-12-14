@@ -454,7 +454,7 @@ test("descending entry.edits (omit and replace) are honored even when beforeEntr
     assert.ok(!replacedRead.text.includes("ORIGINAL_BEFORE_REPLACE"));
 });
 
-test("strict exclusions prevent system/memory, thinking, !! shell, extension-command, side-chat, aborted/error, compaction, and recall outputs from matching or being read", async () => {
+test("strict exclusions prevent system/memory, thinking, !! shell, extension-command, aborted/error, compaction, and recall outputs from matching or being read", async () => {
     const faux = fauxProvider({
         tokensPerSecond: 100_000,
         models: [{ id: "faux-1" }],
@@ -527,11 +527,6 @@ test("strict exclusions prevent system/memory, thinking, !! shell, extension-com
     });
 
     await app.harness.waitForTask(shellTaskId as never, context);
-
-    await app.collab.postChat(id, owner(app), {
-        text: "SIDE_CHAT_PRIVATE_MARKER",
-        requestId: crypto.randomUUID(),
-    });
 
     let extCmdId = 0;
     let abortedId = 0;

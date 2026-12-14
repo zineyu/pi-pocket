@@ -3,7 +3,6 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { assistantEnabled, openAssistant } from "../assistant-mode.js";
 import { recordKey, shortcutKeys, shortcutText } from "../assistant-shortcut.js";
 import { browserAvailable, displayUrl, setBrowserOpen } from "../browser.js";
-import { chatUnread } from "../chat.js";
 import { schedulesAvailable, triggersOn, watchAvailable, watchPr } from "../commands.js";
 import { extensionMenuItems, safeMode } from "../extension-ui.js";
 import { hostMenu } from "../embedder.js";
@@ -19,9 +18,7 @@ import {
     api,
     attempt,
     canSteer,
-    canToggleTurns,
     closeSheet,
-    collab,
     navigate,
     notify,
     openSheet,
@@ -153,17 +150,6 @@ const PLACES = [
             count: store.state.view.artifacts.length,
             run: () => openSheet({ type: "artifacts" }),
         }),
-    },
-    {
-        id: "core:chat",
-        label: "Chat",
-        place: () =>
-            collab() && {
-                icon: "chat",
-                count: chatUnread(),
-                counted: "unread",
-                run: () => openSheet({ type: "chat" }),
-            },
     },
     {
         id: "core:find",
@@ -437,12 +423,11 @@ function trustHint() {
 }
 
 function sessionAccess() {
-    const { me, view } = store.state;
-    const { conversation, turns } = view;
+    const { view } = store.state;
+    const conversation = view.conversation;
     const steer = canSteer();
-    const driving = !turns?.on || turns.driver === me?.id;
 
-    return { conversation, session: conversation?.kind === "session", steer, driving };
+    return { conversation, session: conversation?.kind === "session", steer };
 }
 
 function quickRows() {
@@ -534,8 +519,7 @@ function overview(places) {
 
 function workspaceGroups() {
     const { server, view } = store.state;
-    const { conversation, session, steer, driving } = sessionAccess();
-    const { turns } = view;
+    const { conversation, session, steer } = sessionAccess();
 
     return [
         menuGroup("Workspace", [
@@ -547,7 +531,6 @@ function workspaceGroups() {
                   )
                 : conversation &&
                   steer &&
-                  driving &&
                   !scoped() &&
                   item(
                       "Working directory",
@@ -567,20 +550,6 @@ function workspaceGroups() {
                         closeSheet();
                     },
                     store.state.browser?.open && displayUrl(store.state.browser.url),
-                ),
-        ]),
-        menuGroup("Collaboration", [
-            conversation &&
-                collab() &&
-                canToggleTurns() &&
-                item(
-                    turns?.on ? "Turn off take turns" : "Take turns",
-                    () =>
-                        attempt(async () => {
-                            await actions.turns(turns?.on ? "off" : "on");
-                            closeSheet();
-                        }),
-                    turns?.on ? "anyone can send" : "one driver at a time",
                 ),
         ]),
         menuGroup(
@@ -845,7 +814,7 @@ function settings() {
                     defaultLabel(server?.defaultModel, store.state.models) ||
                         "project, last picked, then Pi global",
                 ),
-            collab() && item("Notifications", () => openSheet({ type: "notifications" })),
+            item("Notifications", () => openSheet({ type: "notifications" })),
         ]),
         pipAvailable() &&
             menuGroup("Assistant mode", [
@@ -902,13 +871,7 @@ function settings() {
                 </div>`,
             ]),
         menuGroup("Administration", [
-            collab()
-                ? item(
-                      "People",
-                      () => openSheet({ type: "people" }),
-                      me?.role === "viewer" ? "you can view" : "",
-                  )
-                : item("Sign in another device", () => openSheet({ type: "invite" })),
+            item("Sign in another device", () => openSheet({ type: "invite" })),
             item("Spend", () => openSheet({ type: "spend" }), owner ? "" : "yours"),
             owner && item("Providers", () => openSheet({ type: "providers" })),
             item("Pocket Models", () => openSheet({ type: "models" }), "local models"),

@@ -7,7 +7,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
-import { AuthorsDoc, ChatDoc } from "./docs.ts";
+import { AuthorsDoc } from "./docs.ts";
 import { describe } from "./errors.ts";
 import { entryText, projectEntry, snippet } from "./projection.ts";
 import { span, type WaitView } from "./limit-gate.ts";
@@ -440,13 +440,6 @@ export class Alerts {
             (await app.harness.snapshot(AuthorsDoc, root, context))?.entries ?? {},
         )) {
             people.add(userId);
-        }
-
-        for (const message of (await app.harness.snapshot(ChatDoc, root, context))?.messages ??
-            []) {
-            if (message.kind !== "event") {
-                people.add(message.userId);
-            }
         }
 
         return people;

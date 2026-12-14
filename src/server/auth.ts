@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { ConfigStore, Role, StoredInvite, User } from "./config.ts";
+import type { ConfigStore, StoredInvite, User } from "./config.ts";
 import { HttpError } from "./errors.ts";
 import type { PushStore } from "./push.ts";
 
@@ -110,12 +110,8 @@ export function clearAuthCookie(response: ServerResponse): void {
     );
 }
 
-/**
- * What an invite grants: a role, and optionally a single session instead of all of them. An owner invite signs a device
- * in as the owner, with the owner's token: it is never for one session.
- */
-export type InviteGrant =
-    { role: Exclude<Role, "owner">; session?: string } | { role: "owner"; session?: never };
+/** What an invite grants: signing a device in as the owner, with the owner's token. */
+export type InviteGrant = { role: "owner" };
 
 /** Invites live in `config.json` (by their codes' hashes), so one that lasts a day or a week outlives a restart. */
 export class Auth {
@@ -192,7 +188,7 @@ export class Auth {
             return false;
         }
 
-        const next = invite.role === "owner" ? this.#config.userById(invite.createdBy) : undefined;
+        const next = this.#config.userById(invite.createdBy);
 
         return this.switchBrowser(request, next);
     }
@@ -237,12 +233,8 @@ export class Auth {
         return this.#config.userByToken(token);
     }
 
-    /** A new invite that lasts `minutes`; an owner invite always lasts 15, the least. */
-    createInvite(
-        by: User,
-        grant: InviteGrant = { role: "guest" },
-        minutes: InviteMinutes = 15,
-    ): { code: string; expiresAt: number; minutes: InviteMinutes } {
+    /** A new invite that signs another device in as the owner: it lasts 15 minutes. */
+    createInvite(by: User): { code: string; expiresAt: number; minutes: number } {
         // Unambiguous characters, easy to type on a phone.
         const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
         const bytes = randomBytes(10);
@@ -252,10 +244,10 @@ export class Auth {
             code += alphabet[byte % alphabet.length];
         }
 
-        const lasts = grant.role === "owner" ? INVITE_MINUTES[0] : minutes;
+        const lasts = INVITE_MINUTES[0];
         const expiresAt = Date.now() + lasts * 60_000;
 
-        this.#config.addInvite(code, { ...grant, expiresAt, createdBy: by.id });
+        this.#config.addInvite(code, { role: "owner", expiresAt, createdBy: by.id });
 
         return { code, expiresAt, minutes: lasts };
     }
@@ -275,23 +267,14 @@ export class Auth {
             return undefined;
         }
 
-        return invite.role === "owner" || invite.session === undefined
-            ? { role: invite.role }
-            : { role: invite.role, session: invite.session };
+        return { role: "owner" };
     }
 
-    /**
-     * The person who made an invite, while they may still make it: not removed, not view only, not limited to one
-     * session, and the owner for an owner invite. Otherwise the invite grants nothing.
-     */
+    /** The owner who made an invite, while they are still the owner. Otherwise the invite grants nothing. */
     #maker(invite: StoredInvite): User | undefined {
         const creator = this.#config.userById(invite.createdBy);
 
-        if (creator === undefined || creator.role === "viewer" || creator.sessions !== undefined) {
-            return undefined;
-        }
-
-        return invite.role === "owner" && creator.role !== "owner" ? undefined : creator;
+        return invite.role === "owner" && creator?.role === "owner" ? creator : undefined;
     }
 
     /** A live invite whose maker may still make it: what the join page offers is what joining gives. */
@@ -305,11 +288,8 @@ export class Auth {
         return this.invite(code) !== undefined;
     }
 
-    /**
-     * Spend an invite on a new device: a user with the invite's role and scope, and its own token. An owner invite makes
-     * no one new: the device gets the owner and the owner's token. Either way the invite is gone, used or not.
-     */
-    redeem(code: string, name: string): { user: User; token: string } | undefined {
+    /** Spend an invite on another device: it gets the owner and the owner's token, and the invite is gone. */
+    redeem(code: string): { user: User; token: string } | undefined {
         const invite = this.#config.invite(code);
 
         if (invite === undefined || !this.#config.removeInvite(code)) {
@@ -318,21 +298,9 @@ export class Auth {
 
         const creator = this.#maker(invite);
 
-        if (creator === undefined) {
-            return undefined;
-        }
-
-        if (invite.role === "owner") {
-            return { user: creator, token: this.#config.ownerToken };
-        }
-
-        const clean = name.replace(/\s+/g, " ").trim().slice(0, 40) || "Guest";
-
-        return this.#config.addUser(
-            clean,
-            invite.role,
-            invite.session === undefined ? undefined : [invite.session],
-        );
+        return creator === undefined
+            ? undefined
+            : { user: creator, token: this.#config.ownerToken };
     }
 
     /**

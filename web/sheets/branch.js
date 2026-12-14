@@ -40,10 +40,6 @@ function whyNot() {
         return "You were invited to one session: switching the branch changes the whole folder.";
     }
 
-    if (view.turns?.on && view.turns.driver !== me?.id) {
-        return "Take turns is on: the driver switches branches.";
-    }
-
     if (view.live?.busy) {
         return "Pi is working: switch once it is done, or stop it.";
     }

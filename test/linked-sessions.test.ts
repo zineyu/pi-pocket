@@ -30,7 +30,6 @@ import {
     RunFailureDoc,
     type SessionMeta,
     SubagentsDoc,
-    TurnsDoc,
 } from "../src/server/docs.ts";
 import { LinkedSessions } from "../src/server/linked-sessions.ts";
 
@@ -762,13 +761,6 @@ test("a start or send is refused in plan mode, past a spend limit, or without th
     await app.spend.setSessionBudget(owner(app), id, 0.01);
     await refused(/spend limit/);
     await app.spend.setSessionBudget(owner(app), id, null);
-
-    const driver = app.config.addUser("Driver", "guest").user;
-
-    await app.harness.commit(async (tx) => {
-        Object.assign(await tx.doc(TurnsDoc, id), { on: true, driver: driver.id, asks: [] });
-    }, context);
-    await refused(/driving/);
 });
 
 test("an unavailable model creates no session", async (t) => {
@@ -1091,7 +1083,7 @@ test("a linked session cannot stop or archive a session outside its team", async
     assert.notEqual(app.sessionMeta(other)?.archived, true);
 });
 
-test("archive is refused in plan mode, past a spend limit, or without the turn, and stop never is", async () => {
+test("archive is refused in plan mode or past a spend limit, and stop never is", async () => {
     const id = await source();
     const { session: target, address } = await start(id);
 
@@ -1112,22 +1104,6 @@ test("archive is refused in plan mode, past a spend limit, or without the turn, 
     await until(() => app.spend.sessionSpent(id) === 0.02, "the spend");
     await refused(/spend limit/);
     await app.spend.setSessionBudget(owner(app), id, null);
-
-    const driver = app.config.addUser("Stop driver", "guest").user;
-
-    await app.harness.commit(async (tx) => {
-        Object.assign(await tx.doc(TurnsDoc, id), { on: true, driver: driver.id, asks: [] });
-    }, context);
-    await refused(/driving/);
-    await app.harness.commit(async (tx) => {
-        Object.assign(await tx.doc(TurnsDoc, id), { on: false, driver: undefined, asks: [] });
-    }, context);
-
-    // The source is free, but someone else holds the wheel in the linked session: stop and archive wait, as send does.
-    await app.harness.commit(async (tx) => {
-        Object.assign(await tx.doc(TurnsDoc, target), { on: true, driver: driver.id, asks: [] });
-    }, context);
-    await refused(/driving/);
 });
 
 test("only the session that started one may stop or archive it: not the session itself, nor a sibling", async () => {
@@ -2067,112 +2043,6 @@ test("a kept report goes once the limit is raised, also after its worker is remo
     }
 });
 
-test("a kept report does not start the lead while someone else drives it", async () => {
-    const isolated = await slowLeadApp("kept-turns-data");
-    const driver = isolated.config.addUser("Kept driver", "guest").user;
-
-    try {
-        const { origin } = await keptPastLimit(isolated);
-        const turns = (on: boolean) =>
-            isolated.harness.commit(async (tx) => {
-                Object.assign(
-                    await tx.doc(TurnsDoc, origin),
-                    on
-                        ? { on: true, driver: driver.id, asks: [] }
-                        : { on: false, driver: undefined, asks: [] },
-                );
-            }, context);
-
-        await turns(true);
-        await isolated.spend.setSessionBudget(owner(isolated), origin, null);
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        assert.equal(await finishedReports(isolated, origin), 0, "not while another drives");
-        assert.equal(isolated.isBusy(origin), false);
-
-        // The turns end; a change of limit stands in for the 30 s retry.
-        await turns(false);
-        await isolated.spend.setSessionBudget(owner(isolated), origin, null);
-        await until(
-            async () => (await finishedReports(isolated, origin)) === 1,
-            "the report once the lead's driver may take it",
-        );
-    } finally {
-        await isolated.close();
-    }
-});
-
-test("a kept report starts no run in a session archived or removed while the wake waits", async () => {
-    const isolated = await slowLeadApp("kept-archived-data");
-    const conversation = isolated.conversation.bind(isolated);
-    const driver = isolated.config.addUser("Archive driver", "guest").user;
-
-    try {
-        for (const removed of [false, true]) {
-            const { origin } = await keptPastLimit(isolated);
-            const turns = (on: boolean) =>
-                isolated.harness.commit(async (tx) => {
-                    Object.assign(
-                        await tx.doc(TurnsDoc, origin),
-                        on
-                            ? { on: true, driver: driver.id, asks: [] }
-                            : { on: false, driver: undefined, asks: [] },
-                    );
-                }, context);
-
-            // The limit is raised while someone else drives, so the wake it starts takes nothing; the one below is the
-            // only wake that can take the report.
-            await turns(true);
-            await isolated.spend.setSessionBudget(owner(isolated), origin, null);
-            await isolated.linkedSessions.sweep();
-            await turns(false);
-
-            let changed = false;
-            let started = 0;
-            const off = isolated.events.on("run.started", (run) => {
-                if (Number(run.conversationId) === Number(origin)) {
-                    started += 1;
-                }
-            });
-
-            // The wake reads the session list, then waits for the conversation: a person archives (and removes) it then.
-            isolated.conversation = async (id: ConversationId) => {
-                if (Number(id) === Number(origin) && !changed) {
-                    await isolated.commands.updateSession(origin, owner(isolated), {
-                        archived: true,
-                    });
-
-                    if (removed) {
-                        await isolated.sessionCleanup.remove(owner(isolated).id, [Number(origin)]);
-                    }
-
-                    changed = true;
-                }
-
-                return conversation(id);
-            };
-
-            // The sweep ends with the wake, after its commit settles.
-            try {
-                await isolated.linkedSessions.sweep();
-            } finally {
-                isolated.conversation = conversation;
-                off();
-            }
-
-            assert.equal(changed, true, "the wake reached the session");
-            assert.equal(started, 0, `no run (removed: ${String(removed)})`);
-
-            if (!removed) {
-                // A run would have taken the report out of the queue in the commit that started it.
-                assert.equal(await queuedIn(isolated, origin), 1, "the report stays queued");
-                assert.equal(await finishedReports(isolated, origin), 0);
-            }
-        }
-    } finally {
-        await isolated.close();
-    }
-});
-
 test("a held report that goes in after a newer one says it is late, and when it was held", async () => {
     const isolated = await slowLeadApp("late-data");
     const reportsIn = async (id: ConversationId) =>
@@ -2702,7 +2572,7 @@ test("reports refuses a take that is not a boolean, and stores nothing", async (
     assert.deepEqual((await callRecord(id, "switched"))?.result, { take: false });
 });
 
-test("reports is refused in plan mode, past a spend limit, or without the turn", async () => {
+test("reports is refused in plan mode or past a spend limit", async () => {
     const id = await source();
 
     const refused = async (why: RegExp) => {
@@ -2723,15 +2593,6 @@ test("reports is refused in plan mode, past a spend limit, or without the turn",
     await refused(/spend limit/);
     await app.spend.setSessionBudget(owner(app), id, null);
 
-    const driver = app.config.addUser("Reports driver", "guest").user;
-
-    await app.harness.commit(async (tx) => {
-        Object.assign(await tx.doc(TurnsDoc, id), { on: true, driver: driver.id, asks: [] });
-    }, context);
-    await refused(/driving/);
-    await app.harness.commit(async (tx) => {
-        Object.assign(await tx.doc(TurnsDoc, id), { on: false, driver: undefined, asks: [] });
-    }, context);
     assert.deepEqual(await takes(id, false), { take: false });
 });
 

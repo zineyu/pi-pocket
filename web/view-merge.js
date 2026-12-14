@@ -96,8 +96,6 @@ export function mergeView(current, data) {
         live: mergeLive(base.live, data.live),
         agent: data.agent,
         stats: data.stats,
-        clients: data.clients,
-        viewers: data.viewers,
         approvals: data.approvals,
         // The server sends these again only when they change: a missing one keeps its last value.
         inbox: data.inbox ?? base.inbox,
@@ -107,9 +105,6 @@ export function mergeView(current, data) {
         subagents: data.subagents ?? base.subagents,
         authors: data.authors ?? base.authors,
         linkedPeers: data.linkedPeers ?? base.linkedPeers,
-        reactions: data.reactions ?? base.reactions,
-        pins: data.pins ?? base.pins,
-        turns: data.turns ?? base.turns,
         decisions: data.decisions ?? base.decisions,
         plan: data.plan ?? base.plan,
         schedules: data.schedules ?? base.schedules,

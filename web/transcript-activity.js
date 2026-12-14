@@ -6,7 +6,7 @@ import { agyRunOfCall, agyViewer, openAgyRun } from "./agy-links.js";
 import { noteRevealed } from "./entry-presentation.js";
 import { browserAvailable, setBrowserOpen } from "./browser.js";
 import { argsText, describeCall, describersRevision } from "./calls.js";
-import { jumpToHistoricalEntry } from "./chat.js";
+import { jumpToHistoricalEntry } from "./jump.js";
 import { DiffBlock } from "./diff.js";
 import { fromServer } from "./seen.js";
 import { Highlighted, InlineArtifact } from "./rich.js";

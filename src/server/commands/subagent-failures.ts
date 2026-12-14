@@ -174,14 +174,13 @@ export function followFailureTask(app: PocketApp): Task<Followed, { phase: "wait
         initial: () => ({ phase: "wait" }),
         phases: {
             wait: async (task, runtime, context) => {
-                const { subagent, requestId, failure, by } = task.input;
+                const { subagent, requestId, failure } = task.input;
                 const id = subagent as unknown as ConversationId;
                 const settled = await followed(runtime, id, requestId, context);
-                let cleared: string | undefined;
 
                 await runtime.commit(async (tx) => {
                     if (settled !== undefined) {
-                        cleared = settle(
+                        settle(
                             await tx.doc(SubagentsDoc, runtime.conversationId),
                             id,
                             failure,
@@ -194,12 +193,6 @@ export function followFailureTask(app: PocketApp): Task<Followed, { phase: "wait
                         outcome: { status: "completed", result: null },
                     };
                 }, context);
-
-                const user = app.config.userById(by);
-
-                if (cleared !== undefined && user !== undefined) {
-                    await app.collab.activity(runtime.conversationId, user, dealtWith(cleared));
-                }
             },
         },
         abort: (_task, runtime, context) =>
@@ -395,10 +388,6 @@ export class SubagentFailures {
 
             return { dismissed: true };
         }, context);
-
-        if (answer.dismissed && name !== undefined) {
-            await this.#app.collab.activity(parent, user, dealtWith(name));
-        }
 
         return answer;
     }

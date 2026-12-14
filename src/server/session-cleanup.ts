@@ -1333,21 +1333,6 @@ export class SessionCleanup {
             await app.harness.abortTask(task, context).catch(() => undefined);
         }
 
-        const by = app.config.userById(userId);
-
-        for (const heir of heirs) {
-            if (by !== undefined) {
-                await app.collab
-                    .activity(
-                        heir.id as unknown as ConversationId,
-                        by,
-                        `now has the worktree on ${heir.worktree.branch}: the session it came from was removed, and this one works in it`,
-                        false,
-                    )
-                    .catch(() => undefined);
-            }
-        }
-
         const record = (await app.harness.snapshot(DeletedDoc, context))?.items[String(id)];
 
         const bytes = record === undefined ? 0 : await this.#finish(id, record);

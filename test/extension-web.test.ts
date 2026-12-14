@@ -37,7 +37,7 @@ import type {
 import { AgentDoc, defineDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { pocketVersion } from "../src/server/versions.ts";
 import { ExtensionWebs } from "../src/server/extension-web.ts";
-import { PlanDoc, TurnsDoc } from "../src/server/docs.ts";
+import { PlanDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 import { opened } from "../src/server/http/io.ts";
 import { BUILT_IN_MODULES } from "../src/server/reload.ts";
@@ -726,11 +726,6 @@ test("bound routes use the clicking actor, keep receipts private, and expose aut
     );
     assert.equal(app.sessions().length, count);
 
-    await app.harness.commit(
-        async (tx) =>
-            Object.assign(await tx.doc(TurnsDoc, id), { on: true, driver: gale.id, asks: [] }),
-        context,
-    );
     const view = await call("Vic", `/api/x/workspace/source/${id}`);
 
     assert.equal(view.status, 200);

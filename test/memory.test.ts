@@ -24,7 +24,7 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { User } from "../src/server/config.ts";
-import { ChatDoc, MemoryDoc, SubagentsDoc } from "../src/server/docs.ts";
+import { MemoryDoc, SubagentsDoc } from "../src/server/docs.ts";
 import { HttpError } from "../src/server/errors.ts";
 import {
     MAX_PENDING,
@@ -618,7 +618,6 @@ test("the owner cannot review the all-project queue from a shared conversation o
     assert.ok(!normal.lessons.some((lesson) => lesson.id === project.id));
     const before = JSON.stringify({
         memory: await app.harness.snapshot(MemoryDoc, context),
-        chat: await app.harness.snapshot(ChatDoc, shared, context),
     });
 
     await assert.rejects(app.memory.view(shared, person, true), { status: 403 });
@@ -653,10 +652,9 @@ test("the owner cannot review the all-project queue from a shared conversation o
     assert.equal(
         JSON.stringify({
             memory: await app.harness.snapshot(MemoryDoc, context),
-            chat: await app.harness.snapshot(ChatDoc, shared, context),
         }),
         before,
-        "project/global memory and shared activity are unchanged by refused queue requests",
+        "project/global memory is unchanged by refused queue requests",
     );
     await clear();
 });

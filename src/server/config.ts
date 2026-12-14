@@ -56,7 +56,7 @@ export interface User {
     tunnel?: string;
     /** The most Pi may spend for this person, in dollars; never for the owner. */
     budget?: number;
-    /** When their profile picture was set (`avatars.ts`); absent means they have none. */
+    /** When their profile picture was set; absent means they have none. */
     avatar?: number;
 }
 

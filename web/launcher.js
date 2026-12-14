@@ -32,14 +32,11 @@ import {
     attempt,
     api,
     canSteer,
-    canToggleTurns,
-    collab,
     isUnread,
     navigate,
     notify,
     openSheet,
     scoped,
-    sessionUnread,
     setUnread,
     signOut,
     openId,
@@ -140,8 +137,6 @@ function actionItems() {
     const conversation = conversationId !== null ? view.conversation : null;
     const session = conversation?.kind === "session";
     const steer = canSteer();
-    // While take turns is on, the session's settings are the driver's (as in the menu).
-    const driving = !view.turns?.on || view.turns.driver === me?.id;
     const canStart = steer && !scoped();
     const sessionEntry = session
         ? store.state.sessions.find((each) => each.id === conversation.id)
@@ -149,9 +144,7 @@ function actionItems() {
     const hasUnread =
         Boolean(sessionEntry) &&
         !sessionEntry.archived &&
-        (isUnread(conversation.id) ||
-            finishedUnseen(sessionEntry) ||
-            (collab() && sessionUnread(sessionEntry)));
+        (isUnread(conversation.id) || finishedUnseen(sessionEntry));
     // The folder a session starts in "here": the one the open session works in. Issue #96, reported by @poncardasm.
     const here = view.agent?.cwd ?? conversation?.cwd ?? null;
     // As the folder picker names them: folders of one name get their parent's too.
@@ -292,12 +285,6 @@ function actionItems() {
                 icon: "fork",
                 run: () => openSheet({ type: "branch" }),
             },
-        conversation &&
-            collab() && {
-                label: "Chat with people here",
-                icon: "chat",
-                run: () => openSheet({ type: "chat" }),
-            },
         conversation && {
             label: "Find in this session",
             keywords: "search messages",
@@ -305,16 +292,6 @@ function actionItems() {
             keys: "Mod F",
             run: () => openSheet({ type: "find" }),
         },
-        conversation &&
-            collab() &&
-            canToggleTurns() && {
-                label: view.turns?.on ? "Turn off take turns" : "Take turns",
-                detail: view.turns?.on
-                    ? "anyone here can send to Pi again"
-                    : "one person drives Pi at a time",
-                icon: "users",
-                run: () => attempt(() => actions.turns(view.turns?.on ? "off" : "on")),
-            },
         session &&
             steer && {
                 label: "Rename session",
@@ -374,7 +351,6 @@ function actionItems() {
               }
             : conversation &&
               steer &&
-              driving &&
               !scoped() && {
                   label: "Working directory",
                   detail: shortPath(view.agent?.cwd, server?.home),
@@ -524,7 +500,7 @@ function actionItems() {
             icon: "fork",
             run: () => toggleBoard("subagents"),
         },
-        collab() && {
+        {
             label: "Notifications",
             keywords: "approvals chat finished alerts push",
             icon: "pulse",
@@ -558,17 +534,11 @@ function actionItems() {
             run: () => openSheet({ type: "gallery" }),
         },
         { label: "Spend", icon: "pulse", run: () => openSheet({ type: "spend" }) },
-        collab()
-            ? {
-                  label: "People and invites",
-                  icon: "users",
-                  run: () => openSheet({ type: "people" }),
-              }
-            : {
-                  label: "Sign in another device",
-                  icon: "users",
-                  run: () => openSheet({ type: "invite" }),
-              },
+        {
+            label: "Sign in another device",
+            icon: "users",
+            run: () => openSheet({ type: "invite" }),
+        },
         {
             label: "Keyboard shortcuts",
             icon: "keyboard",
@@ -864,8 +834,6 @@ export function Launcher({ leaving, returnTo }) {
         store.state.pinned,
         store.state.unread,
         store.state.peekSeen,
-        store.state.chatRead,
-        store.state.chatReads,
         store.state.browserOpen,
         store.state.filesOpen,
         store.state.filesTab,

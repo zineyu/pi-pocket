@@ -3,7 +3,7 @@ import { useMemo } from "preact/hooks";
 import { descendantCount, familyAttention, familyIndex } from "./session-tree.js";
 import { needOf } from "./sessions.js";
 import { finishedUnseen } from "./seen.js";
-import { collab, isUnread, navigate, openFamily, sessionUnread, store } from "./store.js";
+import { isUnread, navigate, openFamily, store } from "./store.js";
 import { drawnFor, html, Icon } from "./ui.js";
 
 function Relationships() {
@@ -20,8 +20,7 @@ function Relationships() {
         return null;
     }
 
-    const fresh =
-        lead && (isUnread(lead.id) || finishedUnseen(lead) || (collab() && sessionUnread(lead)));
+    const fresh = lead && (isUnread(lead.id) || finishedUnseen(lead));
     const info = counts.get(node);
 
     return html`<nav class="family-context" aria-label="Related sessions">
@@ -76,16 +75,6 @@ function Relationships() {
 }
 
 export const LinkedSessions = drawnFor(
-    [
-        "sessions",
-        "sessionsLoaded",
-        "conversationId",
-        "server",
-        "me",
-        "unread",
-        "peekSeen",
-        "chatRead",
-        "chatReads",
-    ],
+    ["sessions", "sessionsLoaded", "conversationId", "server", "me", "unread", "peekSeen"],
     Relationships,
 );

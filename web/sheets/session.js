@@ -15,12 +15,10 @@ import {
     attempt,
     canSteer,
     closeSheet,
-    collab,
     isUnread,
     navigate,
     notify,
     scoped,
-    sessionUnread,
     setUnread,
     store,
 } from "../store.js";
@@ -94,12 +92,6 @@ function sessionItems(session) {
             },
             starts && { label: "Fork", run: () => fork(id) },
             starts && { label: "New session in this folder", run: () => newIn(session.cwd) },
-            starts &&
-                collab() && {
-                    label: "Share",
-                    opens: true,
-                    run: () => store.set({ sheet: { type: "invite", session: id } }),
-                },
         ],
         [
             "In this browser",
@@ -121,7 +113,7 @@ function sessionItems(session) {
             // Read for any reason (a mark, a finished run not seen, new chat) offers Mark read, which clears all of them:
             // rows have no hover button for it.
             !session.archived &&
-                (isUnread(id) || finishedUnseen(session) || (collab() && sessionUnread(session))
+                (isUnread(id) || finishedUnseen(session)
                     ? { label: "Mark read", hint: "this browser", run: () => markRead([session]) }
                     : {
                           label: "Mark unread",

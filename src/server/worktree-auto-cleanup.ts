@@ -13,7 +13,7 @@ import {
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "./docs.ts";
 import { describe, HttpError } from "./errors.ts";
 import { git } from "./git.ts";
-import { homePath, workspaceScheme } from "./paths.ts";
+import { workspaceScheme } from "./paths.ts";
 import {
     boundedSizeOf,
     canonicalOrResolved,
@@ -882,8 +882,6 @@ export class WorktreeAutoCleanup {
                                 runBudget.isExpired,
                             );
                         },
-                        activityNote: (worktree, cwd) =>
-                            `automatically removed the idle worktree; the branch ${worktree.branch} stays, and Pi works in ${homePath(cwd)} again`,
                     });
 
                     removed.push({

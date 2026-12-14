@@ -10,7 +10,7 @@ import { prefetchRunning } from "./running-fetch.js";
 import { subagentTotals, toggleBoard, workCounts, workWords } from "./sessions.js";
 import { menuGroup, menuRow, MenuFrame } from "./sheets/menu.js";
 import { slotItems } from "./slots.js";
-import { closeSheet, collab, openSheet, signOut, store } from "./store.js";
+import { closeSheet, openSheet, signOut, store } from "./store.js";
 import { html } from "./ui.js";
 
 // Boards and extension pages replace the conversation but leave its view in the store.
@@ -177,10 +177,8 @@ function Account() {
     return [
         menuGroup("Your account", [
             sheetRow("Your name", "users", "name", me?.name),
-            collab()
-                ? sheetRow("People", "users", "people")
-                : sheetRow("Sign in another device", "phone", "invite"),
-            collab() && sheetRow("Notifications", "unread", "notifications"),
+            sheetRow("Sign in another device", "phone", "invite"),
+            sheetRow("Notifications", "unread", "notifications"),
             menuRow("Sign out", signOut, { icon: "logout" }),
         ]),
         menuGroup("Preferences", [

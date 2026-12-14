@@ -24,7 +24,6 @@ import {
     navigate,
     notify,
     openId,
-    peopleDocked,
     store,
     workspaceOrder,
 } from "./store.js";
@@ -32,7 +31,7 @@ import { motionLevel, prefs, setPrefs } from "./theme.js";
 import { openApproval } from "./transcript-approvals.js";
 import { html, Icon, railState, shortPath, usePresence } from "./ui.js";
 
-/** Wide enough for the column beside the conversation: where People and the Browser panel dock too. */
+/** Wide enough for the column beside the conversation: where the Browser panel docks too. */
 export const PEEK_WIDE = matchMedia("(min-width: 1100px)");
 /** How long the tiles on screen must stay put before the server hears of them: scrolling past is not looking. */
 const SETTLE_MS = 250;
@@ -170,17 +169,8 @@ function peekColumnShown(state = store.state) {
         state.extPanel !== null &&
         inConversation &&
         !state.missing;
-    const people = !placed && !browsing && !filing && !paneling && peopleDocked(state);
 
-    return (
-        !placed &&
-        peeksWanted(state) &&
-        PEEK_WIDE.matches &&
-        !browsing &&
-        !filing &&
-        !paneling &&
-        !people
-    );
+    return !placed && peeksWanted(state) && PEEK_WIDE.matches && !browsing && !filing && !paneling;
 }
 
 /** Turn peek tiles on or off. Turned on where nothing would show yet, a notice says what will. */

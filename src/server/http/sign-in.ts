@@ -1,9 +1,8 @@
 /** The pages outside the app: signing in with a link, joining with an invite, and a share that arrived too early. */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PocketApp } from "../app.ts";
-import { type Auth, quickTunnelHost, setAuthCookie } from "../auth.ts";
+import { type Auth, setAuthCookie } from "../auth.ts";
 import { HttpError } from "../errors.ts";
-import { conversationId, escapeHtml, readBody, send } from "./io.ts";
+import { escapeHtml, readBody, send } from "./io.ts";
 
 /** A form posted from another site, as browsers report it. Such a post must not sign this browser in or out. */
 function crossSite(request: IncomingMessage): boolean {
@@ -84,9 +83,8 @@ export async function login(
     return;
 }
 
-/** `/join/:code`: what an invite grants, and redeeming it with a name (or, for an owner invite, signing in as the owner). */
+/** `/join/:code`: what an invite grants, and signing in as the owner. */
 export async function join(
-    app: PocketApp,
     auth: Auth,
     request: IncomingMessage,
     response: ServerResponse,
@@ -97,9 +95,9 @@ export async function join(
             throw new HttpError(403, "Join from Pi Pocket's own page.");
         }
 
-        const form = new URLSearchParams((await readBody(request, 10_000)).toString("utf8"));
+        await readBody(request, 10_000);
         const switched = auth.switchBrowserForInvite(request, code);
-        const redeemed = auth.redeem(code, form.get("name") ?? "");
+        const redeemed = auth.redeem(code);
 
         if (redeemed === undefined) {
             return send(
@@ -111,13 +109,6 @@ export async function join(
                 ),
                 "text/html; charset=utf-8",
             );
-        }
-
-        const tunnel = quickTunnelHost(request);
-
-        // The owner is never tied to one tunnel.
-        if (tunnel !== undefined && redeemed.user.role !== "owner") {
-            app.config.updateUser(redeemed.user.id, { tunnel });
         }
 
         setAuthCookie(request, response, redeemed.token, { clearPush: switched });
@@ -141,43 +132,22 @@ export async function join(
         );
     }
 
-    if (grant.role === "owner") {
-        const current = auth.user(request);
-        // Signed in as someone else: say so, as switching accounts does.
-        const switching =
-            current !== undefined && current.role !== "owner"
-                ? `<p>This browser is signed in as ${escapeHtml(current.name)}. It will change to the owner.</p>`
-                : "";
-
-        return send(
-            response,
-            200,
-            page(
-                "Sign in as owner · Pi Pocket",
-                `<h1>Sign in as owner</h1><p>This device will sign in as you, the owner. It gets full control of Pi Pocket and of this machine.</p>${switching}<form method="post"><button type="submit">Sign in as owner</button></form>`,
-            ),
-            "text/html; charset=utf-8",
-            { "referrer-policy": "no-referrer" },
-        );
-    }
-
-    const where =
-        grant.session === undefined
-            ? "every session on this server"
-            : `the session “${escapeHtml(await app.conversationTitle(conversationId(grant.session)))}”`;
-    const can =
-        grant.role === "viewer"
-            ? `read ${where} and chat with the people there, but not steer Pi`
-            : `read and steer ${where}. Pi can run commands on this machine`;
+    const current = auth.user(request);
+    // Signed in as someone else: say so, as switching accounts does.
+    const switching =
+        current !== undefined && current.role !== "owner"
+            ? `<p>This browser is signed in as ${escapeHtml(current.name)}. It will change to the owner.</p>`
+            : "";
 
     return send(
         response,
         200,
         page(
-            "Join Pi Pocket",
-            `<h1>Join Pi Pocket</h1><p>This device will be able to ${can}.</p><form method="post"><label>Your name<input name="name" maxlength="40" autofocus required placeholder="e.g. Alex"></label><button type="submit">Join</button></form>`,
+            "Sign in as owner · Pi Pocket",
+            `<h1>Sign in as owner</h1><p>This device will sign in as you, the owner. It gets full control of Pi Pocket and of this machine.</p>${switching}<form method="post"><button type="submit">Sign in as owner</button></form>`,
         ),
         "text/html; charset=utf-8",
+        { "referrer-policy": "no-referrer" },
     );
 }
 

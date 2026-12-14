@@ -4,7 +4,6 @@ import {
     context,
     newSession,
     openApp,
-    owner,
     root,
     say,
     scriptedModel,
@@ -19,7 +18,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
-import { ChatDoc, SessionsDoc } from "../src/server/docs.ts";
+import { SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const real = { skip: findBrowser() === undefined ? "Chromium not installed" : false };
@@ -603,61 +602,6 @@ test(
 );
 
 test(
-    "a lead with only new chat shows Unread in a child's header until it is read",
-    real,
-    async () => {
-        const head = await newSession(app);
-        const child = await newSession(app);
-
-        await app.harness.commit(async (tx) => {
-            const items = (await tx.doc(SessionsDoc)).items;
-
-            Object.assign(items[String(head)]!, { title: "Chat-only lead" });
-            Object.assign(items[String(child)]!, {
-                title: "Chat-only child",
-                linkedFrom: { id: Number(head) },
-            });
-        }, context);
-        const p = await browsers.open(7);
-
-        await p.setViewport(desktop);
-        await p.navigate(base + "/login?token=" + encodeURIComponent(app.config.ownerToken));
-        await p.navigate(base + "/s/" + child);
-        await wait(p, ".family-context .lead-route");
-        assert.equal(await get(p, "!!document.querySelector('.lead-unread')"), false);
-        await app.harness.commit(async (tx) => {
-            (await tx.doc(ChatDoc, head)).messages.push({
-                id: "guest-chat-1",
-                userId: "someone-else",
-                name: "Someone",
-                text: "Check the plates.",
-                at: Date.now(),
-            });
-        }, context);
-        await wait(p, ".lead-unread");
-        assert.equal(await get(p, "document.querySelector('.lead-unread').textContent"), "Unread");
-        await enter(p, ".lead-route");
-        await run(p, "const m = await import('/store.js'); m.openSheet({ type: 'chat' });");
-        await p.waitFor({ text: "Check the plates." });
-        // The chat marks itself read just after it draws the message: leave only once it has.
-        await until(
-            async () =>
-                await get<boolean>(
-                    p,
-                    "(await import('/store.js')).store.state.chatReads[" + Number(head) + "] > 0",
-                ),
-            "the lead's chat to be marked read",
-        );
-        await run(p, "const m = await import('/store.js'); m.navigate(" + Number(child) + ");");
-        await wait(p, ".family-context .lead-route");
-        await until(
-            async () => !(await get<boolean>(p, "!!document.querySelector('.lead-unread')")),
-            "the lead's chat to count as read",
-        );
-    },
-);
-
-test(
     "five working linked sessions show two shortcuts, the true count, and +3 more that opens the rest",
     real,
     async () => {
@@ -799,46 +743,4 @@ test("a landscape phone keeps session search results and paging in reach", real,
     );
     await enter(p, '[aria-label="Next page"]');
     assert.match((await indexState(p)).range, /^13–24 of /);
-});
-
-test("a viewer can search the open session's messages and see its pins", real, async () => {
-    const guest = app.config.addUser("Proof reader", "viewer", [String(proof)]);
-    const reply = (await app.transcripts.allEntries(proof, true)).at(-1)!;
-
-    await app.collab.pin(proof, owner(app), { entryId: reply.id });
-    const p = await browsers.open(10);
-    const search = ".sidebar .search input";
-    const find = ".sidebar .sessions-empty button";
-
-    // Wide enough for the sidebar, narrow enough for Pinned to open over Find.
-    await p.setViewport({ ...desktop, width: 1024 });
-    await p.navigate(base + "/login?token=" + encodeURIComponent(guest.token));
-    await p.navigate(base + "/s/" + proof);
-    await wait(p, ".scroller .transcript");
-    await p.type({ selector: search }, "line spacing");
-    await wait(p, ".sidebar .sessions-empty");
-    assert.equal(
-        await get(p, "document.querySelector('.sidebar .session-group:not(.kept)')"),
-        null,
-    );
-
-    // The shortcut does not copy a sidebar search. Only the explicit action uses those words.
-    await p.press("Control+f");
-    await focused(p, ".find-input");
-    assert.equal(await get(p, "document.activeElement.value"), "");
-    await p.press("Escape");
-    await enter(p, find);
-    await focused(p, ".find-input");
-    assert.equal(await get(p, "document.activeElement.value"), "line spacing");
-    await wait(p, ".find-result mark");
-    await p.type(undefined, "spacing");
-    await enter(p, '.sheet-head [aria-label="Pinned messages"]');
-    await wait(p, ".pin-main");
-    assert.equal(await get(p, "document.querySelector('.tabs .on').innerText"), "Pinned 1");
-    await enter(p, ".sheet-back");
-    await focused(p, ".find-input");
-    assert.equal(await get(p, "document.activeElement.value"), "spacing");
-    await p.press("Escape");
-    await focused(p, find);
-    assert.equal(await get(p, `document.querySelector(${q(search)}).value`), "line spacing");
 });

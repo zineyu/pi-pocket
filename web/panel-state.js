@@ -1,5 +1,5 @@
 // Panels and sheets: the panel each session shows beside its conversation, kept for the tab and the device
-// (`panel-layout.js`), the People panel where it docks, and the sheet open.
+// (`panel-layout.js`), and the sheet open.
 import { store } from "./store-state.js";
 import { personStorage } from "./person-storage.js";
 import {
@@ -171,54 +171,22 @@ addEventListener("pocket:signedOut", () => {
 layoutShown = { id: store.state.conversationId, layout: layoutOf(store.state) };
 store.subscribe(followLayout);
 
-// ─── The People panel ──────────────────────────────────────────────────────────────
+// ─── Panels beside the conversation ────────────────────────────────────────────────
 
 /** Wide enough for the session list, the conversation, and a panel beside it: where the Browser panel docks too. */
 const PEOPLE_DOCK = matchMedia("(min-width: 1100px)");
 
-/**
- * Panels (People, Browser, Files) dock beside the conversation now; narrower, the Browser panel and the Files tile cover
- * the screen, and back closes them. A change re-renders (below).
- */
+/** Panels (Browser, Files) dock beside the conversation now; narrower, they cover the screen, and back closes them. */
 export const panelsBeside = () => PEOPLE_DOCK.matches;
 
-/** The People panel shows beside the conversation now. */
-export function peopleDocked(state = store.state) {
-    return (
-        state.peopleOpen &&
-        PEOPLE_DOCK.matches &&
-        Boolean(state.server?.chat) &&
-        state.conversationId !== null &&
-        !state.missing
-    );
-}
-
-/**
- * What showing a sheet changes. On wide screens the chat docks beside the conversation instead, as the People panel, and
- * takes the Browser panel's place: both beside the conversation leave it too narrow.
- */
-export function sheetChange(sheet, state) {
+/** What showing a sheet changes. */
+export function sheetChange(sheet) {
     // Running now was a sheet; it is a board in the conversation's place now, wherever an old caller asks for it.
     if (sheet?.type === "running") {
         return { sheet: null, board: "running", boardAgents: null, page: null };
     }
 
-    if (sheet?.type !== "chat" || !PEOPLE_DOCK.matches) {
-        return { sheet };
-    }
-
-    return {
-        sheet: null,
-        peopleOpen: true,
-        browserOpen: false,
-        filesOpen: false,
-        extPanel: null,
-        peopleAsk: {
-            tab: sheet.tab ?? null,
-            highlight: sheet.highlight ?? null,
-            n: state.peopleAsk.n + 1,
-        },
-    };
+    return { sheet };
 }
 
 /**
@@ -239,27 +207,6 @@ export function filesShown(state = store.state) {
     );
 }
 
-/** Hide the People panel. Showing it is `openSheet({ type: "chat" })`, which docks it on wide screens. */
-export function closePeople() {
-    // Its active border goes to the conversation, not nowhere.
-    if (document.documentElement.dataset.focus === "people-panel") {
-        document.documentElement.dataset.focus = "pane";
-    }
-
-    store.set({ peopleOpen: false });
-}
-
-// A window widened with the chat open as a sheet docks it. One narrowed hides the panel until it is wide again.
-PEOPLE_DOCK.addEventListener("change", () => {
-    const { sheet } = store.state;
-
-    if (PEOPLE_DOCK.matches && sheet?.type === "chat") {
-        openSheet(sheet);
-    } else {
-        store.set({});
-    }
-});
-
 export function openSheet(sheet) {
     store.set((state) => ({ ...sheetChange(sheet, state), drawer: false }));
 }
@@ -273,15 +220,6 @@ export function toggleNavigation(sheet) {
     } else {
         openSheet({ ...sheet, navigationRoot: true });
     }
-}
-
-/** Open the chat to discuss a transcript message: the next chat message quotes it. */
-export function discuss(entryId, text) {
-    store.set((state) => ({
-        chatQuote: { entryId, text },
-        ...sheetChange({ type: "chat" }, state),
-        drawer: false,
-    }));
 }
 
 export function closeSheet() {

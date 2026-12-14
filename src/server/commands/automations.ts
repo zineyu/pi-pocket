@@ -1,15 +1,13 @@
 /**
  * What runs a session's work later or on a signal (`Commands` hands these on): scheduled messages, a pull request
- * watch, webhooks and repository watches, and a goal. Each checks who may, then hands the work to its subsystem, and
- * says what changed in the session's activity.
+ * watch, webhooks and repository watches, and a goal. Each checks who may, then hands the work to its subsystem.
  */
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import type { Schedule } from "../docs.ts";
 import { describe, HttpError, optionalFlag, optionalText } from "../errors.ts";
-import { snippet } from "../projection.ts";
-import { checkRepeat, describeMoment, describeRepeat, knownZone, type Repeat } from "../when.ts";
+import { checkRepeat, knownZone, type Repeat } from "../when.ts";
 
 export class Automations {
     readonly #app: PocketApp;
@@ -34,7 +32,7 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
         const zone = optionalText(request.zone, "zone");
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
 
@@ -54,12 +52,6 @@ export class Automations {
             ...(zone === undefined ? {} : { zone }),
             ...(compactBefore === undefined ? {} : { compactBefore }),
         });
-        const when =
-            schedule.every === undefined
-                ? `for ${describeMoment(schedule.next, schedule.zone)}`
-                : describeRepeat(schedule.every);
-
-        await app.collab.activity(id, user, `scheduled “${snippet(schedule.text, 60)}” ${when}`);
 
         return schedule;
     }
@@ -84,7 +76,7 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
         const zone = optionalText(request.zone, "zone");
         const version = optionalText(request.version, "version");
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
@@ -104,16 +96,6 @@ export class Automations {
             ...(compactBefore === undefined ? {} : { compactBefore }),
             by: user,
         });
-        const when =
-            schedule.every === undefined
-                ? `for ${describeMoment(schedule.next, schedule.zone)}`
-                : describeRepeat(schedule.every);
-
-        await app.collab.activity(
-            id,
-            user,
-            `changed the scheduled “${snippet(schedule.text, 60)}” to ${when}`,
-        );
 
         return schedule;
     }
@@ -153,7 +135,7 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
 
         if (typeof paused !== "boolean") {
             throw new HttpError(400, "paused must be true or false");
@@ -163,15 +145,7 @@ export class Automations {
             app.spend.check(user, id);
         }
 
-        const { schedule, changed } = await app.schedules.pause(id, scheduleId, paused, user);
-
-        if (changed) {
-            await app.collab.activity(
-                id,
-                user,
-                `${paused ? "paused" : "resumed"} the scheduled “${snippet(schedule.text, 60)}”`,
-            );
-        }
+        const { schedule } = await app.schedules.pause(id, scheduleId, paused, user);
 
         return schedule;
     }
@@ -180,18 +154,12 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
         const schedule = await app.schedules.cancel(id, scheduleId);
 
         if (schedule === undefined) {
             throw new HttpError(404, "No such scheduled message");
         }
-
-        await app.collab.activity(
-            id,
-            user,
-            `cancelled the scheduled “${snippet(schedule.text, 60)}”`,
-        );
     }
 
     /** Watch the session's pull request (its branch's, or `pr`): Pi hears of failed checks, conflicts, and reviews. */
@@ -199,19 +167,13 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
         app.spend.check(user, id);
         const asked = optionalText(pr, "pr");
         const watch = await app.watches.start(
             id,
             user.id,
             asked === undefined ? {} : { pr: asked },
-        );
-
-        await app.collab.activity(
-            id,
-            user,
-            `started watching PR #${watch.number} “${snippet(watch.title, 60)}”`,
         );
 
         return { number: watch.number };
@@ -222,12 +184,8 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
-        const watch = await app.watches.stop(id);
-
-        if (watch?.status === "watching") {
-            await app.collab.activity(id, user, `stopped watching PR #${watch.number}`);
-        }
+        app.requireSteer(user);
+        await app.watches.stop(id);
     }
 
     /**
@@ -298,30 +256,13 @@ export class Automations {
         const id = target as unknown as ConversationId;
         const hook = await app.hooks.add(user, id, body);
 
-        if (app.sessionMeta(id)?.pip === undefined) {
-            await app.collab.activity(id, user, `made the webhook “${snippet(hook.name, 60)}”`);
-        }
-
         return hook;
     }
 
     async removeHook(user: User, hookId: string): Promise<void> {
         const app = this.#app;
-        const hook = await app.hooks.remove(user, hookId);
-        const target = hook.target as unknown as ConversationId;
 
-        // No line where the remover can no longer go.
-        if (
-            app.sessionMeta(target) !== undefined &&
-            app.sessionMeta(target)?.pip === undefined &&
-            app.canSee(user, target)
-        ) {
-            await app.collab.activity(
-                target,
-                user,
-                `removed the webhook “${snippet(hook.name, 60)}”`,
-            );
-        }
+        await app.hooks.remove(user, hookId);
     }
 
     /** Pi keeps working until `command` passes, checked after each of its answers. */
@@ -329,19 +270,13 @@ export class Automations {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
 
         if (app.sessionMeta(id) === undefined) {
             throw new HttpError(400, "Only sessions can have a goal");
         }
 
-        const goal = await app.goals.set(id, user.id, optionalText(command, "command") ?? "");
-
-        await app.collab.activity(
-            id,
-            user,
-            `set a goal: keep going until \`${snippet(goal.command, 80)}\` passes`,
-        );
+        await app.goals.set(id, user.id, optionalText(command, "command") ?? "");
     }
 
     /** Drop the goal: Pi stops checking. Anyone who can steer may, as with stopping a run. */
@@ -350,18 +285,6 @@ export class Automations {
 
         app.requireSee(user, id);
         app.requireSteer(user);
-        const goal = await app.goals.get(id);
-
-        if (!(await app.goals.clear(id)) || goal === undefined) {
-            return;
-        }
-
-        if (goal.status === "working") {
-            await app.collab.activity(
-                id,
-                user,
-                `dropped the goal \`${snippet(goal.command, 80)}\``,
-            );
-        }
+        await app.goals.clear(id);
     }
 }

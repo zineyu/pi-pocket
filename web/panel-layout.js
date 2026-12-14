@@ -1,5 +1,5 @@
 // Which panel each session shows beside its conversation, so going back to a session shows what it showed when it was
-// left: an extension's panel (as Design's), the Browser panel, the Files tile on its tab, or the People panel. PiP's
+// left: an extension's panel (as Design's), the Browser panel, or the Files tile on its tab. PiP's
 // panel is not a session's: it stays as it is, and its board keeps no layout. `panel-state.js` keeps the layouts (the tab's
 // first, then the device's) and shows a session's as it opens. No imports, so Node tests it.
 
@@ -9,7 +9,7 @@ const LAYOUT_MAX = 200;
 /** A session that shows no panel: what one never seen before shows. */
 export const NO_LAYOUT = Object.freeze({ panel: null, filesTab: "files" });
 
-const PANELS = new Set(["ext", "browser", "files", "people"]);
+const PANELS = new Set(["ext", "browser", "files"]);
 
 /**
  * A session's layout, as kept: `{ panel, filesTab }`, and `ext` (`{ module, id }`) for an extension's panel. Anything
@@ -43,7 +43,7 @@ export function readLayout(kept) {
 
 /**
  * The layout the store's state shows. One panel at a time; were more than one asked for, the one `App` draws, in its
- * order: Browser, Files, an extension's, People.
+ * order: Browser, Files, an extension's.
  */
 export function layoutOf(state) {
     const { filesTab } = state;
@@ -60,7 +60,7 @@ export function layoutOf(state) {
         return { panel: "ext", ext: { ...state.extPanel }, filesTab };
     }
 
-    return { panel: state.peopleOpen ? "people" : null, filesTab };
+    return { panel: null, filesTab };
 }
 
 /** What the store's state takes to show `layout`. */
@@ -69,7 +69,6 @@ export function layoutPatch({ panel, ext, filesTab }) {
         extPanel: panel === "ext" ? { ...ext } : null,
         browserOpen: panel === "browser",
         filesOpen: panel === "files",
-        peopleOpen: panel === "people",
         filesTab,
     };
 }
@@ -127,14 +126,8 @@ export function legacyLayout(get) {
         return { panel: "ext", ext: { module: ext.module, id: ext.id }, filesTab };
     }
 
-    return get("pocket.people") === "1" ? { panel: "people", filesTab } : null;
+    return null;
 }
 
 /** The keys `legacyLayout` reads, which nothing writes now. */
-export const LEGACY_KEYS = [
-    "pocket.extPanel",
-    "pocket.browser",
-    "pocket.files",
-    "pocket.filesTab",
-    "pocket.people",
-];
+export const LEGACY_KEYS = ["pocket.extPanel", "pocket.browser", "pocket.files", "pocket.filesTab"];

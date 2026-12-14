@@ -1,8 +1,8 @@
 // Find in session: messages, commands, and files, through the whole history.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { jumpToEntry } from "../chat.js";
+import { jumpToEntry } from "../jump.js";
 import { fromServer } from "../seen.js";
-import { actions, closeSheet, collab, isRow, loadEarlier, openSheet, store } from "../store.js";
+import { actions, closeSheet, isRow, loadEarlier, openSheet, store } from "../store.js";
 import {
     clockTime,
     formatWhen,
@@ -329,28 +329,11 @@ export function FindSheet({ initial }) {
         }
     };
 
-    const showPins = () => {
-        // Replace the starting query on the same sheet, so Back from Pinned keeps any edits.
-        if (initial && initial !== query) {
-            openSheet({ type: "find", query });
-        }
-
-        openSheet({ type: "chat", tab: "pins" });
-    };
-
-    const pinned =
-        collab() &&
-        view.pins?.length > 0 &&
-        html`<button class="button small" aria-label="Pinned messages" onClick=${showPins}>
-            Pinned
-        </button>`;
-
     return html`<${Sheet}
         title="Find in session"
         onClose=${closeSheet}
         wide=${true}
         size="list"
-        actions=${pinned}
     >
         <label class="search find-search">
             <${Icon} name="search" size=${16} />

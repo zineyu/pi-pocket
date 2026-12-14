@@ -13,7 +13,6 @@ import {
     attempt,
     canSteer,
     closeSheet,
-    collab,
     notify,
     openSheet,
     showsPip,
@@ -212,23 +211,6 @@ defineItem("status", {
     },
 });
 defineItem("status", {
-    id: "core:here",
-    label: "People here",
-    order: 100,
-    render() {
-        const { view, presence } = store.state;
-        // People, not tabs: one person with a phone and a laptop open is one here (presence has a row per person).
-        const here = presence.length || view.viewers?.length || 1;
-
-        return html`<span
-            class=${`here ${here === 1 ? "alone" : ""}`}
-            title=${`${(view.viewers ?? []).join(", ")}${view.clients > here ? ` · ${view.clients} tabs` : ""}`}
-        >
-            ${here} here
-        </span>`;
-    },
-});
-defineItem("status", {
     id: "core:speed",
     label: "Reply speed",
     order: 200,
@@ -359,8 +341,7 @@ function ContextItem() {
     }
 
     const busy = view.live?.busy === true;
-    const blocked = collab() && view.turns?.on && view.turns.driver !== me?.id;
-    const canAct = canSteer() && !busy && !blocked;
+    const canAct = canSteer() && !busy;
 
     const applyThreshold = async (tokens) => {
         setSaving(true);

@@ -1,7 +1,6 @@
 // The bars over the message box: the way back to the parent session, Steer, Queue, and Interrupt as one menu, and the
 // bars of taking turns, held messages, plan mode, Done when, and a PR watch. The message box (composer.js) draws them.
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { Avatar } from "./avatar.js";
 import { useBack } from "./back.js";
 import { planAvailable } from "./commands.js";
 import { actions, attempt, canSteer, navigateUp, store } from "./store.js";
@@ -173,106 +172,6 @@ export function ModePick({ mode, onPick }) {
                     </button>`,
                 )}
             </div>`
-        }
-    </div>`;
-}
-
-/** Who sent a message, as the server writes it at the start when several people use Pi (`FROM_PREFIX`). */
-export const FROM = /^\[from: [^\]\n]{1,60}\] /;
-
-/** Take turns: who drives, who asked, and the buttons to hand over, ask, or take the wheel. */
-export function DriverBar() {
-    const { view, me, users, presence } = store.state;
-    const turns = view.turns;
-    const [handing, setHanding] = useState(false);
-
-    if (!turns?.on) {
-        return null;
-    }
-
-    const name = (id) => users.find((user) => user.id === id)?.name ?? "someone";
-    const driving = turns.driver === me?.id;
-    const driverHere =
-        turns.driver !== undefined && presence.some((person) => person.id === turns.driver);
-    const run = (action, to) =>
-        attempt(() => actions.turns(action, to)).then(() => setHanding(false));
-
-    if (driving) {
-        const others = presence.filter(
-            (person) => person.id !== me?.id && person.role !== "viewer",
-        );
-        const first = turns.asks[0];
-        const unasked = others.filter((person) => person.id !== first);
-
-        return html`<div class="driver-bar mine">
-            <span class="driver-label"><${Icon} name="wheel" size=${14} /> You're driving</span>
-            ${
-                first !== undefined &&
-                html`<span class="driver-ask" role="status">
-                    ${turns.asks.map(name).join(", ")} ${turns.asks.length === 1 ? "asks" : "ask"} to drive
-                </span>`
-            }
-            <span class="grow"></span>
-            ${
-                first !== undefined &&
-                html`<button
-                    class="button small primary"
-                    aria-label=${`Hand over to ${name(first)}`}
-                    onClick=${() => run("handover", first)}
-                >
-                    Hand over
-                </button>`
-            }
-            ${
-                unasked.length > 0 &&
-                html`<button
-                    class="link small"
-                    aria-expanded=${handing}
-                    onClick=${() => setHanding(!handing)}
-                >
-                    ${first !== undefined ? "Someone else…" : "Hand over…"}
-                </button>`
-            }
-            <button class="link small" onClick=${() => run("release")}>Let go</button>
-            ${
-                handing &&
-                unasked.length > 0 &&
-                html`<div class="driver-pick" role="group" aria-label="Hand over to">
-                    <span class="muted small">Hand over to</span>
-                    ${unasked.map(
-                        (person) => html`<button
-                            class="chip"
-                            onClick=${() => run("handover", person.id)}
-                        >
-                            <${Avatar} person=${person} size=${16} /> ${person.name}
-                        </button>`,
-                    )}
-                </div>`
-            }
-        </div>`;
-    }
-
-    const asked = turns.asks.includes(me?.id);
-    const canTake = !driverHere || me?.role === "owner";
-
-    return html`<div class="driver-bar">
-        <span class="driver-label">
-            <${Icon} name="wheel" size=${14} />
-            ${turns.driver === undefined ? "No one is driving" : `${name(turns.driver)} is driving${driverHere ? "" : " (away)"}`}
-        </span>
-        <span class="grow"></span>
-        ${
-            turns.driver !== undefined &&
-            driverHere &&
-            html`<button class="button small" disabled=${asked} onClick=${() => run("ask")}>
-                ${asked ? "Asked ✓" : "Ask to drive"}
-            </button>`
-        }
-        ${
-            canTake &&
-            html`<button class="button small primary" onClick=${() => run("claim")}>
-                Take the wheel
-            </button>`
         }
     </div>`;
 }

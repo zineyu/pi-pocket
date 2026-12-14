@@ -1,6 +1,6 @@
 // App state, the server connection, and API calls. Components read `store.state` and re-render on `store.subscribe`.
 // The state (`store-state.js`) and what works on it live in modules of their own: `api-client.js`, `notices.js`,
-// `view-merge.js`, `view-cache.js`, `panel-state.js`, `people-state.js`, `actions.js`, `composer-state.js`, and
+// `view-merge.js`, `view-cache.js`, `panel-state.js`, `actions.js`, `composer-state.js`, and
 // `auth-flow.js`. This module keeps the account, the connection to the server, and the routes, and re-exports the rest:
 // every other module imports the store from here. They load in the order imported below, which keeps the order of their
 // store subscribers and listeners.
@@ -10,16 +10,16 @@ import { familyPath, newFamilyVisit, restoreFamilyOpener, routeFamily } from "./
 import { moment } from "./clock.js";
 import * as disk from "./session-cache.js";
 import { personStorage } from "./person-storage.js";
-import { notesDrafts } from "./notes-drafts.js";
 import { layoutPatch } from "./panel-layout.js";
 import {
+    canSteer,
     emptyView,
     isUnread,
     keptReply,
     openId,
     opened,
-    peopleFor,
     routeConversation,
+    scoped,
     routeOver,
     setUnread,
     store,
@@ -30,7 +30,7 @@ import {
     workspaceOrder,
 } from "./store-state.js";
 import { api, changingAccount, stopRequests } from "./api-client.js";
-import { attempt, chatNotices, dismiss, holdNotice, notify } from "./notices.js";
+import { attempt, dismiss, holdNotice, notify } from "./notices.js";
 import {
     isLoaded,
     keptEach,
@@ -43,32 +43,16 @@ import {
     stillMoving,
 } from "./view-merge.js";
 import {
-    closePeople,
     closeSheet,
-    discuss,
     filesShown,
     firstLayout,
     layoutFor,
     openSheet,
     panelsBeside,
-    peopleDocked,
     pipLayout,
     sheetChange,
     toggleNavigation,
 } from "./panel-state.js";
-import {
-    applyChat,
-    canSteer,
-    canToggleTurns,
-    chatLogShown,
-    chatReadStored,
-    collab,
-    markChatRead,
-    scoped,
-    sessionUnread,
-    setChatReadAt,
-    typing,
-} from "./people-state.js";
 import {
     adopt,
     applyPipView,
@@ -109,14 +93,8 @@ export {
     api,
     attempt,
     canSteer,
-    canToggleTurns,
-    chatLogShown,
-    chatReadStored,
-    closePeople,
     closeSheet,
     closeSignIn,
-    collab,
-    discuss,
     dismiss,
     drafts,
     dropQuote,
@@ -129,19 +107,15 @@ export {
     isUnread,
     loadedFrom,
     loadEarlier,
-    markChatRead,
     notify,
     onItsWay,
     openId,
     openSheet,
     panelsBeside,
-    peopleDocked,
     quoteReply,
     revealEntry,
     scoped,
     serverClockOffset,
-    sessionUnread,
-    setChatReadAt,
     setUnread,
     showsPip,
     signInAnswered,
@@ -150,7 +124,6 @@ export {
     takeInsert,
     toggleNavigation,
     TRANSCRIPT_ROWS,
-    typing,
     uid,
     viewSynced,
     workspaceOrder,
@@ -180,7 +153,6 @@ function reloadAccount(to) {
 
     stopRequests();
     personStorage.identify(null);
-    notesDrafts.clear();
     forgetInserts();
     source?.close();
     store.set({
@@ -439,12 +411,6 @@ const handlers = {
     pipview: applyPipView,
     // The owner's usage left of each provider, as its last response said (the server sends it to nobody else).
     usage: (usage) => store.set({ usage }),
-    chat: applyChat,
-    presence: (data) =>
-        data.conversationId === store.state.conversationId && store.set({ presence: data.people }),
-    notes: (data) =>
-        data.conversationId === store.state.conversationId &&
-        store.set({ notes: { text: data.text, rev: data.rev, by: data.by, at: data.at } }),
     browser: (data) =>
         data.conversationId === store.state.conversationId && store.set({ browser: data }),
     // Another session as its peek tile shows it (`peeks.js`): kept after it scrolls away, as the tile's last look.
@@ -473,7 +439,7 @@ const handlers = {
     },
     // A notice may link to a conversation, such as a mention elsewhere: tapping it goes there.
     notice: (data) => {
-        const id = notify(
+        notify(
             data.level,
             data.message,
             data.link
@@ -483,11 +449,6 @@ const handlers = {
                       })
                 : undefined,
         );
-
-        // A mention's: reading that chat takes it down.
-        if (data.link?.sheet === "chat") {
-            chatNotices.set(id, data.link.conversationId);
-        }
     },
     auth: (data) => handleAuth(data),
     // A notification for the embedder this page runs in, which shows it itself (`web/embedder.js`).
@@ -877,7 +838,7 @@ function streamEvents(query) {
 // ─── Switching sessions on the connection the tab has ─────────────────────────────────────────────────────────────
 
 /** Events about the session a tab shows: while a switch is on its way, those that come are the old session's. */
-const SESSION_EVENTS = new Set(["view", "chat", "notes", "presence", "browser", "missing"]);
+const SESSION_EVENTS = new Set(["view", "browser", "missing"]);
 /** The number of the last switch asked, so the server drops one that arrives after a newer one. */
 let switchSeq = 0;
 /** The switch on its way: its number, until the server's `switched` says it went through. */
@@ -1151,7 +1112,7 @@ export function navigate(
         ...(route ? { over } : {}),
         conversationId,
         ...keptView(conversationId),
-        ...peopleFor(conversationId),
+        replyQuotes: [],
         ...keptReply(state, conversationId, route ? over : state.over),
         ...layoutPatch(layoutFor(conversationId)),
         browser: null,
@@ -1274,7 +1235,7 @@ onRoute(() => {
             ...over,
             conversationId: id,
             ...keptView(id),
-            ...peopleFor(id),
+            replyQuotes: [],
             ...keptReply(store.state, id, routeOver()),
             ...layoutPatch(layoutFor(id)),
             browser: null,
@@ -1398,7 +1359,7 @@ function reportVisibility() {
     const visible = pageVisible();
 
     // While connecting, a report can reach only the old stream. Read the page again on open.
-    if (store.state.connection !== "open" || visible === lastVisible || !collab()) {
+    if (store.state.connection !== "open" || visible === lastVisible) {
         return;
     }
 

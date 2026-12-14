@@ -15,7 +15,7 @@ import {
 } from "./diff.js";
 import { loadFiles, suggestFiles } from "./files.js";
 import { FileView } from "./sheets/file.js";
-import { actions, canSteer, closePeople, panelsBeside, store } from "./store.js";
+import { actions, canSteer, panelsBeside, store } from "./store.js";
 import {
     dragWidth,
     html,
@@ -104,7 +104,6 @@ export function setFilesOpen(open, tab) {
     followDock(open);
 
     if (open) {
-        closePeople();
     } else if (document.documentElement.dataset.focus === "files-panel") {
         document.documentElement.dataset.focus = "pane";
     }

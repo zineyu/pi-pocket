@@ -39,16 +39,12 @@ import {
     actions,
     attempt,
     canSteer,
-    chatReadStored,
     closeSheet,
-    collab,
     navigate,
     notify,
     isUnread,
     openSheet,
     scoped,
-    sessionUnread,
-    setChatReadAt,
     setUnread,
     stillMoving,
     store,
@@ -486,7 +482,7 @@ function linkedAtWork(sessions) {
     return team;
 }
 
-function slotOf(session, { state, collabs, answered, team }) {
+function slotOf(session, { state, answered, team }) {
     const need = needOf(session, state);
     const ask = session.approval;
     // A call answered from here is no longer yours while the list has not heard yet, unless more wait behind it.
@@ -497,11 +493,7 @@ function slotOf(session, { state, collabs, answered, team }) {
         return "needs";
     }
 
-    if (
-        isUnread(session.id) ||
-        finishedUnseen(session, state) ||
-        (collabs && session.id !== markedOpen(state) && sessionUnread(session, state))
-    ) {
+    if (isUnread(session.id) || finishedUnseen(session, state)) {
         return "ready";
     }
 
@@ -860,14 +852,11 @@ export async function dismissFailures(list) {
     });
 }
 
-/** Mark sessions read: a mark, a finished run not seen yet, and new chat. Undo puts back what it changed. */
+/** Mark sessions read: a mark and a finished run not seen yet. Undo puts back what it changed. */
 export function markRead(list, { say = true } = {}) {
     const ids = list.map((session) => session.id);
     const seen = seenSnapshot(ids);
     const marked = ids.filter((id) => isUnread(id));
-    const chats = list
-        .filter((session) => session.chatAt !== undefined && sessionUnread(session))
-        .map((session) => [session.id, store.state.chatReads[session.id] ?? 0, session.chatAt]);
 
     markSeen(...ids);
 
@@ -875,10 +864,6 @@ export function markRead(list, { say = true } = {}) {
 
     for (const id of marked) {
         setUnread(id, false);
-    }
-
-    for (const [id, , read] of chats) {
-        setChatReadAt(id, read);
     }
 
     if (!say) {
@@ -891,12 +876,6 @@ export function markRead(list, { say = true } = {}) {
 
         for (const id of marked.filter((each) => back.has(each) && !isUnread(each))) {
             setUnread(id, true);
-        }
-
-        for (const [id, before, read] of chats) {
-            if (chatReadStored(id) === read) {
-                setChatReadAt(id, before);
-            }
         }
     });
 }
@@ -1284,7 +1263,6 @@ function SessionRow({
     moving,
     home,
     meId,
-    collabs,
     steers,
     depth,
     branches,
@@ -1334,7 +1312,6 @@ function SessionRow({
         !(session.failed && (unseen || marked)) &&
         !(slot === "working" && session.limited !== undefined);
     const fork = !session.waiting && (live > 0 || (failed > 0 && !agentsSaid));
-    const person = collabs ? (session.people ?? []).find((each) => each.id !== meId) : undefined;
     const mark = stateMark(session, live > 0, marked, unseen, team);
     const ask = need === "ask" ? session.approval : undefined;
     const canReview = meId != null && steers;
@@ -1370,8 +1347,7 @@ function SessionRow({
     const label = status?.label ?? status?.text ?? mark.label;
     const timestamp = new Date(sessionTime(session, unseen)).toLocaleString();
     const showAge =
-        !limit &&
-        (!status || (kids === null && !fork && !person && !session.background && ago.length <= 3));
+        !limit && (!status || (kids === null && !fork && !session.background && ago.length <= 3));
     const tip = [title, why || status?.text, ...(folders ? where.reverse() : where)]
         .filter(Boolean)
         .join(" · ");
@@ -1456,12 +1432,6 @@ function SessionRow({
                     >
                         <${Icon} name="terminal" size=${10} />${session.background}
                     </span>`
-                }
-                ${
-                    slot !== "needs" &&
-                    !fork &&
-                    person &&
-                    html`<${Avatar} person=${person} size=${18} />`
                 }
                 ${
                     slot !== "needs" &&
@@ -1979,8 +1949,6 @@ const ROW_KEYS = [
     "moving",
     "conversationId",
     "over",
-    "chatRead",
-    "chatReads",
     "peekSeen",
     "extensionsRev",
 ];
@@ -2181,7 +2149,7 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
     // What changes the list's rows: the sessions and pins, the tab and the search, extensions' filters and words
     // (`extensionsRev`), and the day, which moves sessions between the day groups. Worked out again only when one of
     // them changes, not on every draw.
-    const { extensionsRev, unread, peekSeen, chatReads, chatRead } = store.state;
+    const { extensionsRev, unread, peekSeen } = store.state;
     const minute = useMinute();
     const today = useMemo(todayStart, [minute]);
     const home = server?.home;
@@ -2304,7 +2272,7 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
 
             const { groups, slots } = priorityGroups(
                 shown,
-                { state: store.state, collabs: collab(), answered, team },
+                { state: store.state, answered, team },
                 opened.current,
                 tree,
             );
@@ -2363,8 +2331,6 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
         sort,
         unread,
         peekSeen,
-        chatReads,
-        chatRead,
         markedOpen(),
         store.state.server,
         answered,
@@ -2874,11 +2840,7 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
         .map((id) => tree.nodes.get(id)?.session)
         .filter(
             (session) =>
-                session &&
-                !session.archived &&
-                (isUnread(session.id) ||
-                    finishedUnseen(session) ||
-                    (collab() && sessionUnread(session))),
+                session && !session.archived && (isUnread(session.id) || finishedUnseen(session)),
         );
 
     const markReadChosen = () => {
@@ -3116,10 +3078,9 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
         () => (id, button) => handlers.current.toggleFamily(id, button),
     );
     // What every row reads of the store, read once here: rows read none of it themselves (`SessionRow`). Marks, seen
-    // marks, and read times come through `isUnread`, `finishedUnseen`, and `sessionUnread`.
+    // marks come through `isUnread` and `finishedUnseen`.
     const { me, moving } = store.state;
     const conversationId = markedOpen();
-    const collabs = collab();
 
     // Rows as they were last drawn in each view, by session, with what each was drawn from. A row whose session and place
     // are as they were, in a view whose rows read all else as before (`shared`), is the same element again, which Preact
@@ -3243,12 +3204,11 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
             open=${open}
             pinned=${isPinned(session.id)}
             marked=${isUnread(session.id)}
-            unread=${collabs && !open && sessionUnread(session)}
+            unread=${false}
             unseen=${unseen}
             moving=${moving[session.id] !== undefined}
             home=${home}
             meId=${me?.id}
-            collabs=${collabs}
             steers=${steers}
             depth=${depth}
             branches=${branches}
@@ -3782,7 +3742,7 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
                     ${
                         searching &&
                         (explorer || !store.state.family) &&
-                        html`<p>Use a session’s Menu → Find for messages or pins.</p>`
+                        html`<p>Use a session’s Menu → Find for messages.</p>`
                     }
                     ${
                         searching &&
@@ -3900,8 +3860,8 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
 
 /**
  * The store's keys the session list reads as it draws, itself and through what it calls: `prefs()` (`appearance`),
- * `canSteer()`, `scoped()`, and `collab()` (`me`, `server`), `isPinned` and `workspaceOrder` (`pinned`), `isUnread`
- * (`unread`), `sessionUnread` (`conversationId`, `chatRead`, `chatReads`, `me`), the session marked open (`over`, by
+ * `canSteer()` and `scoped()` (`me`, `server`), `isPinned` and `workspaceOrder` (`pinned`), `isUnread`
+ * (`unread`), the session marked open (`over`, by
  * `openId`), `finishedUnseen` and `sessionMark`
  * (`peekSeen`, and `server` for when this browser started), and extensions' chips, words, filters, and actions
  * (`extensionsRev`). The sheet and the launcher it reads only as keys are pressed.
@@ -3916,8 +3876,6 @@ const LIST_KEYS = [
     "moving",
     "conversationId",
     "over",
-    "chatRead",
-    "chatReads",
     "peekSeen",
     "appearance",
     "extensionsRev",
@@ -4103,7 +4061,7 @@ function RailTiles() {
                         html`<${Icon} class="ws-failed" name="close" size=${9} stroke=${2.4} />`
                     }
                     ${
-                        ((collab() && sessionUnread(session)) || isUnread(session.id)) &&
+                        isUnread(session.id) &&
                         session.id !== conversationId &&
                         html`<span class="unread-dot"></span>`
                     }
@@ -4309,8 +4267,6 @@ const RAIL_KEYS = [
     "peekSeen",
     "conversationId",
     "over",
-    "chatRead",
-    "chatReads",
     "appearance",
     "board",
     "pip",

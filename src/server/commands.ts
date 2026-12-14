@@ -38,7 +38,6 @@ import { describe, HttpError, optionalText } from "./errors.ts";
 import { type Attachment, checkedUploads, uploadInput } from "./upload-references.ts";
 import type { Worktree } from "./worktrees.ts";
 import { forModel, issuedModelImage } from "./model-images.ts";
-import { homePath } from "./paths.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "./models.ts";
 import { piGlobalSettings, rememberedLevel } from "./project-model.ts";
 import { expandPromptTemplate, expandSkillCommand } from "./prompts.ts";
@@ -250,7 +249,7 @@ export class Commands {
         app.requireSee(user, id);
         app.requireSteer(user);
         user = this.#queue.requireRequester(id, user.id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
 
         // PiP turned off takes nothing, from its person either: it would run without its rules, and be compacted without
         // its own summary (`pip-compact.ts`). What else goes to it (reports, schedules, watches) waits meanwhile.
@@ -414,10 +413,6 @@ export class Commands {
         let submissionId: SubmissionId;
 
         if ("task" in admitted) {
-            if (admitted.started) {
-                await app.collab.activity(id, user, "interrupted the run");
-            }
-
             await app.harness.waitForTask(admitted.task, context);
             const sent = await app.harness.commit(
                 (tx) => tx.submissionByRequest(id, requestId),
@@ -439,7 +434,6 @@ export class Commands {
 
         const submission = (await app.harness.submission(submissionId, context))!;
 
-        app.collab.setTyping(id, user, null);
         // The title comes from the message as it was stored: without hidden values.
         const titled = app.hidden.replace(typed, id);
 
@@ -492,7 +486,7 @@ export class Commands {
         // checked again: it may have moved while the message was made ready.
         const gated = async (tx: Tx) => {
             await this.#queue.gate(tx, conversation.id);
-            await app.requireDriver(conversation.id, user, tx);
+            app.requireSteer(user);
             await checkPolicy?.(tx);
         };
 
@@ -532,7 +526,7 @@ export class Commands {
 
                 if (!existed) {
                     await this.#queue.gate(tx, conversation.id);
-                    await app.requireDriver(conversation.id, user, tx);
+                    app.requireSteer(user);
                 }
 
                 const id = await conversation.admit(tx, draft);
@@ -624,10 +618,6 @@ export class Commands {
             }
         }
 
-        if (sent) {
-            await app.collab.activity(id, user, "tried again without waiting for the limit");
-        }
-
         return sent;
     }
 
@@ -706,7 +696,7 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
 
         if (request.pipPanel === true && app.pip.ownerOf(id) !== user.id) {
             throw new HttpError(403, "Only your own PiP can use this control.");
@@ -822,7 +812,7 @@ export class Commands {
             } else {
                 // With the wheel checked again in the same commit: it may have moved meanwhile.
                 await app.harness.commit(async (tx) => {
-                    await app.requireDriver(id, user, tx);
+                    app.requireSteer(user);
                     await configure(tx, id, change);
                 }, context);
             }
@@ -848,31 +838,6 @@ export class Commands {
         if (ref !== undefined && request.pipPanel !== true) {
             app.config.lastModel = { provider: ref.provider, modelId: ref.modelId, thinkingLevel };
         }
-
-        const changes: string[] = [];
-        const modelChanged =
-            request.model !== undefined &&
-            (request.model.provider !== current?.model?.provider ||
-                request.model.modelId !== current?.model?.modelId);
-
-        if (modelChanged) {
-            changes.push(`switched the model to ${model?.name ?? request.model!.modelId}`);
-        }
-
-        if (
-            request.thinkingLevel !== undefined &&
-            thinkingLevel !== (current?.thinkingLevel ?? "off")
-        ) {
-            changes.push(`set thinking to ${thinkingLevel}`);
-        }
-
-        if (cwd !== undefined && cwd !== current?.cwd) {
-            changes.push(`moved the session to ${homePath(cwd)}`);
-        }
-
-        if (changes.length > 0) {
-            await app.collab.activity(id, user, changes.join(" and "));
-        }
     }
 
     /** Start a new context: Pi no longer sees what came before, though everyone still can. An optional note carries over. */
@@ -880,7 +845,7 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
         const handoff = optionalText(note, "note")?.trim() || undefined;
 
         if (handoff !== undefined && handoff.length > MAX_HANDOFF) {
@@ -898,16 +863,9 @@ export class Commands {
         };
 
         await app.harness.commit(async (tx) => {
-            await app.requireDriver(id, user, tx);
+            app.requireSteer(user);
             await conversation.admit(tx, { type: "write", entry });
         }, context);
-        await app.collab.activity(
-            id,
-            user,
-            handoff === undefined
-                ? "started a new context"
-                : "started a new context with a handoff note",
-        );
     }
 
     /**
@@ -918,7 +876,7 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
 
         if (app.sessionMeta(id) === undefined) {
             throw new HttpError(400, "Only sessions have instructions for Pi");
@@ -938,16 +896,9 @@ export class Commands {
 
         await app.conversation(id);
         await app.harness.commit(async (tx) => {
-            await app.requireDriver(id, user, tx);
+            app.requireSteer(user);
             await configure(tx, id, { instructions: instructions === "" ? null : instructions });
         }, context);
-        await app.collab.activity(
-            id,
-            user,
-            instructions === ""
-                ? "cleared the instructions for Pi"
-                : "changed the instructions for Pi",
-        );
     }
 
     /** Turn plan mode on or off: while it is on, Pi reads and proposes a plan, and anything that changes something is blocked. */
@@ -955,7 +906,7 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
 
         if (typeof on !== "boolean") {
             throw new HttpError(400, "on must be true or false");
@@ -967,13 +918,7 @@ export class Commands {
             throw new HttpError(409, "Plan mode is turned off in Extensions.");
         }
 
-        if (await this.#switchPlan(id, user, on)) {
-            await app.collab.activity(
-                id,
-                user,
-                on ? "turned on plan mode" : "turned off plan mode",
-            );
-        }
+        await this.#switchPlan(id, user, on);
     }
 
     /** Approve Pi's plan: plan mode goes off, and Pi is told to carry the plan out. */
@@ -981,14 +926,12 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user);
+        app.requireSteer(user);
         this.#requireSession(id);
 
         if (!(await this.#switchPlan(id, user, false))) {
             throw new HttpError(409, "Plan mode is not on.");
         }
-
-        await app.collab.activity(id, user, "approved the plan");
 
         return this.submit(id, user, { text: PLAN_APPROVED, requestId: randomUUID() });
     }
@@ -1127,7 +1070,7 @@ export class Commands {
         const conversation = await this.#app.conversation(id);
         const taskId = await conversation.compact(instructions, context);
 
-        await this.compacting(id, user, taskId, "started compacting the context");
+        await this.compacting(id, user, taskId);
     }
 
     /**
@@ -1138,7 +1081,7 @@ export class Commands {
         const app = this.#app;
 
         app.requireSee(user, id);
-        await app.requireDriver(id, user, tx);
+        app.requireSteer(user);
 
         // PiP's summaries are its own, written by its extension's hook with outside text left out: while PiP is off,
         // there is no hook, and Pi Durable's summary would read what came from outside as it is.
@@ -1150,19 +1093,17 @@ export class Commands {
         app.spend.check(user, id);
     }
 
-    /** Tell the session that compaction `taskId` started (`activity`, as `user`'s chat line), and later how it ended. */
+    /** Tell the session that compaction `taskId` started, and later how it ended. */
     async compacting(
         id: ConversationId,
         user: User,
         taskId: TaskId<CompactionResult>,
-        activity: string,
     ): Promise<void> {
         const app = this.#app;
         const pip = app.pip.ownerOf(id) !== undefined;
         const done = pip ? "PiP's context compacted." : "Compacted.";
 
         app.notice("info", pip ? "Compacting PiP's context…" : "Compacting…", id);
-        await app.collab.activity(id, user, activity, false);
         void app.harness.waitForTask(taskId, context).then(
             (receipt) => {
                 const outcome = receipt.state.outcome;

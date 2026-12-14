@@ -2,9 +2,6 @@
 import { isNetworkError, NETWORK_ERROR_MESSAGE } from "./api-client.js";
 import { store } from "./store-state.js";
 
-/** The notices that announce chat messages, here or a mention elsewhere, by id: their session's. Reading its chat takes them down. */
-export const chatNotices = new Map();
-
 let nextNotice = 1;
 /** Each notice's countdown, by id: what is left of it, and its timer while it runs. */
 const countdowns = new Map();
@@ -23,7 +20,6 @@ export function notify(level, message, action, label) {
     for (const gone of before.filter((notice) => !notices.includes(notice))) {
         clearTimeout(countdowns.get(gone.id)?.timer);
         countdowns.delete(gone.id);
-        chatNotices.delete(gone.id);
     }
 
     // Only a notice on screen starts its clock. A sheet or another notice can keep it waiting.
@@ -69,7 +65,6 @@ export function holdNotice(id, held) {
 export function dismiss(id) {
     clearTimeout(countdowns.get(id)?.timer);
     countdowns.delete(id);
-    chatNotices.delete(id);
     store.set((state) => ({ notices: state.notices.filter((notice) => notice.id !== id) }));
 }
 
