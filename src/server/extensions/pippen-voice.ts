@@ -715,15 +715,6 @@ export default function createPippenVoice(host: PocketHost, web?: ExtensionWeb) 
         return hasOnnxRuntime(ownRuntime);
     };
 
-    // Heal pre-linking installs that relied on a shared runtime.
-    if (modelInstalled()) {
-        try {
-            adoptSharedRuntime();
-        } catch (error) {
-            failure = `could not link the shared ONNX runtime: ${error instanceof Error ? error.message : String(error)}`;
-        }
-    }
-
     const isUpdateAvailable = (): boolean =>
         modelInstalled() && readInstalledVersion(model) !== PINNED_MANIFEST.version;
 

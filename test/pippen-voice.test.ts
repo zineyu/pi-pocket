@@ -523,7 +523,7 @@ test("Pippen voice is off by default, enforces access control, verifies checksum
     assert.equal(readyLatest.updateAvailable, undefined);
 });
 
-test("Pippen voice keeps its own copy of a shared runtime, and an older install heals on start", async () => {
+test("Pippen voice keeps its own copy of a shared runtime", async () => {
     const hushRuntime = join(dataDir, "models", "hush", "runtime");
     const ownRuntime = join(pippenDir, "runtime");
 
@@ -535,21 +535,13 @@ test("Pippen voice keeps its own copy of a shared runtime, and an older install 
     assert.equal((await settledStatus()).state, "ready");
     assert.equal((await api("owner", "prepare", { body: {} })).status, 200);
 
-    // An install from before this change has no runtime of its own: the next start links the shared one in.
+    // Without its own runtime, the status asks to set up again, even when a shared one exists.
     await app.setExtensionEnabled(owner(app), "pippen-voice.ts", false);
     rmSync(ownRuntime, { recursive: true, force: true });
     fakeRuntime(hushRuntime);
     await app.setExtensionEnabled(owner(app), "pippen-voice.ts", true);
-    assert.ok(existsSync(join(ownRuntime, "node_modules", "onnxruntime-node", "index.js")));
-    rmSync(hushRuntime, { recursive: true, force: true });
-    assert.equal((await settledStatus()).state, "ready");
-    assert.equal((await api("owner", "prepare", { body: {} })).status, 200);
-
-    // With no runtime anywhere, the status asks to set up again.
-    await app.setExtensionEnabled(owner(app), "pippen-voice.ts", false);
-    rmSync(ownRuntime, { recursive: true, force: true });
-    await app.setExtensionEnabled(owner(app), "pippen-voice.ts", true);
     assert.equal((await settledStatus()).state, "missing");
+    rmSync(hushRuntime, { recursive: true, force: true });
     fakeRuntime(ownRuntime);
 });
 
