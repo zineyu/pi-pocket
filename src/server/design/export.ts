@@ -186,6 +186,6 @@ export async function exportDesign(
             slides.push({ image, text });
         }
 
-        return pptx(slides, slideSize);
+        return await pptx(slides, slideSize);
     });
 }
