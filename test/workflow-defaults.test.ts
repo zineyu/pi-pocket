@@ -47,7 +47,7 @@ function checkModules(app: App, files: string[], enabled: boolean): void {
     }
 }
 
-test("fresh profiles enable only the four workflows, and disabling them survives a restart", async () => {
+test("fresh profiles use the current extension defaults, and disabling them survives a restart", async () => {
     let requests = 0;
     const model = scriptedModel(() => {
         requests += 1;
@@ -61,7 +61,7 @@ test("fresh profiles enable only the four workflows, and disabling them survives
         checkModules(app, workflows, true);
         checkModules(app, alreadyOn, true);
         checkModules(app, stillOff, false);
-        assert.deepEqual(app.config.enabledExtensions, workflows);
+        assert.deepEqual(app.config.enabledExtensions, []);
         assert.deepEqual(app.config.disabledExtensions, []);
         assert.equal(app.config.classifierModel, undefined);
         assert.equal(app.config.defaultModel, undefined);
@@ -92,7 +92,7 @@ test("fresh profiles enable only the four workflows, and disabling them survives
     }
 });
 
-test("upgrades keep legacy implicit off, explicit on, explicit off, and mixed choices", async () => {
+test("existing profiles keep explicit choices and use the current defaults for absent ones", async () => {
     const choices = [
         {},
         { enabledExtensions: workflows },
@@ -101,13 +101,13 @@ test("upgrades keep legacy implicit off, explicit on, explicit off, and mixed ch
     ];
 
     for (const [index, choice] of choices.entries()) {
-        const data = join(root, `legacy-${index}`);
-        const token = `isolated-legacy-token-${index}`;
+        const data = join(root, `existing-${index}`);
+        const token = `isolated-existing-token-${index}`;
         const saved = JSON.stringify({
             version: 1,
             ownerToken: token,
             owner: {
-                id: "legacy-owner",
+                id: "existing-owner",
                 name: "Owner",
                 tokenHash: createHash("sha256").update(token).digest("hex"),
                 createdAt: 1,
@@ -125,7 +125,11 @@ test("upgrades keep legacy implicit off, explicit on, explicit off, and mixed ch
 
             try {
                 for (const file of workflows) {
-                    checkModules(app, [file], choice.enabledExtensions?.includes(file) ?? false);
+                    const on = choice.disabledExtensions?.includes(file)
+                        ? false
+                        : (choice.enabledExtensions?.includes(file) ?? true);
+
+                    checkModules(app, [file], on);
                 }
 
                 checkModules(app, alreadyOn, true);

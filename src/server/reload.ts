@@ -84,15 +84,11 @@ export const BUILT_IN_MODULES: ReadonlySet<string> = new Set(
 );
 /** Modules the app cannot work without: always on. */
 const REQUIRED = new Set(["prompt.ts"]);
-/** Fallback for profiles with no saved choice. ConfigStore seeds new-profile defaults; drop-ins stay off. */
+/** Built-in modules that are off unless the owner turns them on; drop-ins stay off too. */
 const OFF_BY_DEFAULT = new Set([
     "guard.ts",
-    "agent-teams.ts",
     "session-tags.ts",
     "ask-someone.ts",
-    "pocket-relay.ts",
-    "relay-triage.ts",
-    "run-outcomes.ts",
     "gondolin.ts",
     "hush.ts",
     "pippen-voice.ts",

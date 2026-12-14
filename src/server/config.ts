@@ -102,7 +102,7 @@ interface PocketConfig {
     themeDefault?: ThemeDefault;
     /** Extension modules (file names in `src/server/extensions/`) the owner turned off. */
     disabledExtensions?: string[];
-    /** Extension modules enabled at profile creation or by the owner; overrides the loader's legacy defaults. */
+    /** Extension modules the owner turned on. */
     enabledExtensions?: string[];
     /** The tokens of context above which PiP compacts itself once idle; 0: only as sessions do. Absent: the default. */
     pipCompactAt?: number;
@@ -153,78 +153,6 @@ function sameHash(a: string, b: string): boolean {
 /** The most invites kept live at once. */
 export const MAX_INVITES = 50;
 
-/** The old multi-person shape, read once and collapsed to its owner. */
-interface LegacyConfig extends Partial<PocketConfig> {
-    users?: unknown[];
-    approvals?: unknown;
-}
-
-function legacyOwner(raw: LegacyConfig): { owner: User } {
-    const users = Array.isArray(raw.users) ? raw.users : [];
-    const pick =
-        users.find((each) => (each as { role?: unknown } | null)?.role === "owner") ?? users[0];
-    const candidate = pick as Partial<User> | undefined;
-
-    if (
-        candidate !== undefined &&
-        typeof candidate.id === "string" &&
-        typeof candidate.name === "string" &&
-        typeof candidate.tokenHash === "string"
-    ) {
-        return {
-            owner: {
-                id: candidate.id,
-                name: candidate.name,
-                tokenHash: candidate.tokenHash,
-                ...(typeof candidate.pushGeneration === "string"
-                    ? { pushGeneration: candidate.pushGeneration }
-                    : {}),
-                createdAt: typeof candidate.createdAt === "number" ? candidate.createdAt : Date.now(),
-            },
-        };
-    }
-
-    const ownerToken =
-        typeof raw.ownerToken === "string" && raw.ownerToken !== "" ? raw.ownerToken : newToken();
-
-    return {
-        owner: {
-            id: randomUUID(),
-            name: "Owner",
-            tokenHash: hashToken(ownerToken),
-            createdAt: Date.now(),
-        },
-    };
-}
-
-function legacyInvites(raw: LegacyConfig): { invites?: StoredInvite[]; changed: boolean } {
-    if (!Array.isArray(raw.invites)) {
-        return { changed: false };
-    }
-
-    const invites: StoredInvite[] = [];
-    let changed = false;
-
-    for (const item of raw.invites) {
-        const invite = item as Partial<StoredInvite> & { role?: unknown; session?: unknown };
-
-        if (
-            (invite.role === undefined || invite.role === "owner") &&
-            invite.session === undefined &&
-            typeof invite.codeHash === "string" &&
-            typeof invite.expiresAt === "number"
-        ) {
-            invites.push({ codeHash: invite.codeHash, expiresAt: invite.expiresAt });
-        }
-
-        if (Object.keys(invite).length !== 2 || invite.role !== undefined) {
-            changed = true;
-        }
-    }
-
-    return { ...(invites.length === 0 ? {} : { invites }), changed };
-}
-
 /** `config.json` in the data directory, written atomically with mode 0600. */
 export class ConfigStore {
     readonly file: string;
@@ -235,39 +163,24 @@ export class ConfigStore {
         this.file = join(directory, "config.json");
 
         if (existsSync(this.file)) {
-            const raw = JSON.parse(readFileSync(this.file, "utf8")) as LegacyConfig;
-            let migrated = raw.owner === undefined || raw.users !== undefined || "approvals" in raw;
-            const owner = raw.owner ?? legacyOwner(raw).owner;
-            const invites = legacyInvites(raw);
+            const raw = JSON.parse(readFileSync(this.file, "utf8")) as PocketConfig;
 
-            migrated ||= invites.changed;
-
-            const { users: _users, approvals: _approvals, ...rest } = raw;
-
-            this.#config = {
-                ...rest,
-                version: raw.version ?? 1,
-                ownerToken: raw.ownerToken ?? newToken(),
-                owner,
-                ...(invites.invites === undefined ? {} : { invites: invites.invites }),
-            };
-
-            if (migrated) {
-                this.save();
+            if (
+                typeof raw.owner !== "object" ||
+                raw.owner === null ||
+                typeof raw.owner.tokenHash !== "string" ||
+                typeof raw.ownerToken !== "string"
+            ) {
+                throw new Error(`${this.file} is not a current Pi Pocket profile: it has no owner.`);
             }
+
+            this.#config = raw;
         } else {
             const ownerToken = newToken();
 
             this.#config = {
                 version: 1,
                 ownerToken,
-                // Seed new profiles only. Missing flags in an existing profile must keep their old meaning.
-                enabledExtensions: [
-                    "agent-teams.ts",
-                    "pocket-relay.ts",
-                    "relay-triage.ts",
-                    "run-outcomes.ts",
-                ],
                 owner: {
                     id: randomUUID(),
                     name: "Owner",
