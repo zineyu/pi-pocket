@@ -1299,8 +1299,8 @@ export class WorktreeAutoCleanup {
             return { eligible: false, reason: "Evaluation interrupted." };
         }
 
-        // Verify HEAD commit timestamp: for legacy worktrees (`base === undefined`) or branches with new commits,
-        // ensure HEAD is also older than the idle window, failing closed if unreadable.
+        // Verify HEAD commit timestamp: for branches with new commits, ensure HEAD is also older than the idle
+        // window, failing closed if unreadable.
         const headInfo = await git(folder, ["show", "-s", "--format=%H%n%ct", "HEAD"], {
             safeReadOnly: true,
             timeoutMs: gitTimeoutMs(),
@@ -1318,10 +1318,7 @@ export class WorktreeAutoCleanup {
             return { eligible: false, reason: "Could not verify worktree commit timestamp." };
         }
 
-        if (
-            (worktree.base === undefined || headSha.trim() !== worktree.base) &&
-            now - commitMs < idleDays * DAY_MS
-        ) {
+        if (headSha.trim() !== worktree.base && now - commitMs < idleDays * DAY_MS) {
             return {
                 eligible: false,
                 reason: `Worktree branch has commits newer than ${idleDays} days.`,

@@ -26,8 +26,8 @@ export type Worktree = {
     branch: string;
     /** The folder the session came from, where it goes back to when the worktree is removed. */
     source: string;
-    /** The commit HEAD was at when the worktree was created (optional, for fast diff/merge preflight). */
-    base?: string;
+    /** The commit HEAD was at when the worktree was created. */
+    base: string;
     /** The repository's common `.git` folder (optional, for zero-subprocess ref checks). */
     gitDir?: string;
 };
@@ -1117,7 +1117,7 @@ export async function discardHalfMade(
     check();
     const root = await repositoryOf(worktree.source);
 
-    if (root === undefined || worktree.base === undefined) {
+    if (root === undefined) {
         return `${worktree.source} is not in a git repository anymore`;
     }
 
@@ -1173,11 +1173,7 @@ export async function discardHalfMade(
 export async function worktreeReportFacts(
     worktree: Worktree,
 ): Promise<{ files: string[]; mergeNote?: string } | undefined> {
-    if (
-        worktree.base === undefined ||
-        worktree.gitDir === undefined ||
-        !existsSync(worktree.path)
-    ) {
+    if (worktree.gitDir === undefined || !existsSync(worktree.path)) {
         return undefined;
     }
 

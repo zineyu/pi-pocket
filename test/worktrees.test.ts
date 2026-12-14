@@ -1019,7 +1019,12 @@ test("a removed worktree reached through a symbolic link still holds the folders
 
     mkdirSync(join(real, "tree", "sub"), { recursive: true });
     symlinkSync(real, link, "dir");
-    const tree = { path: join(link, "tree"), branch: "pocket/tree", source: repo };
+    const tree = {
+        path: join(link, "tree"),
+        branch: "pocket/tree",
+        source: repo,
+        base: "0".repeat(40),
+    };
 
     assert.equal(inWorktree(tree, join(real, "tree", "sub")), true, "while it is there");
     rmSync(join(real, "tree"), { recursive: true });
