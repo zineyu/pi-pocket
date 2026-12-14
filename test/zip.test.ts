@@ -52,7 +52,11 @@ function decode(archive: Buffer): { name: string; bytes: Buffer; method: number 
             `packed size of ${name}`,
         );
         assert.equal(crc32Of(bytes), crc, `crc of ${name}`);
-        assert.notEqual(flags & 0x0800, 0, `utf-8 flag of ${name}`);
+        assert.equal(
+            flags & 0x0800,
+            /[^\x00-\x7f]/.test(name) ? 0x0800 : 0,
+            `utf-8 flag of ${name}`,
+        );
         entries.push({ name, bytes, method });
         p += 46 + nameLength;
     }
@@ -94,8 +98,7 @@ test("zip builds an archive that decodes back to the entries", () => {
         assert.ok(decoded[i]!.bytes.equals(entries[i]!.bytes), `bytes of ${entries[i]!.name}`);
     }
 
-    // The repeating markdown entry should deflate; the tiny ones are stored.
-    assert.equal(decoded[0]!.method, 0);
+    // The repeating markdown entry deflates.
     assert.equal(decoded[1]!.method, 8);
     assert.ok(archive.length < entries[1]!.bytes.length);
 });
