@@ -40,6 +40,7 @@ const call = (id: string, name = "bash", args: Record<string, unknown> = {}): Bl
 });
 const said = (text: string): Block => ({ type: "text", text });
 const thought: Block = { type: "thinking", text: "hmm" };
+const inline = (id: string): Block => call(id, "artifact", { inline: true });
 const user = (id: number): Entry => ({ id, kind: "user", text: "do it" });
 const answer = (id: number, blocks: Block[], stopReason = "toolUse"): Entry => ({
     id,
@@ -53,9 +54,6 @@ const shape = (items: Items) =>
             ? `${item.key}[${item.steps!.length}${item.before?.length ? `+${item.before.length}` : ""}]`
             : item.key,
     );
-/** The tool of that name before 0.28: its calls are still in old sessions. */
-const INLINE = "artifact_inline";
-
 test("Pi's calls across answers fold into one group, and words end it", () => {
     const rows = [
         user(1),
@@ -98,32 +96,7 @@ test("only the newest answer that asked for tools has calls that can still run",
     );
 });
 
-test("an artifact_inline call is its own item between the words and the steps around it", () => {
-    const rows = [
-        user(1),
-        answer(2, [call("a", "grep"), said("Here:"), call("page", INLINE), call("b", "read")]),
-        answer(3, [said("Try it.")], "stop"),
-    ];
-    const items = turns.itemsOf(rows, null);
-
-    assert.deepEqual(
-        items.map((item) => item.type),
-        ["row", "activity", "reply", "inline", "activity", "reply"],
-    );
-    assert.equal(items[3]!.key, "ipage", "named by its call, as a streamed one is");
-    assert.equal(items[3]!.step!.entry, rows[1], "its entry, for a stored call");
-    assert.equal(items[3]!.step!.canRun, false);
-    // Streaming, the same call keeps its key.
-    const writing = turns.itemsOf(rows.slice(0, 1), {
-        kind: "assistant",
-        blocks: [said("Here:"), call("page", INLINE)],
-    });
-
-    assert.equal(writing.at(-1)!.key, "ipage");
-    assert.equal(writing.at(-1)!.step!.entry, undefined);
-});
-
-test("an artifact call with inline: true is an inline item, as artifact_inline was; without it, a step", () => {
+test("an artifact call with inline: true is an inline item; without it, a step", () => {
     const page = (id: string, args: Record<string, unknown>) => call(id, "artifact", args);
     const rows = [
         user(1),
@@ -148,10 +121,10 @@ test("an artifact call with inline: true is an inline item, as artifact_inline w
 
 test("a jump to an answer lands on its words, or on its card when it has none", () => {
     const talking = turns.itemsOf(
-        [user(1), answer(2, [call("p", INLINE), said("Hi")], "stop")],
+        [user(1), answer(2, [inline("p"), said("Hi")], "stop")],
         null,
     );
-    const silent = turns.itemsOf([user(1), answer(2, [call("p", INLINE)])], null);
+    const silent = turns.itemsOf([user(1), answer(2, [inline("p")])], null);
 
     assert.deepEqual(talking[1]!.anchors, [], "the words take it");
     assert.equal(talking[2]!.anchor, true);
@@ -160,7 +133,7 @@ test("a jump to an answer lands on its words, or on its card when it has none", 
 
 test("two inline calls with one id get keys of their own", () => {
     const items = turns.itemsOf(
-        [user(1), answer(2, [call("same", INLINE), call("same", INLINE)])],
+        [user(1), answer(2, [inline("same"), inline("same")])],
         null,
     );
     const keys = items.filter((item) => item.type === "inline").map((item) => item.key);

@@ -293,7 +293,7 @@ export type ArtifactVersion = {
     size: number;
     createdAt: number;
     /**
-     * Made by `artifact_inline`: a card in a reply shows this version, so its artifact stays HTML (`type` is per
+     * Made with `inline: true`: a card in a reply shows this version, so its artifact stays HTML (`type` is per
      * artifact, and would change every version's page).
      */
     inline?: true;

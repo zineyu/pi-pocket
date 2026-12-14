@@ -1,20 +1,16 @@
 /**
  * Artifacts: HTML pages, Markdown documents, and SVG images the agent publishes for the user to open in the app, and
  * HTML pages it shows as a card in its reply (`artifact` with `inline: true`, the same store). Every call with the same
- * id adds a version. Replies from before 0.28 hold calls of a second tool, `artifact_inline`: it is gone, and the model
- * is shown those calls as `artifact` with `inline: true` (`legacyInline`), so it does not repeat a name it cannot call. The index and the bodies are durable documents committed together with
+ * id adds a version. The index and the bodies are durable documents committed together with
  * the call, so a replayed call finds the version it already wrote instead of writing another.
  */
 import { createHash } from "node:crypto";
 import { extname, join, resolve } from "node:path";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { arr, bool, obj, opt, str } from "@earendil-works/pi-schema";
-import type { Message } from "@earendil-works/pi-ai";
 import {
     defineExtension,
     defineTool,
-    GenerationTask,
-    hook,
     section,
     type ToolRegistration,
 } from "@earendil-works/pi-durable";
@@ -621,46 +617,6 @@ const bundleParameters = {
     ),
 };
 
-/**
- * Replies from before 0.28 hold calls of `artifact_inline` and their results. The tool is gone (its schema was the
- * artifact tool's again, sent twice on every request), so a model shown its own earlier calls under that name would make
- * them again, and Pi Durable answers a call to a tool the request did not offer with "not available". So a request
- * shows them as the call that does the same now: `artifact` with `inline: true`. Nothing stored changes, and the
- * transcript still draws them as cards.
- */
-export function legacyInline(messages: readonly Message[]): readonly Message[] | undefined {
-    let changed = false;
-    const shown = messages.map((message) => {
-        if (message.role === "toolResult" && message.toolName === LEGACY_INLINE) {
-            changed = true;
-
-            return { ...message, toolName: "artifact" };
-        }
-
-        if (
-            message.role !== "assistant" ||
-            !message.content.some((part) => part.type === "toolCall" && part.name === LEGACY_INLINE)
-        ) {
-            return message;
-        }
-
-        changed = true;
-
-        return {
-            ...message,
-            content: message.content.map((part) =>
-                part.type === "toolCall" && part.name === LEGACY_INLINE
-                    ? { ...part, name: "artifact", arguments: { ...part.arguments, inline: true } }
-                    : part,
-            ),
-        };
-    });
-
-    return changed ? shown : undefined;
-}
-
-const LEGACY_INLINE = "artifact_inline";
-
 /** What the artifact tool says it does where no reply draws a card. */
 const VIEWER_ONLY =
     "Publish an HTML page, Markdown, or SVG to the artifact viewer. The same id makes a new version. Give exactly one of content, edits, or path (up to 2 MB).";
@@ -737,15 +693,6 @@ export default function createArtifacts(_host: PocketHost) {
                     (offered.parameters as { properties?: Record<string, unknown> } | undefined)
                         ?.properties?.inline !== undefined,
                 );
-            }),
-        ],
-        hooks: [
-            hook(GenerationTask, {
-                beforeRequest: (request) => {
-                    const messages = legacyInline(request.messages);
-
-                    return messages === undefined ? undefined : { messages };
-                },
             }),
         ],
     });

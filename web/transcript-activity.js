@@ -34,8 +34,8 @@ import { AskAnswers, decided, pendingLabel } from "./transcript-approvals.js";
 
 // ─── What Pi did: its thinking and tool calls, a line each on a timeline ───────────────
 
-/** The tools that publish artifacts: `artifact_inline` (from before 0.28) is `artifact` with `inline: true`. */
-const isArtifactCall = (name) => name === "artifact" || name === "artifact_inline";
+/** The tool that publishes artifacts. */
+const isArtifactCall = (name) => name === "artifact";
 
 /** Measure the visible end before Preact draws. After follow places it, uncover the new work
  * and move its neighbors from their old screen positions, without changing layout or scroll. */
@@ -325,7 +325,6 @@ function outcome({ call, result, details, status, approval }) {
         }
 
         case "artifact":
-        case "artifact_inline":
             return details?.version !== undefined
                 ? { text: `v${details.version}`, tone: "" }
                 : null;
@@ -883,7 +882,6 @@ function ToolStep({
                 "bash",
                 "subagent",
                 "artifact",
-                "artifact_inline",
                 "codemode",
                 "browser",
                 "transcript_search",

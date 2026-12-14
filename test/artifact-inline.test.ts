@@ -19,17 +19,10 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import {
-    AssistantEntry,
-    type ConversationId,
-    SystemEntry,
-    ToolResultEntry,
-    UserEntry,
-} from "@earendil-works/pi-durable";
+import type { ConversationId } from "@earendil-works/pi-durable";
 import { readFileSync } from "node:fs";
 import createArtifacts, {
     BRIDGE_GUIDE,
-    legacyInline,
     slugify,
     withoutInline,
 } from "../src/server/extensions/artifacts.ts";
@@ -73,32 +66,6 @@ const route: Parameters<typeof scriptedModel>[0] = (context) => {
             title: "Notes",
             content: "<p>no</p>",
         });
-    }
-
-    if (text.includes("after the old card")) {
-        // The tools a request offers are the ones its system messages add and have not removed.
-        const offered = new Set<string>();
-
-        for (const message of context.messages as unknown as {
-            role: string;
-            toolsAdded?: { name: string }[];
-            toolsRemoved?: { name: string }[];
-        }[]) {
-            for (const tool of message.role === "system" ? (message.toolsRemoved ?? []) : []) {
-                offered.delete(tool.name);
-            }
-
-            for (const tool of message.role === "system" ? (message.toolsAdded ?? []) : []) {
-                offered.add(tool.name);
-            }
-        }
-
-        seen.tools = [...offered];
-        seen.messages = JSON.stringify(
-            context.messages.filter((message) => message.role !== "system"),
-        );
-
-        return fauxAssistantMessage([fauxText("seen")]);
     }
 
     if (text.includes("publish notes")) {
@@ -190,7 +157,6 @@ test("the module has one tool, with inline in its schema once, and the guide say
 
     assert.match(guide, /inline: true shows the page as a card in your reply/);
     assert.match(guide, /only a call you make directly shows a card/i);
-    assert.doesNotMatch(guide, /artifact_inline/);
     assert.ok(guide.includes(BRIDGE_GUIDE), "the section names the bridge guide");
     const bridge = readFileSync(BRIDGE_GUIDE, "utf8");
 
@@ -217,7 +183,6 @@ test("the tool list sends the schema once: no second tool, and about 1,400 chara
     );
 
     assert.equal(tools.length, 1);
-    assert.doesNotMatch(sent, /artifact_inline/);
     // 49a29eef sent 3,549 characters for the two tools.
     assert.ok(sent.length < 2_300, `${sent.length} characters`);
 });
@@ -237,124 +202,6 @@ test("an artifact call with inline: true makes a card; the same call without it 
 
     assert.deepEqual(published[0], { id: "loan-calc", title: "Loan", version: 1, inline: true });
     assert.equal(published[1]!.inline, undefined, "a plain call records no card");
-});
-
-test("an old artifact_inline call is shown to the model as artifact with inline, and nothing stored changes", () => {
-    const old = {
-        role: "assistant",
-        content: [
-            { type: "text", text: "Here:" },
-            { type: "toolCall", id: "c1", name: "artifact_inline", arguments: { id: "a" } },
-            { type: "toolCall", id: "c2", name: "artifact", arguments: { id: "b" } },
-        ],
-    };
-    const result = { role: "toolResult", toolCallId: "c1", toolName: "artifact_inline" };
-    const shown = legacyInline([old, result] as never) as unknown as (typeof old)[];
-
-    assert.deepEqual(shown[0]!.content[1], {
-        type: "toolCall",
-        id: "c1",
-        name: "artifact",
-        arguments: { id: "a", inline: true },
-    });
-    assert.deepEqual(shown[0]!.content[2], old.content[2], "a plain call is as it was");
-    assert.equal((shown[1] as unknown as { toolName: string }).toolName, "artifact");
-    assert.equal(old.content[1]!.name, "artifact_inline", "the stored message is not touched");
-    assert.equal(
-        legacyInline([old.content[0], { role: "user", content: "x" }] as never),
-        undefined,
-    );
-});
-
-/** What the model saw in its newest request after "after the old card": the tools offered, and the messages. */
-const seen: { tools: string[]; messages: string } = { tools: [], messages: "" };
-
-/**
- * A session from before 0.28, as it is stored: the system entry that offered `artifact_inline`, a call of it with its
- * result (which names the version), and the version in the store.
- */
-async function oldSession() {
-    const id = await newSession(app);
-    const text = (value: string) => [{ type: "text" as const, text: value }];
-    const details = { id: "old-card", title: "Old", version: 1, inline: true };
-
-    await inlineCall(
-        id,
-        870_000 + (calls += 1),
-        "old",
-    )({ id: "old-card", title: "Old", content: PAGE });
-    await app.harness.commit(async (tx) => {
-        await tx.appendEntry(SystemEntry, id, {
-            model: [
-                {
-                    role: "system",
-                    content: "",
-                    toolsAdded: [
-                        {
-                            name: "artifact_inline",
-                            description: "old",
-                            parameters: { type: "object" },
-                        },
-                    ],
-                    timestamp: Date.now(),
-                },
-            ],
-        });
-        await tx.appendEntry(UserEntry, id, {
-            model: [{ role: "user", content: "make a loan card", timestamp: Date.now() }],
-        });
-        await tx.appendEntry(AssistantEntry, id, {
-            model: [
-                fauxAssistantMessage(
-                    [
-                        fauxToolCall(
-                            "artifact_inline",
-                            { id: "old-card", title: "Old", content: PAGE },
-                            { id: "old_1" },
-                        ),
-                    ],
-                    { stopReason: "toolUse" },
-                ),
-            ],
-        });
-        await tx.appendEntry(ToolResultEntry, id, {
-            model: [
-                {
-                    role: "toolResult",
-                    toolCallId: "old_1",
-                    toolName: "artifact_inline",
-                    content: text('Published "Old" as artifact old-card, version 1.'),
-                    details,
-                    isError: false,
-                    timestamp: Date.now(),
-                },
-            ],
-            data: { diagnostics: [] },
-        });
-    }, context);
-
-    return { id, details };
-}
-
-test("an old session keeps its artifact_inline entries and its card, and the model is offered one tool", async () => {
-    const { id, details } = await oldSession();
-
-    await say(app, id, "after the old card");
-
-    const entries = await app.transcripts.allEntries(id, false);
-    const old = entries.filter((entry) => (entry as { name?: string }).name === "artifact_inline");
-
-    assert.equal(old.length, 1, "the stored result keeps its name");
-    assert.deepEqual((old[0] as unknown as { details: unknown }).details, details);
-    assert.equal((await app.artifactBody(id, "old-card", 1)).content, PAGE);
-    assert.ok(seen.tools.includes("artifact"));
-    assert.ok(!seen.tools.includes("artifact_inline"), seen.tools.join());
-    assert.doesNotMatch(
-        seen.messages,
-        /artifact_inline/,
-        "the model is shown the call as artifact",
-    );
-    assert.match(seen.messages, /"name":"artifact"[^}]*"arguments":\{[^}]*"inline":true/);
 });
 
 test("a call creates an artifact and says which version it made; an update leaves the earlier result alone", async () => {

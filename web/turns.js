@@ -145,7 +145,6 @@ const DID = {
     ls: { verb: "listed", noun: "folder", by: "path" },
     browser: { verb: "used the browser" },
     artifact: { verb: "published", noun: "artifact", by: "id" },
-    artifact_inline: { verb: "published", noun: "artifact", by: "id" },
     ui: { verb: "showed", noun: "card", by: "id" },
     // PiP's.
     sessions: { verb: "looked over sessions" },
@@ -334,13 +333,11 @@ const replacesCard = (block) => typeof block.args?.id === "string" && block.args
 
 /**
  * Whether a call shows its page as a card in the reply (`src/server/extensions/artifacts.ts`): `artifact` with
- * `inline: true`, or `artifact_inline`, the tool of that name before 0.28, whose calls are still in old sessions. A
- * `ui` call that shows a surface is one too (`surfaces.js`); its patch, wait, and close calls are steps, and so is a
- * show with an `id` and A2UI messages with no `createSurface`: they change the card of an earlier call, which stays
- * where it is (its `callId` does not change).
+ * `inline: true`. A `ui` call that shows a surface is one too (`surfaces.js`); its patch, wait, and close calls are
+ * steps, and so is a show with an `id` and A2UI messages with no `createSurface`: they change the card of an earlier
+ * call, which stays where it is (its `callId` does not change).
  */
 export const isInlineCall = (block) =>
-    block.name === "artifact_inline" ||
     (block.name === "artifact" && block.args?.inline === true) ||
     (block.name === "ui" && showsCard(block));
 
