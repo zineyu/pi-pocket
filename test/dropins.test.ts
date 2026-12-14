@@ -24,12 +24,10 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 const dataDir = join(root, "data");
 const dropIns = join(dataDir, "extensions");
 
-/** Old names that drop-ins still use: `Type` from pi-ai, `runEndTask` (Pi Durable 1.6 renamed it `hookTask`), and a `content` result. */
+/** A drop-in uses TypeBox's `Type` and Pi's durable hooks. */
 const shout = (suffix: string) => `/** Shout offers a tool that shouts${suffix}. */
-import { Type } from "@earendil-works/pi-ai";
-import { defineExtension, defineTool, hook, runEndTask, ToolTask } from "@earendil-works/pi-durable";
-
-if (typeof runEndTask !== "function") throw new Error("runEndTask is gone");
+import { Type } from "typebox";
+import { defineExtension, defineTool, hook, ToolTask } from "@earendil-works/pi-durable";
 
 export default () =>
 	Object.freeze([defineExtension({
@@ -183,7 +181,7 @@ test("a drop-in that is on gives Pi its tools and hooks, reloads when edited, an
 
 /** A drop-in with one extension, and one tool in it when `tool` is given. */
 const named = (extension: string, tool?: string) => `/** ${extension}, for the names test. */
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 
 export default () =>
@@ -212,7 +210,7 @@ test("a drop-in cannot take a name Pi Pocket keeps: it is refused", async () => 
 
 /** A drop-in that says which version of the extension API it was written for, with a tool that returns `output`. */
 const versioned = (name: string, api: string) => `/** Versioned ${name}. */
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 
 ${api}

@@ -439,7 +439,7 @@ export class ExtensionLoader {
         this.#stopDocumentImports =
             this.#dropIn === undefined
                 ? () => {}
-                : documentImports(this.#dropIn, (message) => this.#notify("warning", message));
+                : documentImports(this.#dropIn);
     }
 
     /** Every module, built-in ones first in install order. A drop-in with a built-in's name is left out. */

@@ -2,7 +2,6 @@
 // never finishes, and who hears about it all.
 import {
     cleanUp,
-    fakeTab,
     lastText,
     modelTexts,
     newSession,
@@ -97,7 +96,7 @@ const answer = (webs: ExtensionWebs, module: string) => {
         : undefined;
 };
 
-test("legacy drop-in documents write through frozen helper definitions, reload, and restart", async () => {
+test("drop-in documents write through frozen definitions, reload, and restart", async () => {
     const data = join(root, "legacy-documents");
     const dropIn = join(data, "extensions");
     const file = join(dropIn, "legacy.ts");
@@ -125,12 +124,12 @@ export default () => defineExtension({ name: "legacy-documents", tools: [{
         join(dropIn, "legacy", "docs.ts"),
         `
 import { defineDoc, defineDocFamily } from "@earendil-works/pi-durable";
-const definition = Object.freeze({ kind: "x.legacy.count", version: 1, scope: "conversation", history: "latest", fork: "current", initial: () => ({ count: 0 }) });
+const checkpointWhen = () => false;
+const definition = Object.freeze({ kind: "x.legacy.count", version: 1, scope: "conversation", history: "latest", fork: "current", initial: () => ({ count: 0 }), checkpointWhen });
 export const Legacy = defineDoc(definition);
 export const Family = defineDocFamily(Object.freeze({ ...definition, kind: "x.legacy.family", family: true }));
-const checkpointWhen = () => true;
 export const Explicit = defineDoc({ ...definition, kind: "x.legacy.explicit", checkpointWhen });
-if ("checkpointWhen" in definition || Explicit.definition.checkpointWhen !== checkpointWhen) throw new Error("Definition changed");
+if (Explicit.definition.checkpointWhen !== checkpointWhen) throw new Error("Definition changed");
 `,
     );
     writeFileSync(file, source(1));
@@ -150,22 +149,7 @@ if ("checkpointWhen" in definition || Explicit.definition.checkpointWhen !== che
     let app = await openApp(model(), data);
 
     try {
-        const tab = fakeTab(undefined, appOwner(app));
-
-        app.attach(tab.client);
         await app.setExtensionEnabled(appOwner(app), "legacy.ts", true);
-        const warnings = tab.events.filter(
-            (event) =>
-                event.event === "notice" &&
-                String(event.data.message).includes("has no checkpointWhen"),
-        );
-
-        assert.equal(warnings.length, 2);
-        assert.ok(
-            warnings.every((event) =>
-                String(event.data.message).startsWith("legacy: document x.legacy."),
-            ),
-        );
         const id = await newSession(app);
 
         await say(app, id, "count");

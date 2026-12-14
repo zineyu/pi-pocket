@@ -1,14 +1,10 @@
 /**
- * Native drop-in imports retain the pre-1.4 document checkpoint default without changing Pi Durable itself, and get
- * TypeBox's `Type` from `@earendil-works/pi-ai` as before Pi 1.5. A package a drop-in does not have of its own comes
- * from Pi Pocket's, with no `node_modules` link.
+ * A package a drop-in does not have of its own comes from Pi Pocket's, with no `node_modules` link.
  */
 import { createRequire, registerHooks } from "node:module";
 import { sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const compatUrl = new URL("./extension-document-compat.ts", import.meta.url).href;
-const piAiUrl = new URL("./extension-pi-ai-compat.ts", import.meta.url).href;
 /** Pi Pocket's own package root: a package resolved from here is the very one the server runs. */
 const appUrl = new URL("../../package.json", import.meta.url).href;
 const appRequire = createRequire(appUrl);
@@ -20,7 +16,7 @@ function isBare(specifier: string): boolean {
     return !/^(\.{0,2}\/|[a-zA-Z][a-zA-Z\d+.-]*:|#|\\)/.test(specifier);
 }
 
-type Scope = { directory: string; report: (message: string) => void; warned: Set<string> };
+type Scope = { directory: string };
 type Owner = { scope: Scope; module: string; root: string };
 const scopes = new Map<string, Scope>();
 const owners = new Map<string, Owner>();
@@ -45,9 +41,9 @@ function ownerOf(url: string): Owner | undefined {
 }
 
 /** Add one loader's drop-in folder. The native hook also follows explicitly symlinked extension source files. */
-export function documentImports(directory: string, report: (message: string) => void): () => void {
+export function documentImports(directory: string): () => void {
     const folder = pathToFileURL(directory.endsWith(sep) ? directory : directory + sep).href;
-    const scope: Scope = { directory: folder, report, warned: new Set() };
+    const scope: Scope = { directory: folder };
 
     scopes.set(folder, scope);
 
@@ -56,19 +52,6 @@ export function documentImports(directory: string, report: (message: string) => 
             resolve(specifier, context, nextResolve) {
                 const parent =
                     context.parentURL === undefined ? undefined : ownerOf(context.parentURL);
-
-                if (specifier === "@earendil-works/pi-durable" && parent !== undefined) {
-                    const target = new URL(compatUrl);
-
-                    target.searchParams.set("folder", parent.scope.directory);
-                    target.searchParams.set("module", parent.module);
-
-                    return { url: target.href, shortCircuit: true };
-                }
-
-                if (specifier === "@earendil-works/pi-ai" && parent !== undefined) {
-                    return { url: piAiUrl, shortCircuit: true };
-                }
 
                 let resolved: ReturnType<typeof nextResolve>;
 
@@ -139,19 +122,4 @@ export function documentImports(directory: string, report: (message: string) => 
             }
         }
     };
-}
-
-/** Report each missing policy once per module and document kind in this loader. */
-export function reportCheckpointDefault(compatModule: string, kind: string): void {
-    const url = new URL(compatModule);
-    const scope = scopes.get(url.searchParams.get("folder") ?? "");
-    const module = url.searchParams.get("module") ?? "extension";
-    const key = `${module}:${kind}`;
-
-    if (scope === undefined || scope.warned.has(key)) {
-        return;
-    }
-
-    scope.warned.add(key);
-    scope.report(`${module}: document ${kind} has no checkpointWhen; Pi Pocket uses deltas only`);
 }
