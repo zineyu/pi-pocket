@@ -398,7 +398,7 @@ test(
             "working",
         );
     },
-); /** A session whose run has ended, so it is new to a browser that has not looked at it since. */
+);
 
 async function finished(text: string): Promise<ConversationId> {
     const id = await newSession(app);

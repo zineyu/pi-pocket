@@ -24,7 +24,6 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 const dataDir = join(root, "data");
 const dropIns = join(dataDir, "extensions");
 
-/** A drop-in uses TypeBox's `Type` and Pi's durable hooks. */
 const shout = (suffix: string) => `/** Shout offers a tool that shouts${suffix}. */
 import { Type } from "typebox";
 import { defineExtension, defineTool, hook, ToolTask } from "@earendil-works/pi-durable";

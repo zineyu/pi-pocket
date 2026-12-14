@@ -68,7 +68,7 @@
     font-display: swap;
 }
 
-/* More fonts for themes to name in --sans and --mono (docs/extensions/themes.md lists them). A browser downloads one only
+/* More fonts for themes to name in --sans and --mono. A browser downloads one only
    when a theme uses it. */
 
 /* The Nerd Fonts icons alone (their Mono build: one cell wide), in the private use areas they fill. */

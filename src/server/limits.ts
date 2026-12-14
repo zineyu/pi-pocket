@@ -3,7 +3,7 @@
  * `classify` takes what a failed request left (its error text, and facts the request's `fetch` saw) and gives one
  * verdict. Nothing here waits, stores, or sends: `limit-gate.ts` does that.
  *
- * What each provider sends is listed in docs/design/rate-limit-wait.md. Only the error text is certain to reach this
+ * Only the error text is certain to reach this
  * code; headers come from the recording fetch (`recordResponses`) for the adapters that take one.
  */
 

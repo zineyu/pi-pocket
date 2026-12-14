@@ -461,10 +461,7 @@ export function createApi(options: HttpOptions, auth: Auth) {
             const theme = await desktopTheme();
 
             return json(response, 200, {
-                theme:
-                    theme === null
-                        ? null
-                        : { ...theme, wallpaper: theme.wallpaper },
+                theme: theme === null ? null : { ...theme, wallpaper: theme.wallpaper },
             });
         }
 
@@ -472,7 +469,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         // only the owner adds, edits, and removes them.
         // The app icon's colors, which the owner's browser reports for the requests that carry no cookie (`icon-store.ts`).
         if (first === "app-icon" && second === undefined && method === "PUT") {
-
             const { colors } = await readJson<{ colors?: unknown }>(request);
 
             if (!isIconColors(colors)) {
@@ -521,7 +517,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "themes" && second !== undefined && third === "edit" && method === "GET") {
-
             return json(response, 200, app.themes.edit(second));
         }
 
@@ -556,12 +551,10 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
         // Usage left of each provider: for whoever may open the Providers sheet, the owner.
         if (first === "usage" && second === undefined && method === "GET") {
-
             return json(response, 200, app.usageSnapshot());
         }
 
         if (first === "usage" && second === "refresh" && method === "POST") {
-
             const body = await readJson<{ provider?: unknown }>(request);
             const provider =
                 typeof body.provider === "string" && body.provider.trim() !== ""
@@ -868,7 +861,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             }
 
             if (method === "PUT") {
-
                 return json(
                     response,
                     200,
@@ -915,7 +907,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             third === undefined &&
             method === "POST"
         ) {
-
             return json(response, 200, await app.providers.modelRefresh.refresh());
         }
 
@@ -1056,9 +1047,8 @@ export function createApi(options: HttpOptions, auth: Auth) {
             });
         }
 
-        // A one-time sign-in link for a window of the desktop app, which asks with the owner's token (docs/desktop-app.md).
+        // A one-time sign-in link for a window of the desktop app, which asks with the owner's token.
         if (first === "sign-in-link" && second === undefined && method === "POST") {
-
             return json(response, 200, {
                 path: `/login?once=${auth.createSignInLink()}`,
                 expiresInMs: SIGN_IN_LINK_MS,
@@ -1066,7 +1056,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         }
 
         if (first === "restart" && method === "POST") {
-
             if (!app.supervised) {
                 throw new HttpError(
                     409,

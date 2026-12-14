@@ -112,7 +112,6 @@ test("a tab gets peek tiles for the sessions on its screen, and stays out of the
             { kind: "text", text: "echo: hello there" },
         ]);
         assert.deepEqual(first.approvals, []);
-        // Peeking is not being there: the session's tab count leaves the tab out.
         const room = await app.room(other);
 
         assert.equal(room.clients.size, 1);

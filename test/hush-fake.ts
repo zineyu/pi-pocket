@@ -1,7 +1,3 @@
-// A stand-in for Hush's ONNX runtime (`onnxruntime-node`) and model files, for tests: nothing to download. Its Silero
-// VAD stand-in scores any frame with a sample louder than 0.02 as speech, and its Moonshine encoder/decoder stand-in
-// emits "zyzzyva" (two tokens) for each second of loud audio it got (or, with HUSH_FAKE_BEAM, a phrase where greedy
-// decoding and beam search differ), in the pre-optimized slim graph shape (the encoder emits `encoder_kv.*`).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -313,7 +309,6 @@ function fakePieces(terms: boolean): string[] {
     return pieces;
 }
 
-/** `vocab.json`, cut down: "▁zyzz" and "yva" make one word. */
 const fakeVocabJson = (terms: boolean) =>
     JSON.stringify({ version: 1, byteStart: 3, specialIds: [0, 1, 2], pieces: fakePieces(terms) });
 

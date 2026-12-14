@@ -5,7 +5,6 @@ import { focusLost, html, Icon, Loader, Sheet, shortPath } from "../ui.js";
 import { ModuleInspector, SafeMode } from "./extension-inspector.js";
 import { groupOrder, iconOf, libraryRows, matchesRow } from "./extension-library-model.js";
 
-const GUIDE = "https://tannermidd.github.io/pi-pocket/docs/extensions/first-extension/";
 const split = matchMedia("(min-width: 1000px)");
 
 function statusNote({ module, installed }) {
@@ -348,14 +347,6 @@ export function ExtensionsContent({
                     html`<details class="library-guide">
                     <summary>Add your own extension</summary>
                     <p>Put a <code>.ts</code> module in <code>${shortPath(data.dropIns, store.state.server?.home)}</code>. It stays off until you enable it.</p>
-                    <a
-                        class="link"
-                        href=${GUIDE}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        Extension guide <${Icon} name="external" size=${13} />
-                    </a>
                 </details>`
                 }
             </div>

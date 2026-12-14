@@ -2,8 +2,7 @@
  * Pocket: the app's own look, "C · Bold": near-black neutral planes that rise by tone, sharp corners, 1px hairlines, one
  * quiet tool well, an accent for "here" and the primary button (coral in Pocket neutral; blue stays for links and
  * focus), and the amber approval as the strongest state. Appearance → Duplicate makes a copy of this folder that is
- * yours to change: change a token below, or add rules for the parts of the app (`data-part`). The guide is
- * docs/extensions/themes.md; every token and part is in docs/extensions/reference/theme-surface.md.
+ * yours to change: change a token below, or add rules for the parts of the app (`data-part`).
  *
  * The planes, the text, and the status colors are made from the colors in use (`--o-*`, Colors in Appearance), so this
  * look follows any palette: Pocket neutral is the one it is drawn for. A copy of this folder keeps the look it was

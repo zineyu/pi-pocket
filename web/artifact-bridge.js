@@ -3,7 +3,7 @@
 // page keeps its sandbox: it never gets the app, its cookies, or a way to make Pi act. Only the frame's first page is
 // heard (over a channel it opens as it starts), only while its session shows, and the app's rights decide, not the page.
 //
-// Design mode (`docs/design/design-mode.md`) adds a line the other way, for the workspace: `send` puts the app's
+// Design mode adds a line the other way, for the workspace: `send` puts the app's
 // messages to a frame (inspect, text edit, tweaks, pins, goto), and `onMessage` hears what the frame's inspector says
 // (a pick, a text edit, the tweaks manifest, a deck's slides). The page's own script cannot send those four: they come
 // from the inspector (`src/server/http/artifact-inspect.ts`) down the line, and the app checks their shape and length

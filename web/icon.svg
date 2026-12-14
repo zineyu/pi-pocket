@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 	<!--
-		Pi Pocket's icon. See docs/map.md#icons for PNG regeneration commands.
+		Pi Pocket's icon.
 		Apple's rounded mask reaches as far in at the corners as the frame starts, so the frame's corners are
 		rounded to follow the mask's and stay clear of it.
 	-->

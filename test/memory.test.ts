@@ -521,7 +521,7 @@ test("the owner cannot review the all-project queue from a shared conversation o
         "project/global memory is unchanged by refused queue requests",
     );
     await clear();
-}); /** Whether conversation `id` (a session, or a subagent) has `word` in its system prompt now. */
+});
 
 async function has(id: ConversationId, word: string): Promise<boolean> {
     await say(app, id, `prompt ${word}`);

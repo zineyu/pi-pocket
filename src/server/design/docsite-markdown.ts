@@ -1,4 +1,3 @@
-// Project text is escaped by marked's renderer overrides: only safe https links and page anchors keep markup.
 import { Marked, Renderer } from "marked";
 
 export function escapeHtml(text: string): string {

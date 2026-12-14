@@ -1051,7 +1051,6 @@ export default function createPippenVoice(host: PocketHost, web?: ExtensionWeb) 
             return new Response(null, { status: 200 });
         }
 
-        // A new synthesis from the same person aborts their previous one unless queued behind an in-flight part.
         if (body.queue === true) {
             cancelQueuedForUser(user.id);
         } else {

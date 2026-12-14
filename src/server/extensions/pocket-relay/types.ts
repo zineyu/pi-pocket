@@ -1,6 +1,6 @@
 /**
  * The relay's connector API: what a connector (built in, or from a drop-in through `web.use("pocket-relay")`) gives,
- * and what the relay gives it. Types only: a drop-in copies the shapes it needs (docs/extensions/relay.md).
+ * and what the relay gives it. Types only: a drop-in copies the shapes it needs.
  */
 
 /** A field the owner fills in for one connector of this kind. A `secret` field never leaves the server. */

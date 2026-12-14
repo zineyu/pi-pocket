@@ -592,7 +592,6 @@ test("a watch waits while Pi is busy, without counting it a failure", async () =
     github.checks = [failedCheck("test", "7", "boom")];
     const id = await newSession(app);
     const real = app.isBusy;
-    // Pi is busy from the moment the watch has looked at the PR (the send that follows must wait).
     let answered = 0;
 
     app.isBusy = (asked) => {

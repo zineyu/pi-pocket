@@ -716,21 +716,6 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
                         Share…
                     </button>`
                 }
-                ${
-                    !galleryManaged &&
-                    html`<a
-                        class="link small"
-                        href=${
-                            dropIn
-                                ? "https://tannermidd.github.io/pi-pocket/docs/extensions/modules/"
-                                : "https://tannermidd.github.io/pi-pocket/docs/features/"
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        ${dropIn ? "Module guide" : "Feature guide"} <${Icon} name="external" size=${13} />
-                    </a>`
-                }
             </div>
         </details>
     </div>`;

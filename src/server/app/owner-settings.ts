@@ -57,7 +57,6 @@ export async function guardStatus(app: PocketApp): Promise<GuardStatus> {
     };
 }
 
-/** The extension modules, with their paths, routes, and errors. */
 export async function extensions(
     app: PocketApp,
     _user?: User,
@@ -175,7 +174,6 @@ export async function setupGuardModel(
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<void> {
-
     const current = await app.guard.model();
 
     if (current === undefined || current.state === "unavailable") {
@@ -219,7 +217,6 @@ export async function setLimitWaitHours(
     user: User,
     hours: unknown,
 ): Promise<void> {
-
     if (typeof hours !== "number" || !LIMIT_WAIT_CHOICES.includes(hours)) {
         throw new HttpError(400, `limitWaitHours must be one of ${LIMIT_WAIT_CHOICES.join(", ")}`);
     }
@@ -256,7 +253,6 @@ export function extensionSettings(app: PocketApp, _user: User, module: string) {
 
 /** The owner changes a module's settings; the module hears it (`web.onSettings`). */
 export function setExtensionSettings(app: PocketApp, user: User, module: string, change: unknown) {
-
     const fields = app.webs.settingsOf(module);
 
     if (fields === undefined) {
@@ -286,7 +282,6 @@ export async function setPipCompactAt(
     user: User,
     tokens: unknown,
 ): Promise<void> {
-
     if (typeof tokens !== "number" || !PIP_COMPACT_CHOICES.includes(tokens)) {
         throw new HttpError(400, `pipCompactAt must be one of ${PIP_COMPACT_CHOICES.join(", ")}`);
     }
@@ -392,7 +387,6 @@ export async function setDefaultModel(
     user: User,
     choice: unknown,
 ): Promise<void> {
-
     if (choice === null) {
         if (app.config.defaultModel !== undefined) {
             app.config.defaultModel = undefined;
@@ -460,7 +454,6 @@ export async function setSubagentModels(
     user: User,
     models: unknown,
 ): Promise<void> {
-
     if (
         !Array.isArray(models) ||
         models.length > MAX_SUBAGENT_MODELS ||
@@ -497,7 +490,6 @@ export async function setSubagentModels(
 
 /** Status of the optional local Pulse Nano classifier bundle and ONNX runtime. */
 export function localClassifierStatus(app: PocketApp, user: User): LocalClassifierStatus {
-
     return app.localClassifier.status();
 }
 
@@ -510,7 +502,6 @@ export async function setupLocalClassifier(
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<LocalClassifierStatus> {
-
     const current = app.localClassifier.status();
 
     if (!current.runtimeAvailable) {
@@ -561,7 +552,6 @@ export async function removeLocalClassifier(
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<LocalClassifierStatus> {
-
     await app.localClassifier.removeModel();
 
     if (app.config.classifierModel === LOCAL_CLASSIFIER_SPEC) {
@@ -582,7 +572,6 @@ export function classifierModels(
     app: PocketApp,
     user: User,
 ): { spec: string; name: string; provider: string }[] {
-
     const remote = app.models
         .getModelsOfType("classifier")
         .filter((model) => app.models.hasConfiguredAuth(model.provider))
@@ -616,7 +605,6 @@ export async function setClassifierModel(
     user: User,
     spec: unknown,
 ): Promise<void> {
-
     if (spec === null || spec === "") {
         if (app.config.classifierModel !== undefined) {
             app.config.classifierModel = undefined;
@@ -685,7 +673,6 @@ export async function allowSubagentModel(
     model: unknown,
     allowed: unknown,
 ): Promise<readonly string[]> {
-
     if (typeof model !== "string" || typeof allowed !== "boolean") {
         throw new HttpError(400, "Send model (provider/modelId) and allowed (true or false).");
     }
@@ -770,7 +757,6 @@ export async function setModelAutoCompactAt(
     model: unknown,
     tokens: unknown,
 ): Promise<Readonly<Record<string, number>>> {
-
     const spec = typeof model === "string" ? model.trim() : "";
     const slash = spec.indexOf("/");
 

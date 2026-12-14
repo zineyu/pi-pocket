@@ -1,5 +1,3 @@
-// Panels and sheets: the panel each session shows beside its conversation, kept for the tab and the device
-// (`panel-layout.js`), and the sheet open.
 import { store } from "./store-state.js";
 import { personStorage } from "./person-storage.js";
 import {
@@ -96,7 +94,6 @@ function keepLayout(id, layout) {
     }
 }
 
-/** The panel the page shows once it knows who is signed in. */
 export function firstLayout() {
     return layoutFor(store.state.conversationId);
 }
@@ -155,15 +152,11 @@ addEventListener("pocket:signedOut", () => {
 layoutShown = { id: store.state.conversationId, layout: layoutOf(store.state) };
 store.subscribe(followLayout);
 
-// ─── Panels beside the conversation ────────────────────────────────────────────────
-
 /** Wide enough for the session list, the conversation, and a panel beside it: where the Browser panel docks too. */
-const PEOPLE_DOCK = matchMedia("(min-width: 1100px)");
+const PANELS_DOCK = matchMedia("(min-width: 1100px)");
 
-/** Panels (Browser, Files) dock beside the conversation now; narrower, they cover the screen, and back closes them. */
-export const panelsBeside = () => PEOPLE_DOCK.matches;
+export const panelsBeside = () => PANELS_DOCK.matches;
 
-/** What showing a sheet changes. */
 export function sheetChange(sheet) {
     // Running now was a sheet; it is a board in the conversation's place now, wherever an old caller asks for it.
     if (sheet?.type === "running") {
@@ -182,12 +175,7 @@ export function filesShown(state = store.state) {
     const browsing =
         state.browserOpen && state.server?.extensions?.includes("pocket-browser") === true;
 
-    return (
-        state.filesOpen &&
-        state.conversationId !== null &&
-        !state.missing &&
-        !browsing
-    );
+    return state.filesOpen && state.conversationId !== null && !state.missing && !browsing;
 }
 
 export function openSheet(sheet) {

@@ -1876,7 +1876,6 @@ export function Composer({ focusOnOpen = true }) {
 
     useDock(dock);
     const unavailable = view.workspaceUnavailable ?? null;
-    // View only now, or unavailable workspace: the box goes, and dictation with it.
     const writes = unavailable === null && canSteer();
 
     useEffect(() => {

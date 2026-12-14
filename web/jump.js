@@ -1,4 +1,3 @@
-// Jumping the transcript to a message: from a reply's actions, a citation, a pin, or a reply's link.
 import {
     closeSheet,
     isLoaded,
@@ -10,7 +9,6 @@ import {
     store,
 } from "./store.js";
 
-/** The newest jump: an earlier one still loading gives way to it. */
 let jumps = 0;
 
 /**
@@ -24,7 +22,6 @@ export function jumpToEntry(entryId, { quiet = false } = {}) {
     const { view, conversationId } = store.state;
     const current = () => jump === jumps && store.state.conversationId === conversationId;
 
-    // In the session but not loaded yet (a view brings only the newest): load back to it first.
     if (view.order.includes(entryId) && !isLoaded(view, entryId)) {
         return loadEarlier({ from: entryId }).then(
             () => current() && isLoaded(store.state.view, entryId) && show(entryId, jump, quiet),
@@ -48,11 +45,8 @@ function missingWhy(entryId) {
         : "That message is no longer in this conversation.";
 }
 
-/** The scroll and flash of a jump, once the entry is loaded. */
 function show(entryId, jump, quiet) {
-    // A message above the rows the transcript shows: show from it down. The render runs before the next frame.
     revealEntry(entryId);
-    // An answer of only tool calls is a mark in a group of Pi's calls: the group opens (transcript.js).
     document.dispatchEvent(new CustomEvent("pocket:reveal", { detail: entryId }));
 
     return new Promise((resolve) =>
@@ -71,12 +65,10 @@ function show(entryId, jump, quiet) {
                 return resolve(false);
             }
 
-            // The mark has no size: its group's line is what shows.
             const element = found.classList.contains("entry-anchor")
                 ? (found.closest(".activity")?.querySelector(".activity-head") ?? found)
                 : found;
 
-            // A long one from its top, where it starts: centered, its middle would show, and what was found may be above.
             const tall = element.getBoundingClientRect().height > innerHeight / 2;
             const still = document.documentElement.dataset.motion === "reduced";
 
@@ -92,7 +84,6 @@ function show(entryId, jump, quiet) {
     );
 }
 
-/** How many entries a page of earlier history holds (`app.history`), and how many contiguous pages a jump tries before seeking directly. */
 const HISTORY_PAGE = 400;
 
 /**
@@ -220,7 +211,6 @@ export async function jumpToHistoricalEntry(entryId) {
     };
 
     try {
-        // 1. Active context (`view.order` / `view.entries`).
         const { view } = store.state;
 
         if (view.order.includes(entryId)) {
@@ -251,7 +241,6 @@ export async function jumpToHistoricalEntry(entryId) {
             }
         }
 
-        // 2. Already-loaded earlier history (`store.state.history`).
         const existingHistory = Array.isArray(store.state.history) ? store.state.history : [];
 
         if (existingHistory.length > 0) {
@@ -278,11 +267,8 @@ export async function jumpToHistoricalEntry(entryId) {
             }
         }
 
-        // 3. A window around the entry. Within HISTORY_PAGE entries of the active context, it reaches that
-        // context, so the transcript stays continuous; further back it is detached.
         const firstActiveId = store.state.view.order[0];
 
-        // History mounts only above a fully loaded active context.
         if (firstActiveId !== undefined && loadedFrom(store.state.view) > 0) {
             await loadEarlier({ from: firstActiveId });
 
@@ -314,7 +300,6 @@ export async function jumpToHistoricalEntry(entryId) {
             const active = activeEntriesOf(store.state.view);
             let target = resolveTarget([...windowEntries, ...active], entryId);
 
-            // A tool result's assistant can lie just before the window: fetch one older page.
             if (target.needsOwner && windowEntries[0].id > 1) {
                 const older = await actions.history(windowEntries[0].id);
 

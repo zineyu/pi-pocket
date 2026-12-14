@@ -1,6 +1,3 @@
-// People's initials in a color of the theme, the same color for the same person everywhere; and the colors of folders,
-// which mark their sessions the same way.
-
 import { html } from "./ui.js";
 
 // The theme's own colors, so people keep their colors in every theme and each one fits it.

@@ -714,7 +714,9 @@ test("the answer being written is sent as what changed", async () => {
             requestId: crypto.randomUUID(),
         });
         await until(
-            () => lives(tab).filter((live) => live.generation?.message?.keep !== undefined).length >= 3,
+            () =>
+                lives(tab).filter((live) => live.generation?.message?.keep !== undefined).length >=
+                3,
             "the answer to stream a while",
         );
         const updates = lives(tab);
@@ -725,7 +727,6 @@ test("the answer being written is sent as what changed", async () => {
             JSON.stringify(delta).length < 50_000,
             `a delta is small: ${JSON.stringify(delta).length} bytes`,
         );
-        // Rebuilding from the deltas gives the message as the first view would.
         let shown: unknown = undefined;
 
         for (const live of updates) {
@@ -766,15 +767,15 @@ test("a tab opens a long session with its newest rows, and asks for earlier ones
         try {
             const all = [...room.entriesBefore(first[0]!.id), ...first];
 
-            // The view has the order of all entries, and the entries of the newest 80 rows, with the turn before the
-            // oldest, which says what was open there (`turnStart`).
             assert.equal(all.filter(isRow).length, 180);
-            assert.deepEqual(view(tab).order, all.map((entry) => entry.id));
+            assert.deepEqual(
+                view(tab).order,
+                all.map((entry) => entry.id),
+            );
             assert.equal(first.filter(isRow).length, 82);
             assert.deepEqual(first, all.slice(-first.length));
             assert.equal(first[0]!.kind, "user");
 
-            // Earlier ones as asked: some rows (from a message on), up to an entry, or all of them.
             const rows = room.entriesBefore(first[0]!.id, { rows: 20 });
 
             assert.equal(rows.filter(isRow).length, 22);
@@ -835,7 +836,6 @@ test("a tab gets a session's newest entries light first, and whole right after",
         const result = first!.entries.find((each) => each.kind === "toolResult")!;
         const light = first!.entries.find((each) => each.id === entry.id)!;
 
-        // The first view has the thought without its words and the file cut short, marked partial.
         assert.equal(first!.full, true);
         assert.equal(light.partial, true);
         assert.deepEqual(
@@ -851,13 +851,17 @@ test("a tab gets a session's newest entries light first, and whole right after",
         assert.equal(first!.entries.find((each) => each.id === result.id)!.partial, undefined);
         assert.ok(first!.entries.every((each) => each.kind !== "user" || !each.partial));
 
-        // The next update brings the light one whole, and nothing else.
         assert.equal(next!.full, false);
-        assert.deepEqual(next!.entries.map((each) => each.id), [entry.id]);
+        assert.deepEqual(
+            next!.entries.map((each) => each.id),
+            [entry.id],
+        );
         const whole = next!.entries[0]!;
 
         assert.equal(whole.partial, undefined);
-        assert.ok((whole.blocks?.find((block) => block.type === "thinking")?.text?.length ?? 0) > 100);
+        assert.ok(
+            (whole.blocks?.find((block) => block.type === "thinking")?.text?.length ?? 0) > 100,
+        );
         assert.ok(
             (whole.blocks?.find((block) => block.type === "toolCall")?.args?.content?.length ?? 0) >
                 300,
@@ -866,8 +870,7 @@ test("a tab gets a session's newest entries light first, and whole right after",
         // And later updates do not bring them again.
         await say(id, "one more");
         await until(
-            () =>
-                views(tab).some((each) => each.entries.some((each) => each.text === "one more")),
+            () => views(tab).some((each) => each.entries.some((each) => each.text === "one more")),
             "the update with the message",
         );
         assert.ok(
@@ -970,8 +973,6 @@ test("a tab that kept a session gets only what came after, and the end of the or
     assert.ok(update.order!.length <= 2, `${update.order!.length} ids`);
     app.detach(later.client);
 
-    // What does not fit gets the whole first view, as a tab that kept nothing: a key that is not the order's, or a count
-    // past its end.
     for (const [what, have] of [
         ["another order", { ...kept(order.length), key: "abc" }],
         ["more than there is", { ...kept(order.length), count: order.length + 99 }],

@@ -189,10 +189,7 @@ export class Forks {
         // Sent again, edited or not, the message is from whoever sent it again, with the original's files attached: what
         // Pi does next is on them.
         const body = edit ?? written.trim();
-        const text = this.#prep.messageText(
-            user,
-            files === undefined ? body : `${body}${ATTACHMENTS_HEADING}${files}`,
-        );
+        const text = files === undefined ? body : `${body}${ATTACHMENTS_HEADING}${files}`;
         const images = model.input.includes("image") ? original.images : [];
         const allows = await this.#approvedUploads(id);
         const contentByRef: Record<string, UploadContent> = {};

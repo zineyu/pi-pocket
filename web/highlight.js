@@ -1,4 +1,3 @@
-// Syntax colors from highlight.js. Output is escaped by the library; nothing in the source becomes markup.
 import hljs from "highlight.js";
 import dockerfile from "highlight-dockerfile";
 

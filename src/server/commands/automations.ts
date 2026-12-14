@@ -1,7 +1,3 @@
-/**
- * What runs a session's work later or on a signal (`Commands` hands these on): scheduled messages, a pull request
- * watch, webhooks and repository watches, and a goal. Each checks who may, then hands the work to its subsystem.
- */
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";

@@ -1758,7 +1758,7 @@ test("a cut-off Remove worktree goes on for a session that reached it through an
     } finally {
         await next.close();
     }
-}); /** A repository with no uncommitted work, so a new worktree of it starts clean. */
+});
 
 function cleanRepo(): string {
     const clean = join(root, "clean-repo");

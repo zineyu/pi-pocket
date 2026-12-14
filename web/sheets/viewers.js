@@ -36,7 +36,6 @@ function themeQuery() {
     })}`;
 }
 
-/** Whether the signed-in owner may delete an artifact. */
 const mayDelete = (me) => me != null;
 
 /** Resolves true when it is gone. */

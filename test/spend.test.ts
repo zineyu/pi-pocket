@@ -1,5 +1,3 @@
-// Spend: what each session cost, counted once across restarts and crashes, and limits that refuse and stop work.
-// The scripted model costs nothing, so tests record usage in `pi.usage` themselves, as a response does.
 import {
     type App,
     cleanUp,
@@ -88,7 +86,6 @@ test("a session's spend is counted once, also when the server stopped before sto
     await recordCost(app, id, 0.5);
     await until(() => app.spend.sessionSpent(id) === 2, "the new spend to be added");
 
-    // The server stops right after a response, before its spend is stored.
     await recordCost(app, id, 1);
     await app.close();
     app = await openApp(model);

@@ -241,7 +241,6 @@ function inThread(message: RelayMessage, thread: string | undefined, msgId?: str
     );
 }
 
-/** Select only a view delivered by this connector instance to this exact place. */
 function cardFor(
     items: Record<string, Surface>,
     message: RelayMessage,

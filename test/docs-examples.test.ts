@@ -170,7 +170,7 @@ test("the example extensions load as drop-ins, off until the owner turns them on
     await app.answerApproval("example-approval", false, owner(app));
     await wait;
 
-    // The tutorial's module (docs/extensions/first-extension.md).
+    // The tutorial's module.
     await say(app, id, "count the words");
     assert.match(await answer(id), /tool said: 3 words/);
 

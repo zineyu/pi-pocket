@@ -1,4 +1,3 @@
-/** One process per data directory, with one JSON lock file holding the pid and Linux process identity. */
 import { closeSync, fstatSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const INCOMPLETE_LOCK_GRACE_MS = 10_000;
@@ -85,7 +84,12 @@ function readLock(lockFile: string): Lock | undefined {
                     ? value.bootId
                     : undefined;
 
-            return { pid, ...(startTime === undefined ? {} : { startTime }), ...(bootId === undefined ? {} : { bootId }), mtimeMs: stat.mtimeMs };
+            return {
+                pid,
+                ...(startTime === undefined ? {} : { startTime }),
+                ...(bootId === undefined ? {} : { bootId }),
+                mtimeMs: stat.mtimeMs,
+            };
         } catch {
             return { pid: undefined, mtimeMs: stat.mtimeMs };
         }
@@ -122,7 +126,9 @@ function lockHolder(lock: Lock): boolean {
         (lock.startTime !== undefined &&
             current.startTime !== undefined &&
             lock.startTime !== current.startTime) ||
-        (lock.bootId !== undefined && current.bootId !== undefined && lock.bootId !== current.bootId)
+        (lock.bootId !== undefined &&
+            current.bootId !== undefined &&
+            lock.bootId !== current.bootId)
     ) {
         return false;
     }
@@ -131,8 +137,7 @@ function lockHolder(lock: Lock): boolean {
     return true;
 }
 
-/** Check that the lock file is the same one before cleanup. This is not an atomic compare-and-unlink operation. */
-function release(lockFile: string, owned: Identity): void {
+function releaseIfOwned(lockFile: string, owned: Identity): void {
     const current = readLock(lockFile);
 
     if (
@@ -147,7 +152,6 @@ function release(lockFile: string, owned: Identity): void {
     rmSync(lockFile, { force: true });
 }
 
-/** Take the lock for this process, or throw when another live one holds it. Return this acquisition's cleanup. */
 export function takeLock(lockFile: string): () => void {
     const previous = readLock(lockFile);
 
@@ -179,5 +183,5 @@ export function takeLock(lockFile: string): () => void {
         );
     }
 
-    return () => release(lockFile, owned);
+    return () => releaseIfOwned(lockFile, owned);
 }

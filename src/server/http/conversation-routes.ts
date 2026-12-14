@@ -799,7 +799,6 @@ export async function conversationRoutes(
         );
     }
 
-    // Earlier entries of the active context, for a tab that got only the newest with its view.
     if (third === "context" && method === "GET") {
         const number = (name: string) => {
             const value = url.searchParams.get(name);
@@ -863,7 +862,6 @@ export async function conversationRoutes(
     }
 
     if (third === "upload" && method === "POST") {
-
         if (Number(request.headers["content-length"] ?? 0) > MAX_UPLOAD) {
             throw new HttpError(413, "Files can be up to 50 MB");
         }

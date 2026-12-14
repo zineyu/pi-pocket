@@ -34,7 +34,6 @@ import { AskAnswers, decided, pendingLabel } from "./transcript-approvals.js";
 
 // ─── What Pi did: its thinking and tool calls, a line each on a timeline ───────────────
 
-/** The tool that publishes artifacts. */
 const isArtifactCall = (name) => name === "artifact";
 
 /** Measure the visible end before Preact draws. After follow places it, uncover the new work

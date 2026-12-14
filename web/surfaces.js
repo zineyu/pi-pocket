@@ -1,4 +1,4 @@
-// Pocket Surfaces in the transcript (`docs/design/surfaces.md`): an interactive card drawn from the JSON the server
+// Pocket Surfaces in the transcript: an interactive card drawn from the JSON the server
 // keeps. The layout, the data and the rules of who may act all come from the server; the browser only draws them,
 // sends the one thing a person did (`{ pv, set }`, `{ pv, event }`, or both: a press carries the text typed before
 // it), and shows the change when the next revision arrives. An edit carries the `pv` seen when it began; the data

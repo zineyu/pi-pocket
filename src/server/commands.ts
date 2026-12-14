@@ -319,10 +319,7 @@ export class Commands {
         // The heading whole, with files alone too: what reads the message splits it there.
         const written =
             lines.length === 0 ? text : `${text}${ATTACHMENTS_HEADING}${lines.join("\n")}`;
-        const body = this.messageText(
-            user,
-            via === undefined ? written : `[via ${via}] ${written}`,
-        );
+        const body = via === undefined ? written : `[via ${via}] ${written}`;
         const about = this.#prep.aboutSession(id, user, request.about);
         const mentioned =
             request.inlineFiles === true
@@ -563,11 +560,6 @@ export class Commands {
     /** A person hid a finished subagent from its parent's subagents bar, or showed it again. */
     hideSubagent(id: ConversationId, user: User, hidden: unknown, at: unknown): Promise<Hiding> {
         return this.#failures.hideSubagent(id, user, hidden, at);
-    }
-
-    /** A message to Pi as the model gets it: with more than one person on this server, it says who is talking. */
-    messageText(user: Pick<User, "name">, text: string): string {
-        return this.#prep.messageText(user, text);
     }
 
     /**

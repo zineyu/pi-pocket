@@ -37,7 +37,7 @@ export type ShellInput = { command: string; by: string; name: string; context: b
 const finished = { status: "terminal", outcome: { status: "completed", result: null } } as const;
 
 /** What Pi gets for a command, as Pi's terminal app words it. */
-function shellMessage(data: ShellData, speaker: (text: string) => string): string {
+function shellMessage(data: ShellData): string {
     const notes: string[] = [];
 
     if (data.clipped) {
@@ -62,9 +62,7 @@ function shellMessage(data: ShellData, speaker: (text: string) => string): strin
 
     const output = data.output.trim() === "" ? "(no output)" : data.output.replace(/\s+$/, "");
 
-    return speaker(
-        `Ran \`${data.command}\`\n\`\`\`\n${output}\n\`\`\`${notes.length === 0 ? "" : `\n\n${notes.join("\n")}`}`,
-    );
+    return `Ran \`${data.command}\`\n\`\`\`\n${output}\n\`\`\`${notes.length === 0 ? "" : `\n\n${notes.join("\n")}`}`;
 }
 
 /** How many request ids of finished commands a conversation keeps, to run a retried `!` request once. A running command's is always kept. */
@@ -221,9 +219,7 @@ export class Shell {
                               content: [
                                   {
                                       type: "text",
-                                      text: shellMessage(data, (text) =>
-                                          app.commands.messageText({ name: data.name }, text),
-                                      ),
+                                      text: shellMessage(data),
                                   },
                               ],
                               timestamp: Date.now(),

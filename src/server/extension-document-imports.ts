@@ -1,6 +1,3 @@
-/**
- * A package a drop-in does not have of its own comes from Pi Pocket's, with no `node_modules` link.
- */
 import { createRequire, registerHooks } from "node:module";
 import { sep } from "node:path";
 import { pathToFileURL } from "node:url";

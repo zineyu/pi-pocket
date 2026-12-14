@@ -1,5 +1,5 @@
 /**
- * The page side of Design mode (`docs/design/design-mode.md`, stream B): inspect, text edit, tweaks, pins, and decks.
+ * The page side of Design mode (stream B): inspect, text edit, tweaks, pins, and decks.
  * `ARTIFACT_INSPECT` is a function expression, as a string, that `ARTIFACT_BRIDGE` (`artifacts.ts`) calls as it starts,
  * with the line to the app. It changes nothing in the page until the app turns a mode on (inspect, text edit, pins), and
  * undoes all of it when the app turns it off. Two things work from the page's own markup, with no mode: it reads the

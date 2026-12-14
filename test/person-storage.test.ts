@@ -1,5 +1,3 @@
-// Drafts kept per person (`web/person-storage.js`): none before sign-in, none of another person, and in memory when
-// the browser refuses to store them.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

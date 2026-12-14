@@ -1466,7 +1466,6 @@ export class Pip {
         const user = this.#person(pipId);
         const id = this.#session(pipId, user, sessionId);
 
-
         // A replayed call finds the schedule it made; a new one is for a session PiP looked at, naming no model nobody
         // chose.
         if (!(await app.schedules.list(id)).some((item) => item.key === key)) {

@@ -689,8 +689,6 @@ function App() {
     const paneling = !placed && !browsing && !filing && extPanelShown(state);
     const peeking = !placed && peeksWanted(state);
     const tiles = peeking ? peekTiles(state) : [];
-    // The column takes the place beside the conversation when Browser leaves it free; otherwise a strip, which only
-    // shows when there are tiles.
     const peekColumn = peeking && PEEK_WIDE.matches && !browsing && !filing && !paneling;
 
     return html`<div
@@ -861,8 +859,6 @@ function focusWindow(event) {
         return;
     }
 
-    // By the window's part name, as themes know it: `sidebar`, `peeks`, `browser-panel`, `files-panel`,
-    // `extension-panel`.
     const name =
         ["sidebar", "peeks", "browser-panel", "files-panel", "extension-panel"].find((each) =>
             win.matches(`[data-part~="${each}"]`),

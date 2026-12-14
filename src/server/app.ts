@@ -1,11 +1,3 @@
-/**
- * The Pi Pocket server core: one durable Harness over one SQLite file, shared by every session, every subagent, and
- * every connected browser. Browsers attach to a conversation's committed view; nothing a browser sees exists only in
- * memory, except who is connected, who is typing, and which tool calls wait for approval.
- *
- * What people ask of Pi lives in `commands.ts`, push notifications in
- * `alerts.ts`, provider sign-ins in `providers.ts`, and each conversation's shared live view in `room.ts`.
- */
 import { type ManagedFolderProof, ManagedStorage } from "./managed-storage.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -811,7 +803,6 @@ export class PocketApp {
             builtIn: join(APP_ROOT, "web", "themes"),
             dataDir: options.dataDir,
             notify: (message) => this.ownerNotice("warning", message),
-            // A theme the owner may have chosen changed, or one came or went.
             changed: () => {
                 const themes = this.themes.list(true);
 
@@ -832,7 +823,6 @@ export class PocketApp {
                     }
                 }
             },
-            // Everyone's tabs hear the new list in `hello`.
             commandsChanged: () => this.#websChanged(),
             presentationsChanged: () => {
                 // A new build in `hello`: what tabs kept shows the inputs as presented before.
@@ -953,7 +943,6 @@ export class PocketApp {
             });
     }
 
-    /** Browser modules came, went, or changed: tabs hear which to load, once for changes that come together. */
     #websChanged(): void {
         if (this.#closing !== undefined) {
             return;
@@ -2263,7 +2252,6 @@ export class PocketApp {
         this.#log(`[${level}] ${message}`);
 
         for (const client of this.#clients) {
-            // A notice about PiP reaches the tabs with its panel open too: the panel has no notices of its own.
             const reaches =
                 conversationId === undefined
                     ? true
@@ -2293,7 +2281,6 @@ export class PocketApp {
         return true;
     }
 
-    /** A notice about what only the owner may change. */
     ownerNotice(level: "info" | "warning" | "error", message: string): void {
         this.#log(`[${level}] ${message}`);
 
@@ -2486,7 +2473,6 @@ export class PocketApp {
                 return;
             }
 
-            // The session may be removed while its room opens: asked again now, before anything of it has gone.
             if (!this.canSee(client.user, id)) {
                 this.releaseRoom(room);
                 client.conversationId = undefined;
@@ -2809,7 +2795,6 @@ export class PocketApp {
         };
     }
 
-    /** The owner's usage. */
     usageFor(_user: User): UsageSnapshot {
         return this.usageSnapshot();
     }
@@ -2863,7 +2848,6 @@ export class PocketApp {
         }
     }
 
-    /** A tab was hidden or shown: hidden tabs let push notifications through. */
     setVisible(user: User, tab: string, visible: boolean): void {
         for (const client of this.#clients) {
             if (client.user.id !== user.id || client.id !== tab || client.visible === visible) {
@@ -2912,13 +2896,11 @@ export class PocketApp {
         return false;
     }
 
-    /** Change the owner's name: shown on their messages. */
     rename(user: User, name: string): void {
         this.config.setName(name);
         void this.#refreshUser(user.id);
     }
 
-    /** Is the owner looking at this conversation right now, in a visible tab? */
     watching(userId: string, id: ConversationId): boolean {
         for (const client of this.#clients) {
             if (
@@ -2968,14 +2950,12 @@ export class PocketApp {
         return current;
     }
 
-    /** A removed session grants no access. The single owner sees every other session. */
     canSee(_user: User, id: ConversationId): boolean {
         const root = this.rootOf(id);
 
         return !this.#removed.has(String(root)) && !this.#removed.has(String(id));
     }
 
-    /** Resolve the recorded owner again before deferred work acts. A removed session grants no access. */
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined {
         const person = personId ? this.config.userById(personId) : undefined;
 
@@ -3463,7 +3443,6 @@ export class PocketApp {
                 // installs: the only ones whose calls it may describe (`pocket.toolCall`).
                 ui: this.#browserModules(user),
                 extensionCommands: this.webs.commands(),
-                // Manual refresh reloads shared model configuration and catalogs.
                 refreshModels: true,
                 // Tells the web app this server sends peek tiles (`POST /api/peeks`, `peek` events).
                 peeks: true,
@@ -3481,7 +3460,6 @@ export class PocketApp {
                 defaultModel: this.config.defaultModel ?? null,
                 // The theme and colors of browsers that have not chosen their own, or null for the app's own.
                 themeDefault: this.config.themeDefault ?? null,
-                // The models Pi may start subagents on, and the shared classifier.
                 subagentModels: [...this.config.subagentModels],
                 classifierModel: this.config.classifierModel ?? null,
                 localClassifier: this.localClassifier.status(),
@@ -3644,7 +3622,6 @@ export class PocketApp {
         this.#scheduleSessions();
     }
 
-    /** The session list, with its current work and newest message. */
     sessions() {
         const waiting = new Set(
             this.approvals.all().map((approval) => String(this.rootOf(approval.conversationId))),
@@ -4123,7 +4100,6 @@ export class PocketApp {
             return "The person who requested this call can no longer steer here.";
         }
 
-        // An ask is personal.
         if (request.form !== undefined && request.requestedBy !== user.id) {
             return "Only the person Pi works for here can answer this.";
         }
@@ -4235,7 +4211,6 @@ export class PocketApp {
         this.#leaveRoom(client, id);
     }
 
-    /** The owner's tabs get a fresh hello and session list. */
     async #refreshUser(userId: string): Promise<void> {
         const user = this.config.userById(userId);
 

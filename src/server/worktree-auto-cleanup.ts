@@ -1299,8 +1299,6 @@ export class WorktreeAutoCleanup {
             return { eligible: false, reason: "Evaluation interrupted." };
         }
 
-        // Verify HEAD commit timestamp: for branches with new commits, ensure HEAD is also older than the idle
-        // window, failing closed if unreadable.
         const headInfo = await git(folder, ["show", "-s", "--format=%H%n%ct", "HEAD"], {
             safeReadOnly: true,
             timeoutMs: gitTimeoutMs(),

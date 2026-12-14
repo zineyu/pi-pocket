@@ -248,8 +248,6 @@ test("a settled phrase is searched with the beam, and partials stay greedy", asy
 
     fakeEngine(hush);
 
-    // On (the default): greedy decoding says "zyzzyva" while the phrase is still coming, and the beam "b" once
-    // it settles; with the term bias off too.
     assert.deepEqual(await dictate(hush, {}, env), { partial: "zyzzyva", final: "b" });
     assert.deepEqual(await dictate(hush, { beam: true }, env), {
         partial: "zyzzyva",
@@ -259,12 +257,10 @@ test("a settled phrase is searched with the beam, and partials stay greedy", asy
         partial: "zyzzyva",
         final: "b",
     });
-    // The end as the best first token is no words, with the beam too, even when a short phrase ends surely.
     assert.deepEqual(await dictate(hush, {}, { ...env, HUSH_FAKE_BEAM: "empty" }), {
         partial: "",
         final: "",
     });
-    // Off: the settled phrase is greedy too.
     assert.deepEqual(await dictate(hush, { beam: false }, env), {
         partial: "zyzzyva",
         final: "zyzzyva",
@@ -281,12 +277,9 @@ test("the term bias works inside the beam as in greedy decoding", async () => {
             (await dictate(hush, { beam, bias }, { HUSH_FAKE_TERM: mode, HUSH_FAKE_BEAM: "" }))
                 .final;
 
-        // "Neon" 1 below, and its "on" close after it.
         assert.equal(await said("near"), "Neon Neon", `beam ${beam}`);
-        // An "on" 2 below is too far for an everyday word, and none at all drops the start.
         assert.equal(await said("far"), "zyzzyva zyzzyva", `beam ${beam}`);
         assert.equal(await said("stops"), "zyzzyva zyzzyva", `beam ${beam}`);
-        // Biasing off: the words of the model alone.
         assert.equal(await said("near", false), "zyzzyva zyzzyva", `beam ${beam}`);
     }
 });

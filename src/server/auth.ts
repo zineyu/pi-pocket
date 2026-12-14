@@ -7,9 +7,7 @@ import type { PushStore } from "./push.ts";
 export const PUSH_COOKIE = "pocket_push";
 export const COOKIE = "pocket_auth";
 
-/** How long an invite may last, in minutes: 15 minutes. */
-export const INVITE_MINUTES = [15, 60, 24 * 60, 7 * 24 * 60] as const;
-export type InviteMinutes = (typeof INVITE_MINUTES)[number];
+const INVITE_MINUTES = 15;
 
 /** How long a one-time sign-in link lasts: the desktop app opens its window with it at once. */
 export const SIGN_IN_LINK_MS = 60_000;
@@ -53,7 +51,6 @@ export function origin(request: IncomingMessage): string {
 
     return `${isHttps(request) ? "https" : "http"}://${host}`;
 }
-
 
 export function pushDevice(request: IncomingMessage): string | undefined {
     return parseCookies(request.headers.cookie)[PUSH_COOKIE];
@@ -229,12 +226,11 @@ export class Auth {
             code += alphabet[byte % alphabet.length];
         }
 
-        const lasts = INVITE_MINUTES[0];
-        const expiresAt = Date.now() + lasts * 60_000;
+        const expiresAt = Date.now() + INVITE_MINUTES * 60_000;
 
         this.#config.addInvite(code, expiresAt);
 
-        return { code, expiresAt, minutes: lasts };
+        return { code, expiresAt, minutes: INVITE_MINUTES };
     }
 
     /** End an invite before its time: when the sheet that showed it moves on to another. */
@@ -261,7 +257,7 @@ export class Auth {
     }
 
     /**
-     * A one-time sign-in link for the owner, for a window of the desktop app on this machine (docs/desktop-app.md): it
+     * A one-time sign-in link for the owner, for a window of the desktop app on this machine: it
      * signs a browser in once, within `SIGN_IN_LINK_MS`, so the owner's token never goes on a command line.
      */
     createSignInLink(): string {

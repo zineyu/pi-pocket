@@ -333,10 +333,6 @@ function rowDeps(entry) {
     return deps;
 }
 
-/**
- * What a run of Pi's words shows besides its text: the actions under it (`actions`, the reply slot's `slotKey`, the
- * same for every answer of a draw).
- */
 function replyDeps(item, actions, latest, busy) {
     const { view, me, server } = store.state;
     const { entry } = item;

@@ -70,7 +70,6 @@ defineItem("reply", {
         </button>`,
 });
 
-/** Under Pi's answers: the message time and the actions on the reply, as arranged in Appearance. */
 function AnswerActions({ entry, latest }) {
     const text = replyText(entry);
     const items = slotItems("reply", { entry, text });
@@ -194,7 +193,6 @@ export function TurnRecovery({ kind, errorText = "" }) {
 
 /** How one of Pi's answers ended, under its last words: a failed request, a stop, or the answer's actions. */
 function AnswerEnd({ entry, latest = false, busy = false }) {
-    // A final answer (not a step between tool calls) with something to say gets the actions under it.
     const answer = entry.stopReason !== "toolUse" && entry.blocks.some(says);
     const errorText = entry.error || "The model request failed.";
 

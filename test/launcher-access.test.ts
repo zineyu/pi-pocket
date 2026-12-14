@@ -161,8 +161,7 @@ test("findTailscale finds only a tailscale that is on PATH", (t) => {
     }
 });
 
-test("the serve mode is spelled the way systemd's unit and its guide spell it", () => {
-    // contrib/systemd/pi-pocket@.service runs `--access %i`, and docs/systemd.md lists the instance names.
+test("the serve mode is spelled the way systemd's unit spells it", () => {
     assert.equal(isAccessMode("tailscale-serve"), true);
     assert.equal(isAccessMode("serve"), false);
     assert.deepEqual([...ACCESS_MODES].sort(), [

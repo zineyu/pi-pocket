@@ -10,8 +10,8 @@
  * ```
  *
  * `@since` gives the first Pi Pocket release that has a member. `@experimental` marks a member that can change in any
- * release. A member without it is stable. The reference is in `docs/extensions/reference/`. `test/public-types.ts`
- * fails when this file and Pi Pocket's code do not agree.
+ * release. A member without it is stable. `test/public-types.ts` fails when this file and Pi Pocket's code do not
+ * agree.
  */
 import type { Context } from "@earendil-works/chord/context";
 import type {

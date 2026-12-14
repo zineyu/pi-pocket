@@ -1,9 +1,3 @@
-// App state, the server connection, and API calls. Components read `store.state` and re-render on `store.subscribe`.
-// The state (`store-state.js`) and what works on it live in modules of their own: `api-client.js`, `notices.js`,
-// `view-merge.js`, `view-cache.js`, `panel-state.js`, `actions.js`, `composer-state.js`, and
-// `auth-flow.js`. This module keeps the account, the connection to the server, and the routes, and re-exports the rest:
-// every other module imports the store from here. They load in the order imported below, which keeps the order of their
-// store subscribers and listeners.
 import { onRoute, popRoute, pushRoute, routeState, routeUnder } from "./back.js";
 import { hostCan, onPageVisibility, pageVisible } from "./host.js";
 import { familyPath, newFamilyVisit, restoreFamilyOpener, routeFamily } from "./family-route.js";
@@ -340,8 +334,6 @@ const handlers = {
 
         helloAsked = undefined;
 
-        // A server that runs other code sends entries otherwise, or another account signed in: what this tab kept goes,
-        // and the view it shows is not kept when it leaves. A restart with the same code keeps it all.
         if (
             (state.server != null && data.server?.build !== state.server.build) ||
             (state.me && !sameJson(state.me, data.user))
@@ -517,10 +509,6 @@ export function reconnectNow() {
     connect();
 }
 
-/**
- * What a new connection asks for: this tab, the session it shows now (a switch changes it on the connection it has),
- * and, with `kept`, what it kept of that session.
- */
 function eventsQuery(kept) {
     const id = store.state.conversationId;
     const have = kept && id !== null ? haveOf(store.state.view) : null;

@@ -478,10 +478,6 @@ function ColorsTools() {
     </div>`;
 }
 
-/**
- * The owner's default: the theme and colors of every browser that has not chosen its own.
- * It takes the ones in use here.
- */
 function DefaultTools() {
     const current = themeDefault();
     const p = prefs();

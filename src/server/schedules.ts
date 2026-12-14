@@ -706,10 +706,7 @@ export class Schedules {
         }
 
         const by = request.by;
-        const content =
-            by === undefined
-                ? `${SCHEDULED_PREFIX}${text}`
-                : app.commands.messageText(by, `${SCHEDULED_PREFIX}${text}`);
+        const content = `${SCHEDULED_PREFIX}${text}`;
 
         return app.harness.commit(async (tx) => {
             const doc = await tx.doc(ScheduleDoc, conversationId);
@@ -808,7 +805,7 @@ export class Schedules {
             );
         }
 
-        const content = app.commands.messageText(change.by, `${SCHEDULED_PREFIX}${text}`);
+        const content = `${SCHEDULED_PREFIX}${text}`;
         let replaced: Schedule["taskId"] | undefined;
 
         const updated = await app.harness.commit(async (tx) => {

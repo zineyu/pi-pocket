@@ -2135,7 +2135,6 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
             throw web.error(404, `There is no Antigravity run ${id} in this session.`);
         }
 
-        // A person's stop: Pi gets the message that the run ended, as for any end it did not ask for.
         const stopped = await background.stop(conversationId, found.id, "person");
 
         notifyRuns(conversationId, found.id, "stopped");
@@ -2333,7 +2332,6 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
                 }
               : { can: true };
 
-        // The run's steering messages, from the viewer and from Pi, queued or delivered: they show after a reopen.
         view.conversation ??=
             changed.meta.conversationId ?? (await conversationOfRun(conversationId, item.id));
 

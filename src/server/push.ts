@@ -1,8 +1,3 @@
-/**
- * Web Push notifications, with the protocol work (RFC 8291 encryption and RFC 8292 VAPID signing) in `web-push`.
- * PushStore keeps the server's VAPID keys, each user's browser subscriptions, and which kinds of notification they
- * want in `push.json` in the data directory.
- */
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -46,7 +41,7 @@ export type Urgency = "very-low" | "low" | "normal" | "high";
  * A notification as an embedder gets it over its live connection (`embedder-notify`,
  * `PocketApp.notifyEmbedders`): the push message, its urgency, and for an approval the whole call
  * and whether this person may allow it, so that the embedder decides how much of it to show and whether
- * to offer Allow (docs/embedders.md).
+ * to offer Allow.
  */
 export type EmbedderMessage = PushMessage & {
     urgency: Urgency;

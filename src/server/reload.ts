@@ -84,7 +84,6 @@ export const BUILT_IN_MODULES: ReadonlySet<string> = new Set(
 );
 /** Modules the app cannot work without: always on. */
 const REQUIRED = new Set(["prompt.ts"]);
-/** Built-in modules that are off unless the owner turns them on; drop-ins stay off too. */
 const OFF_BY_DEFAULT = new Set([
     "guard.ts",
     "session-tags.ts",

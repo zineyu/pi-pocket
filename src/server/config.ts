@@ -93,7 +93,7 @@ interface PocketConfig {
     /** Printed in the login URL at every start. Keep this file private. */
     ownerToken: string;
     owner: User;
-    /** Invites not yet used: kept here so one that lasts a day or a week outlives a restart. */
+    /** Invites not yet used. */
     invites?: StoredInvite[];
     lastModel?: ModelChoice;
     /** The model and thinking level new sessions start with, as the owner chose; absent: the last one picked. */
@@ -150,7 +150,6 @@ function sameHash(a: string, b: string): boolean {
     return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/** The most invites kept live at once. */
 export const MAX_INVITES = 50;
 
 /** `config.json` in the data directory, written atomically with mode 0600. */
@@ -171,7 +170,9 @@ export class ConfigStore {
                 typeof raw.owner.tokenHash !== "string" ||
                 typeof raw.ownerToken !== "string"
             ) {
-                throw new Error(`${this.file} is not a current Pi Pocket profile: it has no owner.`);
+                throw new Error(
+                    `${this.file} is not a current Pi Pocket profile: it has no owner.`,
+                );
             }
 
             this.#config = raw;

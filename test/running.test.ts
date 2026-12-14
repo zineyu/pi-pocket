@@ -48,7 +48,7 @@ before(async () => {
 after(async () => {
     await app?.close();
     cleanUp();
-}); /** A model that holds a run asked to HOLD until it is stopped, and answers anything else at once. */
+});
 const holding = () =>
     scriptedModel((request, options) =>
         lastText(request as never).text.includes("HOLD")

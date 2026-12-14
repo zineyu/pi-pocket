@@ -719,7 +719,6 @@ test(
 );
 
 test("disabled-extension paths expose no Antigravity UI or API access", real, async () => {
-    // Disabling Background tasks while Antigravity stays enabled hides stale live pills and marks runs ineligible.
     await page.setViewport({ width: 1280, height: 800, scale: 1, mobile: false });
     await page.navigate(`${base}/s/${chatA}`);
     await until(
@@ -750,7 +749,6 @@ test("disabled-extension paths expose no Antigravity UI or API access", real, as
     );
     await app.setExtensionEnabled(owner(app), "background.ts", true);
 
-    // Safe mode (?noext=1) falls back cleanly to generic ModuleSettings in Extensions inspector.
     await page.navigate(`${base}/s/${chatA}?noext=1`);
     await page.evaluate(`
             const { openSheet } = await import("/store.js");
@@ -778,7 +776,6 @@ test("disabled-extension paths expose no Antigravity UI or API access", real, as
         10_000,
     );
 
-    // Leave safe mode and verify disabling Antigravity unloads its UI and closes any open sheet.
     await page.navigate(`${base}/s/${chatA}`);
     await app.setExtensionEnabled(owner(app), "antigravity.ts", false);
     await until(

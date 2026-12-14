@@ -1,5 +1,3 @@
-// ZIP32 writer backed by fflate: entry names are UTF-8, paths are validated, duplicates are rejected, and
-// repeated names never reach the archive.
 import { zipSync } from "fflate";
 
 export interface ZipEntry {
@@ -42,7 +40,6 @@ function validateName(name: string): void {
     }
 }
 
-/** Builds a ZIP32 archive from the given entries. */
 export function zip(entries: ZipEntry[]): Buffer {
     if (entries.length > MAX_ENTRIES) {
         throw new Error(`zip: too many entries: ${entries.length}`);

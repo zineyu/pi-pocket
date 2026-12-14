@@ -1,6 +1,6 @@
 /**
- * Themes: folders of CSS, colors, fonts, and images that change how the app looks and is laid out
- * (docs/extensions/themes.md). The built-in ones are in `web/themes/`, the owner's in the data folder's `themes/`. Each
+ * Themes: folders of CSS, colors, fonts, and images that change how the app looks and is laid out.
+ * The built-in ones are in `web/themes/`, the owner's in the data folder's `themes/`. Each
  * is read and checked here (`themes/format.ts`, `themes/css.ts`), its CSS kept in memory as it was checked, and served
  * at `/themes/<id>/<rev>/…` to everyone signed in (`http/theme-routes.ts`). A theme that breaks keeps its last good
  * version while the server runs, and the owner is told why.
@@ -710,11 +710,10 @@ export class Themes {
         }
 
         const name = this.list().find((each) => each.id === id)?.name ?? id;
-        const docs = join(APP_ROOT, "docs", "extensions");
 
         return {
             cwd: join(this.dir, id),
-            draft: `Help me change the theme “${name}” in this folder. Read the theme guide (${join(docs, "themes.md")}) and the list of tokens and parts (${join(docs, "reference", "theme-surface.md")}) first. What I want: `,
+            draft: `Help me change the theme “${name}” in this folder. What I want: `,
         };
     }
 

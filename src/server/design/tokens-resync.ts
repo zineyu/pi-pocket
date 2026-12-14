@@ -1,6 +1,6 @@
 /**
  * `design_system` resync: brings a saved design system up to date with what the project's code defines now, without
- * losing what people wrote (docs/features.md).
+ * losing what people wrote.
  *
  * The rule, in the default mode and in each mode:
  * - A token path that the system's files have is KEPT as it is: its value, `$type`, `$description`, `$extensions`, and

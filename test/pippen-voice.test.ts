@@ -535,7 +535,6 @@ test("Pippen voice keeps its own copy of a shared runtime", async () => {
     assert.equal((await settledStatus()).state, "ready");
     assert.equal((await api("owner", "prepare", { body: {} })).status, 200);
 
-    // Without its own runtime, the status asks to set up again, even when a shared one exists.
     await app.setExtensionEnabled(owner(app), "pippen-voice.ts", false);
     rmSync(ownRuntime, { recursive: true, force: true });
     fakeRuntime(hushRuntime);

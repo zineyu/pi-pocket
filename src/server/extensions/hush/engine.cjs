@@ -551,7 +551,6 @@ function disposeStep(out) {
     }
 }
 
-/** Infer decoder KV dimensions from the decoder's input metadata so Tiny and Base both work. */
 function readDecoderShape(session) {
     const inputs = session.inputNames ?? [];
     let layers = 0;
@@ -581,19 +580,10 @@ function readDecoderShape(session) {
             headDim = meta.shape[3];
         }
     }
-
 }
 
-/**
- * Beam search over the decoder for the encoder's output `encOut` (`FINAL_BEAM`): each hypothesis runs its own step
- * after its parent's keys and values, with batch 1, and gives its candidates (`expand`). The end token counts only
- * among the best `width` candidates of a step, and the search stops once `width` hypotheses ended. A hypothesis that
- * ends on a term's start it never continued gives back its bonus. Returns the tokens of the best, or none when the end
- * is the best first token.
- */
 async function decodeBeam(encOut, maxTokens, bias, { width, lengthPenalty }) {
     const emptyKv = new ort.Tensor("float32", new Float32Array(0), [1, numHeads, 0, headDim]);
-    /** The encoder's keys and values, the same for every hypothesis. */
     const encoderKv = {};
     /** The outputs of the steps that hypotheses still read: `{ out, users }`. */
     const live = new Set();
@@ -819,7 +809,6 @@ async function recognise(samples, bias, beam) {
     /** The decoder's output for `nextId`, when the lookahead of a term's start ran it already. */
     let ahead;
 
-    /** One decoder step: `id` after the decoder's keys and values in `from` (each `present.*` output). */
     const run = async (id, from) => {
         const inputIds = new ort.Tensor("int64", BigInt64Array.from([BigInt(id)]), [1, 1]);
         const feeds = { input_ids: inputIds, ...past };
@@ -827,8 +816,7 @@ async function recognise(samples, bias, beam) {
         if (from !== undefined) {
             for (let i = 0; i < numLayers; i++) {
                 feeds[`past_key_values.${i}.decoder.key`] = from[`present.${i}.decoder.key`];
-                feeds[`past_key_values.${i}.decoder.value`] =
-                    from[`present.${i}.decoder.value`];
+                feeds[`past_key_values.${i}.decoder.value`] = from[`present.${i}.decoder.value`];
             }
         }
 
@@ -941,7 +929,6 @@ async function recognise(samples, bias, beam) {
 
     return bias ? everyday(bias, text) : text;
 }
-
 
 /** Voice activity detector running Silero VAD v4 directly on `onnxruntime-node`, 512 samples (32 ms) per frame. */
 class SileroVad {
@@ -1204,7 +1191,6 @@ function pcm(base64) {
     return samples;
 }
 
-/** Load one model from a pre-optimized bundle with optimization disabled. */
 async function loadModel(name, options) {
     return ort.InferenceSession.create(join(model, name), {
         ...options,
@@ -1212,7 +1198,6 @@ async function loadModel(name, options) {
     });
 }
 
-/** The tokenizer's table: read from `vocab.json`. */
 function loadTokenizer() {
     return createTokenizer(vocabTable(join(model, "vocab.json")));
 }

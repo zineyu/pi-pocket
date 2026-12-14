@@ -318,7 +318,12 @@ export async function actAs(
                 throw new HttpError(413, "The values of this action are too large");
             }
 
-            acted = { name: event.name, by: `${actor.name} (${actor.role ?? "owner"})`, at: now, values };
+            acted = {
+                name: event.name,
+                by: `${actor.name} (${actor.role ?? "owner"})`,
+                at: now,
+                values,
+            };
         }
 
         // The signal comes first: it reads the task, and Pi Durable wants that before the commit's first write.

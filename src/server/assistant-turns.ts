@@ -1,5 +1,5 @@
 /**
- * Assistant mode's turns (`docs/design/assistant-turns.md`): one request of a person's own words to their PiP, and
+ * Assistant mode's turns: one request of a person's own words to their PiP, and
  * PiP's answer to it, as the server knows them. A turn's id is its submission's id; everything about it comes from
  * Pi Durable's records (the submission, `pi.live`, and the entries), read in one commit, never from a guess.
  */

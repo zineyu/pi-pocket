@@ -1,6 +1,6 @@
 // Quiet note's browser module: until a person chooses otherwise, this browser hides the module's notes, so they show
 // only through Find or the note's row control. The model still reads each one.
-// The app loads it and calls its default export with `pocket` (docs/extensions.md).
+// The app loads it and calls its default export with `pocket`.
 
 /** The version of `pocket` this module was written for: an older app does not load it. */
 export const pocketApi = 1;

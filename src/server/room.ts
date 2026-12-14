@@ -1,7 +1,3 @@
-/**
- * One conversation's shared live view: the committed Pi Durable view plus Pi Pocket's own documents, projected into
- * small updates for every browser tab attached to it.
- */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type {
     AgentState,
@@ -728,15 +724,10 @@ export class Room {
 
         const orderKey = order.join(",");
         const orderChanged = orderKey !== client.orderKey;
-        // A tab that has the start of the order gets the rest of it, with `orderFrom` where it goes on: what it kept
-        // (`have`), or, in an update, the order it had when entries were only added. A long session's order has
-        // thousands of ids, and every entry added sent them all again.
         const goesOn =
             kept > 0
                 ? kept
-                : !full &&
-                    client.orderKey !== "" &&
-                    orderKey.startsWith(`${client.orderKey},`)
+                : !full && client.orderKey !== "" && orderKey.startsWith(`${client.orderKey},`)
                   ? (client.orderCount ?? 0)
                   : 0;
         const orderPart =
@@ -896,8 +887,6 @@ export class Room {
             }
         }
 
-        // Surfaces go one by one, each when its revision is new to this tab, and `surfacesGone` names the ones that
-        // left: a full view clears what was sent, so it has them all.
         const surfaceChanges = this.#surfaceChanges(client, sentFields);
 
         if (surfaceChanges.changed !== undefined) {
@@ -1095,7 +1084,6 @@ export class Room {
         return this.#live.projected;
     }
 
-    /** The live run for this client, with the message as what changed since its last update. */
     #liveFor(client: Client, state: LiveState | undefined): ClientLiveUpdate {
         const live = this.#projectLive(state);
         const generation = live.generation;

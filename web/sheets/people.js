@@ -1,4 +1,3 @@
-// Signing another device in as the owner: a short-lived invite link and code.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, attempt, closeSheet, notify, store } from "../store.js";
 import { copyText, html, Loader, Sheet } from "../ui.js";
@@ -24,9 +23,7 @@ export function InviteSheet() {
     const [made, setMade] = useState(null);
     // The newest invite could not be made: the sheet offers to try again rather than wait for ever.
     const [failed, setFailed] = useState(false);
-    // Only the newest invite shows: one asked for before a change, answering late, must not stand for a new one.
     const latest = useRef(0);
-    // The invite the sheet last showed: closing the sheet ends it.
     const shown = useRef(null);
     // Closed (gone, or still sliding away): nothing more is made, and what was being made ends when it answers.
     const mounted = useRef(true);

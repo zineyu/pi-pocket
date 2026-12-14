@@ -1,8 +1,3 @@
-/**
- * What Pi costs, and limits on it. A conversation's spend is its `pi.usage` total; a session's is its own and its
- * subagents'. The owner can limit a session. Past a limit, new messages are refused, and a run that crosses it is
- * stopped; the model request that crossed it still counts.
- */
 import { copyJson } from "@earendil-works/chord/json";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
@@ -33,7 +28,6 @@ export class Spend {
     readonly #app: PocketApp;
     /** Each conversation's spend so far. */
     readonly #costs = new Map<ConversationId, number>();
-    /** Spend added to sessions but not stored yet. */
     readonly #owed = new Map<ConversationId, number>();
     /** Runs being stopped for a limit, until they end: each is stopped, and announced, once. */
     readonly #stopping = new Set<ConversationId>();
@@ -82,7 +76,6 @@ export class Spend {
         this.#stopOverLimit();
     }
 
-    /** Add spend in a conversation, to be stored with the next count. */
     #owe(id: ConversationId, added: number): void {
         this.#owed.set(id, (this.#owed.get(id) ?? 0) + added);
     }
@@ -174,7 +167,6 @@ export class Spend {
         );
     }
 
-    /** Store the spend added to sessions, then stop work that went past a limit. */
     async #count(): Promise<void> {
         const owed = [...this.#owed];
 
@@ -263,7 +255,6 @@ export class Spend {
         return this.teamRoot(root) === root ? this.#teamSpent(root) : this.sessionSpent(root);
     }
 
-    /** The limit work in a conversation reached: the session's, or its team's. */
     #reached(id: ConversationId): { budget: number; team?: true } | undefined {
         const app = this.#app;
         const root = app.rootOf(id);
@@ -349,7 +340,6 @@ export class Spend {
         this.#stopping.delete(id);
     }
 
-    /** Stop every run that goes on past its session's or team's limit. */
     #stopOverLimit(): void {
         const app = this.#app;
 
@@ -452,7 +442,6 @@ export class Spend {
 
             return { ...own, spent, ...(budget === undefined ? {} : { budget }) };
         });
-        // PiP is out of the session list, not out of the spending.
         const pip = app.pip.idOf(app.config.owner.id);
 
         if (pip !== undefined) {

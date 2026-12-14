@@ -1,4 +1,3 @@
-/** Shared classifier settings and verdict parsing for subagents and Agent Teams stall watches. */
 import { classifierFor } from "../classify.ts";
 import { classifyFor } from "../classifier-activity.ts";
 import type { SettingField } from "../extension-settings.ts";

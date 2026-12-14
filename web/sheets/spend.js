@@ -1,4 +1,3 @@
-// Spend: what each session cost, and its limit.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { personStorage } from "../person-storage.js";
 import { api, attempt, closeSheet, store } from "../store.js";
@@ -227,7 +226,6 @@ function SessionSpend({ data, owner, save }) {
     }`;
 }
 
-/** What Pi spent, by session, with its limits. */
 export function SpendSheet() {
     const owner = store.state.me != null;
     const [data, setData] = useState(null);

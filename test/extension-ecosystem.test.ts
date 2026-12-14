@@ -235,7 +235,6 @@ test("settings: core keeps the owner's values, the module reads them, and secret
         changes: 0,
     });
 
-    // Each value must fit.
     for (const bad of [
         { every: 0 },
         { every: "5" },
@@ -269,7 +268,6 @@ test("settings: core keeps the owner's values, the module reads them, and secret
     });
     assert.equal(app.config.extensionSettings("configured").every, 5);
 
-    // A settings read never sends a secret value.
     const read = await call("/api/extension-settings/configured", "owner");
 
     assert.equal(read.status, 200);

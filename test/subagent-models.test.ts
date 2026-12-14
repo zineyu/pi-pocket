@@ -196,7 +196,7 @@ test("a subagent its model failed is reported with the model, and Pi is told to 
 
     assert.match(said, /\[subagent expired failed: faux\/mine: OAuth refresh failed for faux\]/);
     assert.ok(said.includes(MODEL_FAILED), "Pi is told to stop and tell the user");
-}); /** The text of what the tool calls of a session answered, in order. */
+});
 
 async function answers(id: ConversationId): Promise<string[]> {
     return (await (await app.harness.conversation(id, context))!.context(context)).messages

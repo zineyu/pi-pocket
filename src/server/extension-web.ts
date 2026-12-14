@@ -1,10 +1,3 @@
-/**
- * Extensions' web parts. While a module loads, the `web` its default export gets registers its routes (under
- * `/api/x/<module>/`), its browser module (served from `/x/<module>/<rev>/`), its commands for the message box, and how
- * its own inputs show. They count only once the module installed, and they replace the previous version's in one step,
- * as its extensions do; turning the module off removes them. The browser module loads in the owner's tabs and gets the
- * events the module sends.
- */
 import { createHash, randomUUID } from "node:crypto";
 import {
     type Dirent,
@@ -243,7 +236,6 @@ export type RouteMatch =
     { route: Route; part: WebPart; params: Record<string, string> } | { allow: WebMethod[] };
 
 interface Options {
-    /** Browser modules changed: tabs must hear which to load. */
     changed?: () => void;
     /** Send a browser module's event to the tabs it loads in (`to`: one person's). */
     deliver?: (part: WebPart, event: string, data: unknown, to?: string) => void;
@@ -1132,7 +1124,6 @@ export class ExtensionWebs {
         }
     }
 
-    /** Tell the tabs to check which browser modules they load. */
     #changed(...parts: (WebPart | undefined)[]): void {
         if (parts.some((part) => part?.client !== undefined)) {
             this.#options.changed?.();

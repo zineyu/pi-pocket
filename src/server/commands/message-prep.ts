@@ -269,11 +269,6 @@ export class MessagePrep {
         return parts;
     }
 
-    /** A message to Pi as the model gets it. */
-    messageText(_user: Pick<User, "name">, text: string): string {
-        return text;
-    }
-
     /**
      * A session just got a message: it moves up the list, and its first message names it. A long first message gets a
      * short title written for it afterwards (`titles.ts`), and so does a command (`/skill:name`, a prompt template),

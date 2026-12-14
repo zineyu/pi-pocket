@@ -1,8 +1,8 @@
-# Pi Pocket as a systemd template unit. The instance name is the access mode; see docs/systemd.md.
+# Pi Pocket as a systemd template unit. The instance name is the access mode.
 
 [Unit]
 Description=Pi Pocket (%i access)
-Documentation=https://github.com/TannerMidd/pi-pocket/blob/main/docs/systemd.md
+Documentation=https://github.com/TannerMidd/pi-pocket/blob/main/README.md
 Wants=network-online.target
 After=network-online.target tailscaled.service
 

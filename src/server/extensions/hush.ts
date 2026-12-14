@@ -482,7 +482,6 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
             end,
         } = body as { stream?: unknown; pcm?: unknown; end?: unknown };
 
-        // A dictation already open goes on while the owner switches to a tier that is still downloading.
         if (!installed() && !(typeof asked === "string" && streams.has(asked))) {
             throw web.error(
                 409,
@@ -526,7 +525,6 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
         const stream = streams.get(id)!;
         const current = id;
 
-        // A browser sends one piece at a time: more than a few waiting is not dictation.
         if (stream.waiting >= MAX_WAITING) {
             throw web.error(429, "Send one piece of a dictation at a time.");
         }

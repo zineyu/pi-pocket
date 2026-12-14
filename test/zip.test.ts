@@ -98,7 +98,6 @@ test("zip builds an archive that decodes back to the entries", () => {
         assert.ok(decoded[i]!.bytes.equals(entries[i]!.bytes), `bytes of ${entries[i]!.name}`);
     }
 
-    // The repeating markdown entry deflates.
     assert.equal(decoded[1]!.method, 8);
     assert.ok(archive.length < entries[1]!.bytes.length);
 });

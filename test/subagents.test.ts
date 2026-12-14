@@ -230,7 +230,7 @@ test("reports waiting in the parent's queue across a restart arrive once", async
         app = await openApp(scriptedModel(route), join(root, "subagents-data"));
         offerSubagents(app);
     }
-}); /** A batch a courier took and then stopped with (faulted, or aborted): left in `sending`, the courier gone. */
+});
 
 async function stranded(id: ConversationId, request: string, text: string): Promise<void> {
     await app.harness.commit(async (tx) => {

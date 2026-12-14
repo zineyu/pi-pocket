@@ -1,5 +1,5 @@
 /**
- * The A2UI adapter (docs/design/surfaces.md section 8; docs/extensions/surfaces.md). It reads A2UI wire messages of one
+ * The A2UI adapter. It reads A2UI wire messages of one
  * surface (`createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`) and gives a plan that the `ui` tool
  * runs as a normal `show`, `patch`, or `close`: everything it builds goes through the same validator. Borrowed from
  * A2UI: flat components with ids, a `root`, bindings (`path`), events with context, catalogs. Not borrowed: state

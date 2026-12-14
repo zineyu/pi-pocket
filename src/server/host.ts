@@ -719,7 +719,7 @@ export interface PocketHost {
      * Fetch for an address from outside (a model, a page, a person): it reaches only public internet addresses, checked
      * where each connection is made and at each redirect (`public-fetch.ts`).
      *
-     * @experimental In 0.20: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.20: it can change in a minor release.
      */
     readonly fetchPublic: FetchPublic;
     /** Who Pi works for in a conversation now: whose message led to its current work. */
@@ -727,7 +727,7 @@ export interface PocketHost {
     /**
      * The role of a person by id, as core decides it; undefined for an id that is not a person here.
      *
-     * @experimental In 0.27: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.27: it can change in a minor release.
      */
     roleOf(personId: string): Role | undefined;
     /** Internal: check the current steering access of the person recorded on deferred work. */
@@ -736,28 +736,28 @@ export interface PocketHost {
      * Listen to what happens in the app: sessions made, renamed, and archived, messages people send to Pi, and
      * runs that start and end. Returns how to stop; pass that to `web.onDispose`. PiP's conversations send none.
      *
-     * @experimental In 0.22: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.22: it can change in a minor release.
      */
     on<E extends AppEventName>(event: E, listener: (data: AppEvents[E]) => unknown): () => void;
     /**
      * Ask the person Pi works for on a card in the session, as an approval asks: their answer, with the values they
      * typed, goes to the extension, never to Pi or into the transcript. Do not keep the values in a memo or a document.
      *
-     * @experimental In 0.22: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.22: it can change in a minor release.
      */
     ask(request: AskRequest, context: Context): Promise<AskAnswer>;
     /**
      * Hide a value from what Pi and people read: command output as it streams, every tool's result, and people's
      * messages to Pi. It shows as `[label]`. Returns how to stop; pass that to `web.onDispose`.
      *
-     * @experimental In 0.22: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.22: it can change in a minor release.
      */
     hide(value: HiddenValue): () => void;
     /**
      * Add environment variables to the commands Pi and people run in sessions (bash, `!` commands, checks), chosen for
      * each command. Returns how to stop; pass that to `web.onDispose`.
      *
-     * @experimental In 0.22: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.22: it can change in a minor release.
      */
     commandEnv(provider: CommandEnvProvider): () => void;
     /**
@@ -765,14 +765,14 @@ export interface PocketHost {
      * for none. Only a message placed at once (an idle conversation with nothing queued) gets notes. Returns how to
      * stop; pass that to `web.onDispose`.
      *
-     * @experimental @since 0.30.0 (docs/extensions/policies/api-stability.md).
+     * @experimental @since 0.30.0.
      */
     annotateTurns(name: string, annotate: TurnAnnotator): () => void;
     /**
      * A session's browser page, the one Pi and people use: opened when `open` is true, else only when it is open
      * already. Undefined while the Browser module is off, or with no page.
      *
-     * @experimental In 0.22: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.22: it can change in a minor release.
      */
     browser(
         conversationId: ConversationId,
@@ -818,14 +818,14 @@ export interface PocketHost {
      * Data from outside (a chat message, a feed's item, a service's event) delivered to an existing session, or to PiP,
      * as a message from a person, the path webhooks use (`inbox.ts`). Undefined on a server started before 0.29.0.
      *
-     * @experimental In 0.29: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.29: it can change in a minor release.
      */
     readonly inbox?: InboxApi;
     /**
      * Sessions that a session starts and messages (`linked-sessions.ts`): each one is an ordinary session, linked to the
      * one that started it. The checks of the person Pi works for apply, and a call repeated with its key acts once.
      *
-     * @experimental In 0.14: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.14: it can change in a minor release.
      */
     readonly linkedSessions: LinkedSessionsApi;
     /**
@@ -833,14 +833,14 @@ export interface PocketHost {
      * person Pi works for in the source. A call repeated with its key returns the first session and sends its message
      * once.
      *
-     * @experimental In 0.28: it can change in a minor release (docs/extensions/policies/api-stability.md).
+     * @experimental In 0.28: it can change in a minor release.
      */
     readonly sessions: SessionsApi;
     /**
      * Compaction of a session's context that an extension asks for (`extension-compaction.ts`): as the person Pi works
      * for in the source, with the checks of a person's compaction, one at a time, and once for a key.
      *
-     * @experimental @since 0.33.0 (docs/extensions/policies/api-stability.md).
+     * @experimental @since 0.33.0.
      */
     readonly compaction: CompactionApi;
     /** The conversation's current working folder or workspace URI. @experimental @since 0.28.0 */

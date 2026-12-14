@@ -3077,8 +3077,6 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
     const [onToggleFamily] = useState(
         () => (id, button) => handlers.current.toggleFamily(id, button),
     );
-    // What every row reads of the store, read once here: rows read none of it themselves (`SessionRow`). Marks, seen
-    // marks come through `isUnread` and `finishedUnseen`.
     const { me, moving } = store.state;
     const conversationId = markedOpen();
 
@@ -3851,14 +3849,6 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
     </div>`;
 }
 
-/**
- * The store's keys the session list reads as it draws, itself and through what it calls: `prefs()` (`appearance`),
- * `canSteer()` and `scoped()` (`me`, `server`), `isPinned` and `workspaceOrder` (`pinned`), `isUnread`
- * (`unread`), the session marked open (`over`, by
- * `openId`), `finishedUnseen` and `sessionMark`
- * (`peekSeen`, and `server` for when this browser started), and extensions' chips, words, filters, and actions
- * (`extensionsRev`). The sheet and the launcher it reads only as keys are pressed.
- */
 const LIST_KEYS = [
     "sessions",
     "sessionsLoaded",

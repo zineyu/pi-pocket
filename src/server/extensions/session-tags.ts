@@ -83,7 +83,6 @@ export default function createSessionTags(host: PocketHost, web?: ExtensionWeb) 
         };
     });
 
-    // Add and remove tags on sessions, all of them or none: the other tags they have stay.
     web.route("POST", "tags", async (request) => {
         const { ids, add: added, remove: removed } = request.body;
 
@@ -116,7 +115,6 @@ export default function createSessionTags(host: PocketHost, web?: ExtensionWeb) 
             const doc = await tx.doc(Tags);
             const next = new Map<string, string[]>();
 
-            // Every session first, then the change: one over the limit changes none.
             for (const id of new Set(ids as number[])) {
                 const key = String(id);
                 const tags = [
@@ -147,7 +145,6 @@ export default function createSessionTags(host: PocketHost, web?: ExtensionWeb) 
             return Object.fromEntries(next);
         });
 
-        // Each tab asks again, for the sessions its person can see.
         web.send("changed");
 
         return { tags: changed };

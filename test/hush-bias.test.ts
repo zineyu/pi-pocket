@@ -330,19 +330,14 @@ test("greedy without biasing, and the term where biasing lets it", async () => {
 
     fakeEngine(hush, { terms: true });
 
-    // Biasing off: the same words as greedy decoding, whatever is close behind.
     for (const mode of [undefined, "near", "far", "stops"]) {
         assert.equal(await dictate(hush, false, mode), "zyzzyva zyzzyva", `${mode}`);
     }
 
-    // On (the default): "Neon" 1 below, and its "on" close after it.
     assert.equal(await dictate(hush, undefined, "near"), "Neon Neon");
     assert.equal(await dictate(hush, true, "near"), "Neon Neon");
-    // "Neon" is also an everyday word: an "on" 2 below after "▁Ne" is too far for it, so the start is dropped.
     assert.equal(await dictate(hush, true, "far"), "zyzzyva zyzzyva");
-    // The lookahead finds no "on" close after "▁Ne" at all: the start is dropped.
     assert.equal(await dictate(hush, true, "stops"), "zyzzyva zyzzyva");
-    // Nothing close behind: the same as greedy.
     assert.equal(await dictate(hush, true), "zyzzyva zyzzyva");
 });
 

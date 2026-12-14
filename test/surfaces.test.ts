@@ -1,4 +1,4 @@
-// Pocket Surfaces (docs/design/surfaces.md): the `ui` tool shows an interactive card; a person's action comes back as
+// Pocket Surfaces: the `ui` tool shows an interactive card; a person's action comes back as
 // values. Park and signal across a restart, the layout checks, atomic patches, the act route's checks (who, pv, bound
 // paths), the message for a card nobody waits on, a deadline and Stop, and the text forms.
 import {

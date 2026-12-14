@@ -580,7 +580,7 @@ test("PiP starts a session in a repository: its checkout here, or a clone made o
     assert.equal(github.calls.filter((call) => call[0] === "repo").length, 1);
     assert.equal(await app.pip.checkout(id, "acme/clone-me"), first, "found again, not cloned");
     assert.equal(github.calls.filter((call) => call[0] === "repo").length, 1);
-}); /** A session of the owner's with the scripted model. */
+});
 
 async function session(): Promise<ConversationId> {
     const { id } = await app.commands.createSession(owner(app), { cwd: work });

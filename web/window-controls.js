@@ -1,4 +1,4 @@
-// Room for the window's own buttons (Window Controls Overlay) over the page. docs/embedders.md describes it.
+// Room for the window's own buttons (Window Controls Overlay) over the page.
 
 const overlay = navigator.windowControlsOverlay;
 const root = document.documentElement;

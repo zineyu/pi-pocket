@@ -1,7 +1,7 @@
 /**
  * Checks what Pi sends for a surface, and what is stored: the layout (a flat map of components with ids, as A2UI keeps
  * it), the data, and the expressions. Nothing here runs code: every value is data, an unknown type or prop is refused,
- * and every limit of the design (`docs/design/surfaces.md`, section 2) is held. Pure functions; the tool, the patch
+ * and every limit of the design is held. Pure functions; the tool, the patch
  * and the A2UI adapter all end here.
  */
 import type { JsonValue } from "@earendil-works/chord/json";

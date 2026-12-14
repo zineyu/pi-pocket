@@ -1,5 +1,5 @@
 /**
- * Components that extension modules add to surfaces (`web.surfaceComponent`, docs/design/surfaces.md section 7). The
+ * Components that extension modules add to surfaces (`web.surfaceComponent`). The
  * server half: a type named `x.<module>.<Name>`, a pi-schema for its props, an optional schema for the one value it
  * binds, and a `text` function for the plain forms. Its browser half (`pocket.surfaceComponent`) draws it for people
  * whose browser loads the module; a card never carries code. The registry lives with the extension web parts

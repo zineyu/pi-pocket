@@ -1,4 +1,4 @@
-// One assistant mode turn (`docs/design/assistant-turns.md`): ask PiP once for each request id (`POST /api/pip/ask`),
+// One assistant mode turn: ask PiP once for each request id (`POST /api/pip/ask`),
 // then follow that turn by long poll (`GET /api/pip/turns/:turn`). The server says what the turn is; this only keeps
 // its rows and polls again. Imports only `api-client.js`, so Node tests drive it with a fake `fetch`.
 import { api } from "./api-client.js";

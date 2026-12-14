@@ -20,7 +20,6 @@ function page(title: string, body: string): string {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>${escapeHtml(title)}</title><link rel="stylesheet" href="/style.css"></head><body class="plain-page"><main class="plain">${body}</main></body></html>`;
 }
 
-/** `/login`: sign this browser in with a token from a link. */
 export async function login(
     auth: Auth,
     request: IncomingMessage,
@@ -65,7 +64,6 @@ export async function login(
     return;
 }
 
-/** `/join/:code`: what an invite grants, and signing in as the owner. */
 export async function join(
     auth: Auth,
     request: IncomingMessage,
