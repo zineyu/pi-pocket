@@ -779,15 +779,4 @@ export function foldSummary(steps: readonly AgyStep[]): string {
         .join(", ");
 }
 
-/** Parse a whole log at once: every step, and the run. */
-export function parseAgySteps(output: string): { steps: AgyStep[]; meta: AgyRunMeta } {
-    const parser = createStepParser();
 
-    for (const raw of output.split("\n")) {
-        parser.line(raw);
-    }
-
-    const { steps, meta } = parser.since(0);
-
-    return { steps, meta };
-}

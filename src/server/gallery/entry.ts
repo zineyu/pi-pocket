@@ -912,19 +912,4 @@ export function sha256(bytes: Uint8Array): string {
     return createHash("sha256").update(bytes).digest("hex");
 }
 
-/**
- * Every name an entry declares, for checking two entries do not share one: its module's, extensions', and tools'; a
- * theme's id.
- */
-export function claimedNames(entry: Entry | ThemeEntry): string[] {
-    if ("kind" in entry) {
-        return [`theme ${entry.name}`];
-    }
 
-    return [
-        `module ${entry.name}`,
-        ...entry.declares.extensions.map((name) => `extension ${name}`),
-        ...entry.declares.tools.map((name) => `tool ${name}`),
-        ...(entry.declares.commands ?? []).map((command) => `command /${command.split(" ")[1]}`),
-    ];
-}

@@ -372,10 +372,6 @@ export async function scanProject(
     return second;
 }
 
-export async function scanDesignSystem(root: string): Promise<Draft> {
-    return (await scanProject(root)).draft;
-}
-
 function compact(node: unknown, depth = 0): string {
     const pad = "  ".repeat(depth);
 
