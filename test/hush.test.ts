@@ -18,7 +18,6 @@ import {
     writeFileSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
