@@ -11,7 +11,7 @@ Where things are in Pi Pocket, for agents working on it. [index.md](index.md) li
 - `pocket.sqlite`: Pi Durable's storage: conversations, entries, tasks, and Pi Pocket's documents.
 - `config.json`: people, roles, hashed tokens, settings. `push.json`: VAPID keys, notification preferences, and push subscriptions bound to a sign-in and browser. `provider-limits.json`: the limits that runs wait for now, kept only as a hint (a missing or damaged file means no limit is known).
 - `launcher.json`: the launcher's access choice. `serve-mount.json`: the Tailscale Serve mount the launcher made, named by port, so a later start can clear it.
-- `launcher.lock` and `harness.lock` (each with a `.identity` file): one launcher per data folder, and one server per data folder.
+- `launcher.lock` and `harness.lock`: one launcher per data folder, and one server per data folder.
 - `launcher-running.json`: the launcher that runs, and its server's local address, for the desktop apps ([desktop-app.md](desktop-app.md)).
 - `uploads/<conversation>/`, `worktrees/` (sessions' git worktrees; `worktree-auto-cleanup.json` keeps the last opt-in automatic cleanup outcome), `extensions/` (the owner's drop-ins), `themes/` (the owner's theme folders, and `.removed/` for removed ones), `browser/profile/` (the built-in browser's profile; each session's cookies live in memory only).
 

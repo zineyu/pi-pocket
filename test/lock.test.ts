@@ -60,8 +60,8 @@ function fixture(t: TestContext) {
     return { lock, child };
 }
 
-function identity(lock: string): { pid: number; startTime: string; fileId: string } {
-    return JSON.parse(readFileSync(`${lock}.identity`, "utf8"));
+function identity(lock: string): { version: number; pid: number; startTime?: string; bootId?: string } {
+    return JSON.parse(readFileSync(lock, "utf8"));
 }
 
 function assertOccupied(lock: string): void {
@@ -74,11 +74,9 @@ function assertOccupied(lock: string): void {
 function assertTakenOver(lock: string): void {
     const release = takeLock(lock);
 
-    assert.equal(readFileSync(lock, "utf8").trim(), String(process.pid));
     assert.equal(identity(lock).pid, process.pid);
     release();
     assert.equal(existsSync(lock), false);
-    assert.equal(existsSync(`${lock}.identity`), false);
 }
 
 test("a live holder under a name that is not node keeps the lock", async (t) => {
@@ -93,25 +91,10 @@ test("a reused pid with another start time is taken over", { skip: !linux }, asy
     const holder = await child(true);
     const saved = { ...identity(lock), startTime: "1" };
 
-    writeFileSync(`${lock}.identity`, JSON.stringify(saved));
+    writeFileSync(lock, JSON.stringify(saved));
     assertTakenOver(lock);
     assert.doesNotThrow(() => process.kill(holder.pid!, 0));
 });
-
-test(
-    "a legacy lock follows whether its process started after the lock",
-    { skip: !linux },
-    async (t) => {
-        const { lock, child } = fixture(t);
-        const holder = await child();
-        const old = new Date(Date.now() - 60_000);
-
-        writeFileSync(lock, `${holder.pid}\n`);
-        assertOccupied(lock);
-        utimesSync(lock, old, old);
-        assertTakenOver(lock);
-    },
-);
 
 test("an empty lock is taken over when old, and not when young", (t) => {
     const { lock } = fixture(t);

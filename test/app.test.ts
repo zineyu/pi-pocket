@@ -1876,7 +1876,6 @@ test("failed harness initialization closes its opened storage before releasing t
 
         mock.method(storage, "close", async (closeContext: Parameters<Storage["close"]>[0]) => {
             assert.equal(existsSync(join(dataDir, "harness.lock")), true);
-            assert.equal(existsSync(join(dataDir, "harness.lock.identity")), true);
             await close(closeContext);
             storageClosed = true;
         });
@@ -1892,11 +1891,10 @@ test("failed harness initialization closes its opened storage before releasing t
 
     assert.equal(storageClosed, true);
     assert.equal(existsSync(join(dataDir, "harness.lock")), false);
-    assert.equal(existsSync(join(dataDir, "harness.lock.identity")), false);
     await (await openApp(faux, dataDir)).close();
 });
 
-test("a dead holder's lock is taken over; live legacy holders with normal or renamed commands are respected", async () => {
+test("a dead holder's lock is taken over; live holders with normal or renamed commands are respected", async () => {
     const { spawn } = await import("node:child_process");
     const { once } = await import("node:events");
     const dataDir = join(root, "locks");
@@ -1911,16 +1909,16 @@ test("a dead holder's lock is taken over; live legacy holders with normal or ren
     const node = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
 
     try {
-        writeFileSync(lock, "999999999\n");
+        writeFileSync(lock, JSON.stringify({ version: 1, pid: 999999999 }));
         await (await openHere()).close();
 
-        writeFileSync(lock, `${other.pid}\n`);
+        writeFileSync(lock, JSON.stringify({ version: 1, pid: other.pid }));
         await assert.rejects(
             openHere(),
             new RegExp(`already running on this data directory \\(pid ${other.pid}\\)`),
         );
 
-        writeFileSync(lock, `${node.pid}\n`);
+        writeFileSync(lock, JSON.stringify({ version: 1, pid: node.pid }));
         await assert.rejects(
             openHere(),
             new RegExp(`already running on this data directory \\(pid ${node.pid}\\)`),
