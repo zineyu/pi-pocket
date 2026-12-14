@@ -120,14 +120,8 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
             : hasOnnxRuntime(sharedRuntime)
               ? sharedRuntime
               : undefined;
-    // Accept either `vocab.json` (v0.3.1+) or legacy `tokenizer.json` (v0.3.0) so existing installs stay ready until updated.
     const modelInstalled = (tier: TierId = chosen()) =>
-        TIERS[tier].files.every((name) =>
-            name === "vocab.json"
-                ? existsSync(join(modelDir(tier), "vocab.json")) ||
-                  existsSync(join(modelDir(tier), "tokenizer.json"))
-                : existsSync(join(modelDir(tier), name)),
-        );
+        TIERS[tier].files.every((name) => existsSync(join(modelDir(tier), name)));
     const installed = () => activeRuntime() !== undefined && modelInstalled();
     const isUpdateAvailable = (tier: TierId = chosen()): boolean =>
         modelInstalled(tier) && readInstalledVersion(modelDir(tier)) !== TIERS[tier].pin.version;
@@ -254,7 +248,7 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
      * or an update replaces the model (`stale`), it stops once no dictation is open, closing, or answering, and the next
      * dictation starts it on the chosen tier's model.
      */
-    const engineArgs = [modelDir("lite"), join(home, "cache")];
+    const engineArgs = [modelDir("lite")];
     let stale = false;
     let closing = 0;
 

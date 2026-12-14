@@ -291,7 +291,7 @@ test("terms.json is a list of token ids, and a model whose tokenizer decodes the
 async function dictate(hush: string, bias: boolean | undefined, mode?: string, seconds = 2) {
     const child = spawn(
         process.execPath,
-        [engine, join(hush, "runtime"), join(hush, "moonshine-base-int8"), join(hush, "cache")],
+        [engine, join(hush, "runtime"), join(hush, "moonshine-base-int8")],
         {
             stdio: ["pipe", "pipe", "pipe"],
             env: { ...process.env, HUSH_FAKE_TERM: mode ?? "" },
@@ -325,30 +325,26 @@ async function dictate(hush: string, bias: boolean | undefined, mode?: string, s
     return (answers.at(-1)?.final as string[]).join(" ");
 }
 
-for (const legacy of [false, true]) {
-    const path = legacy ? "legacy merged decoder (v0.3.0)" : "slim decoder (v0.3.1)";
+test("greedy without biasing, and the term where biasing lets it", async () => {
+    const hush = mkdtempSync(join(root, "hush-bias-"));
 
-    test(`the ${path}: greedy without biasing, and the term where biasing lets it`, async () => {
-        const hush = mkdtempSync(join(root, "hush-bias-"));
+    fakeEngine(hush, { terms: true });
 
-        fakeEngine(hush, { legacy, terms: true });
+    // Biasing off: the same words as greedy decoding, whatever is close behind.
+    for (const mode of [undefined, "near", "far", "stops"]) {
+        assert.equal(await dictate(hush, false, mode), "zyzzyva zyzzyva", `${mode}`);
+    }
 
-        // Biasing off: the same words as greedy decoding, whatever is close behind.
-        for (const mode of [undefined, "near", "far", "stops"]) {
-            assert.equal(await dictate(hush, false, mode), "zyzzyva zyzzyva", `${mode}`);
-        }
-
-        // On (the default): "Neon" 1 below, and its "on" close after it.
-        assert.equal(await dictate(hush, undefined, "near"), "Neon Neon");
-        assert.equal(await dictate(hush, true, "near"), "Neon Neon");
-        // "Neon" is also an everyday word: an "on" 2 below after "▁Ne" is too far for it, so the start is dropped.
-        assert.equal(await dictate(hush, true, "far"), "zyzzyva zyzzyva");
-        // The lookahead finds no "on" close after "▁Ne" at all: the start is dropped.
-        assert.equal(await dictate(hush, true, "stops"), "zyzzyva zyzzyva");
-        // Nothing close behind: the same as greedy.
-        assert.equal(await dictate(hush, true), "zyzzyva zyzzyva");
-    });
-}
+    // On (the default): "Neon" 1 below, and its "on" close after it.
+    assert.equal(await dictate(hush, undefined, "near"), "Neon Neon");
+    assert.equal(await dictate(hush, true, "near"), "Neon Neon");
+    // "Neon" is also an everyday word: an "on" 2 below after "▁Ne" is too far for it, so the start is dropped.
+    assert.equal(await dictate(hush, true, "far"), "zyzzyva zyzzyva");
+    // The lookahead finds no "on" close after "▁Ne" at all: the start is dropped.
+    assert.equal(await dictate(hush, true, "stops"), "zyzzyva zyzzyva");
+    // Nothing close behind: the same as greedy.
+    assert.equal(await dictate(hush, true), "zyzzyva zyzzyva");
+});
 
 test("a model whose vocabulary holds no term decodes greedily with biasing on", async () => {
     const hush = mkdtempSync(join(root, "hush-bias-"));
