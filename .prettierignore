@@ -1,7 +1,5 @@
 node_modules/
 data/
-docs-site/dist/
-docs-site/.astro/
 package-lock.json
 flake.lock
 

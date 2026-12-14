@@ -1,27 +1,9 @@
 {
     "name": "pi-pocket",
     "version": "0.35.0",
-    "description": "A durable, multiplayer, mobile-first web app for Pi agents, built on Pi Durable",
-    "keywords": [
-        "pi",
-        "ai",
-        "agent",
-        "coding-agent",
-        "mobile",
-        "multiplayer",
-        "durable"
-    ],
+    "description": "Pi Pocket",
     "type": "module",
     "license": "MIT",
-    "author": "Tanner Middleton",
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/TannerMidd/pi-pocket.git"
-    },
-    "homepage": "https://tannermidd.github.io/pi-pocket/",
-    "bugs": {
-        "url": "https://github.com/TannerMidd/pi-pocket/issues"
-    },
     "bin": {
         "pi-pocket": "bin/pi-pocket.js"
     },
@@ -31,10 +13,7 @@
         "web/",
         "types/",
         "docs/",
-        "contrib/",
         "AGENTS.md",
-        "CONTRIBUTING.md",
-        "SECURITY.md",
         "npm-shrinkwrap.json"
     ],
     "engines": {
@@ -43,15 +22,11 @@
     "scripts": {
         "start": "node bin/pi-pocket.js",
         "dev": "node bin/pi-pocket.js --cwd .",
-        "check": "tsc --noEmit -p . && node test/types-file.ts && node docs-site/check-reference.mjs",
+        "check": "tsc --noEmit -p . && node test/types-file.ts",
         "test": "node --test --test-concurrency=4 --test-timeout=600000 test/*.test.ts",
-        "site:publish": "gh workflow run pages.yml",
         "format": "eslint --fix . && prettier --write .",
         "format:check": "prettier --check . && eslint .",
-        "lint": "eslint .",
-        "prepack": "node -e \"require('node:fs').copyFileSync('package-lock.json', 'npm-shrinkwrap.json')\"",
-        "postpack": "node -e \"require('node:fs').rmSync('npm-shrinkwrap.json', { force: true })\"",
-        "prepublishOnly": "npm run check && npm run lint && npm test"
+        "lint": "eslint ."
     },
     "dependencies": {
         "@earendil-works/chord": "1.10.0",

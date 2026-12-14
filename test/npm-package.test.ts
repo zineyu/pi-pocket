@@ -85,7 +85,7 @@ test("the npm package has what Pi Pocket runs and reads, and not its tests", () 
         assert.ok(packed(needed), `${needed} is missing from the package`);
     }
 
-    for (const left of ["test/app.test.ts", "site/index.html", "docs-site/package.json"]) {
+    for (const left of ["test/app.test.ts"]) {
         assert.ok(!packed(left), `${left} is in the package`);
     }
 });
