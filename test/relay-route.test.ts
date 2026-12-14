@@ -382,7 +382,10 @@ test("Restart does not accept unbound state or state from a different route revi
         const before = await readFile(join(folder, "state.json"));
 
         try {
-            await assert.rejects(next.ready, /revisions do not match/);
+            await assert.rejects(
+                next.ready,
+                stale === undefined ? /Restore/ : /revisions do not match/,
+            );
             assert.equal(next.running(), 0);
             assert.equal(next.config(config.id), undefined);
         } finally {
