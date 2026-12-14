@@ -1,46 +1,13 @@
 import assert from "node:assert/strict";
-import {
-    createDecipheriv,
-    createECDH,
-    createHmac,
-    createPublicKey,
-    randomBytes,
-    verify,
-} from "node:crypto";
+import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { Readable } from "node:stream";
 import { test } from "node:test";
-import {
-    encryptPayload,
-    generateVapidKeys,
-    PushStore,
-    sendPush,
-    vapidAuthorization,
-    type PushKeys,
-} from "../src/server/push.ts";
+import { generateVapidKeys, PushStore, sendPush, type PushKeys } from "../src/server/push.ts";
 import { pushRoutes } from "../src/server/http/push-routes.ts";
-
-// RFC 8291 Section 5 and Appendix A.
-const RFC = {
-    plaintext: "When I grow up, I want to be a watermelon",
-    asPublic:
-        "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
-    asPrivate: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
-    uaPublic:
-        "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
-    uaPrivate: "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94",
-    salt: "DGv6ra1nlYgDCS1FRnbzlw",
-    auth: "BTBZMqHH6r4Tts7J_aSIgg",
-    output:
-        "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27ml" +
-        "mlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPT" +
-        "pK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
-};
-
-const b64 = (value: string) => Buffer.from(value, "base64url");
 
 const hmac = (key: Buffer, ...data: Buffer[]) => {
     const mac = createHmac("sha256", key);
@@ -99,70 +66,11 @@ function browser(): { keys: PushKeys; privateKey: Buffer } {
     };
 }
 
-test("encryptPayload matches the RFC 8291 example byte for byte", () => {
-    const body = encryptPayload(
-        RFC.plaintext,
-        { p256dh: RFC.uaPublic, auth: RFC.auth },
-        {
-            salt: b64(RFC.salt),
-            serverKeys: { publicKey: b64(RFC.asPublic), privateKey: b64(RFC.asPrivate) },
-            recordSize: 4096,
-        },
-    );
-
-    assert.equal(body.toString("base64url"), RFC.output);
-    // 86-byte header + 41 + 1 + 16 (the RFC's "Content-Length: 145" is off by one; its bytes are 144).
-    assert.equal(body.length, 144);
-    // The receiver side in this test decrypts the RFC example too.
-    assert.equal(
-        decrypt(b64(RFC.output), b64(RFC.uaPrivate), b64(RFC.auth)).toString(),
-        RFC.plaintext,
-    );
-});
-
-test("vapidAuthorization signs a valid ES256 JWT for the endpoint origin", () => {
+test("generateVapidKeys returns an uncompressed P-256 key pair", () => {
     const vapid = generateVapidKeys();
 
-    assert.equal(b64(vapid.publicKey).length, 65);
-    assert.equal(b64(vapid.privateKey).length, 32);
-    const now = Date.now();
-    const header = vapidAuthorization(
-        "https://push.example.net/push/abc?x=1",
-        vapid,
-        "mailto:me@example.com",
-        now,
-    );
-    const match = /^vapid t=([^,]+), k=(.+)$/.exec(header);
-
-    assert.ok(match);
-    const [, jwt = "", k] = match;
-
-    assert.equal(k, vapid.publicKey);
-    const [h = "", p = "", s = ""] = jwt.split(".");
-
-    assert.deepEqual(JSON.parse(b64(h).toString()), { typ: "JWT", alg: "ES256" });
-    const claims = JSON.parse(b64(p).toString()) as { aud: string; exp: number; sub: string };
-
-    assert.equal(claims.aud, "https://push.example.net");
-    assert.equal(claims.sub, "mailto:me@example.com");
-    assert.ok(claims.exp > now / 1000);
-    assert.ok(claims.exp <= now / 1000 + 24 * 60 * 60);
-    const point = b64(vapid.publicKey);
-    const key = createPublicKey({
-        key: {
-            kty: "EC",
-            crv: "P-256",
-            x: point.subarray(1, 33).toString("base64url"),
-            y: point.subarray(33).toString("base64url"),
-        },
-        format: "jwk",
-    });
-    const signature = b64(s);
-
-    assert.equal(signature.length, 64);
-    assert.ok(
-        verify("sha256", Buffer.from(`${h}.${p}`), { key, dsaEncoding: "ieee-p1363" }, signature),
-    );
+    assert.equal(Buffer.from(vapid.publicKey, "base64url").length, 65);
+    assert.equal(Buffer.from(vapid.privateKey, "base64url").length, 32);
 });
 
 test("sendPush posts an encrypted body with the right headers", async () => {
@@ -202,7 +110,7 @@ test("sendPush posts an encrypted body with the right headers", async () => {
     const plain = decrypt(
         Buffer.from(seen.init.body as Uint8Array),
         ua.privateKey,
-        b64(ua.keys.auth),
+        Buffer.from(ua.keys.auth, "base64url"),
     );
     const payload = JSON.parse(plain.toString()) as {
         body: string;
@@ -240,7 +148,7 @@ test("a late delivery result cannot retire a replacement registration", async (t
     const store = new PushStore(directory, () => "fixture");
     const sub = {
         endpoint: "https://fcm.googleapis.com/fcm/send/test",
-        keys: { p256dh: RFC.uaPublic, auth: RFC.auth },
+        keys: browser().keys,
     };
     const first = store.subscribe("user", sub);
     let finish!: (response: Response) => void;

@@ -1,21 +1,12 @@
 /**
- * Web Push notifications without third-party packages. It encrypts a message for one browser subscription
- * (RFC 8291, aes128gcm), signs a VAPID token that identifies this server to the push service (RFC 8292), and POSTs
- * the result (RFC 8030). PushStore keeps the server's VAPID keys, each user's browser subscriptions, and which kinds
- * of notification they want in `push.json` in the data directory.
+ * Web Push notifications, with the protocol work (RFC 8291 encryption and RFC 8292 VAPID signing) in `web-push`.
+ * PushStore keeps the server's VAPID keys, each user's browser subscriptions, and which kinds of notification they
+ * want in `push.json` in the data directory.
  */
-import {
-    createCipheriv,
-    createECDH,
-    createHash,
-    createHmac,
-    createPrivateKey,
-    randomBytes,
-    randomUUID,
-    sign,
-} from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import * as webpush from "web-push";
 
 export type PushKeys = { p256dh: string; auth: string };
 export type PushSubscriptionJson = { endpoint: string; keys: PushKeys };
@@ -63,19 +54,8 @@ export type EmbedderMessage = PushMessage & {
 };
 
 const DEFAULT_SUBJECT = "mailto:pi-pocket@example.com";
-const DEFAULT_RECORD_SIZE = 4096;
 const MAX_BODY = 1000;
 const MAX_TITLE = 200;
-
-function hmac(key: Buffer, ...data: Buffer[]): Buffer {
-    const mac = createHmac("sha256", key);
-
-    for (const part of data) {
-        mac.update(part);
-    }
-
-    return mac.digest();
-}
 
 /** Decode base64url (padding and standard base64 characters tolerated, as some browsers send them). */
 function decode(value: string): Buffer {
@@ -85,126 +65,8 @@ function decode(value: string): Buffer {
     );
 }
 
-/** Left-pad a big-endian scalar to 32 bytes (a private key can have leading zero bytes). */
-function pad32(value: Buffer): Buffer {
-    return value.length >= 32 ? value : Buffer.concat([Buffer.alloc(32 - value.length), value]);
-}
-
 export function generateVapidKeys(): VapidKeys {
-    const ecdh = createECDH("prime256v1");
-
-    ecdh.generateKeys();
-
-    return {
-        publicKey: ecdh.getPublicKey().toString("base64url"),
-        privateKey: pad32(ecdh.getPrivateKey()).toString("base64url"),
-    };
-}
-
-/** RFC 8291 aes128gcm body for one record. `salt` and `serverKeys` are only for tests; normally random. */
-export function encryptPayload(
-    plaintext: Buffer | string,
-    keys: PushKeys,
-    options: {
-        salt?: Buffer;
-        serverKeys?: { publicKey: Buffer; privateKey: Buffer };
-        recordSize?: number;
-    } = {},
-): Buffer {
-    const data = typeof plaintext === "string" ? Buffer.from(plaintext, "utf8") : plaintext;
-    const uaPublic = decode(keys.p256dh);
-    const authSecret = decode(keys.auth);
-
-    if (uaPublic.length !== 65 || uaPublic[0] !== 0x04) {
-        throw new Error("p256dh must be an uncompressed P-256 point");
-    }
-
-    if (authSecret.length !== 16) {
-        throw new Error("auth must be 16 bytes");
-    }
-
-    const recordSize = options.recordSize ?? DEFAULT_RECORD_SIZE;
-
-    if (data.length + 1 + 16 > recordSize) {
-        throw new Error(
-            `push payload too large: ${data.length} bytes does not fit one ${recordSize}-byte record`,
-        );
-    }
-
-    const salt = options.salt ?? randomBytes(16);
-
-    if (salt.length !== 16) {
-        throw new Error("salt must be 16 bytes");
-    }
-
-    const ecdh = createECDH("prime256v1");
-
-    if (options.serverKeys === undefined) {
-        ecdh.generateKeys();
-    } else {
-        ecdh.setPrivateKey(options.serverKeys.privateKey);
-    }
-
-    const asPublic = ecdh.getPublicKey();
-    const ecdhSecret = ecdh.computeSecret(uaPublic);
-
-    const prkKey = hmac(authSecret, ecdhSecret);
-    const keyInfo = Buffer.concat([Buffer.from("WebPush: info\0", "latin1"), uaPublic, asPublic]);
-    const ikm = hmac(prkKey, keyInfo, Buffer.from([1]));
-    const prk = hmac(salt, ikm);
-    const cek = hmac(prk, Buffer.from("Content-Encoding: aes128gcm\0\x01", "latin1")).subarray(
-        0,
-        16,
-    );
-    const nonce = hmac(prk, Buffer.from("Content-Encoding: nonce\0\x01", "latin1")).subarray(0, 12);
-
-    const cipher = createCipheriv("aes-128-gcm", cek, nonce);
-    const padded = Buffer.concat([data, Buffer.from([2])]);
-    const ciphertext = Buffer.concat([cipher.update(padded), cipher.final(), cipher.getAuthTag()]);
-
-    const header = Buffer.alloc(16 + 4 + 1);
-
-    salt.copy(header, 0);
-    header.writeUInt32BE(recordSize, 16);
-    header.writeUInt8(asPublic.length, 20);
-
-    return Buffer.concat([header, asPublic, ciphertext]);
-}
-
-/** The Authorization header value `vapid t=<jwt>, k=<publicKey>` for an endpoint (ES256, raw r||s signature). */
-export function vapidAuthorization(
-    endpoint: string,
-    vapid: VapidKeys,
-    subject: string,
-    now = Date.now(),
-): string {
-    const publicKey = decode(vapid.publicKey);
-
-    if (publicKey.length !== 65 || publicKey[0] !== 0x04) {
-        throw new Error("VAPID public key must be an uncompressed P-256 point");
-    }
-
-    const key = createPrivateKey({
-        key: {
-            kty: "EC",
-            crv: "P-256",
-            x: publicKey.subarray(1, 33).toString("base64url"),
-            y: publicKey.subarray(33, 65).toString("base64url"),
-            d: pad32(decode(vapid.privateKey)).toString("base64url"),
-        },
-        format: "jwk",
-    });
-    const header = Buffer.from(JSON.stringify({ typ: "JWT", alg: "ES256" })).toString("base64url");
-    const claims = {
-        aud: new URL(endpoint).origin,
-        exp: Math.floor(now / 1000) + 12 * 60 * 60,
-        sub: subject,
-    };
-    const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
-    const signingInput = `${header}.${payload}`;
-    const signature = sign("sha256", Buffer.from(signingInput), { key, dsaEncoding: "ieee-p1363" });
-
-    return `vapid t=${signingInput}.${signature.toString("base64url")}, k=${publicKey.toString("base64url")}`;
+    return webpush.generateVAPIDKeys();
 }
 
 /** A Topic header value (at most 32 base64url characters) for a tag; long or unusual tags are hashed. */
@@ -247,31 +109,28 @@ export async function sendPush(
         payload.approval = message.approval;
     }
 
-    const body = encryptPayload(
+    const request = webpush.generateRequestDetails(
+        { endpoint: subscription.endpoint, keys: subscription.keys },
         JSON.stringify({ ...payload, device: options.device }),
-        subscription.keys,
+        {
+            TTL: options.ttl ?? 24 * 60 * 60,
+            urgency: options.urgency ?? "normal",
+            contentEncoding: "aes128gcm",
+            ...(message.tag !== undefined && message.tag !== ""
+                ? { topic: topicFor(message.tag) }
+                : {}),
+            vapidDetails: {
+                subject: options.subject ?? DEFAULT_SUBJECT,
+                publicKey: vapid.publicKey,
+                privateKey: vapid.privateKey,
+            },
+        },
     );
-    const headers: Record<string, string> = {
-        "Content-Encoding": "aes128gcm",
-        "Content-Type": "application/octet-stream",
-        TTL: String(options.ttl ?? 24 * 60 * 60),
-        Urgency: options.urgency ?? "normal",
-        Authorization: vapidAuthorization(
-            subscription.endpoint,
-            vapid,
-            options.subject ?? DEFAULT_SUBJECT,
-        ),
-    };
-
-    if (message.tag !== undefined && message.tag !== "") {
-        headers.Topic = topicFor(message.tag);
-    }
-
     const doFetch = options.fetch ?? fetch;
-    const response = await doFetch(subscription.endpoint, {
-        method: "POST",
-        headers,
-        body: new Uint8Array(body),
+    const response = await doFetch(request.endpoint!, {
+        method: request.method,
+        headers: request.headers as Record<string, string>,
+        body: new Uint8Array(request.body as Buffer),
     });
 
     await response.arrayBuffer().catch(() => undefined);
