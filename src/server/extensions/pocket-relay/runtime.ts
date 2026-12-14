@@ -31,7 +31,7 @@ import {
 
 /** A connector the owner added. `values` holds its fields, secrets too: it never leaves the server as it is. */
 export interface ConnectorConfig {
-    /** Server-assigned identity of this route. Older configuration files have none. */
+    /** Server-assigned identity of this route, set when the connector is saved. */
     revision?: string;
     id: string;
     name: string;
@@ -65,7 +65,7 @@ interface Heard {
 }
 
 interface ConnectorState {
-    revision?: string;
+    revision: string;
     /** `RelayContext.state`. */
     own: Record<string, unknown>;
     /** Oldest first. */
@@ -166,7 +166,8 @@ const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const RELAY_INSTRUCTIONS =
     "A message came through the relay. Read it. Answer it when it asks something of you, or when the owner's instructions say so.";
 
-const fresh = (): ConnectorState => ({
+const fresh = (revision: string): ConnectorState => ({
+    revision,
     own: {},
     pending: [],
     recent: [],
@@ -178,9 +179,7 @@ const fresh = (): ConnectorState => ({
 
 /** A route change discards destinations, credentials' cursors, and pending work. Keep only counts and replay tombstones. */
 function resetRoute(revision: string, previous: ConnectorState | undefined): ConnectorState {
-    const state = fresh();
-
-    state.revision = revision;
+    const state = fresh(revision);
 
     if (previous !== undefined) {
         state.delivered = previous.delivered;
@@ -686,35 +685,6 @@ export class Relay {
             }
 
             const { configs, states } = recoverRelay(options.folder);
-            let migrated = false;
-
-            for (const config of Object.values(configs)) {
-                if (config.revision !== undefined) {
-                    continue;
-                }
-
-                const state = states[config.id]!;
-
-                config.revision = randomUUID();
-                states[config.id] = resetRoute(config.revision, state);
-                migrated = true;
-
-                if (state.fatal !== undefined) {
-                    states[config.id]!.fatal = state.fatal;
-                }
-            }
-
-            if (migrated) {
-                // Stop waits for this write too, without letting persist() overwrite a failed recovery.
-                const migration = this.#save(configs, states);
-
-                this.#writing = migration.catch(() => {});
-                await migration.catch(() => {
-                    throw new Error(
-                        "Relay recovery could not save its files. Check the relay folder and reload Relay.",
-                    );
-                });
-            }
 
             if (!this.#stopped) {
                 this.#configs = configs;
@@ -834,7 +804,7 @@ export class Relay {
 
     stateOf(id: string): ConnectorState {
         if (!Object.hasOwn(this.#states, id)) {
-            this.#states[id] = fresh();
+            this.#states[id] = fresh(this.#configs[id]?.revision ?? "");
         }
 
         return this.#states[id]!;

@@ -28,7 +28,7 @@ function config(value: unknown, id: string): value is ConnectorConfig {
         nonempty(value.by) &&
         number(value.target) &&
         Number.isSafeInteger(value.target) &&
-        optional(value.revision, nonempty) &&
+        nonempty(value.revision) &&
         boolean(value.enabled) &&
         string(value.instructions) &&
         list(value.ownerIds, nonempty) &&
@@ -76,7 +76,7 @@ function event(value: unknown): boolean {
 function state(value: unknown): value is State {
     return (
         record(value) &&
-        optional(value.revision, nonempty) &&
+        nonempty(value.revision) &&
         record(value.own) &&
         list(value.pending, event) &&
         optional(value.pendingAccounts, (v) => record(v) && Object.values(v).every(nonempty)) &&
@@ -85,9 +85,7 @@ function state(value: unknown): value is State {
             (v) =>
                 record(v) &&
                 nonempty(v.id) &&
-                (value.revision === undefined
-                    ? optional(v.reference, nonempty)
-                    : nonempty(v.reference)) &&
+                nonempty(v.reference) &&
                 string(v.author) &&
                 optional(v.authenticatedAccount, nonempty) &&
                 number(v.at) &&

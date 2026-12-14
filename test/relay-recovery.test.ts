@@ -105,63 +105,37 @@ test("Recovery preserves route-scoped account records without adding proof to ol
     assert.deepEqual(JSON.parse(await readFile(path, "utf8")).connectors[config.id], stored);
 });
 
-for (const legacy of [false, true]) {
-    test(`The first poll sees its stored revision after ${legacy ? "legacy recovery" : "a first save"}`, async (t) => {
-        const where = await folder(t);
-        const settings = join(where, "connectors.json");
-        const saved = join(where, "state.json");
+test("The first save persists its stored revision", async (t) => {
+    const where = await folder(t);
+    const settings = join(where, "connectors.json");
+    const saved = join(where, "state.json");
+    const relay = open(where);
+    const snapshots: { config: string; state: string }[] = [];
 
-        if (legacy) {
-            await writeFile(settings, envelope({ [config.id]: config }));
-            await writeFile(
-                saved,
-                envelope({
-                    [config.id]: {
-                        ...state,
-                        delivered: 7,
-                        replies: { previous: { at: 1 } },
-                        pending: [{ id: "old", text: "old", author: { id: "remote" } }],
-                        recent: [{ id: "heard", author: "remote", at: 1 }],
-                    },
-                }),
-            );
-        }
+    try {
+        register(relay, () =>
+            snapshots.push({
+                config: readFileSync(settings, "utf8"),
+                state: readFileSync(saved, "utf8"),
+            }),
+        );
+        await relay.ready;
+        assert.deepEqual(relay.configs(), []);
+        await relay.put(config);
 
-        const relay = open(where);
-        const snapshots: { config: string; state: string }[] = [];
+        const revision = relay.config(config.id)?.revision;
 
-        try {
-            register(relay, () =>
-                snapshots.push({
-                    config: readFileSync(settings, "utf8"),
-                    state: readFileSync(saved, "utf8"),
-                }),
-            );
-            await relay.ready;
+        assert.ok(revision);
+        assert.equal(snapshots.length, 1);
+        assert.equal(JSON.parse(snapshots[0]!.config).connectors[config.id].revision, revision);
+        const stored = JSON.parse(snapshots[0]!.state).connectors[config.id];
 
-            if (!legacy) {
-                assert.deepEqual(relay.configs(), []);
-                await relay.put(config);
-            }
-
-            const revision = relay.config(config.id)?.revision;
-
-            assert.ok(revision);
-            assert.equal(snapshots.length, 1);
-            assert.equal(JSON.parse(snapshots[0]!.config).connectors[config.id].revision, revision);
-            const stored = JSON.parse(snapshots[0]!.state).connectors[config.id];
-
-            assert.equal(stored.revision, revision);
-            assert.equal(stored.delivered, legacy ? 7 : 0);
-
-            if (legacy) {
-                assert.deepEqual(stored.replies.previous, { at: 1, retired: true });
-            }
-        } finally {
-            await relay.stop();
-        }
-    });
-}
+        assert.equal(stored.revision, revision);
+        assert.equal(stored.delivered, 0);
+    } finally {
+        await relay.stop();
+    }
+});
 
 for (const [label, content] of Object.entries({
     "missing file": undefined,
@@ -223,7 +197,7 @@ for (const [label, content] of Object.entries({
 
 test("An unreadable state path preserves the configuration and stays untouched", async (t) => {
     const where = await folder(t);
-    const text = envelope({ [config.id]: config });
+    const text = envelope({ [config.id]: { ...config, revision: "fixture-revision" } });
     const settings = join(where, "connectors.json");
     const saved = join(where, "state.json");
 

@@ -621,7 +621,7 @@ export default function createRelay(host: PocketHost, web?: ExtensionWeb) {
             if (card !== undefined) {
                 const surfaces = host.surfaces;
 
-                if (typeof surfaces?.confirm !== "function" || config.revision === undefined) {
+                if (typeof surfaces?.confirm !== "function") {
                     throw new Error("This server cannot send a card to a chat yet: restart it.");
                 }
 
@@ -629,7 +629,7 @@ export default function createRelay(host: PocketHost, web?: ExtensionWeb) {
                     args.reply_to === undefined ? undefined : relay.heard(config, args.reply_to);
                 const prepared = await surfaces.prepare(api.conversationId, card, {
                     connector: config.id,
-                    routeRevision: config.revision,
+                    routeRevision: config.revision!,
                     ...(heard?.channel === undefined ? {} : { channel: heard.channel }),
                     ...(heard?.thread === undefined ? {} : { thread: heard.thread }),
                 });
