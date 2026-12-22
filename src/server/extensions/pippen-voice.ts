@@ -18,6 +18,7 @@ import {
     symlinkSync,
 } from "node:fs";
 import { join } from "node:path";
+import numberToWordsLib from "number-to-words";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { ONNX_RUNTIME_NODE_VERSION, onnxPlatformUnsupportedReason } from "../onnx-runtime.ts";
 import {
@@ -127,40 +128,7 @@ function linkTree(from: string, to: string): void {
     }
 }
 
-const ONES = [
-    "zero",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-    "seventeen",
-    "eighteen",
-    "nineteen",
-];
-const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-const SCALES = ["", "thousand", "million", "billion", "trillion"];
-
-const ORDINAL_ONES: Record<string, string> = {
-    one: "first",
-    two: "second",
-    three: "third",
-    five: "fifth",
-    eight: "eighth",
-    nine: "ninth",
-    twelve: "twelfth",
-};
+const DIGITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
 const MONTHS = [
     "",
@@ -178,25 +146,27 @@ const MONTHS = [
     "December",
 ];
 
+const spokenInt = (n: number): string => numberToWordsLib.toWords(n).replace(/,/g, "");
+
 function yearToWords(year: number): string {
     const century = Math.floor(year / 100);
     const rem = year % 100;
 
     if (year >= 2000 && year <= 2009) {
-        return rem === 0 ? "two thousand" : `two thousand ${ONES[rem]}`;
+        return rem === 0 ? "two thousand" : `two thousand ${DIGITS[rem]}`;
     }
 
-    const hi = underThousandToWords(century);
+    const hi = spokenInt(century);
 
     if (rem === 0) {
         return `${hi} hundred`;
     }
 
     if (rem < 10) {
-        return `${hi} oh ${ONES[rem]}`;
+        return `${hi} oh ${DIGITS[rem]}`;
     }
 
-    return `${hi} ${underThousandToWords(rem)}`;
+    return `${hi} ${spokenInt(rem)}`;
 }
 
 function decadeTailToWords(tensDigit: number): string {
@@ -208,7 +178,7 @@ function decadeTailToWords(tensDigit: number): string {
         return "tens";
     }
 
-    return `${TENS[tensDigit]!.slice(0, -1)}ies`;
+    return `${spokenInt(tensDigit * 10).slice(0, -1)}ies`;
 }
 
 function decadeToWords(century: number, tensDigit: number): string {
@@ -216,7 +186,7 @@ function decadeToWords(century: number, tensDigit: number): string {
         return "two thousands";
     }
 
-    return `${underThousandToWords(century)} ${decadeTailToWords(tensDigit)}`;
+    return `${spokenInt(century)} ${decadeTailToWords(tensDigit)}`;
 }
 
 function timeToWords(hour: number, minute: number, rawMeridiem?: string): string {
@@ -233,7 +203,7 @@ function timeToWords(hour: number, minute: number, rawMeridiem?: string): string
     }
 
     if (minute < 10) {
-        return `${hourWords} oh ${ONES[minute]}${meridiem}`;
+        return `${hourWords} oh ${DIGITS[minute]}${meridiem}`;
     }
 
     return `${hourWords} ${integerToWords(String(minute))}${meridiem}`;
@@ -249,29 +219,6 @@ function isPlainYear(raw: string): boolean {
     return value >= 1900 && value <= 2099;
 }
 
-function underThousandToWords(n: number): string {
-    const parts: string[] = [];
-    const hundreds = Math.floor(n / 100);
-    const rem = n % 100;
-
-    if (hundreds > 0) {
-        parts.push(`${ONES[hundreds]} hundred`);
-    }
-
-    if (rem > 0) {
-        if (rem < 20) {
-            parts.push(ONES[rem]!);
-        } else {
-            const ten = Math.floor(rem / 10);
-            const one = rem % 10;
-
-            parts.push(one > 0 ? `${TENS[ten]}-${ONES[one]}` : TENS[ten]!);
-        }
-    }
-
-    return parts.join(" ");
-}
-
 function integerToWords(raw: string): string {
     const cleaned = raw.replace(/,/g, "");
 
@@ -280,38 +227,17 @@ function integerToWords(raw: string): string {
     }
 
     // Leading-zero codes (like 007) read digit by digit.
-    if (cleaned.length > 1 && cleaned.startsWith("0")) {
-        return [...cleaned].map((d) => ONES[Number(d)]).join(" ");
-    }
-
     const value = Number(cleaned);
 
-    if (!Number.isSafeInteger(value) || value > 999_999_999_999_999) {
-        return [...cleaned].map((d) => ONES[Number(d)]).join(" ");
+    if (
+        (cleaned.length > 1 && cleaned.startsWith("0")) ||
+        !Number.isSafeInteger(value) ||
+        value > 999_999_999_999_999
+    ) {
+        return [...cleaned].map((d) => DIGITS[Number(d)]).join(" ");
     }
 
-    if (value === 0) {
-        return "zero";
-    }
-
-    const groups: string[] = [];
-    let rem = value;
-    let scale = 0;
-
-    while (rem > 0) {
-        const chunk = rem % 1000;
-
-        if (chunk > 0) {
-            const words = underThousandToWords(chunk);
-
-            groups.unshift(SCALES[scale] ? `${words} ${SCALES[scale]}` : words);
-        }
-
-        rem = Math.floor(rem / 1000);
-        scale++;
-    }
-
-    return groups.join(" ");
+    return spokenInt(value);
 }
 
 function numberToWords(raw: string): string {
@@ -327,7 +253,7 @@ function numberToWords(raw: string): string {
         const intPart = unsigned.slice(0, dot);
         const fracPart = unsigned.slice(dot + 1);
         const intWords = intPart === "" ? "zero" : integerToWords(intPart);
-        const fracWords = [...fracPart].map((d) => ONES[Number(d)] ?? d).join(" ");
+        const fracWords = [...fracPart].map((d) => DIGITS[Number(d)] ?? d).join(" ");
 
         spoken = `${intWords} point ${fracWords}`;
     }
@@ -336,22 +262,19 @@ function numberToWords(raw: string): string {
 }
 
 function ordinalToWords(raw: string): string {
-    const words = integerToWords(raw);
-    const parts = words.split(/([ -])/);
-    const last = parts.at(-1) ?? "";
-    let replacement: string;
+    const cleaned = raw.replace(/,/g, "");
+    const value = Number(cleaned);
 
-    if (ORDINAL_ONES[last] !== undefined) {
-        replacement = ORDINAL_ONES[last];
-    } else if (last.endsWith("y")) {
-        replacement = `${last.slice(0, -1)}ieth`;
-    } else {
-        replacement = `${last}th`;
+    if (
+        !/^\d+$/.test(cleaned) ||
+        (cleaned.length > 1 && cleaned.startsWith("0")) ||
+        !Number.isSafeInteger(value) ||
+        value > 999_999_999_999_999
+    ) {
+        return integerToWords(raw);
     }
 
-    parts[parts.length - 1] = replacement;
-
-    return parts.join("");
+    return numberToWordsLib.toWordsOrdinal(value).replace(/,/g, "");
 }
 
 const UNITS: Readonly<Record<string, [string, string]>> = {
