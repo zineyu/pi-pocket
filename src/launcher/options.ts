@@ -1,6 +1,7 @@
 /** The launcher's command line: its options, from arguments and the environment, and its help. */
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseArgs as parseCliArgs } from "node:util";
 import { parseSocketPath, socketArgument } from "../server/socket-path.ts";
 import { ACCESS_MODES, type AccessMode, isAccessMode } from "./access.ts";
 import { restoreTerminal } from "./term.ts";
@@ -47,90 +48,86 @@ export interface Options {
     desktop: boolean;
 }
 
+const CLI_OPTIONS = {
+    access: { type: "string", short: "a" },
+    yes: { type: "boolean", short: "y" },
+    host: { type: "string" },
+    port: { type: "string", short: "p" },
+    socket: { type: "string" },
+    cwd: { type: "string" },
+    data: { type: "string" },
+    "rotate-token": { type: "boolean" },
+    desktop: { type: "boolean" },
+    help: { type: "boolean", short: "h" },
+} as const;
+
 export function parseArgs(argv: string[]): Options {
+    const parsed = (() => {
+        try {
+            return parseCliArgs({
+                args: argv,
+                options: CLI_OPTIONS,
+                strict: true,
+                allowPositionals: false,
+                tokens: true,
+            });
+        } catch (error) {
+            fail(`${(error as Error).message}\n\n${HELP}`);
+        }
+    })();
+
+    const { values, tokens } = parsed;
+
+    if (values.help) {
+        console.log(HELP);
+        process.exit(0);
+    }
+
     const envAccess = process.env.PI_POCKET_ACCESS;
     const options: Options = {
         access: isAccessMode(envAccess) ? envAccess : undefined,
-        yes: false,
-        host: process.env.PI_POCKET_HOST || undefined,
-        port: Number(process.env.PI_POCKET_PORT ?? 8787),
+        yes: values.yes === true,
+        host: values.host ?? (process.env.PI_POCKET_HOST || undefined),
+        port: Number(values.port ?? process.env.PI_POCKET_PORT ?? 8787),
         socket: process.env.PI_POCKET_SOCKET,
-        cwd: process.cwd(),
-        data: resolve(process.env.PI_POCKET_DIR ?? join(homedir(), ".pi-pocket")),
-        rotateToken: false,
-        desktop: false,
+        cwd: resolve(values.cwd ?? process.cwd()),
+        data: resolve(values.data ?? process.env.PI_POCKET_DIR ?? join(homedir(), ".pi-pocket")),
+        rotateToken: values["rotate-token"] === true,
+        desktop: values.desktop === true,
     };
-    let accessGiven = false;
-    let hostGiven = false;
-    let socketGiven = false;
-    const tcpFlags: string[] = [];
 
-    for (let index = 0; index < argv.length; index++) {
-        const arg = argv[index]!;
+    if (values.access !== undefined) {
+        if (!isAccessMode(values.access)) {
+            fail(`--access must be one of: ${ACCESS_MODES.join(", ")}`);
+        }
 
-        const value = () => {
-            const next = argv[++index];
+        options.access = values.access;
+    }
 
-            if (next === undefined) {
-                fail(`${arg} needs a value`);
-            }
-
-            return next!;
-        };
-
-        if (arg === "--access" || arg === "-a") {
-            const mode = value();
-
-            if (!isAccessMode(mode)) {
-                fail(`--access must be one of: ${ACCESS_MODES.join(", ")}`);
-            }
-
-            options.access = mode as AccessMode;
-            accessGiven = true;
-            tcpFlags.push(arg);
-        } else if (arg === "--yes" || arg === "-y") {
-            options.yes = true;
-        } else if (arg === "--host") {
-            options.host = value();
-            hostGiven = true;
-            tcpFlags.push(arg);
-        } else if (arg === "--port" || arg === "-p") {
-            options.port = Number(value());
-            tcpFlags.push(arg);
-        } else if (arg === "--socket") {
-            socketGiven = true;
-
-            try {
-                options.socket = socketArgument(value());
-            } catch (error) {
-                fail((error as Error).message);
-            }
-        } else if (arg === "--cwd") {
-            options.cwd = resolve(value());
-        } else if (arg === "--data") {
-            options.data = resolve(value());
-        } else if (arg === "--rotate-token") {
-            options.rotateToken = true;
-        } else if (arg === "--desktop") {
-            options.desktop = true;
-        } else if (arg === "--help" || arg === "-h") {
-            console.log(HELP);
-            process.exit(0);
-        } else {
-            fail(`Unknown argument: ${arg}\n\n${HELP}`);
+    if (values.socket !== undefined) {
+        try {
+            options.socket = socketArgument(values.socket);
+        } catch (error) {
+            fail((error as Error).message);
         }
     }
 
+    const tcpFlag = tokens.find(
+        (token) =>
+            token.kind === "option" &&
+            (token.name === "access" || token.name === "host" || token.name === "port"),
+    );
+
     if (options.desktop) {
-        if (socketGiven) {
+        if (values.socket !== undefined) {
             fail("--desktop cannot be combined with --socket: the app window needs an address");
         }
 
         // The app window is on this machine: it shares nothing with other devices unless its own arguments say so. The
         // environment of a login shell (PI_POCKET_ACCESS, PI_POCKET_HOST, PI_POCKET_SOCKET) does not count.
         options.yes = true;
-        options.access = accessGiven ? options.access : "local";
-        options.host = hostGiven ? options.host : undefined;
+        options.access = values.access !== undefined ? options.access : "local";
+        options.host = values.host !== undefined ? options.host : undefined;
         options.socket = undefined;
     }
 
@@ -140,8 +137,8 @@ export function parseArgs(argv: string[]): Options {
         fail((error as Error).message);
     }
 
-    if (options.socket !== undefined && tcpFlags.length > 0) {
-        fail(`--socket cannot be combined with ${tcpFlags[0]}`);
+    if (options.socket !== undefined && tcpFlag !== undefined && tcpFlag.kind === "option") {
+        fail(`--socket cannot be combined with ${tcpFlag.rawName}`);
     }
 
     if (

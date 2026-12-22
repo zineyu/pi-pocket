@@ -11,6 +11,7 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { resolve } from "node:path";
+import { parseArgs as parseCliArgs } from "node:util";
 // Only types from the app here: its modules load below, after the signal handlers (loading takes a moment).
 import type { AccessInfo, PocketApp } from "./app.ts";
 import { APP_ROOT, dataDir } from "./config.ts";
@@ -35,54 +36,47 @@ const RESTART_CODE = 75;
 const CONFIG_ERROR_CODE = 78;
 const launcher = process.env.PI_POCKET_LAUNCHER === "1" && typeof process.send === "function";
 
+const SERVER_CLI_OPTIONS = {
+    host: { type: "string" },
+    port: { type: "string", short: "p" },
+    socket: { type: "string" },
+    cwd: { type: "string" },
+    data: { type: "string" },
+    "rotate-token": { type: "boolean" },
+    help: { type: "boolean", short: "h" },
+} as const;
+
 function parseArgs(argv: string[]) {
+    const { values, tokens } = parseCliArgs({
+        args: argv,
+        options: SERVER_CLI_OPTIONS,
+        strict: true,
+        allowPositionals: false,
+        tokens: true,
+    });
+
+    if (values.help) {
+        console.log(
+            "pi-pocket [--host 127.0.0.1] [--port 8787 | --socket PATH] [--cwd DIR] [--data DIR] [--rotate-token]",
+        );
+        process.exit(0);
+    }
+
     const options = {
-        host: process.env.PI_POCKET_HOST ?? "127.0.0.1",
-        port: Number(process.env.PI_POCKET_PORT ?? 8787),
-        socket: process.env.PI_POCKET_SOCKET as string | undefined,
-        cwd: process.cwd(),
-        data: dataDir(),
-        rotateToken: false,
+        host: values.host ?? process.env.PI_POCKET_HOST ?? "127.0.0.1",
+        port: Number(values.port ?? process.env.PI_POCKET_PORT ?? 8787),
+        socket:
+            values.socket !== undefined
+                ? socketArgument(values.socket)
+                : (process.env.PI_POCKET_SOCKET as string | undefined),
+        cwd: resolve(values.cwd ?? process.cwd()),
+        data: resolve(values.data ?? dataDir()),
+        rotateToken: values["rotate-token"] === true,
         keepAliveSeconds: Number(process.env.PI_POCKET_KEEPALIVE_SECONDS?.trim() || 5),
     };
-    let tcpFlag: string | undefined;
-
-    for (let index = 0; index < argv.length; index++) {
-        const arg = argv[index]!;
-
-        const value = () => {
-            const next = argv[++index];
-
-            if (next === undefined) {
-                throw new Error(`${arg} needs a value`);
-            }
-
-            return next;
-        };
-
-        if (arg === "--host") {
-            options.host = value();
-            tcpFlag = arg;
-        } else if (arg === "--port" || arg === "-p") {
-            options.port = Number(value());
-            tcpFlag = arg;
-        } else if (arg === "--socket") {
-            options.socket = socketArgument(value());
-        } else if (arg === "--cwd") {
-            options.cwd = resolve(value());
-        } else if (arg === "--data") {
-            options.data = resolve(value());
-        } else if (arg === "--rotate-token") {
-            options.rotateToken = true;
-        } else if (arg === "--help" || arg === "-h") {
-            console.log(
-                "pi-pocket [--host 127.0.0.1] [--port 8787 | --socket PATH] [--cwd DIR] [--data DIR] [--rotate-token]",
-            );
-            process.exit(0);
-        } else {
-            throw new Error(`Unknown argument: ${arg}`);
-        }
-    }
+    const tcpFlag = tokens.find(
+        (token) => token.kind === "option" && (token.name === "host" || token.name === "port"),
+    );
 
     if (
         !Number.isInteger(options.keepAliveSeconds) ||
@@ -96,8 +90,8 @@ function parseArgs(argv: string[]) {
 
     options.socket = parseSocketPath(options.socket);
 
-    if (options.socket !== undefined && tcpFlag !== undefined) {
-        throw new Error(`--socket cannot be combined with ${tcpFlag}`);
+    if (options.socket !== undefined && tcpFlag !== undefined && tcpFlag.kind === "option") {
+        throw new Error(`--socket cannot be combined with ${tcpFlag.rawName}`);
     }
 
     if (options.socket === undefined && (!Number.isInteger(options.port) || options.port <= 0)) {
