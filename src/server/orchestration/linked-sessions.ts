@@ -2,31 +2,17 @@
  * Sessions started by another session: lasting links, independent agents, messages between them that go once and land
  * at the target's next pause, and each one's final answer carried back to the session that started it.
  */
-import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
-import type { Context } from "@earendil-works/chord/context";
-import type { AssistantMessage, ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
-import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { randomUUID } from "node:crypto";
+import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import {
     AgentDoc,
     type AgentState,
-    AssistantEntry,
-    type Conversation,
     type ConversationId,
-    type EntryId,
-    type Harness,
     InboxDoc,
     LiveDoc,
-    type LiveRun,
-    type ModelRef,
-    type SubmissionId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { AppEventBus } from "../kernel/app-events.ts";
-import type { ConfigStore, User } from "../kernel/config.ts";
-import type { HiddenValues } from "../conversation/hidden.ts";
+import type { User } from "../kernel/config.ts";
 import type {
     HumanLinkedSessions,
     LinkedActivity,
@@ -34,526 +20,92 @@ import type {
     LinkedSessionsApi,
 } from "../extension-host/host.ts";
 import type { RequestActor } from "../extension-host/extension-request.ts";
-import {
-    type BackgroundTask,
-    LinkedSessionCallsDoc,
-    LinkedSessionPeersDoc,
-    PlanDoc,
-    RunFailureDoc,
-    type RunStop,
-    type SessionMeta,
-    SessionsDoc,
-} from "../docs.ts";
-import { AppError, ChooseModelError, describe } from "../kernel/errors.ts";
-import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
-import { defang, INVISIBLE_CLASS, quoted } from "../infra/fence.ts";
+import { LinkedSessionCallsDoc, LinkedSessionPeersDoc, PlanDoc, SessionsDoc } from "../docs.ts";
+import { AppError, ChooseModelError } from "../kernel/errors.ts";
+import { defang } from "../infra/fence.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";
 import { snippet } from "../conversation/projection.ts";
-import { requestFor, requestPerson } from "../conversation/requests.ts";
-import { afterStops } from "../conversation/resend.ts";
-import { callTimeoutMs, progressOf, recentWork, waitingOn } from "./stall-facts.ts";
-import { type Worktree, worktreeReportFacts } from "../workspace/worktrees.ts";
+import { requestFor } from "../conversation/requests.ts";
+
+import {
+    callKey,
+    type CallOutcome,
+    INVISIBLE,
+    type LinkedSessionsDeps,
+    Made,
+    MAX_TITLE,
+    recordOf,
+    runKey,
+    running,
+    settingsOf,
+    type StartRequest,
+    type StartSettings,
+    type StoppedJob,
+    tooLong,
+} from "./linked-sessions-core.ts";
+import { LinkedSessionsDelivery } from "./linked-sessions-delivery.ts";
+import {
+    archiveLinkedSession,
+    setLinkedReports,
+    stopLinkedSession,
+} from "./linked-sessions-manage.ts";
+import { LinkedSessionsRead } from "./linked-sessions-read.ts";
+
+export { callKey, type LinkedSessionsDeps, recordOf };
 
 const context = BACKGROUND_CONTEXT;
-
-type StartSettings = { cwd: string; model: ModelRef; thinkingLevel: ModelThinkingLevel };
-type StartRequest = {
-    title?: string;
-    message: string;
-    model?: string;
-    thinking?: string;
-    cwd?: string;
-    worktree?: boolean;
-};
-
-/** Stable key identifying one active run, or `null` when idle. */
-function runKey(run: LiveRun | undefined): string | null {
-    if (run === undefined) {
-        return null;
-    }
-
-    if (run.first !== undefined) {
-        return `e:${run.first}`;
-    }
-
-    if (run.inputs[0] !== undefined) {
-        return `s:${run.inputs[0]}`;
-    }
-
-    return `t:${run.taskId}`;
-}
-
-/** A start that a repeat already made: the worktree made for it is discarded (`SessionCommands.inPlace`). */
-class Made extends Error {
-    readonly session: ConversationId;
-
-    constructor(session: ConversationId) {
-        super("A repeat made this linked session already.");
-        this.session = session;
-    }
-}
-const settingsOf = (agent: AgentState) =>
-    JSON.stringify({
-        cwd: agent.cwd,
-        model: agent.model,
-        thinkingLevel: agent.thinkingLevel ?? "off",
-    });
-
-/**
- * How long a call's record is kept, and how many: a call that runs again after a restart (the server down for a while)
- * still finds it. A call older than this is long settled.
- */
-const KEEP_CALLS_MS = 30 * 24 * 60 * 60 * 1000;
-const KEEP_CALLS = 1000;
-/** The longest message a linked session gets, and the longest title. */
-const MAX_MESSAGE = 20_000;
-const MAX_TITLE = 120;
-/** The longest step a session says it is at, and the most minutes left it may give. */
-const MAX_STEP = 80;
-const MAX_ETA_MINUTES = 24 * 60;
-/** How much of a linked session's final answer its report carries: head + tail, with the rest readable via `team read`. */
-const MAX_REPORT = 6_000;
-const REPORT_HEAD = 3_000;
-const REPORT_TAIL = MAX_REPORT - REPORT_HEAD;
-/** Maximum characters returned by one read-only `linkedSessions.read` page. */
-const MAX_READ_SLICE = 12_000;
-const INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
-
-function tooLong(message: string): void {
-    if (message.length > MAX_MESSAGE) {
-        throw new AppError(
-            "too_large",
-            `A message to a linked session is at most ${String(MAX_MESSAGE)} characters.`,
-        );
-    }
-}
-
-type StoppedJob = { id: string; command: string };
-type CallOutcome =
-    | { busy: boolean; stopping?: boolean; withdrawn?: number; jobs?: StoppedJob[] }
-    | { archived: boolean; repeating: number }
-    | { take: boolean }
-    | { sent: { busy: boolean; queued: number } }
-    | { compaction: { status: "started" | "running"; taskId: number } };
-type CallRecord = {
-    conversationId?: number;
-    by?: string;
-    at: number;
-    interruptRun?: string | null;
-    result?: CallOutcome;
-};
-
-/** The record of call `token` in `calls`, made when there is none, the oldest pruned only when full. */
-export function recordOf(
-    calls: { items: Record<string, CallRecord> },
-    token: string,
-    now: number,
-): CallRecord {
-    const known = calls.items[token];
-
-    if (known !== undefined) {
-        return known;
-    }
-
-    const keys = Object.keys(calls.items);
-
-    if (keys.length >= KEEP_CALLS) {
-        for (const key of keys) {
-            if (now - calls.items[key]!.at >= KEEP_CALLS_MS) {
-                delete calls.items[key];
-            }
-        }
-
-        const remaining = Object.keys(calls.items);
-
-        if (remaining.length >= KEEP_CALLS) {
-            remaining.sort((a, b) => calls.items[a]!.at - calls.items[b]!.at);
-
-            for (let i = 0; i <= remaining.length - KEEP_CALLS; i++) {
-                delete calls.items[remaining[i]!];
-            }
-        }
-    }
-
-    calls.items[token] = { at: now };
-
-    return calls.items[token];
-}
-
-const running = (job: BackgroundTask) => job.status === "running" || job.status === "starting";
-
-/** How often owed run-end reports are tried again, besides each change of a spend limit. */
-const OWED_RETRY_MS = 30_000;
-/** How far back the sweep at start looks for run ends that did not reach their lead. */
-const SWEEP_MS = 24 * 60 * 60 * 1000;
-/** How many of a transcript's newest entries the sweep reads for a run's answer and input. */
-const SWEEP_ENTRIES = 512;
-/** How many of a session's newest runs the sweep reports at most. */
-const MAX_SWEPT = 5;
-/** How many failed runs' counts of withdrawn lead messages a session keeps, for their reports (`#unstrand`). */
-const MAX_WITHDRAWN = 20;
-
-/**
- * What a run-end report says, and the entries that name it: `anchor` keys it. For the sweep, `latest` is the newest entry,
- * which keyed it before 0.33.0.
- */
-type RunEnd = {
-    outcome: "done" | "failed" | "aborted";
-    failure?: string;
-    stop?: RunStop;
-    answer?: number;
-    anchor: number;
-    latest?: number;
-};
-
-/** How long a change to a file counts for the same-file note, and how many changes and folders memory keeps. */
-const CHANGED_MS = 60 * 60 * 1000;
-const KEEP_CHANGES = 2000;
-
-/** Each folder's repository, for the same-file note: its main `.git` folder and its top folder, or none. */
-const places = new Map<string, { repo?: string; top: string }>();
-
-/** The main `.git` folder of a repository: `.git` itself, or the one a worktree's `.git` file points into. */
-function repoOf(dotGit: string): string {
-    try {
-        if (statSync(dotGit).isDirectory()) {
-            return dotGit;
-        }
-
-        const target = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, "utf8"))?.[1]?.trim();
-        const dir = target === undefined ? dotGit : resolve(dirname(dotGit), target);
-
-        return basename(dirname(dir)) === "worktrees" ? dirname(dirname(dir)) : dir;
-    } catch {
-        return dotGit;
-    }
-}
-
-/**
- * Where a file is, for the same-file note: its repository and its path from that repository's top, so two worktrees of
- * one repository match; or its own real path when it is in none.
- */
-function placeOf(path: string): string {
-    let file = path;
-
-    // The file itself when it is there (a link counts as its target), else its folder: a file not written yet.
-    try {
-        file = realpathSync.native(path);
-    } catch {
-        try {
-            file = join(realpathSync.native(dirname(path)), basename(path));
-        } catch {
-            // A folder that is not there yet: the path as given.
-        }
-    }
-
-    const folder = dirname(file);
-
-    let place = places.get(folder);
-
-    if (place === undefined) {
-        let at = folder;
-
-        while (!existsSync(join(at, ".git")) && dirname(at) !== at) {
-            at = dirname(at);
-        }
-
-        place = existsSync(join(at, ".git"))
-            ? { repo: repoOf(join(at, ".git")), top: at }
-            : { top: folder };
-
-        if (places.size >= KEEP_CHANGES) {
-            places.clear();
-        }
-
-        places.set(folder, place);
-    }
-
-    return place.repo === undefined ? file : `${place.repo}:${relative(place.top, file)}`;
-}
-
-/** Keep `map` (oldest first) under `KEEP_CHANGES`: what is older than an hour goes first, then the oldest. */
-function trim(map: Map<string, { at: number }>, now: number): void {
-    if (map.size < KEEP_CHANGES) {
-        return;
-    }
-
-    for (const [key, each] of map) {
-        if (now - each.at > CHANGED_MS) {
-            map.delete(key);
-        }
-    }
-
-    for (const key of map.keys()) {
-        if (map.size < KEEP_CHANGES) {
-            break;
-        }
-
-        map.delete(key);
-    }
-}
-
-/** Entries that hold a message to Pi. */
-const INPUTS = new Set(["pi.user", UPLOAD_INPUT]);
-
-/** A run as its transcript shows it: its newest input, and its newest assistant message with how that ended. */
-type RunEntries = { input?: number; answer?: number; stopReason?: string };
-
-/**
- * The newest runs in `id`'s transcript, newest first: at most `max`, none past a reset of the context, and none that took
- * its input before `since`. Each goes from a message to Pi to the newest assistant message after it. An older part that
- * ends in a tool call, or in no answer, or in an answer by the task that then took the next message into the same run (a
- * steer or a follow-up), belongs to the run after it, so it is left out.
- */
-async function recentRuns(
-    tx: Tx,
-    id: ConversationId,
-    since: number,
-    max: number,
-): Promise<RunEntries[]> {
-    const runs: RunEntries[] = [];
-    let answer: { answer: number; stopReason?: string } | undefined;
-    // The task that placed the input after the part read so far: one that wrote the answer before it took that input
-    // into the same run.
-    let placedBy: string | undefined;
-    let cursor: Parameters<Tx["scanEntries"]>[2];
-    let read = 0;
-
-    do {
-        const page = await tx.scanEntries({ conversationId: id, order: "descending" }, 64, cursor);
-
-        for (const entry of page.items) {
-            if (entry.kind === "pi.reset") {
-                return runs;
-            }
-
-            if (INPUTS.has(entry.kind)) {
-                const at = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
-
-                if ((at ?? 0) < since) {
-                    return runs;
-                }
-
-                if (
-                    runs.length === 0 ||
-                    (answer !== undefined && answer.stopReason !== "toolUse")
-                ) {
-                    runs.push({ input: Number(entry.id), ...answer });
-                }
-
-                if (runs.length >= max) {
-                    return runs;
-                }
-
-                answer = undefined;
-                placedBy = entry.byTaskId === undefined ? undefined : String(entry.byTaskId);
-                continue;
-            }
-
-            if (answer === undefined && AssistantEntry.is(entry)) {
-                const stopReason = (entry.model?.[0] as { stopReason?: string } | undefined)
-                    ?.stopReason;
-                const continued =
-                    placedBy !== undefined && String(entry.byTaskId ?? "") === placedBy;
-
-                answer = {
-                    answer: Number(entry.id),
-                    ...(continued
-                        ? { stopReason: "toolUse" }
-                        : stopReason === undefined
-                          ? {}
-                          : { stopReason }),
-                };
-            }
-        }
-
-        read += page.items.length;
-        cursor = page.next;
-    } while (cursor !== undefined && read < SWEEP_ENTRIES);
-
-    return runs;
-}
-
-/**
- * The report of `run`: its outcome when given, else what its answer says (none, a stopped one, or one that called a tool
- * the run never answered: stopped; a failed one with no known line: nothing). Keyed by its answer when done, else its
- * input, else `latest`. The newest run that the sweep reports (`swept`) keeps `latest` for the key before 0.33.0, and
- * gives nothing when the transcript shows no run (a reset after it).
- */
-function endOf(
-    run: RunEntries,
-    outcome: RunEnd["outcome"] | undefined,
-    failure: string | undefined,
-    stop: RunStop | undefined,
-    latest: number,
-    swept: boolean,
-): RunEnd | undefined {
-    const ended =
-        outcome ??
-        (run.answer === undefined || run.stopReason === "aborted" || run.stopReason === "toolUse"
-            ? "aborted"
-            : run.stopReason === "error"
-              ? undefined
-              : "done");
-
-    if (ended === undefined || (swept && run.input === undefined && run.answer === undefined)) {
-        return undefined;
-    }
-
-    return {
-        outcome: ended,
-        ...(failure === undefined ? {} : { failure }),
-        ...(stop === undefined ? {} : { stop }),
-        ...(ended === "done" && run.answer !== undefined ? { answer: run.answer } : {}),
-        anchor: (ended === "done" ? run.answer : run.input) ?? latest,
-        ...(swept ? { latest } : {}),
-    };
-}
-
-/**
- * What a lead hears of a run that was stopped, after "Linked session ADDRESS ": who or what stopped it, and what to do.
- * Each starts with "was stopped", as the app shows such a report.
- */
-function stoppedWords(stop: RunStop | undefined): string {
-    // Outside the fence: a person's name and a note are data, quoted.
-    const who = stop?.who === undefined ? "a person" : quoted(stop.who, 60);
-    const note = stop?.note === undefined ? "" : quoted(stop.note);
-
-    switch (stop?.by) {
-        case "person":
-            return `was stopped by ${who}. Do not send it the work again unless the person asks.`;
-        case "spend":
-            return `was stopped: a spend limit was reached${note === "" ? "" : ` (${note})`}. Tell the person.`;
-        case "interrupt":
-            return `was stopped by an Interrupt from ${who}, and works on the new message now.`;
-        case "access":
-            return `was stopped: ${who} can no longer use it.`;
-        case "deadline":
-            return `was stopped by Pi Pocket: it made no progress${note === "" ? "" : ` for ${note}`}. Send it the work again if it is still needed.`;
-        default:
-            return "was stopped before it answered. Send it the work again if it is still needed.";
-    }
-}
-
-/** Stable across restarts, short enough that Commands.submit preserves the entire request key. */
-export function callKey(source: ConversationId, key: string): string {
-    return createHash("sha256").update(`${source}:${key}`).digest("hex");
-}
-
-export interface LinkedSessionsDeps {
-    readonly harness: Pick<Harness, "snapshot" | "commit" | "observeCommits">;
-    readonly config: Pick<ConfigStore, "subagentModels">;
-    readonly models: ModelRuntime;
-    readonly signInNeeded: (provider: string) => boolean;
-    readonly closing: boolean;
-    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
-    readonly spend: {
-        check(user: User, id: ConversationId): void;
-        heldBack(id: ConversationId, requestedBy?: string): string | undefined;
-        onLimitsChanged(listener: () => void): () => void;
-    };
-    readonly events: Pick<AppEventBus, "on">;
-    readonly hidden: Pick<HiddenValues, "replace">;
-    readonly approvals: { forConversation(id: ConversationId): readonly unknown[] };
-    readonly limits: { waits(): readonly { conversationId: number }[] };
-    readonly providers: { problem(ref: ModelRef, fresh?: boolean): Promise<string | undefined> };
-    readonly schedules: {
-        list(id: ConversationId): Promise<readonly { every?: unknown; paused?: unknown }[]>;
-    };
-    readonly background: {
-        list(id: ConversationId): Promise<readonly BackgroundTask[]>;
-        stop(id: ConversationId, jobId: string, by: "pi" | "person"): Promise<unknown>;
-    };
-    readonly commands: {
-        gate(tx: Tx, id: ConversationId): Promise<void>;
-        inPlace<T>(
-            cwd: string,
-            isolated: boolean,
-            label: string,
-            create: (place: { cwd: string; worktree?: Worktree }) => Promise<T>,
-        ): Promise<T>;
-        abort(
-            id: ConversationId,
-            user: User,
-            options?: { by?: "person" | "deadline" | "lead"; note?: string },
-        ): Promise<{ withdrawn: number }>;
-        submit(
-            id: ConversationId,
-            user: User,
-            request: { text: string; requestId: string; mode?: "steer" | "followUp" },
-            via?: string,
-            admission?: {
-                beforeSubmit(): Promise<{ user: User; context: Context }>;
-                afterSubmit(): void;
-                keep?: true;
-            },
-            checkCurrent?: () => void,
-            checkPolicy?: (tx: Tx) => Promise<void>,
-        ): Promise<unknown>;
-    };
-    now(): number;
-    log(line: string): void;
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
-    cwdOf(id: ConversationId): string;
-    workspaceScheme(cwd: string): string | undefined;
-    resolveCwd(cwd: string, signal?: AbortSignal): Promise<string>;
-    isIsolatedWorkspace(cwd: string): boolean;
-    isIsolatedConversation(id: ConversationId): boolean;
-    sessionMeta(id: ConversationId): SessionMeta | undefined;
-    sessions(): readonly {
-        id: number;
-        title?: string;
-        cwd: string;
-        busy: boolean;
-        archived?: boolean;
-        updatedAt: number;
-        linkedFrom?: { id: number };
-        failure?: string;
-        waiting?: boolean;
-        background?: number;
-    }[];
-    linkedFamilyIds(source: ConversationId, user: User): number[];
-    isBusy(id: ConversationId): boolean;
-    runAt(id: ConversationId): number | undefined;
-    runFailure(id: ConversationId): string | undefined;
-    runStop(id: ConversationId): RunStop | undefined;
-    endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined;
-    inboxCount(id: ConversationId): number;
-    backgroundCount(id: ConversationId): number;
-    waitingForPerson(id: ConversationId): boolean;
-    setStep(id: ConversationId, step: SessionMeta["step"]): void;
-    scheduleRoom(id: ConversationId): void;
-    notice(
-        level: "info" | "warning" | "error",
-        message: string,
-        conversationId?: ConversationId,
-    ): void;
-    stopToolCall(id: ConversationId, callId: string): Promise<boolean>;
-    classifyRunOutcome(
-        id: ConversationId,
-        answerId: number,
-        answer: string,
-    ): Promise<string | undefined>;
-    isClosingError(error: unknown): boolean;
-    agentState(id: ConversationId): Promise<AgentState | undefined>;
-    conversation(id: ConversationId): Promise<Conversation>;
-}
 
 export class LinkedSessions implements LinkedSessionsApi {
     readonly #app: LinkedSessionsDeps;
     /** Run-end reports a lead could not take yet, by worker and report key: tried again (`watch`). */
-    readonly #owed = new Map<string, { id: ConversationId; lead: ConversationId; end: RunEnd }>();
-    #retrying = false;
-    #again = false;
-    /** Who in each team last changed each file with `edit` or `write`, by team and path from the repository's top. */
-    readonly #changes = new Map<string, { id: ConversationId; at: number }>();
-    /** The same-file notes given, one for each file and pair. */
-    readonly #noted = new Map<string, { at: number }>();
+    readonly #delivery: LinkedSessionsDelivery;
+    readonly #read: LinkedSessionsRead;
 
     constructor(app: LinkedSessionsDeps) {
         this.#app = app;
+        this.#delivery = new LinkedSessionsDelivery(
+            app,
+            (source, by) => this.#person(source, by),
+            (id) => this.#jobsLine(id),
+            (source, path) => this.#read.recordChanged(source, path),
+            (
+                source,
+                target,
+                user,
+                message,
+                steer,
+                token,
+                record,
+                actor,
+                approved,
+                ended,
+                outcomeLabel,
+                note,
+                fast,
+            ) =>
+                this.#deliver(
+                    source,
+                    target,
+                    user,
+                    message,
+                    steer,
+                    token,
+                    record,
+                    actor,
+                    approved,
+                    ended,
+                    outcomeLabel,
+                    note,
+                    fast,
+                ),
+        );
+        this.#read = new LinkedSessionsRead(
+            app,
+            (source, by) => this.#person(source, by),
+            (source, targets, actor) => this.#addresses(source, targets, actor),
+            (source, target, actor) => this.#address(source, target, actor),
+            (source, target) => this.#leads(source, target),
+        );
     }
 
     /** A session's current requester, or the requester frozen by a previous execution of this call. */
@@ -783,9 +335,9 @@ export class LinkedSessions implements LinkedSessionsApi {
         return {
             start: (request, key) => this.#start(source, request, key, actor),
             list: async () => {
-                const peers = this.#family(source, actor.current()).filter(
-                    (each) => each.id !== Number(source),
-                );
+                const peers = this.#read
+                    .family(source, actor.current())
+                    .filter((each) => each.id !== Number(source));
                 const addresses = await this.#addresses(
                     source,
                     peers.map((each) => each.id),
@@ -816,622 +368,17 @@ export class LinkedSessions implements LinkedSessionsApi {
      * off (`reports`), gets nothing: read when the run ends, so it holds for every linked session it started.
      */
     watch(): () => void {
-        const app = this.#app;
-        const offEnded = app.events.on("run.ended", (run) => {
-            const id = run.conversationId as unknown as ConversationId;
-            const lead = run.conversationId === run.session ? this.#reportsTo(id) : undefined;
-
-            // The lead's own stop gets no report: its result said it all.
-            if (lead === undefined || run.stop?.by === "lead") {
-                return;
-            }
-
-            // Capture the settled inputs synchronously from `#endedBy` (recorded before `run.ended` emitted) so a fast
-            // following run cannot overwrite them before `#ended` runs.
-            const settled = app.endedBy(id)?.settled;
-
-            return this.#ended(id, lead, run.outcome, run.failure, run.stop, settled)
-                .then(async (found) => {
-                    if (found !== undefined) {
-                        await this.#report(id, lead, found.end, found).catch((error: unknown) =>
-                            this.#refused(id, lead, run.outcome, error, found.end),
-                        );
-                    }
-                })
-                .catch((error: unknown) => this.#refused(id, lead, run.outcome, error));
-        });
-
-        const retry = () => {
-            void this.#retryOwed();
-        };
-
-        const offLimits = app.spend.onLimitsChanged(retry);
-        const timer = setInterval(retry, OWED_RETRY_MS);
-
-        timer.unref();
-
-        return () => {
-            offEnded();
-            offLimits();
-            clearInterval(timer);
-        };
+        return this.#delivery.watch();
     }
 
-    /**
-     * At start, after the harness resumes: send the reports of recent runs of idle linked sessions that their lead does
-     * not have (a crash came between a run's end and its report, or a restart while it was owed).
-     */
     async sweep(): Promise<void> {
-        await this.#sweep();
+        return this.#delivery.sweep();
     }
 
-    /** The lead that takes `id`'s run-end reports now: none when it has no lead, or the lead is gone, archived, or off. */
-    #reportsTo(id: ConversationId): ConversationId | undefined {
-        const lead = this.#app.sessionMeta(id)?.linkedFrom?.id as ConversationId | undefined;
-        const meta = lead === undefined ? undefined : this.#app.sessionMeta(lead);
-
-        // A lead removed from the app (`session-cleanup.ts`) has no entry: it takes no reports, as an archived one.
-        return meta === undefined || meta.archived === true || meta.linkedReports === false
-            ? undefined
-            : lead;
-    }
-
-    /**
-     * What `id`'s run that just ended left for its report: its answer when done, whether `lead` already has it, and the
-     * entry that names the run. The inputs its last commit settled (`settled`) say which they are, so a run that starts
-     * next changes nothing; without them, the transcript says.
-     */
-    async #ended(
-        id: ConversationId,
-        lead: ConversationId,
-        outcome: RunEnd["outcome"],
-        failure: string | undefined,
-        stop: RunStop | undefined,
-        settled: ReadonlySet<number> | undefined,
-    ): Promise<{ end: RunEnd; sent: boolean; answer: AssistantMessage | undefined } | undefined> {
-        const user = this.#person(id);
-
-        return this.#app.harness.commit(async (tx) => {
-            let run: RunEntries | undefined;
-
-            for (const each of [...(settled ?? [])].sort((a, b) => b - a)) {
-                const record = await tx.submission(each as never);
-
-                if (
-                    record?.type === "continue" ||
-                    (record?.type === "input" && record.entry !== undefined)
-                ) {
-                    run = {
-                        ...(record.entry === undefined ? {} : { input: Number(record.entry) }),
-                        ...(record.status === "done" ? { answer: Number(record.answer) } : {}),
-                    };
-                    break;
-                }
-            }
-
-            run ??= (await recentRuns(tx, id, 0, 1))[0] ?? {};
-
-            const latest = await tx.latestEntryId(id);
-
-            if (latest === undefined) {
-                return undefined;
-            }
-
-            const end = endOf(run, outcome, failure, stop, Number(latest), false);
-
-            if (end === undefined) {
-                return undefined;
-            }
-
-            const sent = await this.#sentIn(tx, id, lead, user.id, end);
-            const answer =
-                sent || end.answer === undefined
-                    ? undefined
-                    : ((await tx.entry(end.answer as never))?.model?.[0] as
-                          AssistantMessage | undefined);
-
-            return { end, sent, answer };
-        }, context);
-    }
-
-    /**
-     * For the sweep: the reports of `id`'s newest completed runs of the last day that `lead` does not have yet, oldest
-     * first. While a run is in flight (`live.run`), only earlier completed runs are checked; if the newest run was
-     * stopped by its lead, that run alone is skipped while earlier missed runs still report.
-     */
-    async #swept(
-        id: ConversationId,
-        lead: ConversationId,
-        failure: string | undefined,
-        stop: RunStop | undefined,
-    ): Promise<RunEnd[]> {
-        const app = this.#app;
-        const user = this.#person(id);
-
-        return app.harness.commit(async (tx) => {
-            const latest = await tx.latestEntryId(id);
-
-            if (latest === undefined) {
-                return [];
-            }
-
-            const live = await tx.doc(LiveDoc, id);
-            const suppressed = new Set((await tx.doc(RunFailureDoc, id)).suppressed ?? []);
-            const activeFirst = live.run === undefined ? undefined : Number(live.run.first ?? 0);
-            const runs = await recentRuns(tx, id, app.now() - SWEEP_MS, MAX_SWEPT);
-            const ends = runs.flatMap((run, at) => {
-                // Skip the in-flight run (its own `run.ended` will report it), but still check earlier completed runs.
-                if (live.run !== undefined) {
-                    if (
-                        run.input === undefined ||
-                        (activeFirst !== undefined && run.input >= activeFirst)
-                    ) {
-                        return [];
-                    }
-
-                    const end = endOf(run, undefined, undefined, undefined, Number(latest), false);
-
-                    if (
-                        end === undefined ||
-                        (end.outcome === "aborted" && suppressed.has(end.anchor))
-                    ) {
-                        return [];
-                    }
-
-                    return [end];
-                }
-
-                // Skip only the lead-stopped newest run; earlier runs before it still report if missed.
-                if (at === 0 && stop?.by === "lead") {
-                    return [];
-                }
-
-                const end =
-                    at === 0
-                        ? endOf(
-                              run,
-                              failure !== undefined
-                                  ? "failed"
-                                  : stop !== undefined
-                                    ? "aborted"
-                                    : undefined,
-                              failure,
-                              stop,
-                              Number(latest),
-                              true,
-                          )
-                        : endOf(run, undefined, undefined, undefined, Number(latest), false);
-
-                if (
-                    end === undefined ||
-                    (end.outcome === "aborted" && suppressed.has(end.anchor))
-                ) {
-                    return [];
-                }
-
-                return [end];
-            });
-            const missing: RunEnd[] = [];
-
-            for (const end of ends) {
-                if (await this.#sentIn(tx, id, lead, user.id, end)) {
-                    continue;
-                }
-
-                missing.unshift(end);
-            }
-
-            return missing;
-        }, context);
-    }
-
-    /** Whether `lead` has `id`'s report `end` already in `tx`: under its key, or (`latest`) the key before 0.33.0. */
-    async #sentIn(
-        tx: Tx,
-        id: ConversationId,
-        lead: ConversationId,
-        userId: string,
-        end: RunEnd,
-    ): Promise<boolean> {
-        const keys = [
-            `run-end:${end.outcome}:${String(end.anchor)}`,
-            ...(end.latest === undefined ? [] : [`run-end:${end.outcome}:${String(end.latest)}`]),
-        ];
-
-        for (const key of keys) {
-            if (
-                (await tx.submissionByRequest(lead, requestFor(userId, callKey(id, key)))) !==
-                undefined
-            ) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Withdraw `lead`'s messages that wait in the queue of `id`, idle after a failed run, for the report of that run
-     * (`anchor`). Pi Durable keeps a failed run's queue until the next input, so they would wait there, and come back
-     * with the work the lead sends again. How many in all for this report: the count is kept with the withdrawal, so a
-     * report tried again (after a 409 or a restart) still names the messages an earlier try withdrew.
-     */
-    async #unstrand(id: ConversationId, lead: ConversationId, anchor: number): Promise<number> {
-        return this.#app.harness.commit(async (tx) => {
-            const record = await tx.doc(RunFailureDoc, id);
-            const key = String(anchor);
-            const before = record.withdrawn?.[key] ?? 0;
-            const live = await tx.doc(LiveDoc, id);
-
-            // Only while the failed run is the newest and nothing runs: an input since then took the queue with it.
-            if (live.run !== undefined || live.runFailure === undefined) {
-                return before;
-            }
-
-            const inbox = await tx.doc(InboxDoc, id);
-            const calls = (await tx.doc(LinkedSessionCallsDoc, lead)).items;
-            const taken = new Set<SubmissionId>();
-
-            for (const item of inbox.items) {
-                const requestId =
-                    item.mode === "write" ? undefined : (await tx.submission(item.id))?.requestId;
-                // A message held by a Stop and sent again carries `~<id>` (`commands/queue.ts`).
-                const token = /^p:[^:]+:(.+?)(?:~\d+)*$/.exec(requestId ?? "")?.[1];
-
-                if (token !== undefined && calls[token]?.conversationId === Number(id)) {
-                    taken.add(item.id);
-                }
-            }
-
-            if (taken.size === 0) {
-                return before;
-            }
-
-            inbox.items = inbox.items.filter((item) => !taken.has(item.id));
-
-            for (const item of taken) {
-                tx.settleSubmission(item, { status: "unanswered", reason: "aborted" });
-            }
-
-            const kept = Object.entries(record.withdrawn ?? {}).filter(([at]) => at !== key);
-
-            record.withdrawn = Object.fromEntries([
-                ...kept.slice(-(MAX_WITHDRAWN - 1)),
-                [key, before + taken.size],
-            ]);
-
-            return before + taken.size;
-        }, context);
-    }
-
-    /** The report of `id`'s run to `lead`, keyed by the entry that names the run, so a run reports once. */
-    async #report(
-        id: ConversationId,
-        lead: ConversationId,
-        end: RunEnd,
-        loaded?: { sent: boolean; answer: AssistantMessage | undefined },
-    ): Promise<void> {
-        const app = this.#app;
-        const user = this.#person(id);
-        const token = callKey(id, `run-end:${end.outcome}:${String(end.anchor)}`);
-
-        app.requireSee(user, lead);
-
-        const owed = `${String(id)}:${token}`;
-
-        if (!app.steeringUser(id, user.id) || !app.steeringUser(lead, user.id)) {
-            this.#owed.delete(owed);
-
-            return;
-        }
-
-        const { sent, answer } =
-            loaded ??
-            (await app.harness.commit(async (tx) => {
-                const already = await this.#sentIn(tx, id, lead, user.id, end);
-                const message =
-                    already || end.answer === undefined
-                        ? undefined
-                        : ((await tx.entry(end.answer as never))?.model?.[0] as
-                              AssistantMessage | undefined);
-
-                return { sent: already, answer: message };
-            }, context));
-
-        if (sent) {
-            this.#owed.delete(owed);
-
-            return;
-        }
-
-        // The lead's checks, before the classifier reads the answer: a report that waits costs no call.
-        app.spend.check(user, lead);
-
-        // Only once the lead can take the report: a report that waits leaves the queue as it is.
-        const stranded = end.outcome === "failed" ? await this.#unstrand(id, lead, end.anchor) : 0;
-
-        const text = (answer?.content ?? [])
-            .flatMap((part) => (part.type === "text" ? [part.text] : []))
-            .join("")
-            .trim();
-        const reportRef = end.answer === undefined ? undefined : `r-${String(end.answer)}`;
-        const readHint =
-            reportRef === undefined
-                ? `call team read with from=${String(REPORT_HEAD)}`
-                : `call team read with report="${reportRef}" from=${String(REPORT_HEAD)}`;
-        const body =
-            end.outcome === "done"
-                ? text === ""
-                    ? "(no final answer: open the session for what it did)"
-                    : text.length > MAX_REPORT
-                      ? `${text.slice(0, REPORT_HEAD)}\n… (${String(text.length - MAX_REPORT)} middle characters omitted, offsets ${String(REPORT_HEAD)}..${String(text.length - REPORT_TAIL)} of ${String(text.length)}; ${readHint} for the rest, or open the session)\n${text.slice(text.length - REPORT_TAIL)}`
-                      : text
-                : end.outcome === "failed"
-                  ? (end.failure ?? "its run failed")
-                  : `its run was stopped${await this.#jobsLine(id)}`;
-        const worktree = app.sessionMeta(id)?.worktree;
-        let worktreeNote =
-            worktree === undefined
-                ? undefined
-                : `Its work is on branch ${worktree.branch} in ${worktree.path}.`;
-
-        if (worktree !== undefined && end.outcome === "done") {
-            const facts = await worktreeReportFacts(worktree);
-
-            if (facts !== undefined) {
-                for (const file of facts.files) {
-                    this.#recordChanged(id, join(worktree.path, file));
-                }
-
-                if (facts.mergeNote !== undefined) {
-                    worktreeNote = `${worktreeNote} ${facts.mergeNote}`;
-                }
-            }
-        }
-
-        if (stranded > 0) {
-            const what = stranded === 1 ? "1 message" : `${String(stranded)} messages`;
-            const strandedNote = `It did not take ${what} from you that waited in its queue: ${stranded === 1 ? "it was" : "they were"} withdrawn, so send that work again too.`;
-
-            worktreeNote =
-                worktreeNote === undefined ? strandedNote : `${worktreeNote} ${strandedNote}`;
-        }
-
-        const label =
-            end.outcome === "done" && answer?.stopReason === "stop" && end.answer !== undefined
-                ? await app.classifyRunOutcome(id, end.answer, text)
-                : undefined;
-
-        await this.#deliver(
-            id,
-            lead,
-            user,
-            body,
-            true,
-            token,
-            undefined,
-            undefined,
-            undefined,
-            end.outcome === "aborted" ? { stopped: stoppedWords(end.stop) } : end.outcome,
-            label,
-            worktreeNote,
-            { skipExistingCheck: true },
-        );
-
-        if (this.#owed.delete(owed)) {
-            app.scheduleRoom?.(lead);
-        }
-    }
-
-    /** Why linked-session reports to `lead` are currently held back (spend limit), or undefined if none wait. */
     heldFor(lead: ConversationId): string | undefined {
-        for (const owed of this.#owed.values()) {
-            if (owed.lead === lead) {
-                return this.#app.spend.heldBack(lead);
-            }
-        }
-
-        return undefined;
+        return this.#delivery.heldFor(lead);
     }
 
-    /**
-     * A report the lead did not take. One it may take later (a spend limit, someone else's turn: a 409) is owed and
-     * tried again, with one notice; any other is lost, with a notice.
-     */
-    #refused(
-        id: ConversationId,
-        lead: ConversationId,
-        outcome: string,
-        error: unknown,
-        end?: RunEnd,
-    ): void {
-        if (this.#app.isClosingError?.(error)) {
-            return;
-        }
-
-        const what = outcome === "done" ? "finished" : outcome;
-
-        const retryable = error instanceof AppError && error.code === "conflict";
-
-        if (!retryable || end === undefined) {
-            this.#app.notice(
-                "warning",
-                `A linked session ${what}, but its report was not taken: ${describe(error)}`,
-                lead,
-            );
-
-            return;
-        }
-
-        const key = `${String(id)}:${callKey(id, `run-end:${end.outcome}:${String(end.anchor)}`)}`;
-
-        const had = this.#owed.has(key);
-
-        if (!had) {
-            this.#app.notice(
-                "info",
-                `A linked session ${what}; its report waits until this session can take it: ${describe(error)}`,
-                lead,
-            );
-        }
-
-        this.#owed.set(key, { id, lead, end });
-
-        if (!had) {
-            this.#app.scheduleRoom?.(lead);
-        }
-    }
-
-    /**
-     * Try the owed reports again, one try at a time: a call while one runs makes it go round again. One whose lead no
-     * longer takes reports is dropped.
-     */
-    async #retryOwed(): Promise<void> {
-        if (this.#retrying) {
-            this.#again = true;
-
-            return;
-        }
-
-        this.#retrying = true;
-
-        try {
-            do {
-                this.#again = false;
-
-                for (const [key, { id, lead, end }] of [...this.#owed]) {
-                    if (this.#reportsTo(id) !== lead) {
-                        this.#owed.delete(key);
-                        continue;
-                    }
-
-                    await this.#report(id, lead, end).catch((error: unknown) => {
-                        if (!(error instanceof AppError && error.code === "conflict")) {
-                            this.#owed.delete(key);
-                            this.#refused(id, lead, end.outcome, error);
-                        }
-                    });
-                }
-
-                // In the loop: a limit raised while it wakes the sessions goes round again.
-                await this.#wakeKept();
-            } while (this.#again);
-        } finally {
-            this.#retrying = false;
-        }
-    }
-
-    /**
-     * Start a run in each session whose reports wait in its queue after a stop that kept them (its spend limit's), once
-     * it can take them: idle after a stopped run, its worker there or not. The run takes the reports, as a message would,
-     * so it passes the checks a message passes: after a Stop or an Interrupt under way, each report's person still
-     * steers, drives, and is not past a limit, nor is the session.
-     */
-    async #wakeKept(): Promise<void> {
-        const app = this.#app;
-
-        for (const session of app.sessions()) {
-            const id = session.id as unknown as ConversationId;
-
-            // The in-memory queue count first: most sessions have nothing queued.
-            if (session.archived === true || app.isBusy(id) || app.inboxCount(id) === 0) {
-                continue;
-            }
-
-            await afterStops(async () => {
-                const conversation = await app.conversation(id);
-
-                await app.harness.commit(async (tx) => {
-                    // Read again in the commit that starts the run: archived or removed while the wake waited, it starts none.
-                    const meta = (await tx.doc(SessionsDoc)).items[String(id)];
-
-                    if (meta === undefined || meta.archived === true) {
-                        return;
-                    }
-
-                    const live = await tx.doc(LiveDoc, id);
-                    const items = (await tx.doc(InboxDoc, id)).items.filter(
-                        (item) => item.mode !== "write",
-                    );
-
-                    // A failed run keeps its whole queue for the person's next message: only a stopped run's is woken.
-                    if (
-                        !items.some((item) => item.onAbort === "keep") ||
-                        live.run !== undefined ||
-                        (live.runFailure !== undefined && live.runFailure.reason !== "aborted") ||
-                        app.spend.heldBack(id) !== undefined
-                    ) {
-                        return;
-                    }
-
-                    // The run takes every queued message: each one's person must be able to send it now.
-                    for (const item of items) {
-                        const userId = requestPerson(
-                            (await tx.submission(item.id))?.requestId,
-                        )?.userId;
-                        const user =
-                            userId === undefined ? undefined : app.steeringUser(id, userId);
-
-                        if (user === undefined || app.spend.heldBack(id, user.id) !== undefined) {
-                            return;
-                        }
-
-                        try {
-                        } catch {
-                            return;
-                        }
-                    }
-
-                    await app.commands.gate(tx, id);
-                    await conversation.admit(tx, { type: "continue" });
-                }, context);
-            }, context).catch((error: unknown) => {
-                if (!app.isClosingError?.(error)) {
-                    app.log(
-                        `could not take the reports that wait in ${String(id)}: ${describe(error)}`,
-                    );
-                }
-            });
-        }
-    }
-
-    /**
-     * At start: the linked sessions idle, not archived, and used in the last day each send the reports of their newest
-     * runs that their lead does not have (a crash came between a run's end and its report, or a restart while it was
-     * owed). The keys find those sent.
-     */
-    async #sweep(): Promise<void> {
-        const app = this.#app;
-        const since = app.now() - SWEEP_MS;
-
-        for (const session of app.sessions()) {
-            const id = session.id as unknown as ConversationId;
-            const lead = session.linkedFrom === undefined ? undefined : this.#reportsTo(id);
-
-            if (lead === undefined || session.archived === true || !(session.updatedAt >= since)) {
-                continue;
-            }
-
-            const failure = app.runFailure(id);
-            const stop = failure === undefined ? app.runStop(id) : undefined;
-
-            // Undelivered runs in the bounded sweep window, oldest first, even if a newer run already delivered.
-            const missing = await this.#swept(id, lead, failure, stop).catch(() => []);
-
-            for (const end of missing) {
-                await this.#report(id, lead, end).catch((error: unknown) =>
-                    this.#refused(id, lead, end.outcome, error, end),
-                );
-            }
-        }
-
-        await this.#wakeKept();
-    }
-
-    /**
-     * Call `start` with the lead of a session that starts a run, whoever woke it, when the lead takes its answers and is
-     * not archived (as `watch`): for a stall watch, with a commit to start one. Until the returned function is called.
-     */
     onLedRun(
         start: (
             lead: ConversationId,
@@ -1524,418 +471,35 @@ export class LinkedSessions implements LinkedSessionsApi {
      * got (`progress` changes while it makes any), when its newest message came, and what it waits on. By address only.
      */
     async activity(source: ConversationId): Promise<LinkedActivity[]> {
-        const app = this.#app;
-        const led = this.#family(source, this.#person(source)).filter(
-            (each) =>
-                each.busy === true && this.#leads(source, each.id as unknown as ConversationId),
-        );
-        const addresses = await this.#addresses(
-            source,
-            led.map((each) => each.id),
-        );
-        const found: LinkedActivity[] = [];
-
-        for (const each of led) {
-            const id = each.id as unknown as ConversationId;
-            const live = await app.harness.snapshot(LiveDoc, id, context);
-
-            if (live?.run === undefined) {
-                continue;
-            }
-
-            // Waiting for a person to allow a call, or for a provider's limit to clear, is no stall; it is still at work.
-            if (
-                app.approvals.forConversation(id).length > 0 ||
-                app.limits.waits().some((wait) => wait.conversationId === Number(id))
-            ) {
-                found.push({
-                    address: addresses.get(each.id)!,
-                    progress: "",
-                    waiting: "an approval or a limit",
-                    paused: true,
-                });
-                continue;
-            }
-
-            const on = waitingOn(live);
-            // A value the owner hid never goes to a classifier either.
-            const hide = (text: string) => app.hidden.replace(text, id);
-            const { at, timeoutMs, recent } = await app.harness.commit(async (tx) => {
-                const page = await tx.scanEntries({ conversationId: id, order: "descending" }, 20);
-                const messages = page.items.flatMap((entry) => entry.model ?? []);
-                const times = messages
-                    .map((message) => message.timestamp)
-                    .filter((time) => typeof time === "number" && Number.isFinite(time));
-
-                return {
-                    at: times.length === 0 ? undefined : Math.max(...times),
-                    timeoutMs:
-                        on.callId === undefined ? undefined : callTimeoutMs(messages, on.callId),
-                    recent: recentWork(messages, live, hide),
-                };
-            }, context);
-
-            found.push({
-                address: addresses.get(each.id)!,
-                progress: progressOf(live),
-                recent,
-                ...(at === undefined ? {} : { at }),
-                waiting: on.what,
-                ...(on.callId === undefined
-                    ? { run: Number(live.run.taskId) }
-                    : { callId: on.callId }),
-                ...(timeoutMs === undefined ? {} : { timeoutMs }),
-            });
-        }
-
-        return found;
+        return this.#read.activity(source);
     }
 
-    /**
-     * Stop one stuck call of a session `source` leads, by its address; its run goes on. With no `callId`, stop the run
-     * itself while it is still the task `run` that `activity` saw stuck: its lead hears that it made no progress for
-     * `quiet`. False: no such call or run.
-     */
     async stopCall(
         source: ConversationId,
         request: { to: string; callId?: string; run?: number; quiet?: string },
     ): Promise<boolean> {
-        const peers =
-            (await this.#app.harness.snapshot(LinkedSessionPeersDoc, source, context))?.peers ?? {};
-        const target = Object.hasOwn(peers, request.to) ? peers[request.to] : undefined;
-
-        const by = this.#app.attribution.requesterOf(source);
-
-        if (
-            target === undefined ||
-            !this.#leads(source, target as unknown as ConversationId) ||
-            !this.#app.steeringUser(source, by) ||
-            !this.#app.steeringUser(target as unknown as ConversationId, by)
-        ) {
-            return false;
-        }
-
-        const id = target as unknown as ConversationId;
-
-        if (request.callId !== undefined) {
-            return this.#app.stopToolCall(id, request.callId);
-        }
-
-        const live = await this.#app.harness.snapshot(LiveDoc, id, context);
-
-        if (live?.run === undefined || Number(live.run.taskId) !== request.run) {
-            return false;
-        }
-
-        await this.#app.commands.abort(id, this.#app.steeringUser(id, by)!, {
-            by: "deadline",
-            ...(request.quiet === undefined ? {} : { note: request.quiet }),
-        });
-
-        return true;
+        return this.#read.stopCall(source, request);
     }
 
-    /**
-     * Note that `source` changed the file at `path` with `edit` or `write`. Returns the other member of its team that
-     * changed the same file in the last hour, by `source`'s address for it: once for each file and pair, and only one
-     * that the person Pi works for sees in this family; its title only when all who see `source` see it too. Paths count
-     * from the top folder of their repository, so two worktrees of one repository match. Kept in memory: a restart
-     * forgets older changes.
-     */
     async changed(
         source: ConversationId,
         path: string,
     ): Promise<{ address: string; title?: string; at: number } | undefined> {
-        const app = this.#app;
-        const meta = app.sessionMeta(source);
-        const cwd = app.cwdOf(source);
-
-        if (meta === undefined || app.workspaceScheme(cwd) !== undefined) {
-            return undefined;
-        }
-
-        const key = `${String(meta.linkedFrom?.id ?? source)}:${placeOf(resolve(cwd, path))}`;
-        const now = app.now();
-        const last = this.#changes.get(key);
-
-        // Newest last, so `trim` drops the oldest first.
-        this.#changes.delete(key);
-        this.#changes.set(key, { id: source, at: now });
-        trim(this.#changes, now);
-        trim(this.#noted, now);
-
-        const pair = `${key}:${String(source)}:${String(last?.id)}`;
-
-        if (
-            last === undefined ||
-            last.id === source ||
-            now - last.at > CHANGED_MS ||
-            this.#noted.has(pair)
-        ) {
-            return undefined;
-        }
-
-        const user = this.#person(source);
-
-        if (!this.#inFamily(source, Number(last.id), user)) {
-            return undefined;
-        }
-
-        this.#noted.set(pair, { at: now });
-
-        return {
-            address: await this.#address(source, Number(last.id)),
-            title: app.sessionMeta(last.id)?.title ?? "New session",
-            at: last.at,
-        };
+        return this.#read.changed(source, path);
     }
 
-    /** Record that `source` changed `path` (for committed worktree files, including `bash` edits) without consuming `#noted`. */
-    #recordChanged(source: ConversationId, path: string): void {
-        const app = this.#app;
-        const meta = app.sessionMeta(source);
-        const cwd = app.cwdOf(source);
-
-        if (meta === undefined || app.workspaceScheme(cwd) !== undefined) {
-            return;
-        }
-
-        const key = `${String(meta.linkedFrom?.id ?? source)}:${placeOf(resolve(cwd, path))}`;
-        const now = app.now();
-
-        this.#changes.delete(key);
-        this.#changes.set(key, { id: source, at: now });
-        trim(this.#changes, now);
-    }
-
-    /**
-     * Store the step that `source` says it is at, as one line of `MAX_STEP` characters at most, with `eta`, the minutes
-     * left when it knows them, as a time. Kept in volatile memory on the app (cleared on run end) so `team step`
-     * never bloats or rewrites `SessionsDoc`.
-     */
     async step(source: ConversationId, request: { text: string; eta?: number }): Promise<void> {
-        const app = this.#app;
-        // A session where Pi works for someone who may still steer it, as for every other call here.
-        const given = request as { text?: unknown; eta?: unknown } | undefined;
-        const line = String(given?.text ?? "")
-            .replace(/\s+/g, " ")
-            .replace(INVISIBLE, "")
-            .replace(/ {2,}/g, " ")
-            .trim();
-        // Cut by characters, not UTF-16 units: no half of a pair is stored.
-        const text = Array.from(line).slice(0, MAX_STEP).join("").trim();
-        const eta = given?.eta;
-
-        this.#person(source);
-
-        if (text === "") {
-            throw new AppError("invalid", "A step needs one line of text.");
-        }
-
-        if (
-            eta !== undefined &&
-            (typeof eta !== "number" || !Number.isFinite(eta) || eta < 0 || eta > MAX_ETA_MINUTES)
-        ) {
-            throw new AppError(
-                "invalid",
-                `eta is the minutes left: a number from 0 to ${String(MAX_ETA_MINUTES)}.`,
-            );
-        }
-
-        const meta = app.sessionMeta(source);
-
-        if (meta === undefined || meta.pip !== undefined) {
-            throw new AppError("not_found", "Only a session in the list has a step.");
-        }
-
-        const at = app.now();
-
-        app.setStep(source, {
-            text,
-            at,
-            ...(eta === undefined ? {} : { eta: at + Math.round(eta * 60_000) }),
-        });
+        return this.#read.step(source, request);
     }
 
-    /** What `source` is in a team, for its prompt (`LinkedSessionsApi.role`). */
     role(source: ConversationId): "lead" | "worker" | "isolated" {
-        if (this.#app.isIsolatedConversation(source)) {
-            return "isolated";
-        }
-
-        return this.#app.sessionMeta(source)?.linkedFrom === undefined ? "lead" : "worker";
+        return this.#read.role(source);
     }
 
-    /** Only visible sessions connect a family. Names show only when the source's whole audience sees them. */
     async list(source: ConversationId): Promise<LinkedSession[]> {
-        const peers = this.#family(source, this.#person(source)).filter(
-            (each) => each.id !== Number(source),
-        );
-        const addresses = await this.#addresses(
-            source,
-            peers.map((each) => each.id),
-        );
-
-        return Promise.all(
-            peers.map(async (each) => {
-                const id = each.id as unknown as ConversationId;
-
-                return {
-                    address: addresses.get(each.id)!,
-                    title: each.title,
-                    cwd: each.cwd,
-                    busy: each.busy,
-                    archived: each.archived,
-                    ...(each.failed === undefined ? {} : { failed: each.failed }),
-                    ...(await this.#state(id, each)),
-                };
-            }),
-        );
+        return this.#read.list(source);
     }
 
-    /** What a lead reads of a team member's state beyond busy and failed: why it stopped, what waits, what runs. */
-    async #state(
-        id: ConversationId,
-        each: { busy?: boolean; waiting?: boolean; jobs?: number },
-    ): Promise<Partial<LinkedSession>> {
-        const app = this.#app;
-        const stopped = app.runStop(id);
-        const queued = app.inboxCount(id);
-        const live = each.busy === true ? await app.harness.snapshot(LiveDoc, id, context) : null;
-        const since = each.busy === true ? app.runAt(id) : undefined;
-
-        return {
-            ...(stopped === undefined ? {} : { stopped }),
-            ...(each.waiting === true ? { waiting: true as const } : {}),
-            ...(queued === 0 ? {} : { queued }),
-            ...((each.jobs ?? 0) === 0 ? {} : { jobs: each.jobs }),
-            ...(typeof since === "number" ? { since } : {}),
-            ...(live === null || live === undefined ? {} : { doing: waitingOn(live).what }),
-        };
-    }
-
-    #inFamily(source: ConversationId, target: number, user: User): boolean {
-        if (typeof this.#app.linkedFamilyIds === "function") {
-            return this.#app.linkedFamilyIds(source, user).includes(target);
-        }
-
-        return this.#family(source, user).some((each) => each.id === target);
-    }
-
-    #family(source: ConversationId, user: User) {
-        const app = this.#app;
-
-        if (typeof app.linkedFamilyIds === "function") {
-            return app
-                .linkedFamilyIds(source, user)
-                .map((id) => {
-                    const conversationId = id as unknown as ConversationId;
-                    const meta = app.sessionMeta(conversationId);
-                    const jobs = app.backgroundCount(conversationId);
-
-                    return {
-                        id,
-                        title: meta?.title ?? "New session",
-                        cwd: meta?.cwd,
-                        busy: app.isBusy(conversationId),
-                        archived: meta?.archived === true,
-                        failed: app.runFailure(conversationId),
-                        waiting: app.waitingForPerson(conversationId) ? true : undefined,
-                        jobs: jobs === 0 ? undefined : jobs,
-                        updatedAt: meta?.updatedAt ?? 0,
-                    };
-                })
-                .sort((a, b) => b.updatedAt - a.updatedAt)
-                .map(({ updatedAt: _updatedAt, ...rest }) => rest);
-        }
-
-        const sessions = app.sessions();
-        const found = new Set([Number(source)]);
-        let changed = true;
-
-        while (changed) {
-            changed = false;
-
-            for (const session of sessions) {
-                const origin = session.linkedFrom?.id;
-
-                if (origin !== undefined && (found.has(session.id) || found.has(origin))) {
-                    for (const id of [session.id, origin]) {
-                        if (!found.has(id)) {
-                            found.add(id);
-                            changed = true;
-                        }
-                    }
-                }
-            }
-        }
-
-        return sessions
-            .filter((each) => found.has(each.id))
-            .map((each) => ({
-                id: each.id,
-                title: each.title ?? "New session",
-                cwd: each.cwd,
-                busy: each.busy,
-                archived: each.archived === true,
-                failed: each.failure,
-                waiting: each.waiting,
-                jobs: each.background,
-            }));
-    }
-
-    /**
-     * Synchronously check that `source` is authorized to read `target`'s answer right now:
-     * the live requester still matches `expectedRequesterId` (avoiding fallback to a different
-     * user), can still steer `source` and see both non-PiP sessions in the same linked family,
-     * and every current viewer of `source` can see `target`.
-     */
-    #requireReadAccess(source: ConversationId, target: number, expectedRequesterId: string): User {
-        const app = this.#app;
-        const currentRequesterId = app.attribution.requesterOf(source);
-
-        if (currentRequesterId === undefined || currentRequesterId !== expectedRequesterId) {
-            throw new AppError(
-                "forbidden",
-                "Linked sessions need a session where Pi works for someone.",
-            );
-        }
-
-        const user = this.#person(source, currentRequesterId);
-
-        if (user.id !== expectedRequesterId) {
-            throw new AppError(
-                "forbidden",
-                "Linked sessions need a session where Pi works for someone.",
-            );
-        }
-
-        const id = target as unknown as ConversationId;
-        const targetMeta = app.sessionMeta(id);
-
-        if (
-            targetMeta === undefined ||
-            targetMeta.pip !== undefined ||
-            !app.canSee(user, id) ||
-            !this.#inFamily(source, target, user)
-        ) {
-            throw new AppError(
-                "not_found",
-                "That session is not linked here, or not shared with the person Pi works for.",
-            );
-        }
-
-        return user;
-    }
-
-    /**
-     * Read a bounded slice of a linked peer's finished assistant answer, without waking it.
-     * When `report` is given (`r-<entryId>` from a clipped report notice), reads that exact answer entry
-     * scoped to the target conversation and marks `superseded: true` if a newer finished answer exists.
-     * Requires the requester to see both sessions and every viewer of `source` to see the target,
-     * both before reading and again after the final await before returning any answer text,
-     * so a private peer's text is never copied into a shared transcript.
-     */
     async read(
         source: ConversationId,
         request: { to: string; report?: string; from?: number; limit?: number },
@@ -1948,139 +512,9 @@ export class LinkedSessions implements LinkedSessionsApi {
         more: boolean;
         superseded?: boolean;
     }> {
-        const app = this.#app;
-        const requesterId = app.attribution.requesterOf(source);
-
-        if (requesterId === undefined) {
-            throw new AppError(
-                "forbidden",
-                "Linked sessions need a session where Pi works for someone.",
-            );
-        }
-
-        const initialUser = this.#person(source, requesterId);
-
-        if (initialUser.id !== requesterId) {
-            throw new AppError(
-                "forbidden",
-                "Linked sessions need a session where Pi works for someone.",
-            );
-        }
-
-        const peers =
-            (await app.harness.snapshot(LinkedSessionPeersDoc, source, context))?.peers ?? {};
-        const target = Object.hasOwn(peers, request.to) ? peers[request.to] : undefined;
-
-        if (target === undefined || target === Number(source)) {
-            throw new AppError("not_found", "No linked session has that address here.");
-        }
-
-        this.#requireReadAccess(source, target, requesterId);
-
-        let pinnedEntryId: number | undefined;
-
-        if (request.report !== undefined) {
-            const match = /^r-(\d+)$/.exec(request.report.trim());
-            const entryId = match === null ? Number.NaN : Number(match[1]);
-
-            if (!Number.isSafeInteger(entryId) || entryId <= 0) {
-                throw new AppError("invalid", "Invalid report reference.");
-            }
-
-            pinnedEntryId = entryId;
-        }
-
-        const id = target as unknown as ConversationId;
-        const conversation = await app.conversation(id);
-        const view = await conversation.context(context);
-        let pinnedPage: Awaited<ReturnType<typeof conversation.entries>> | undefined;
-
-        if (pinnedEntryId !== undefined) {
-            this.#requireReadAccess(source, target, requesterId);
-            pinnedPage = await conversation.entries(
-                {
-                    minEntryId: pinnedEntryId as unknown as EntryId,
-                    maxEntryId: pinnedEntryId as unknown as EntryId,
-                },
-                1,
-                undefined,
-                context,
-            );
-        }
-
-        // Re-check requester, family, and every current source viewer synchronously after the final
-        // await so no mid-flight permission or audience change can return target answer text.
-        this.#requireReadAccess(source, target, requesterId);
-
-        let latestAnswer: AssistantMessage | undefined;
-        let latestEntryId: number | undefined;
-
-        for (let i = view.entries.length - 1; i >= 0; i--) {
-            const candidate = view.contributions[i]?.findLast(
-                (message) => message.role === "assistant" && message.stopReason === "stop",
-            ) as AssistantMessage | undefined;
-
-            if (candidate !== undefined) {
-                latestAnswer = candidate;
-                latestEntryId = Number(view.entries[i]!.id);
-                break;
-            }
-        }
-
-        let selected: AssistantMessage | undefined = latestAnswer;
-        let reportRef: string | undefined =
-            latestEntryId === undefined ? undefined : `r-${String(latestEntryId)}`;
-        let superseded = false;
-
-        if (pinnedEntryId !== undefined) {
-            const entry = pinnedPage?.items[0];
-            const pinned =
-                entry !== undefined && Number(entry.conversationId) === Number(id)
-                    ? (entry.model?.findLast(
-                          (message) =>
-                              message.role === "assistant" && message.stopReason === "stop",
-                      ) as AssistantMessage | undefined)
-                    : undefined;
-
-            if (pinned === undefined) {
-                throw new AppError(
-                    "not_found",
-                    "No finished answer matches that report reference in that linked session.",
-                );
-            }
-
-            selected = pinned;
-            reportRef = `r-${String(pinnedEntryId)}`;
-            superseded = latestEntryId !== undefined && latestEntryId !== pinnedEntryId;
-        }
-
-        const full = (selected?.content ?? [])
-            .flatMap((part) => (part.type === "text" ? [part.text] : []))
-            .join("")
-            .trim();
-        const total = full.length;
-        const start =
-            typeof request.from === "number" && Number.isFinite(request.from)
-                ? Math.max(0, Math.min(total, Math.floor(request.from)))
-                : 0;
-        const size =
-            typeof request.limit === "number" && Number.isFinite(request.limit)
-                ? Math.max(1, Math.min(MAX_READ_SLICE, Math.floor(request.limit)))
-                : MAX_READ_SLICE;
-        const end = Math.min(total, start + size);
-
-        return {
-            ...(reportRef === undefined ? {} : { report: reportRef }),
-            text: full.slice(start, end),
-            total,
-            from: start,
-            end,
-            more: end < total,
-            ...(superseded ? { superseded: true } : {}),
-        };
+        return this.#read.read(source, request);
     }
 
-    /** One call makes the session and sends its first message; its record makes a repeat do neither again. */
     async start(
         source: ConversationId,
         request: StartRequest,
@@ -2548,7 +982,12 @@ export class LinkedSessions implements LinkedSessionsApi {
         // With `interrupt: true`, a lead stops the worker's current run and withdraws stale agent-queued messages
         // (without triggering a stop report) before delivering the replacement order.
         if (request.interrupt === true) {
-            this.#requireLead(source, id);
+            if (this.#app.sessionMeta(id)?.linkedFrom?.id !== Number(source)) {
+                throw new AppError(
+                    "forbidden",
+                    "Only the session that started a linked session can stop or archive it.",
+                );
+            }
 
             // Check whether this key's replacement order was already submitted before touching the worker or checking
             // spend/send gates again: a replay after submission must never abort the replacement order.
@@ -2687,236 +1126,48 @@ export class LinkedSessions implements LinkedSessionsApi {
         return this.#app.sessionMeta(target)?.linkedFrom?.id === Number(source);
     }
 
-    /**
-     * Set whether `source`, as a lead, takes the run-end answers of the sessions it started. The switch is on the lead
-     * (`linkedReports` in its meta), so it holds for every one: old, new, archived. The checks of `archive`, on `source`
-     * itself. A repeat with the same `key` changes nothing again, and returns what the first call set.
-     */
+    #manageDeps() {
+        return {
+            app: this.#app,
+            caller: (source: ConversationId, previous?: { by?: string }) =>
+                this.#caller(source, previous),
+            claim: (
+                source: ConversationId,
+                token: string,
+                target: ConversationId,
+                user: User,
+                result: CallOutcome,
+            ) => this.#claim(source, token, target, user, result),
+            maySend: (source: ConversationId, user: User) => this.#maySend(source, user),
+            mayAct: (source: ConversationId, target: ConversationId, user: User) =>
+                this.#mayAct(source, target, user),
+            addressed: (source: ConversationId, to: string, key: string) =>
+                this.#addressed(source, to, key),
+        };
+    }
+
     async reports(
         source: ConversationId,
         request: { take: boolean },
         key: string,
     ): Promise<{ take: boolean }> {
-        const take = (request as { take?: unknown } | undefined)?.take;
-
-        if (typeof take !== "boolean") {
-            throw new TypeError("reports needs `take`: true or false.");
-        }
-
-        const app = this.#app;
-        const token = callKey(source, key);
-        const previous = (await app.harness.snapshot(LinkedSessionCallsDoc, source, context))
-            ?.items[token];
-        const user = this.#caller(source, previous);
-
-        if (previous?.conversationId !== undefined && previous.conversationId !== Number(source)) {
-            throw new AppError("conflict", "This call already refers to another linked session.");
-        }
-
-        if (previous?.result !== undefined && "take" in previous.result) {
-            return { take: previous.result.take };
-        }
-
-        await this.#maySend(source, user);
-
-        // The switch and its receipt are one commit: a crash leaves neither.
-        return app.harness.commit(async (tx) => {
-            const record = recordOf(await tx.doc(LinkedSessionCallsDoc, source), token, app.now());
-
-            if (record.conversationId !== undefined && record.conversationId !== Number(source)) {
-                throw new AppError(
-                    "conflict",
-                    "This call already refers to another linked session.",
-                );
-            }
-
-            if (record.result !== undefined && !("take" in record.result)) {
-                throw new AppError("conflict", "This call already did something else.");
-            }
-
-            if (record.result !== undefined) {
-                return { take: record.result.take };
-            }
-
-            const meta = (await tx.doc(SessionsDoc)).items[String(source)];
-
-            if (meta === undefined) {
-                throw new AppError("not_found", "Not a session");
-            }
-
-            if (take) {
-                delete meta.linkedReports;
-            } else {
-                meta.linkedReports = false;
-            }
-
-            record.conversationId = Number(source);
-            record.by ??= user.id;
-            record.result = { take };
-
-            return { take };
-        }, context);
+        return setLinkedReports(this.#manageDeps(), source, request, key);
     }
 
-    /**
-     * Stop the run of the linked session at address `to`, as the session that started it: no other may. It needs the
-     * person Pi works for to see and steer both, but no turn and no room under a spend limit: stopping is the safe
-     * direction. Messages that agents queued there are withdrawn, and people's own are held, as a person's Stop holds
-     * them. Its background jobs stop too, unless `keepJobs`. Its lead gets no report of this run's end. A repeat with
-     * the same `key` stops nothing again, and returns what the first call did.
-     */
     async stop(
         source: ConversationId,
         request: { to: string; reason?: string; keepJobs?: boolean },
         key: string,
     ): Promise<{ busy: boolean; withdrawn: number; jobs: StoppedJob[] }> {
-        const app = this.#app;
-        const { id, user, token, repeat } = await this.#addressed(source, request.to, key);
-        const done = (result: { busy: boolean; withdrawn?: number; jobs?: StoppedJob[] }) => ({
-            busy: result.busy,
-            withdrawn: result.withdrawn ?? 0,
-            jobs: result.jobs ?? [],
-        });
-
-        this.#requireLead(source, id);
-
-        if (repeat !== undefined && "busy" in repeat && repeat.stopping !== true) {
-            return done(repeat);
-        }
-
-        app.requireSee(user, id);
-
-        if (app.steeringUser(id, user.id) === undefined) {
-            throw new AppError("forbidden", "The person Pi works for cannot steer that session.");
-        }
-
-        // The receipt is stored with the busy state, marked `stopping`, before the run stops, and marked done after.
-        // A repeat that finds it done stops nothing. One that finds `stopping` (a crash came between) stops again,
-        // which is safe, and finishes it. A key for another session is refused here.
-        const claimed = await this.#claim(source, token, id, user, {
-            busy: app.isBusy(id),
-            stopping: true,
-        });
-
-        if (!("busy" in claimed.result)) {
-            throw new AppError("conflict", "This call already did something else.");
-        }
-
-        if (!claimed.fresh && claimed.result.stopping !== true) {
-            return done(claimed.result);
-        }
-
-        const { busy } = claimed.result;
-        const reason = request.reason?.replace(/\s+/g, " ").trim().slice(0, 200);
-        // Stop background jobs BEFORE aborting the run so a job finishing in between cannot re-wake the stopped worker.
-        const jobs: StoppedJob[] = [];
-
-        if (request.keepJobs !== true) {
-            for (const job of (await app.background.list(id)).filter(running)) {
-                await app.background.stop(id, job.id, "pi");
-                jobs.push({ id: job.id, command: snippet(job.command, 120) });
-            }
-        }
-
-        // The stop a person gets, then awaited, so the caller sees the run stopped.
-        const { withdrawn } = await app.commands.abort(id, user, {
-            by: "lead",
-            ...(reason ? { note: reason } : {}),
-        });
-
-        await (await app.conversation(id)).abort(context);
-
-        await app.harness.commit(async (tx) => {
-            recordOf(await tx.doc(LinkedSessionCallsDoc, source), token, app.now()).result = {
-                busy,
-                withdrawn,
-                jobs,
-            };
-        }, context);
-
-        return { busy, withdrawn, jobs };
+        return stopLinkedSession(this.#manageDeps(), source, request, key);
     }
 
-    /** Only the session that started `target` may stop or archive it: not the target itself, nor a sibling. */
-    #requireLead(source: ConversationId, target: ConversationId): void {
-        if (this.#app.sessionMeta(target)?.linkedFrom?.id !== Number(source)) {
-            throw new AppError(
-                "forbidden",
-                "Only the session that started a linked session can stop or archive it.",
-            );
-        }
-    }
-
-    /**
-     * Archive the linked session at address `to`, or bring it back. The same checks as `send`. A repeat with the same
-     * `key` changes nothing again, and returns the state the first call left.
-     */
     async archive(
         source: ConversationId,
         request: { to: string; archived?: boolean },
         key: string,
     ): Promise<{ archived: boolean; repeating: number }> {
-        const app = this.#app;
-        const { id, user, token, repeat } = await this.#addressed(source, request.to, key);
-        const archived = request.archived !== false;
-
-        this.#requireLead(source, id);
-
-        if (repeat !== undefined && "archived" in repeat) {
-            return repeat;
-        }
-
-        await this.#mayAct(source, id, user);
-        const repeating = archived
-            ? (await app.schedules.list(id)).filter(
-                  (item) => item.every !== undefined && item.paused === undefined,
-              ).length
-            : 0;
-
-        // The archive and its receipt are one commit: a crash leaves neither, and a key for another session is refused
-        // before this one changes. The activity line follows, as it does for a person's own archive.
-        const { result } = await app.harness.commit(async (tx) => {
-            const record = recordOf(await tx.doc(LinkedSessionCallsDoc, source), token, app.now());
-
-            if (record.conversationId !== undefined && record.conversationId !== Number(id)) {
-                throw new AppError(
-                    "conflict",
-                    "This call already refers to another linked session.",
-                );
-            }
-
-            if (record.result !== undefined && !("archived" in record.result)) {
-                throw new AppError("conflict", "This call already did something else.");
-            }
-
-            if (record.result !== undefined && "archived" in record.result) {
-                return {
-                    result: {
-                        archived: record.result.archived,
-                        repeating: record.result.repeating,
-                    },
-                    changed: false,
-                };
-            }
-
-            const sessions = await tx.doc(SessionsDoc);
-            const meta = sessions.items[String(id)];
-
-            if (meta === undefined) {
-                throw new AppError("not_found", "Not a session");
-            }
-
-            const before = meta.archived === true;
-
-            meta.archived = archived;
-            record.conversationId = Number(id);
-            record.by ??= user.id;
-            record.result = { archived, repeating };
-
-            return { result: { archived, repeating }, changed: archived !== before };
-        }, context);
-
-        return result;
+        return archiveLinkedSession(this.#manageDeps(), source, request, key);
     }
 
     /** The checks `send` makes before a message goes: the source, then the turn and the spend limit in the target. */
@@ -2942,7 +1193,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             ?.items[token];
         const user = this.#caller(source, previous);
 
-        if (!this.#inFamily(source, target, user)) {
+        if (!this.#read.inFamily(source, target, user)) {
             throw new AppError(
                 "not_found",
                 "That session is not linked here, or not shared with the person Pi works for.",
