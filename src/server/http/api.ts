@@ -30,6 +30,7 @@ import { extensionRoute } from "./extension-routes.ts";
 import { isIconColors, storeIconColors } from "../icon-store.ts";
 import { type ApiRequest, conversationId, type HttpOptions, json, readJson } from "./io.ts";
 import { pushRoutes } from "./push-routes.ts";
+import { ApiRouter } from "./router.ts";
 
 /** This machine's non-internal IPv4 addresses, for invite links other devices on its networks can open. */
 function lanAddresses(): string[] {
@@ -131,50 +132,21 @@ async function windowsDrives(): Promise<string[]> {
     return cachedDrives.roots;
 }
 
+type ApiContext = ApiRequest & { parts: string[] };
+
+const OK = { ok: true };
+
 /** The `/api` routes. Each HTTP handler makes its own, and its event streams live as long as it does. */
 export function createApi(options: HttpOptions, auth: Auth) {
     const { app } = options;
     const { events, poll } = createEventStreams(app);
+    const router = new ApiRouter<ApiContext>();
 
-    const requireUser = (request: IncomingMessage): User => {
-        const user = auth.user(request);
-
-        if (user === undefined) {
-            throw new HttpError(401, "Sign in first");
-        }
-
-        return user;
-    };
-
-    return async (
-        request: IncomingMessage,
-        response: ServerResponse,
-        url: URL,
-        parts: string[],
-    ): Promise<void> => {
-        const method = request.method ?? "GET";
-        const user = requireUser(request);
-
-        if (method !== "GET" && request.headers["x-pocket"] !== "1") {
-            throw new HttpError(403, "Missing X-Pocket header");
-        }
-
-        const [first, second, third, fourth] = parts;
-        const route: ApiRequest = { app, request, response, url, user };
-
-        if (first === "events" && method === "GET") {
-            return events(request, response, url, user);
-        }
-
-        if (first === "poll" && method === "GET") {
-            return poll(request, response, url, user);
-        }
-
-        if (first === "me" && method === "GET") {
-            return json(response, 200, await app.hello(user));
-        }
-
-        if (first === "me" && second === undefined && method === "POST") {
+    router
+        .get("/events", ({ request, response, url, user }) => events(request, response, url, user))
+        .get("/poll", ({ request, response, url, user }) => poll(request, response, url, user))
+        .get("/me", ({ user }) => app.hello(user))
+        .post("/me", async ({ request, user }) => {
             const body = await readJson<{ name?: string }>(request);
             const name = String(body.name ?? "")
                 .replace(/\s+/g, " ")
@@ -187,36 +159,28 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             app.rename(user, name);
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "folder-favorites" && second === undefined && method === "GET") {
-            return json(response, 200, await app.folderFavorites.list(user));
-        }
-
-        if (first === "folder-favorites" && second === undefined && method === "POST") {
+            return OK;
+        })
+        .get("/folder-favorites", ({ user }) => app.folderFavorites.list(user))
+        .post("/folder-favorites", async ({ request, user }) => {
             await app.folderFavorites.set(user, await readJson(request));
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "logout" && method === "POST") {
+            return OK;
+        })
+        .post("/logout", ({ request, response, user }) => {
             auth.endBrowserPush(user, request);
             clearAuthCookie(response);
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "visibility" && method === "POST") {
+            return OK;
+        })
+        .post("/visibility", async ({ request, user }) => {
             const body = await readJson<{ tab?: unknown; visible?: unknown }>(request);
 
             app.setVisible(user, String(body.tab ?? ""), body.visible !== false);
 
-            return json(response, 200, { ok: true });
-        }
-
-        // The sessions a connection shows as peek tiles on screen now: they get `peek` events until it sends another list.
-        if (first === "peeks" && method === "POST") {
+            return OK;
+        })
+        .post("/peeks", async ({ request, user }) => {
             const body = await readJson<{ connection?: unknown; ids?: unknown; seq?: unknown }>(
                 request,
             );
@@ -236,12 +200,9 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 body.seq as number | undefined,
             );
 
-            return json(response, 200, { ok: true });
-        }
-
-        // When this person looked at sessions, for their other tabs and devices (`seen.ts`). A look that is not whole is
-        // left out, and the rest still count.
-        if (first === "seen" && method === "POST") {
+            return OK;
+        })
+        .post("/seen", async ({ request, user }) => {
             const body = await readJson<{ items?: unknown }>(request);
 
             if (!Array.isArray(body.items) || body.items.length > MAX_SEEN_ITEMS) {
@@ -264,11 +225,9 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             app.seen.add(user, looks);
 
-            return json(response, 200, { ok: true });
-        }
-
-        // A tab shows another session, or the list (`c` null), on the connection it has; `have` is what it kept of it.
-        if (first === "switch" && method === "POST") {
+            return OK;
+        })
+        .post("/switch", async ({ request, user }) => {
             const body = await readJson<{
                 connection?: unknown;
                 c?: unknown;
@@ -294,17 +253,28 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 throw new HttpError(409, "This connection is not open");
             }
 
-            return json(response, 200, { ok: true });
-        }
+            return OK;
+        })
+        .get("/subagents", ({ user }) => app.subagents(user))
+        .post("/subagents", async ({ request, user }) => {
+            const body = await readJson<{ connection?: unknown; on?: unknown; seq?: unknown }>(
+                request,
+            );
 
-        // Every subagent in the sessions this person can see, as the subagents board shows them.
-        if (first === "subagents" && method === "GET") {
-            return json(response, 200, app.subagents(user));
-        }
+            if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
+                throw new HttpError(400, "seq must be a whole number");
+            }
 
-        // The PiP panel opened or closed in a tab: while open, it gets PiP's conversation (`pipview` events). Opening it
-        // the first time makes this person's PiP; the answer says which conversation it is.
-        if (first === "pip" && second === undefined && method === "POST") {
+            app.setBoard(
+                user,
+                String(body.connection ?? ""),
+                body.on === true,
+                body.seq as number | undefined,
+            );
+
+            return OK;
+        })
+        .post("/pip", async ({ request, user }) => {
             const body = await readJson<{ connection?: unknown; on?: unknown; seq?: unknown }>(
                 request,
             );
@@ -320,29 +290,15 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 body.seq as number | undefined,
             );
 
-            return json(response, 200, { pip: app.pip.state(user) });
-        }
-
-        // Assistant mode asks PiP: once for each request id, answered with the turn's first snapshot.
-        if (first === "pip" && second === "ask" && third === undefined && method === "POST") {
+            return { pip: app.pip.state(user) };
+        })
+        .post("/pip/ask", async ({ request, user }) => {
             const body = await readJson<{ text?: unknown; requestId?: unknown }>(request);
 
-            return json(
-                response,
-                200,
-                await app.assistantTurns.ask(user, body.text, body.requestId),
-            );
-        }
-
-        // One turn of assistant mode, as a long poll: it answers when the turn differs from `v`, or after a while.
-        if (
-            first === "pip" &&
-            second === "turns" &&
-            third !== undefined &&
-            fourth === undefined &&
-            method === "GET"
-        ) {
-            const turn = /^\d{1,16}$/.test(third) ? Number(third) : NaN;
+            return app.assistantTurns.ask(user, body.text, body.requestId);
+        })
+        .get("/pip/turns/:turn", async ({ response, url, user, params }) => {
+            const turn = /^\d{1,16}$/.test(params.turn!) ? Number(params.turn) : NaN;
             const have = Number(url.searchParams.get("have") ?? 0);
             const gone = new AbortController();
 
@@ -361,114 +317,56 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 gone.signal,
             );
 
-            // The browser went away while it waited: nothing to answer.
-            if (response.destroyed || response.writableEnded) {
-                return;
-            }
+            return response.destroyed || response.writableEnded ? undefined : snapshot;
+        })
+        .get("/hooks", ({ user }) => app.commands.hooks(user))
+        .post("/hooks", async ({ request, user }) =>
+            app.commands.addHook(user, await readJson(request)),
+        )
+        .post("/hooks/:id/rotate", ({ user, params }) => app.hooks.rotate(user, params.id!))
+        .post("/hooks/:id/remove", async ({ user, params }) => {
+            await app.commands.removeHook(user, params.id!);
 
-            return json(response, 200, snapshot);
-        }
+            return OK;
+        })
+        .post("/hooks/:id", async ({ request, user, params }) => {
+            const body = await readJson<{ instructions?: unknown }>(request);
 
-        // Webhooks: the ones this person may manage, with the address to give other services; making and removing one.
-        if (first === "hooks" && second === undefined && method === "GET") {
-            return json(response, 200, await app.commands.hooks(user));
-        }
+            return app.hooks.update(user, params.id!, body.instructions);
+        })
+        .post("/repo-watches/:id/remove", async ({ user, params }) => {
+            await app.repoWatches.remove(user, params.id!);
 
-        if (first === "hooks" && second === undefined && method === "POST") {
-            return json(response, 200, await app.commands.addHook(user, await readJson(request)));
-        }
-
-        // A repository watch removed, by its person or the owner.
-        if (
-            first === "repo-watches" &&
-            second !== undefined &&
-            third === "remove" &&
-            method === "POST"
-        ) {
-            await app.repoWatches.remove(user, second);
-
-            return json(response, 200, { ok: true });
-        }
-
-        // A repository watch let hear from anyone, or only from the repository's people: by its person or the owner,
-        // never by PiP.
-        if (
-            first === "repo-watches" &&
-            second !== undefined &&
-            third === "anyone" &&
-            method === "POST"
-        ) {
+            return OK;
+        })
+        .post("/repo-watches/:id/anyone", async ({ request, user, params }) => {
             const body = await readJson<{ anyone?: unknown }>(request);
 
             if (typeof body.anyone !== "boolean") {
                 throw new HttpError(400, "anyone must be true or false");
             }
 
-            await app.repoWatches.setAnyone(user, second, body.anyone);
+            await app.repoWatches.setAnyone(user, params.id!, body.anyone);
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "hooks" && second !== undefined && third === undefined && method === "POST") {
-            const body = await readJson<{ instructions?: unknown }>(request);
-
-            return json(response, 200, await app.hooks.update(user, second, body.instructions));
-        }
-
-        // A new secret, for a hook whose address or secret got out.
-        if (first === "hooks" && second !== undefined && third === "rotate" && method === "POST") {
-            return json(response, 200, await app.hooks.rotate(user, second));
-        }
-
-        if (
-            first === "hooks" &&
-            second !== undefined &&
-            parts[2] === "remove" &&
-            method === "POST"
-        ) {
-            await app.commands.removeHook(user, second);
-
-            return json(response, 200, { ok: true });
-        }
-
-        // The subagents board opened or closed in a tab: while open, it gets every subagent (`subagents` events).
-        if (first === "subagents" && method === "POST") {
-            const body = await readJson<{ connection?: unknown; on?: unknown; seq?: unknown }>(
-                request,
-            );
-
-            if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
-                throw new HttpError(400, "seq must be a whole number");
-            }
-
-            app.setBoard(
-                user,
-                String(body.connection ?? ""),
-                body.on === true,
-                body.seq as number | undefined,
-            );
-
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "push") {
-            return pushRoutes(route, second);
-        }
-
-        // The Omarchy desktop's theme, for the app's "Follow desktop" look: colors say nothing about the sessions here, so
-        // everyone signed in gets them. The wallpaper may be a personal photo: only the owner gets that.
-        if (first === "theme" && second === undefined && method === "GET") {
+            return OK;
+        })
+        .all("/push", (ctx) => pushRoutes(ctx, undefined))
+        .all("/push/:action", (ctx) => pushRoutes(ctx, ctx.params.action))
+        .get("/theme", async () => {
             const theme = await desktopTheme();
 
-            return json(response, 200, {
-                theme: theme === null ? null : { ...theme, wallpaper: theme.wallpaper },
-            });
-        }
+            return { theme: theme === null ? null : { ...theme, wallpaper: theme.wallpaper } };
+        })
+        .get("/theme/wallpaper", async ({ request, response }) => {
+            const file = await wallpaperFile();
 
-        // Theme folders (`themes.ts`): everyone signed in lists them, as everyone chooses one for their own browsers;
-        // only the owner adds, edits, and removes them.
-        // The app icon's colors, which the owner's browser reports for the requests that carry no cookie (`icon-store.ts`).
-        if (first === "app-icon" && second === undefined && method === "PUT") {
+            if (file === undefined) {
+                throw new HttpError(404, "No wallpaper");
+            }
+
+            return serveImage(request, response, file);
+        })
+        .put("/app-icon", async ({ request }) => {
             const { colors } = await readJson<{ colors?: unknown }>(request);
 
             if (!isIconColors(colors)) {
@@ -477,23 +375,18 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             storeIconColors(app.dataDir, colors);
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "themes" && second === undefined && method === "GET") {
-            return json(response, 200, { themes: app.themes.list(true) });
-        }
-
-        if (first === "themes" && second === "default" && method === "PUT") {
+            return OK;
+        })
+        .get("/themes", () => ({ themes: app.themes.list(true) }))
+        .put("/themes/default", async ({ request, user }) => {
             await app.setThemeDefault(
                 user,
                 (await readJson<{ default?: unknown }>(request)).default,
             );
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "themes" && second === "duplicate" && method === "POST") {
+            return OK;
+        })
+        .post("/themes/duplicate", async ({ request }) => {
             const body = await readJson<{ from?: unknown; name?: unknown; colors?: unknown }>(
                 request,
             );
@@ -502,161 +395,118 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 throw new HttpError(400, "Say which theme or colors to copy");
             }
 
-            return json(response, 200, {
-                id: await app.themes.duplicate(body.from, body.name, body.colors === true),
-            });
-        }
-
-        if (first === "themes" && second !== undefined && third === "fonts" && method === "PUT") {
+            return { id: await app.themes.duplicate(body.from, body.name, body.colors === true) };
+        })
+        .put("/themes/:id/fonts", async ({ request, params }) => {
             app.themes.setFonts(
-                second,
+                params.id!,
                 await readJson<{ sans?: unknown; mono?: unknown; ligatures?: unknown }>(request),
             );
 
-            return json(response, 200, { ok: true });
-        }
+            return OK;
+        })
+        .get("/themes/:id/edit", ({ params }) => app.themes.edit(params.id!))
+        .delete("/themes/:id", ({ params }) => {
+            app.themes.remove(params.id!);
 
-        if (first === "themes" && second !== undefined && third === "edit" && method === "GET") {
-            return json(response, 200, app.themes.edit(second));
-        }
-
-        if (
-            first === "themes" &&
-            second !== undefined &&
-            third === undefined &&
-            method === "DELETE"
-        ) {
-            app.themes.remove(second);
-
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "theme" && second === "wallpaper" && method === "GET") {
-            const file = await wallpaperFile();
-
-            if (file === undefined) {
-                throw new HttpError(404, "No wallpaper");
-            }
-
-            return serveImage(request, response, file);
-        }
-
-        if (first === "running" && second === "board" && method === "GET") {
-            return json(response, 200, await runningBoard(app, user));
-        }
-
-        if (first === "running" && method === "GET") {
-            return json(response, 200, await runningNow(app, user));
-        }
-
-        // Usage left of each provider: for whoever may open the Providers sheet, the owner.
-        if (first === "usage" && second === undefined && method === "GET") {
-            return json(response, 200, app.usageSnapshot());
-        }
-
-        if (first === "usage" && second === "refresh" && method === "POST") {
+            return OK;
+        })
+        .get("/running/board", ({ user }) => runningBoard(app, user))
+        .get("/running", ({ user }) => runningNow(app, user))
+        .get("/usage", () => app.usageSnapshot())
+        .post("/usage/refresh", async ({ request }) => {
             const body = await readJson<{ provider?: unknown }>(request);
             const provider =
                 typeof body.provider === "string" && body.provider.trim() !== ""
                     ? body.provider.trim()
                     : undefined;
 
-            return json(response, 200, await app.refreshUsage(provider));
-        }
-
-        if (first === "spend" && method === "GET") {
-            return json(response, 200, app.spend.summary());
-        }
-
-        if (first === "spend" && method === "POST") {
+            return app.refreshUsage(provider);
+        })
+        .get("/spend", () => app.spend.summary())
+        .post("/spend", async ({ request, user }) => {
             const body = await readJson<{ session?: unknown; budget?: unknown }>(request);
 
-            if (body.session !== undefined) {
-                await app.spend.setSessionBudget(
-                    user,
-                    conversationId(String(body.session)),
-                    body.budget,
-                );
-            } else {
+            if (body.session === undefined) {
                 throw new HttpError(400, "Say which session");
             }
 
-            return json(response, 200, app.spend.summary());
-        }
-
-        if (first === "sessions" && second === undefined && method === "GET") {
-            return json(response, 200, app.sessions());
-        }
-
-        if (first === "artifacts" && second === undefined && method === "GET") {
-            return json(response, 200, await app.artifactOverview(user));
-        }
-
-        // Pi's sessions from the terminal, which the owner can continue here.
-        if (first === "pi-sessions" && second === undefined && method === "GET") {
-            return json(
-                response,
-                200,
-                await app.piSessions.list(user, url.searchParams.get("q") ?? ""),
+            await app.spend.setSessionBudget(
+                user,
+                conversationId(String(body.session)),
+                body.budget,
             );
-        }
 
-        if (first === "pi-sessions" && second === "preview" && method === "GET") {
-            return json(
-                response,
-                200,
-                await app.piSessions.preview(user, url.searchParams.get("path") ?? ""),
+            return app.spend.summary();
+        })
+        .get("/sessions", () => app.sessions())
+        .post("/sessions", async ({ request, user }) =>
+            app.commands.createSession(
+                user,
+                await readJson<{ cwd?: string; title?: string; worktree?: unknown }>(request),
+            ),
+        )
+        .post("/sessions/:id", async ({ request, user, params }) => {
+            const { repeating } = await app.commands.updateSession(
+                conversationId(params.id!),
+                user,
+                await readJson<{ title?: string; archived?: boolean }>(request),
             );
-        }
 
-        if (first === "pi-sessions" && second === "continue" && method === "POST") {
+            return { ok: true, repeating };
+        })
+        .get("/artifacts", ({ user }) => app.artifactOverview(user))
+        .get("/pi-sessions", ({ url, user }) =>
+            app.piSessions.list(user, url.searchParams.get("q") ?? ""),
+        )
+        .get("/pi-sessions/preview", ({ url, user }) =>
+            app.piSessions.preview(user, url.searchParams.get("path") ?? ""),
+        )
+        .post("/pi-sessions/continue", async ({ request, user }) => {
             const body = await readJson<{ path?: unknown }>(request);
 
             if (typeof body.path !== "string") {
                 throw new HttpError(400, "path is required");
             }
 
-            return json(response, 200, await app.commands.continuePiSession(user, body.path));
-        }
+            return app.commands.continuePiSession(user, body.path);
+        })
+        .all("/c/:id/browser", (ctx) => {
+            const id = conversationId(ctx.params.id!);
 
-        if (first === "sessions" && second === undefined && method === "POST") {
-            const body = await readJson<{ cwd?: string; title?: string; worktree?: unknown }>(
-                request,
+            app.requireSee(ctx.user, id);
+
+            return browserRoutes(
+                ctx,
+                id,
+                undefined,
+                "port" in options.listen ? options.listen.port : undefined,
             );
+        })
+        .all("/c/:id/browser/:action", (ctx) => {
+            const id = conversationId(ctx.params.id!);
 
-            return json(response, 200, await app.commands.createSession(user, body));
-        }
+            app.requireSee(ctx.user, id);
 
-        if (first === "sessions" && second !== undefined && method === "POST") {
-            const body = await readJson<{ title?: string; archived?: boolean }>(request);
-
-            const { repeating } = await app.commands.updateSession(
-                conversationId(second),
-                user,
-                body,
+            return browserRoutes(
+                ctx,
+                id,
+                ctx.params.action,
+                "port" in options.listen ? options.listen.port : undefined,
             );
+        })
+        .all("/c/:id/*", (ctx) => {
+            const id = conversationId(ctx.params.id!);
 
-            return json(response, 200, { ok: true, repeating });
-        }
+            app.requireSee(ctx.user, id);
 
-        if (first === "c" && second !== undefined) {
-            const id = conversationId(second);
-
-            app.requireSee(user, id);
-
-            if (third === "browser") {
-                return browserRoutes(
-                    route,
-                    id,
-                    fourth,
-                    "port" in options.listen ? options.listen.port : undefined,
-                );
+            return conversationRoutes(ctx, id, ctx.parts);
+        })
+        .post("/approvals/*", async ({ request, user, parts }) => {
+            if (parts[1] === undefined) {
+                throw new HttpError(404, "Unknown API route");
             }
 
-            return conversationRoutes(route, id, parts);
-        }
-
-        if (first === "approvals" && second !== undefined && method === "POST") {
             const body = await readJson<{
                 allow?: boolean;
                 values?: unknown;
@@ -671,8 +521,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 throw new HttpError(409, "Reload Pi Pocket to answer this approval.");
             }
 
-            // An id may hold a slash, which the path decoded into a part of its own: a codemode script's calls are
-            // named `<call>/<n>`. `values` answer an ask's fields (`host.ask`), and go to the asker alone.
             if (
                 !(await app.answerApproval(
                     parts.slice(1).join("/"),
@@ -684,10 +532,9 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 throw new HttpError(404, "That approval is no longer pending");
             }
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "fs" && method === "GET") {
+            return OK;
+        })
+        .get("/fs", async ({ url }) => {
             const requested = url.searchParams.get("path") || "~";
             const path = app.workspace.checkDirectory(requested);
             const showHidden = url.searchParams.get("hidden") === "1";
@@ -727,35 +574,30 @@ export function createApi(options: HttpOptions, auth: Auth) {
             }
 
             dirs.sort((a, b) => a.name.localeCompare(b.name));
-            // A workspace URI is not a folder the picker can open: its provider's module starts sessions there.
             const local = app
                 .sessions()
                 .map((session) => session.cwd)
                 .filter((cwd) => app.workspaceScheme(cwd) === undefined);
-            const recent = [...new Set(local)].slice(0, 8);
 
-            return json(response, 200, {
+            return {
                 path,
                 parent: dirname(path) === path ? null : dirname(path),
                 home: homedir(),
                 dirs: dirs.slice(0, 1000),
-                recent,
+                recent: [...new Set(local)].slice(0, 8),
                 drives: await windowsDrives(),
-            });
-        }
-
-        // A new folder, from the folder picker: it opens in the picker, ready to use.
-        if (first === "fs" && second === undefined && method === "POST") {
+            };
+        })
+        .post("/fs", async ({ request, user }) => {
             const body = await readJson<{ path?: unknown }>(request);
 
             if (typeof body.path !== "string") {
                 throw new HttpError(400, "Name the folder to make.");
             }
 
-            return json(response, 200, { path: app.workspace.makeFolder(user, body.path) });
-        }
-
-        if (first === "settings" && method === "POST") {
+            return { path: app.workspace.makeFolder(user, body.path) };
+        })
+        .post("/settings", async ({ request, user }) => {
             const body = await readJson<{
                 defaultModel?: unknown;
                 pipCompactAt?: unknown;
@@ -777,12 +619,10 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 throw new HttpError(400, "Change one setting at a time.");
             }
 
-            // The models subagents may run on: the owner's (checked in `app.ts`).
             if (body.subagentModels !== undefined) {
                 await app.setSubagentModels(user, body.subagentModels);
             }
 
-            // The classifier model modules share: the owner's (checked in `app.ts`). Null: none.
             if (body.classifierModel !== undefined) {
                 await app.setClassifierModel(user, body.classifierModel);
             }
@@ -791,211 +631,124 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 await app.setPipCompactAt(user, body.pipCompactAt);
             }
 
-            // How long a run waits for a provider's limit to clear: the owner's (checked in `app.ts`).
             if (body.limitWaitHours !== undefined) {
                 await app.setLimitWaitHours(user, body.limitWaitHours);
             }
 
-            // Null clears it: new sessions start with the last model picked again.
             if (body.defaultModel !== undefined) {
                 await app.setDefaultModel(user, body.defaultModel);
             }
 
-            return json(response, 200, { ok: true });
-        }
-
-        // The classifier models the owner may choose, from providers they signed in to (plus installed Pulse Nano).
-        if (first === "classifier-models" && second === undefined && method === "GET") {
-            return json(response, 200, app.classifierModels(user));
-        }
-
-        // Optional local Pulse Nano classifier bundle status, on-demand download, and removal (owner-only).
-        if (first === "classifier" && second === "local") {
-            if (third === undefined && method === "GET") {
-                return json(response, 200, app.localClassifierStatus(user));
-            }
-
-            if (third === "setup" && parts[3] === undefined && method === "POST") {
-                return json(response, 200, await app.setupLocalClassifier(user));
-            }
-
-            if (third === undefined && method === "DELETE") {
-                return json(response, 200, await app.removeLocalClassifier(user));
-            }
-        }
-
-        // One model allowed for subagents, or no longer: the rest stay as they are. The owner's (checked in `app.ts`).
-        if (first === "subagent-models" && second === undefined && method === "POST") {
+            return OK;
+        })
+        .get("/classifier-models", ({ user }) => app.classifierModels(user))
+        .get("/classifier/local", ({ user }) => app.localClassifierStatus(user))
+        .post("/classifier/local/setup", ({ user }) => app.setupLocalClassifier(user))
+        .delete("/classifier/local", ({ user }) => app.removeLocalClassifier(user))
+        .post("/subagent-models", async ({ request, user }) => {
             const body = await readJson<{ model?: unknown; allowed?: unknown }>(request);
 
-            return json(response, 200, {
+            return {
                 subagentModels: await app.allowSubagentModel(user, body.model, body.allowed),
-            });
-        }
-
-        // Optional per-model auto-compaction context token threshold for ordinary sessions (owner-only).
-        if (first === "model-auto-compact" && second === undefined && method === "POST") {
+            };
+        })
+        .post("/model-auto-compact", async ({ request, user }) => {
             const body = await readJson<{ model?: unknown; tokens?: unknown }>(request);
 
-            return json(response, 200, {
+            return {
                 modelAutoCompactAt: await app.setModelAutoCompactAt(user, body.model, body.tokens),
-            });
-        }
+            };
+        })
+        .all("/x/*", (ctx) => {
+            if (ctx.parts[1] === undefined) {
+                throw new HttpError(404, "Unknown API route");
+            }
 
-        // Routes extension modules add, each checking who may use it (`extension-routes.ts`).
-        if (first === "x" && second !== undefined) {
-            return extensionRoute(route, parts.slice(1));
-        }
-
-        // Fetch the LANCET model Lancet Guard needs. Answers at once; the download goes on and shows in the guard's status.
-        if (first === "guard" && second === "model" && third === undefined && method === "POST") {
+            return extensionRoute(ctx, ctx.parts.slice(1));
+        })
+        .post("/guard/model", async ({ user }) => {
             await app.setupGuardModel(user);
 
-            return json(response, 200, await app.extensions(user));
-        }
+            return app.extensions(user);
+        })
+        .get("/extension-settings/:name", ({ user, params }) =>
+            app.extensionSettings(user, params.name!),
+        )
+        .put("/extension-settings/:name", async ({ request, user, params }) =>
+            app.setExtensionSettings(user, params.name!, await readJson(request)),
+        )
+        .get("/extensions", ({ user }) => app.extensions(user))
+        .post("/extensions/:name/reload", async ({ user, params }) => {
+            await app.reloadExtension(params.name!);
 
-        // A module's settings (`web.settings`): the owner sets them; whoever its browser module is for reads them.
-        if (first === "extension-settings" && second !== undefined && third === undefined) {
-            if (method === "GET") {
-                return json(response, 200, app.extensionSettings(user, second));
-            }
-
-            if (method === "PUT") {
-                return json(
-                    response,
-                    200,
-                    app.setExtensionSettings(user, second, await readJson(request)),
-                );
-            }
-        }
-
-        if (first === "extensions" && second === undefined && method === "GET") {
-            return json(response, 200, await app.extensions(user));
-        }
-
-        if (
-            first === "extensions" &&
-            second !== undefined &&
-            third === undefined &&
-            method === "POST"
-        ) {
+            return app.extensions(user);
+        })
+        .post("/extensions/:name", async ({ request, user, params }) => {
             const body = await readJson<{ enabled?: unknown }>(request);
 
             if (typeof body.enabled !== "boolean") {
                 throw new HttpError(400, "enabled must be true or false");
             }
 
-            await app.setExtensionEnabled(user, second, body.enabled);
+            await app.setExtensionEnabled(user, params.name!, body.enabled);
 
-            return json(response, 200, await app.extensions(user));
-        }
+            return app.extensions(user);
+        })
+        .post("/models/refresh", () => app.providers.modelRefresh.refresh())
+        .get("/custom-providers", () => app.customProviders.list())
+        .post("/custom-providers/discover", async ({ request }) => ({
+            models: await app.customProviders.discover(await readJson(request)),
+        }))
+        .post("/custom-providers", async ({ request }) =>
+            app.customProviders.create(await readJson(request)),
+        )
+        .put("/custom-providers/:id", async ({ request, params }) =>
+            app.customProviders.update(params.id!, await readJson(request)),
+        )
+        .delete("/custom-providers/:id", async ({ params }) => {
+            await app.customProviders.remove(params.id!);
 
-        if (
-            first === "extensions" &&
-            second !== undefined &&
-            third === "reload" &&
-            method === "POST"
-        ) {
-            await app.reloadExtension(second);
-
-            return json(response, 200, await app.extensions(user));
-        }
-
-        if (
-            first === "models" &&
-            second === "refresh" &&
-            third === undefined &&
-            method === "POST"
-        ) {
-            return json(response, 200, await app.providers.modelRefresh.refresh());
-        }
-
-        // OpenAI-compatible endpoints, in Pi's models.json: the owner's alone, as they hold keys and decide models.
-        if (first === "custom-providers") {
-            const providers = app.customProviders;
-
-            if (second === undefined && method === "GET") {
-                return json(response, 200, providers.list());
-            }
-
-            if (second === undefined && method === "POST") {
-                return json(response, 200, await providers.create(await readJson(request)));
-            }
-
-            if (second === "discover" && third === undefined && method === "POST") {
-                return json(response, 200, {
-                    models: await providers.discover(await readJson(request)),
-                });
-            }
-
-            if (second !== undefined && third === undefined && method === "PUT") {
-                return json(response, 200, await providers.update(second, await readJson(request)));
-            }
-
-            if (second !== undefined && third === undefined && method === "DELETE") {
-                await providers.remove(second);
-
-                return json(response, 200, { ok: true });
-            }
-        }
-
-        // For the owner, each subscription's sign-in is asked afresh first (three seconds at most; a mark found later
-        // comes with the models): one that can no longer be renewed shows as needing sign-in. Others see what was last
-        // found, so nobody else makes the server ask providers.
-        if (first === "providers" && second === undefined && method === "GET") {
+            return OK;
+        })
+        .get("/providers", async () => {
             await app.providers.checkAll(3_000);
 
-            return json(response, 200, app.providers.list(true));
-        }
-
-        if (
-            first === "providers" &&
-            second !== undefined &&
-            third === "login" &&
-            method === "POST"
-        ) {
+            return app.providers.list(true);
+        })
+        .post("/providers/:id/login", async ({ request, user, params }) => {
             const body = await readJson<{ type?: string }>(request);
 
-            return json(response, 200, {
+            return {
                 flowId: app.providers.startLogin(
                     user,
-                    second,
+                    params.id!,
                     body.type === "oauth" ? "oauth" : "api_key",
                 ),
-            });
-        }
+            };
+        })
+        .post("/providers/:id/logout", async ({ params }) => {
+            await app.providers.logout(params.id!);
 
-        if (
-            first === "providers" &&
-            second !== undefined &&
-            third === "logout" &&
-            method === "POST"
-        ) {
-            await app.providers.logout(second);
+            return OK;
+        })
+        .post("/auth/:flow/cancel", ({ user, params }) => {
+            app.providers.cancelLogin(user, params.flow!);
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "auth" && second !== undefined && third === "cancel" && method === "POST") {
-            app.providers.cancelLogin(user, second);
-
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "auth" && second !== undefined && third !== undefined && method === "POST") {
+            return OK;
+        })
+        .post("/auth/:flow/:prompt", async ({ request, user, params }) => {
             const body = await readJson<{ value?: string; cancel?: boolean }>(request);
 
             app.providers.answerLogin(
                 user,
-                second,
-                third,
+                params.flow!,
+                params.prompt!,
                 body.cancel === true ? undefined : String(body.value ?? ""),
             );
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "invite" && second === "cancel" && method === "POST") {
+            return OK;
+        })
+        .post("/invite/cancel", async ({ request }) => {
             const body = (await readJson(request)) as { code?: unknown };
 
             if (typeof body.code !== "string") {
@@ -1004,26 +757,22 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             auth.cancelInvite(body.code);
 
-            return json(response, 200, { ok: true });
-        }
-
-        if (first === "invite" && second === undefined && method === "POST") {
+            return OK;
+        })
+        .post("/invite", async ({ request }) => {
             const invite = auth.createInvite();
             const here = origin(request);
             const loopback = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(
                 here,
             );
             const { listen } = options;
-            // A Unix socket has no address of its own: the reverse proxy's address (here) is the way in.
             const lan =
                 "port" in listen && loopback && (listen.host === "0.0.0.0" || listen.host === "::")
                     ? lanAddresses().map((address) => `http://${address}:${listen.port}`)
                     : [];
-            // A tunnel the launcher started is the way in for other devices.
             const tunnel = loopback ? app.access?.url : undefined;
             const base = tunnel ?? lan[0] ?? here;
             const link = `${base}/join/${invite.code}`;
-            // An invite whose QR code could not be made is never shown: it ends rather than stay live, unseen.
             const svg = await QRCode.toString(link, {
                 type: "svg",
                 margin: 1,
@@ -1034,28 +783,22 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 throw error;
             });
 
-            return json(response, 200, {
+            return {
                 ...invite,
                 url: link,
                 svg,
                 alternatives: (tunnel === undefined ? lan.slice(1) : lan).map(
                     (address) => `${address}/join/${invite.code}`,
                 ),
-                // Only this device can open a loopback link.
                 local: loopback && lan.length === 0 && tunnel === undefined,
                 ...(app.access === undefined ? {} : { access: app.access }),
-            });
-        }
-
-        // A one-time sign-in link for a window of the desktop app, which asks with the owner's token.
-        if (first === "sign-in-link" && second === undefined && method === "POST") {
-            return json(response, 200, {
-                path: `/login?once=${auth.createSignInLink()}`,
-                expiresInMs: SIGN_IN_LINK_MS,
-            });
-        }
-
-        if (first === "restart" && method === "POST") {
+            };
+        })
+        .post("/sign-in-link", () => ({
+            path: `/login?once=${auth.createSignInLink()}`,
+            expiresInMs: SIGN_IN_LINK_MS,
+        }))
+        .post("/restart", ({ response }) => {
             if (!app.supervised) {
                 throw new HttpError(
                     409,
@@ -1063,12 +806,35 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 );
             }
 
-            json(response, 200, { ok: true });
+            json(response, 200, OK);
             setTimeout(() => options.restart(), 100);
+        });
 
-            return;
+    const requireUser = (request: IncomingMessage): User => {
+        const user = auth.user(request);
+
+        if (user === undefined) {
+            throw new HttpError(401, "Sign in first");
         }
 
-        throw new HttpError(404, "Unknown API route");
+        return user;
+    };
+
+    return async (
+        request: IncomingMessage,
+        response: ServerResponse,
+        url: URL,
+        parts: string[],
+    ): Promise<void> => {
+        const method = request.method ?? "GET";
+        const user = requireUser(request);
+
+        if (method !== "GET" && request.headers["x-pocket"] !== "1") {
+            throw new HttpError(403, "Missing X-Pocket header");
+        }
+
+        const path = parts.length === 0 ? "/" : `/${parts.join("/")}`;
+
+        await router.dispatch({ app, request, response, url, user, parts }, method, path);
     };
 }
