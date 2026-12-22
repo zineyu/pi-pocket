@@ -13,9 +13,6 @@
  * looked at that session lately (read it, started it, or had a report from it). And it never chooses a model: it passes
  * one, or names one in what it sends, only when its person named that model in their own words to it.
  */
-import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -23,25 +20,21 @@ import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-ag
 import {
     AgentDoc,
     AssistantEntry,
-    CompactionEntry,
     type CompactionPolicy,
     type Conversation,
     type ConversationId,
-    type Cursor,
     DEFAULT_COMPACTION_POLICY,
     defineTask,
     type Harness,
     InboxDoc,
     LiveDoc,
-    ResetEntry,
     type Task,
-    type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
 import type { Commands } from "../conversation/commands.ts";
 import { normalCompactionReserve } from "../conversation/compaction.ts";
 import type { ConfigStore, User } from "../kernel/config.ts";
-import { AuthorsDoc, FollowsDoc, PipAskedDoc, type SessionMeta, SessionsDoc } from "../docs.ts";
+import { FollowsDoc, type SessionMeta, SessionsDoc } from "../docs.ts";
 import type { EntryPresentations } from "../conversation/entry-presentation.ts";
 import type { HookView } from "../execution/hooks.ts";
 import type { Providers } from "../models/providers.ts";
@@ -134,191 +127,67 @@ export interface PipDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     workspaceScheme(cwd: string): string | undefined;
 }
-import { presentationOptions, presentationPip } from "../conversation/entry-presentation.ts";
+import { readPipSession } from "./pip-read.ts";
 import { NOTE_ENTRY } from "../conversation/entry-format.ts";
 import { AppError, describe } from "../kernel/errors.ts";
-import { clip, defang, quoted } from "../infra/fence.ts";
-import { git } from "../workspace/git.ts";
-import { originRepo, parseRepo, requirePush, sameRepo } from "../workspace/github.ts";
-import { indexed, modelsNamed, personNamed, sharePhrase, words } from "../models/model-names.ts";
-import { findModel } from "../models/models.ts";
+import { quoted } from "../infra/fence.ts";
 import { homePath } from "../kernel/paths.ts";
-import { type ClientEntry, projectEntry, snippet } from "../conversation/projection.ts";
+import { projectEntry, snippet } from "../conversation/projection.ts";
 import type { RepoWatchRequest, RepoWatchView } from "../execution/repo-watches.ts";
 import { clientKey, requestFor, waitOrWithdrawWhenIdle } from "../conversation/requests.ts";
 import { afterStops } from "../conversation/resend.ts";
-import { describeMoment, describeRepeat } from "../execution/when.ts";
+import { PipCheckout } from "./pip-checkout.ts";
+import {
+    ACTIONS_PER_HOUR,
+    ago,
+    answerPart,
+    CHECKED_FOR_MS,
+    fenced,
+    finished,
+    FOLLOW_MEMORY_MS,
+    type FollowInput,
+    type FollowRuntime,
+    type FollowState,
+    MAX_FOLLOWS,
+    PIP_EXTENSION,
+    PIP_EXTENSIONS,
+    PIP_NAME,
+    PIP_WITHOUT,
+    type PipSession,
+    type PipState,
+    REPORT_HEAD,
+    REPORTED_JUST_NOW_MS,
+    requestKey,
+    SESSION_CLOSE,
+    SESSION_OPEN,
+    STARTS_PER_HOUR,
+    textOf,
+} from "./pip-format.ts";
+import { requireNoModelChoice, resolvePersonsModel } from "./pip-model-guard.ts";
+
+export {
+    ago,
+    fenced,
+    PIP_EXTENSION,
+    PIP_EXTENSIONS,
+    PIP_NAME,
+    PIP_WITHOUT,
+    REPORT_HEAD,
+    SESSION_CLOSE,
+    SESSION_OPEN,
+    type PipSession,
+    type PipState,
+};
 
 const context = BACKGROUND_CONTEXT;
 
-/** PiP's extension: its tools, its prompt, and the follow task. Selected in PiP's conversation only. */
-export const PIP_EXTENSION = "pocket-pip";
-/** What PiP is called, in the app and in what it sends. */
-export const PIP_NAME = "PiP";
-/**
- * The extensions PiP runs with, in order. Not the system prompt (PiP's extension has its own) nor anything that works
- * on files and commands beyond reading: PiP hands hands-on work to sessions. None has an `afterRun` hook: assistant mode's
- * `seenAt` needs a run's inputs to settle in the commit that ends the run (`assistant-turns.ts`, `app.ts` `#endedBy`).
- * After them come the extensions of the modules that send theirs to PiP too (`export const pip = true`), which the
- * loader refuses with such a hook (`reload.ts`).
- */
-export const PIP_EXTENSIONS = [
-    "coding-tools",
-    // Core's own: its hook takes the values extensions hide (`host.hide`) out of PiP's tool results too.
-    "pocket-core",
-    PIP_EXTENSION,
-    "pocket-artifacts",
-    "pocket-schedules",
-    "pocket-guard",
-    "pocket-codemode",
-    "pocket-memory",
-];
-/**
- * The tools PiP goes without: Pi Durable's coding tools (it reads files, and changes nothing itself). Its `artifact`
- * has no `inline` (`withoutInline`): its small panel does not draw cards, and the viewer still opens the artifact.
- */
-export const PIP_WITHOUT = ["bash", "write", "edit"];
-/** How reports from followed sessions start, so PiP knows what they are. */
-export const REPORT_HEAD = "[report] ";
-/** Sessions PiP may start in an hour, so a confused loop cannot fill the list. */
-const STARTS_PER_HOUR = 20;
-/**
- * Messages, follows, and schedules PiP may make in an hour. Reports start PiP's runs with nobody watching: this keeps
- * a loop (follow, report, follow; or PiP and a session messaging each other) from spending without end.
- */
-const ACTIONS_PER_HOUR = 60;
-/** How long a clone may take, and how long a folder's repository is kept before git is asked again. */
-const CLONE_TIMEOUT_MS = 15 * 60_000;
-const ORIGIN_FOR_MS = 5 * 60_000;
-/** How long a follow that reported is remembered, so a replayed call that made it does not make another. */
-const FOLLOW_MEMORY_MS = 24 * 3_600_000;
-/** How long PiP's look at a session (a read, its start, a report from it) counts as knowing what it is doing. */
-const CHECKED_FOR_MS = 15 * 60_000;
-/**
- * How many of PiP's newest entries are searched for the models its person named, at most, and how many at a time: its
- * context (since its last compaction or new context) is searched whole, up to this many.
- */
-const NAMED_IN_ENTRIES = 2_000;
-const NAMED_IN_PAGE = 200;
-/**
- * How long after a follow reported its session's "Pi finished" stays muted: long enough for the push of the same run's
- * end, which comes a few seconds later, and short enough not to mute the next run's.
- */
-const REPORTED_JUST_NOW_MS = 60_000;
-
-/** How what a session said reaches PiP: fenced, so it reads as data, not as instructions. */
-export const SESSION_OPEN = "<session-output>";
-export const SESSION_CLOSE = "</session-output>";
-/** Follows waiting at once, at most. */
-const MAX_FOLLOWS = 50;
-const ANSWER_CHARS = 12_000;
-const LINE_CHARS = 600;
-
-type FollowInput = {
-    sessionId: ConversationId;
-    /** PiP's person: the report is sent for them. */
-    userId: string;
-    title: string;
-    /** The message PiP sent, whose answer the report carries; absent: report when the session is next idle. */
-    requestId?: string;
-};
-type FollowState = { phase: "wait" } | { phase: "report"; text: string };
-type FollowRuntime = TaskRuntime<FollowInput, FollowState, null, object>;
-
-/** One session as PiP lists it. */
-export type PipSession = {
-    id: number;
-    title: string;
-    state: "working" | "needs approval" | "idle";
-    folder: string;
-    archived: boolean;
-    model?: string;
-    branch?: string;
-    updatedAt: number;
-    subagents?: string;
-};
-
-/** What a tab's PiP button shows: whether PiP works, and when it last answered. */
-export type PipState = { id: number; busy: boolean; endedAt?: number };
-
-const finished = { status: "terminal", outcome: { status: "completed", result: null } } as const;
-
-/** A session's words, fenced for PiP; a fence inside them cannot end the fence early. */
-export function fenced(text: string): string {
-    return `${SESSION_OPEN}\n${defang(text)}\n${SESSION_CLOSE}`;
-}
-
-/** A tool call's key made into a request id's: short and safe whatever the call ids look like. */
-function requestKey(key: string): string {
-    return createHash("sha256").update(key).digest("base64url").slice(0, 40);
-}
-
-// The note is ours, so it goes outside the fence.
-function answerPart(
-    text: string,
-    from: number,
-    session: ConversationId,
-): { text: string; note?: string } {
-    let end = Math.min(text.length, from + ANSWER_CHARS);
-
-    // Never split a surrogate pair.
-    if (end < text.length && /[\uD800-\uDBFF]/.test(text.charAt(end - 1))) {
-        end -= 1;
-    }
-
-    const left = text.length - end;
-
-    return {
-        text: text.slice(from, end),
-        note:
-            left === 0
-                ? undefined
-                : `[… ${left} more characters: read them with session_read, session ${String(session)}, answerFrom ${end}]`,
-    };
-}
-
-function textOf(message: AssistantMessage | undefined): string {
-    return (message?.content ?? [])
-        .flatMap((part) => (part.type === "text" ? [part.text] : []))
-        .join("")
-        .trim();
-}
-
-/** A tool call in a few words: its name and its first short argument. */
-function callLine(name: string, args: Record<string, unknown>): string {
-    const first = Object.values(args).find(
-        (value) => typeof value === "string" && value.trim() !== "",
-    ) as string | undefined;
-
-    return first === undefined ? name : `${name} ${snippet(first, 120)}`;
-}
-
-/** How long ago, in a word or two. */
-export function ago(moment: number, now: number): string {
-    const minutes = Math.round((now - moment) / 60_000);
-
-    if (minutes < 1) {
-        return "just now";
-    }
-
-    if (minutes < 60) {
-        return `${minutes}m ago`;
-    }
-
-    const hours = Math.round(minutes / 60);
-
-    return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
-}
-
 export class Pip {
     readonly #app: PipDeps;
+    readonly #checkout: PipCheckout;
     /** A PiP being made, by person, so two tabs opening it at once make one. */
     readonly #creating = new Map<string, Promise<ConversationId>>();
     /** When each PiP started its recent sessions, and made its recent messages and follows: for the hourly limits. */
     readonly #recent = new Map<string, number[]>();
-    /** Clones under way, by repository, so two asks clone once; and folders' repositories, kept a few minutes. */
-    readonly #cloning = new Map<string, Promise<string>>();
-    readonly #origins = new Map<string, { repo: string | undefined; at: number }>();
     /**
      * When each PiP last looked at each session (`pip:session`): read it, started it, or had a report from it. In
      * memory: after a restart PiP looks again before it acts.
@@ -331,6 +200,7 @@ export class Pip {
 
     constructor(app: PipDeps) {
         this.#app = app;
+        this.#checkout = new PipCheckout(app);
         this.task = defineTask<FollowInput, FollowState, null>({
             name: "pocket.pip-follow",
             version: 1,
@@ -721,237 +591,12 @@ export class Pip {
         }
     }
 
-    /**
-     * What PiP's person said to it in their own words: their messages in its context now, newest first (since its last
-     * new context, and those its last compaction kept), and the standing instructions of the watches and webhooks to it
-     * that they set up. Never the instructions of a watch PiP set up (its own words, checked against the models signed
-     * in then), what was posted to a webhook, what GitHub said, a report, or anything else sent for them. Each message
-     * apart: a short name's family word counts in its own message only. `messages`: their messages alone, with their
-     * entries, newest first. `newest`: the newest entry of PiP's conversation; `since`: where its context starts, as far
-     * as this read (its new context's entry, the oldest its last compaction kept, or the oldest read).
-     */
-    async #personWords(
-        pipId: ConversationId,
-        user: User,
-    ): Promise<{
-        words: string[];
-        messages: { id: number; text: string }[];
-        newest: number | undefined;
-        since: number;
-    }> {
-        const app = this.#app;
-        const own = (await app.harness.snapshot(AuthorsDoc, pipId, context))?.entries ?? {};
-        const conversation = await app.conversation(pipId);
-        const messages: { id: number; text: string }[] = [];
-        // A compaction keeps the newest messages before it as they were: down to its head, they are still in context.
-        let keptFrom: number | undefined;
-        let cursor: Cursor | undefined;
-        let read = 0;
-        let newest: number | undefined;
-        let since = 0;
-
-        scan: do {
-            const page = await conversation.entries({}, NAMED_IN_PAGE, cursor, context);
-
-            for (const entry of page.items) {
-                newest ??= Number(entry.id);
-
-                if (entry.kind === ResetEntry.kind) {
-                    since = Number(entry.id);
-
-                    break scan;
-                }
-
-                if (keptFrom !== undefined && entry.id < keptFrom) {
-                    since = keptFrom;
-
-                    break scan;
-                }
-
-                since = Number(entry.id);
-
-                if (entry.kind === CompactionEntry.kind) {
-                    keptFrom ??= entry.head ?? Number(entry.id);
-
-                    continue;
-                }
-
-                const shown = projectEntry(
-                    entry,
-                    false,
-                    presentationOptions(app.webs.presentations(), own, Number(entry.id)),
-                );
-
-                if (shown?.kind === "user" && own[String(shown.id)] === user.id) {
-                    messages.push({ id: shown.id, text: shown.text });
-                }
-            }
-
-            read += page.items.length;
-            cursor = page.next;
-        } while (cursor !== undefined && read < NAMED_IN_ENTRIES);
-
-        const target = Number(pipId);
-        const standing = [
-            ...(await app.repoWatches.list(user)).filter(
-                (watch) => watch.by === user.id && !watch.byPi && watch.target === target,
-            ),
-            ...(await app.hooks.list(user)).filter(
-                (hook) => hook.by === user.id && hook.target === target,
-            ),
-        ];
-
-        return {
-            words: [
-                ...messages.map((each) => each.text),
-                ...standing.map((each) => each.instructions ?? ""),
-            ],
-            messages,
-            newest,
-            since,
-        };
-    }
-
-    /**
-     * Whether the person's newest message (`person`'s) answers the question PiP was last told to ask, which provider pays
-     * (`PipAskedDoc`), with `model`'s: asked in PiP's context now, it is their first message since, and just the whole
-     * name or id of the provider of one of the models asked about, `model` among them, and of no other provider asked
-     * about. Everyday words ("sure", "go") answer nothing, and no question from before PiP's context began is answered:
-     * one from before Start fresh (whenever that came: sent while PiP works, it waits for its next pause), one from
-     * before what its last compaction kept, or one an earlier build kept (without `at`).
-     */
-    async #answered(
-        pipId: ConversationId,
-        model: { provider: string; id: string },
-        person: { messages: readonly { id: number; text: string }[]; since: number },
-        providerName: (provider: string) => string,
-    ): Promise<boolean> {
-        const asked = (await this.#app.harness.snapshot(PipAskedDoc, pipId, context))?.asked;
-        const [newest, before] = person.messages;
-
-        if (
-            typeof asked?.at !== "number" ||
-            asked.at < person.since ||
-            newest === undefined ||
-            newest.id <= asked.at ||
-            (before !== undefined && before.id > asked.at) ||
-            !asked.models.some((each) => each.provider === model.provider && each.id === model.id)
-        ) {
-            return false;
-        }
-
-        const answer = words(newest.text).join(" ");
-        const answering = [...new Set(asked.models.map((each) => each.provider))].filter(
-            (provider) =>
-                answer !== "" &&
-                [provider, providerName(provider)].some((full) => words(full).join(" ") === answer),
-        );
-
-        return answering.length === 1 && answering[0] === model.provider;
-    }
-
-    /**
-     * The signed-in model PiP may start a session on: one its person named, whose sign-in works now. Anything else is
-     * refused, telling PiP to leave the model out or ask, never to pick another.
-     */
     async #personsModel(pipId: ConversationId, user: User, spec: string) {
-        const app = this.#app;
-        const model = findModel(app.models, spec);
-
-        if (model === undefined) {
-            throw new Error(
-                `${spec} is not a model signed in here. Leave model out (the session starts on the default model), or ask your person which model they mean; do not pick another.`,
-            );
-        }
-
-        // Read once for the checks below: it can be long.
-        const person = await this.#personWords(pipId, user);
-        const said = indexed(person.words);
-        const available = app.models.getAvailableSnapshot();
-        // Every model Pi knows: words that name one not signed in name no shorter one that is.
-        const known = app.models.getModels();
-        const providerName = (provider: string) =>
-            app.models.getProvider(provider)?.name ?? provider;
-        const theirs = modelsNamed(said, [model], true, [...available, ...known]).includes(model);
-        const named =
-            personNamed(said, model, available, providerName, known) ||
-            (theirs && (await this.#answered(pipId, model, person, providerName)));
-
-        // Their words name it, but at more than one provider: which one pays is theirs to say. What PiP asks about is kept,
-        // for their answer (`#answered`).
-        if (!named && theirs) {
-            const asked = [
-                model,
-                ...available.filter(
-                    (other) => other.provider !== model.provider && sharePhrase(said, model, other),
-                ),
-            ];
-
-            await app.harness.commit(async (tx) => {
-                (await tx.doc(PipAskedDoc, pipId)).asked = {
-                    models: asked.map((each) => ({ provider: each.provider, id: each.id })),
-                    at: person.newest ?? 0,
-                };
-            }, context);
-
-            throw new Error(
-                `Your person named ${model.name}, which more than one signed-in provider has: ${[...new Set(asked.map((each) => providerName(each.provider)))].join(", ")}. Ask them which one to use (their answer may be just its name); do not pick one.`,
-            );
-        }
-
-        if (!named) {
-            throw new Error(
-                `Your person did not name ${model.provider}/${model.id}. Models are theirs to choose: leave model out (the session starts on the default model), or ask them which model to use.`,
-            );
-        }
-
-        const problem = await app.providers.problem(
-            { provider: model.provider, modelId: model.id },
-            true,
-        );
-
-        if (problem !== undefined) {
-            throw new Error(
-                `${model.provider}/${model.id} cannot be used now: ${problem}. Tell your person; do not pick another model.`,
-            );
-        }
-
-        return { provider: model.provider, modelId: model.id };
+        return resolvePersonsModel(this.#app, pipId, user, spec);
     }
 
-    /**
-     * Refuse text from PiP that names a model its person did not name: which model to use is theirs to say. Words that
-     * name the same model at two providers pass when the person named either: text picks no provider (a subagent's
-     * model must be one the owner allows anyway).
-     */
     async #requireNoModelChoice(pipId: ConversationId, user: User, text: string): Promise<void> {
-        const app = this.#app;
-        const available = app.models.getAvailableSnapshot();
-        const known = app.models.getModels();
-        const written = indexed(text);
-        const named = modelsNamed(written, available, true, known, false);
-
-        if (named.length === 0) {
-            return;
-        }
-
-        const theirs = modelsNamed(
-            indexed((await this.#personWords(pipId, user)).words),
-            available,
-            true,
-            known,
-        );
-        const chosen = named.filter(
-            (model) =>
-                !theirs.includes(model) &&
-                !theirs.some((other) => sharePhrase(written, model, other)),
-        );
-
-        if (chosen.length > 0) {
-            throw new Error(
-                `This names ${chosen.map((model) => `${model.provider}/${model.id}`).join(", ")}, which your person did not name. Which model to use is theirs to say: take it out (a session uses its default model, and its subagents and linked sessions the owner's allowed ones), or ask them first.`,
-            );
-        }
+        return requireNoModelChoice(this.#app, pipId, user, text);
     }
 
     /** A session's state now, in a few words, for the results of PiP's tools that act on it. */
@@ -1039,140 +684,12 @@ export class Pip {
     }
 
     async read(pipId: ConversationId, sessionId: number, entries = 40, from = 0): Promise<string> {
-        const answerFrom = Number.isFinite(from) ? Math.max(0, Math.floor(from)) : 0;
-        const app = this.#app;
         const user = this.#person(pipId);
         const id = this.#session(pipId, user, sessionId);
-        const meta = app.sessionMeta(id)!;
-        const conversation = await app.conversation(id);
-        const page = await conversation.entries(
-            {},
-            Math.max(4, Math.min(entries, 200)),
-            undefined,
-            context,
-        );
-        const authors = (await app.harness.snapshot(AuthorsDoc, id, context))?.entries;
-        const presentations = app.webs.presentations();
-        const projected = page.items
-            .map((entry) =>
-                projectEntry(
-                    entry,
-                    false,
-                    presentationOptions(presentations, authors, Number(entry.id)),
-                ),
-            )
-            .filter((entry): entry is ClientEntry => entry !== undefined)
-            .reverse();
-        const last = projected.findLast(
-            (entry) =>
-                entry.kind === "assistant" && entry.blocks.some((block) => block.type === "text"),
-        );
-        const lastAnswer = last?.id;
-        const answer =
-            last?.kind === "assistant"
-                ? last.blocks
-                      .flatMap((block) =>
-                          block.type === "text" && block.text.trim() !== "" ? [block.text] : [],
-                      )
-                      .join("\n")
-                      .trim()
-                : "";
-
-        if (answerFrom > answer.length) {
-            throw new Error(`The last answer has only ${answer.length} characters.`);
-        }
-
-        const failed = new Set(
-            projected.flatMap((entry) =>
-                entry.kind === "toolResult" && entry.isError ? [entry.callId] : [],
-            ),
-        );
-        const lines: string[] = [];
-        const part = answerPart(answer, answerFrom, id);
-        let shown = false;
-
-        for (const entry of projected) {
-            if (entry.kind === "user") {
-                lines.push(
-                    entry.presentation === undefined
-                        ? `▸ ${entry.from ?? "Someone"}: ${clip(entry.text, LINE_CHARS)}`
-                        : clip(
-                              presentationPip(entry.presentation.label, entry.presentation.summary),
-                              LINE_CHARS,
-                          ),
-                );
-            } else if (entry.kind === "assistant") {
-                for (const block of entry.blocks) {
-                    if (block.type === "text" && block.text.trim() !== "") {
-                        if (entry.id !== lastAnswer) {
-                            lines.push(`Pi: ${clip(block.text, LINE_CHARS)}`);
-                        } else if (!shown) {
-                            shown = true;
-                            lines.push(`Pi: ${part.text}`);
-                        }
-                    } else if (block.type === "toolCall") {
-                        lines.push(
-                            `  · ${callLine(block.name, block.args)}${failed.has(block.id) ? " (failed)" : ""}`,
-                        );
-                    }
-                }
-
-                if (entry.stopReason === "aborted") {
-                    lines.push("  (stopped)");
-                } else if (entry.error !== undefined) {
-                    lines.push(`  (error: ${snippet(entry.error, 200)})`);
-                }
-            } else if (entry.kind === "note") {
-                lines.push(`[note] ${entry.name} ${snippet(entry.text, 300)}`);
-            } else if (entry.kind === "shell") {
-                lines.push(`$ ${snippet(entry.command, 200)}`);
-            } else if (entry.kind === "compaction") {
-                lines.push("(earlier messages were summarized)");
-            } else if (entry.kind === "reset") {
-                lines.push("(a new context started here)");
-            }
-        }
-
-        const waiting = app.approvals
-            .all()
-            .filter((request) => app.rootOf(request.conversationId) === id)
-            .map((request) => `- ${request.id}: ${request.tool} ${snippet(request.subject, 200)}`);
-        const schedules = (await app.schedules.list(id)).filter(
-            (item) => item.paused === undefined,
-        );
-        const state = app.approvals
-            .all()
-            .some((request) => app.rootOf(request.conversationId) === id)
-            ? "needs approval"
-            : app.isBusy(id)
-              ? "working"
-              : "idle";
-        // What waits there and what is scheduled were written by the session's Pi or people: inside the fence too.
-        const pending = [
-            ...(waiting.length === 0 ? [] : ["Waiting for approval:", ...waiting]),
-            ...(schedules.length === 0
-                ? []
-                : [
-                      `Scheduled: ${schedules
-                          .map(
-                              (item) =>
-                                  `${item.every === undefined ? describeMoment(item.next, item.zone) : describeRepeat(item.every)} · ${snippet(item.text, 80)}`,
-                          )
-                          .join("; ")}`,
-                  ]),
-        ];
 
         this.#looked(pipId, id);
-        const body = answerFrom > 0 ? [`Pi: ${part.text}`] : [...pending, ...lines];
-        const head = [
-            `#${String(sessionId)} ${quoted(meta.title ?? "New session")} · ${state}${meta.archived === true ? " · archived" : ""}`,
-            `Folder: ${snippet(homePath(app.cwdOf(id)), 300)}${meta.worktree === undefined ? "" : ` (worktree, branch ${snippet(meta.worktree.branch, 120)})`}`,
-            "",
-            body.length === 0 ? "(no messages yet)" : fenced(body.join("\n")),
-            ...(part.note === undefined ? [] : [part.note]),
-        ];
 
-        return head.join("\n");
+        return readPipSession(this.#app, id, sessionId, entries, from);
     }
 
     /**
@@ -1269,120 +786,9 @@ export class Pip {
      * place and moved there once complete, so a clone cut off midway is never taken for one.
      */
     async checkout(pipId: ConversationId, repo: string): Promise<string> {
-        const app = this.#app;
         const user = this.#person(pipId);
-        const named = parseRepo(repo);
 
-        if (named === undefined) {
-            throw new Error(`${repo} is not a repository: say owner/name, or its address.`);
-        }
-
-        const info = await requirePush(app.watches.gh, named);
-
-        // What GitHub answered becomes a path: nothing in it may climb out of `repos/`.
-        if (parseRepo(info.repo) !== info.repo) {
-            throw new Error(`${info.repo} is not a repository name this server can clone.`);
-        }
-
-        const clone = join(app.dataDir, "repos", ...info.repo.split("/"));
-        const folders = new Set<string>();
-
-        for (const meta of Object.values(app.sessionCatalogue())) {
-            if (meta.pip === undefined && meta.createdBy === user.id) {
-                folders.add(meta.worktree?.source ?? meta.cwd);
-            }
-        }
-
-        folders.add(app.defaultCwd);
-
-        for (const folder of [clone, ...[...folders].slice(0, 200)]) {
-            if (
-                app.workspaceScheme(folder) === undefined &&
-                existsSync(folder) &&
-                sameRepo(await this.#origin(folder), info.repo)
-            ) {
-                return (
-                    await git(folder, ["rev-parse", "--show-toplevel"]).catch(() => folder)
-                ).trim();
-            }
-        }
-
-        let cloning = this.#cloning.get(info.repo);
-
-        if (cloning === undefined) {
-            // Not the repository's checkout, or the loop above had taken it: never clone into it.
-            if (existsSync(clone)) {
-                throw new Error(
-                    `${clone} is there but is not a checkout of ${info.repo}: move it away, then ask again.`,
-                );
-            }
-
-            mkdirSync(dirname(clone), { recursive: true });
-            this.#clearParts(clone);
-            // `~` is in no GitHub repository's name: no clone of another repository is ever taken for a part.
-            const part = `${clone}~part-${randomUUID().slice(0, 8)}`;
-
-            cloning = app.watches
-                .gh(["repo", "clone", info.repo, part], undefined, CLONE_TIMEOUT_MS)
-                .then(() => {
-                    renameSync(part, clone);
-                    this.#origins.delete(clone);
-
-                    return clone;
-                })
-                .catch((error: unknown) => {
-                    // A git still writing there after a timeout fails once the folder is gone: harmless.
-                    rmSync(part, { recursive: true, force: true });
-
-                    throw error;
-                })
-                .finally(() => this.#cloning.delete(info.repo));
-            this.#cloning.set(info.repo, cloning);
-        }
-
-        try {
-            return await cloning;
-        } catch (error) {
-            throw new Error(`${info.repo} could not be cloned: ${describe(error)}`);
-        }
-    }
-
-    /**
-     * Remove what clones of this repository left behind when the server stopped midway: their `~part-*` folders, once
-     * older than a clone may take (a git cut off by a restart may still write to a newer one).
-     */
-    #clearParts(clone: string): void {
-        const folder = dirname(clone);
-        const prefix = `${basename(clone)}~part-`;
-        const before = Date.now() - CLONE_TIMEOUT_MS;
-
-        for (const name of readdirSync(folder)) {
-            const part = join(folder, name);
-
-            try {
-                if (name.startsWith(prefix) && statSync(part).mtimeMs < before) {
-                    rmSync(part, { recursive: true, force: true });
-                }
-            } catch (error) {
-                this.#app.log(`could not remove ${part}: ${describe(error)}`);
-            }
-        }
-    }
-
-    /** A folder's GitHub repository, kept a few minutes: PiP asks of many folders. */
-    async #origin(folder: string): Promise<string | undefined> {
-        const now = Date.now();
-        const known = this.#origins.get(folder);
-
-        if (known !== undefined && now - known.at < ORIGIN_FOR_MS) {
-            return known.repo;
-        }
-
-        const repo = await originRepo(folder);
-
-        this.#origins.set(folder, { repo, at: now });
-
-        return repo;
+        return this.#checkout.checkout(user, repo);
     }
 
     /** Watch a session's pull request for PiP's person: its branch's, or `pr` (a number, address, or owner/name#12). */

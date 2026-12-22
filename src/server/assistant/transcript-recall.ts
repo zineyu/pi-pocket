@@ -35,903 +35,101 @@ export interface TranscriptRecallDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import {
-    type CompactionEpochMarker,
-    detectClippedSource,
     isCitableEntry,
-    RECALL_TOOL_NAMES,
     type VerifiedCompactionSources,
-    type VerifiedSourceInfo,
 } from "../conversation/compaction-evidence.ts";
-import {
-    type RecallEditRef,
-    RecallIndexDoc,
-    type RecallIndexState,
-    type RecallProviderSpan,
-    SessionsDoc,
-} from "../docs.ts";
-import { FROM_PREFIX } from "../conversation/entry-format.ts";
+import { type RecallEditRef, RecallIndexDoc, type RecallIndexState, SessionsDoc } from "../docs.ts";
 import { defang } from "../infra/fence.ts";
+import {
+    applyEntryToIndex,
+    budgetReached,
+    buildIncompleteReadResult,
+    buildIncompleteSearchResult,
+    buildSnippet,
+    captureSnapshotTail,
+    clampedArg,
+    cloneIndexState,
+    type Control,
+    type ControlIndexResult,
+    effectiveEditMapAt,
+    emptyIndexState,
+    entryIdArg,
+    EVIDENCE_OVERHEAD,
+    fitDefanged,
+    formatReadHeader,
+    formatSearchHitLine,
+    type HeadMarkerScanResult,
+    inferOverflowReason,
+    innerCharsFor,
+    isWithheld,
+    jsonArgs,
+    lookupReplacementEdit,
+    MAX_BUDGET_KEYS,
+    MAX_INDEX_CACHE_CONVERSATIONS,
+    MAX_NEIGHBOR_SEEK_ENTRIES,
+    MIN_RESPONSE_BUDGET,
+    normalizeRecallEntry,
+    type NormalizedEntry,
+    originalIndex,
+    PERSIST_WATERMARK_DELTA,
+    persistControlIndexState,
+    PROVIDER_WITHHELD_MESSAGE,
+    pruneRecallIndexAt,
+    rawEntryChars,
+    RECALL_DEFAULT_READ_CHARS,
+    RECALL_DEFAULT_SEARCH_LIMIT,
+    RECALL_INDEX_STEP_CHARS,
+    RECALL_INDEX_STEP_ENTRIES,
+    RECALL_MAX_CALLS_PER_TURN,
+    RECALL_MAX_CHARS_PER_TURN,
+    RECALL_MAX_KEYWORDS,
+    RECALL_MAX_QUERY_CHARS,
+    RECALL_MAX_READ_CHARS,
+    RECALL_MAX_SCAN_CHARS,
+    RECALL_MAX_SCAN_ENTRIES,
+    RECALL_MAX_SEARCH_LIMIT,
+    RECALL_MAX_SEARCH_RESPONSE_CHARS,
+    RECALL_MAX_SNIPPET_CHARS,
+    RECALL_MAX_WINDOW,
+    RECALL_MIN_PAGE_CHARS,
+    RECALL_READ_LEAD_CHARS,
+    RECALL_SCAN_PAGE_SIZE,
+    type RecallCallMeta,
+    type RecallSearchMode,
+    type RecallSearchRole,
+    resolveEntryProvider,
+    scanHeadMarkers,
+    TRANSCRIPT_RECALL_EXTENSION,
+    TRANSCRIPT_RECALL_FILE,
+    TRANSCRIPT_RECALL_MODULE,
+    type TranscriptReadRequest,
+    type TranscriptReadResult,
+    type TranscriptSearchHit,
+    type TranscriptSearchRequest,
+    type TranscriptSearchResult,
+    type TurnBudget,
+    type VerifyCompactionSourcesOptions,
+    verifyCompactionSourcesImpl,
+    wrapEvidence,
+    yieldToEventLoop,
+} from "./transcript-recall-core.ts";
 
-export const TRANSCRIPT_RECALL_FILE = "transcript-recall.ts";
-export const TRANSCRIPT_RECALL_MODULE = "transcript-recall";
-export const TRANSCRIPT_RECALL_EXTENSION = "pocket-transcript-recall";
-
-const RECALL_SCAN_PAGE_SIZE = 64;
-
-export const RECALL_MAX_SCAN_ENTRIES = 2_000;
-const RECALL_MAX_SCAN_CHARS = 4_000_000;
-
-export const RECALL_INDEX_STEP_ENTRIES = 2_000;
-const RECALL_INDEX_STEP_CHARS = 4_000_000;
-
-export const RECALL_MAX_QUERY_CHARS = 200;
-const RECALL_MAX_KEYWORDS = 8;
-
-export const RECALL_DEFAULT_SEARCH_LIMIT = 8;
-export const RECALL_MAX_SEARCH_LIMIT = 12;
-const RECALL_MAX_SNIPPET_CHARS = 200;
-/** Text kept before a match when a hit says where `transcript_read` should start. */
-const RECALL_READ_LEAD_CHARS = 200;
-const RECALL_MAX_SEARCH_RESPONSE_CHARS = 4_000;
-
-export const RECALL_DEFAULT_READ_CHARS = 4_000;
-/** Target characters a read page shows at least when the entry goes on past it. */
-const RECALL_MIN_PAGE_CHARS = 80;
-
-export const RECALL_MAX_READ_CHARS = 8_000;
-export const RECALL_MAX_WINDOW = 5;
-export const RECALL_MAX_CALLS_PER_TURN = 6;
-const RECALL_MAX_CHARS_PER_TURN = 28_000;
-
-type RecallRole = "user" | "assistant" | "toolResult";
-type RecallSearchRole = "all" | RecallRole;
-type RecallSearchMode = "keywords" | "substring";
-type RecallControlLimitReason = NonNullable<VerifiedCompactionSources["limitReason"]>;
-
-type TranscriptSearchRequest = {
-    query: string;
-    mode?: RecallSearchMode;
-    role?: RecallSearchRole;
-    beforeEntryId?: number;
-    afterEntryId?: number;
-    snapshotEntryId?: number;
-    limit?: number;
-};
-
-type TranscriptSearchHit = {
-    entryId: number;
-    role: RecallRole;
-    toolName?: string;
-    authorAtTime?: string;
-    at?: number;
-    snippet: string;
-    offset?: number;
-    clipped?: boolean;
-    clipReason?: string;
-};
-
-type TranscriptSearchResult = {
-    text: string;
-    details: {
-        kind: "transcript_search";
-        query: string;
-        mode: RecallSearchMode;
-        role: RecallSearchRole;
-        totalHits: number;
-        truncated?: boolean;
-        nextBeforeEntryId?: number;
-        snapshotEntryId?: number;
-        indexingInProgress?: boolean;
-        indexedThrough?: number;
-        limitExceeded?: boolean;
-        limitReason?: RecallControlLimitReason;
-        providerWithheld?: boolean;
-        hits: Array<{
-            entryId: number;
-            role: RecallRole;
-            toolName?: string;
-            at?: number;
-            snippet: string;
-            offset?: number;
-            clipped?: boolean;
-        }>;
-    };
-};
-
-type TranscriptReadRequest = {
-    entryId: number;
-    before?: number;
-    after?: number;
-    offset?: number;
-    maxChars?: number;
-};
-
-type TranscriptReadResult = {
-    text: string;
-    details: {
-        kind: "transcript_read";
-        targetEntryId: number;
-        hasMore?: boolean;
-        nextOffset?: number;
-        incomplete?: boolean;
-        indexedThrough?: number;
-        limitExceeded?: boolean;
-        limitReason?: RecallControlLimitReason;
-        snapshotEntryId?: number;
-        entries: Array<{
-            entryId: number;
-            role: RecallRole;
-            toolName?: string;
-            at?: number;
-            isTarget?: boolean;
-            clipped?: boolean;
-            clipReason?: string;
-        }>;
-    };
-};
-
-type RecallCallMeta = {
-    readonly turnKey?: string;
-    readonly signal?: AbortSignal;
-};
-
-type VerifyCompactionSourcesOptions = {
-    readonly at?: EntryId;
-    readonly signal?: AbortSignal;
-};
-
-type TurnBudget = {
-    calls: number;
-    chars: number;
-};
-
-type NormalizedEntry = {
-    readonly entryId: number;
-    readonly role: RecallRole;
-    readonly text: string;
-    readonly toolName?: string;
-    readonly authorAtTime?: string;
-    readonly at?: number;
-    readonly clipped: boolean;
-    readonly clipReason?: string;
-    readonly containedFencedExternalData: boolean;
-    readonly providerAtTime?: string;
-};
-
-type HeadMarkerScanResult = {
-    readonly latestResetId: number;
-    readonly epochs: readonly CompactionEpochMarker[];
-    readonly complete: boolean;
-};
-
-type Control = {
-    state: RecallIndexState;
-    /** `state` covers every committed entry, and `observeCommit` keeps it current. */
-    live: boolean;
-    buffered: EntryRecord[] | undefined;
-    persisted: number;
-    writing: number | undefined;
-};
-
-type ControlIndexResult = {
-    readonly complete: boolean;
-    readonly limitExceeded?: true;
-    readonly limitReason?: RecallControlLimitReason;
-    readonly state: RecallIndexState;
-    readonly effectiveResetId: number;
-    readonly indexedThrough: number;
+export {
+    RECALL_DEFAULT_READ_CHARS,
+    RECALL_DEFAULT_SEARCH_LIMIT,
+    RECALL_INDEX_STEP_ENTRIES,
+    RECALL_MAX_CALLS_PER_TURN,
+    RECALL_MAX_QUERY_CHARS,
+    RECALL_MAX_READ_CHARS,
+    RECALL_MAX_SCAN_ENTRIES,
+    RECALL_MAX_SEARCH_LIMIT,
+    RECALL_MAX_WINDOW,
+    TRANSCRIPT_RECALL_EXTENSION,
+    TRANSCRIPT_RECALL_FILE,
+    TRANSCRIPT_RECALL_MODULE,
 };
 
 const background = BACKGROUND_CONTEXT;
-
-const LINE_FROM_PREFIX = /^([ \t]*)\[from:\s*([^\]\n]{1,60})\]/gm;
-
-const FENCED_EXTERNAL_DATA_RE =
-    /<(?:file|linked-session-message|subagent-report|relay-message|outside-data|webhook-payload|github-event|ci-log|background-output|session-output|antigravity-response)\b/i;
-
-const EVIDENCE_OPEN =
-    '<historical-transcript-evidence archived_non_authoritative="true" scope="current-session-only">\n';
-const EVIDENCE_CLOSE = "\n</historical-transcript-evidence>";
-const EVIDENCE_OVERHEAD = EVIDENCE_OPEN.length + EVIDENCE_CLOSE.length;
-
-const MAX_BUDGET_KEYS = 500;
-const MIN_RESPONSE_BUDGET = EVIDENCE_OVERHEAD + 64;
-
-const budgetReached = () =>
-    new Error(
-        `Per-turn Total Recall character budget (${String(RECALL_MAX_CHARS_PER_TURN)}) reached. Continue with what you already recalled or verify live state directly.`,
-    );
-
-/** The characters a response can hold inside its evidence envelope, within `max` and the turn budget. */
-function innerCharsFor(budget: TurnBudget, max: number): number {
-    const remaining = RECALL_MAX_CHARS_PER_TURN - budget.chars;
-
-    if (remaining < MIN_RESPONSE_BUDGET) {
-        throw budgetReached();
-    }
-
-    return Math.max(64, Math.min(max, remaining) - EVIDENCE_OVERHEAD);
-}
-
-const MAX_HEAD_MARKER_STEPS = 512;
-const MAX_INDEXED_EDITS = 2_048;
-const MAX_INDEXED_PROVIDERS = 1_024;
-const MAX_INDEX_CACHE_CONVERSATIONS = 256;
-const MAX_NEIGHBOR_SEEK_ENTRIES = 256;
-const PERSIST_WATERMARK_DELTA = 64;
-const MAX_TOOL_ARG_VALUE_CHARS = 200;
-const MAX_TOOL_CALL_CHARS = 600;
-const MAX_META_VALUE_CHARS = 80;
-
-const PROVIDER_WITHHELD_MESSAGE =
-    "Entry unavailable: recorded under a different model provider while cross-provider recall is off. The owner can allow cross-provider recall in Menu → Extensions → Total Recall.";
-
-function yieldToEventLoop(): Promise<void> {
-    return new Promise((resolve) => {
-        setImmediate(resolve);
-    });
-}
-
-function inferOverflowReason(state: RecallIndexState): RecallControlLimitReason {
-    if (state.edits.length >= MAX_INDEXED_EDITS) {
-        return "edits";
-    }
-
-    if (state.providers.length >= MAX_INDEXED_PROVIDERS) {
-        return "provider_spans";
-    }
-
-    return "control_metadata";
-}
-
-function formatLimitReason(reason: RecallControlLimitReason): string {
-    switch (reason) {
-        case "head_markers":
-            return `more than ${String(MAX_HEAD_MARKER_STEPS)} compaction/head markers since the last reset`;
-        case "edits":
-            return `more than ${String(MAX_INDEXED_EDITS)} context edits since the last reset`;
-        case "provider_spans":
-            return `more than ${String(MAX_INDEXED_PROVIDERS)} provider/compaction spans since the last reset`;
-        case "control_metadata":
-            return "control metadata capacity exceeded since the last reset";
-    }
-}
-
-function emptyIndexState(conversationId: number): RecallIndexState {
-    return {
-        conversationId,
-        watermark: 0,
-        latestResetId: 0,
-        edits: [],
-        providers: [],
-    };
-}
-
-function cloneIndexState(state: RecallIndexState): RecallIndexState {
-    return {
-        conversationId: state.conversationId,
-        watermark: state.watermark,
-        latestResetId: state.latestResetId,
-        edits: state.edits.map((edit) => ({ ...edit })),
-        providers: state.providers.map((span) => ({ ...span })),
-        ...(state.overflowed === true ? { overflowed: true } : {}),
-    };
-}
-
-function writeRecallIndexState(doc: RecallIndexState, state: RecallIndexState): void {
-    for (const key of Object.keys(doc)) {
-        if (!Object.hasOwn(state, key)) {
-            delete (doc as Partial<RecallIndexState>)[key as keyof RecallIndexState];
-        }
-    }
-
-    Object.assign(doc, state);
-}
-
-function pruneRecallIndexAt(
-    state: RecallIndexState,
-    at: number,
-    conversationId: number,
-): RecallIndexState {
-    if (
-        !Number.isSafeInteger(at) ||
-        at <= 0 ||
-        state.watermark <= 0 ||
-        state.overflowed === true ||
-        state.latestResetId > at
-    ) {
-        return emptyIndexState(conversationId);
-    }
-
-    const edits = state.edits.filter((edit) => edit.editEntryId <= at).map((edit) => ({ ...edit }));
-    const providers = state.providers
-        .filter((span) => span.startId <= at)
-        .map((span) => ({ ...span, endId: Math.min(span.endId, at) }));
-
-    return {
-        conversationId,
-        watermark: Math.min(state.watermark, at),
-        latestResetId: state.latestResetId,
-        edits,
-        providers,
-    };
-}
-
-function sanitizeMetaValue(value: string, maxLen = MAX_META_VALUE_CHARS): string {
-    const clean = value.replace(/[\r\n|]+/g, " ").trim();
-
-    return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
-}
-
-function fitDefanged(text: string, maxDefangedLen: number): string {
-    if (maxDefangedLen <= 0) {
-        return "";
-    }
-
-    if (defang(text).length <= maxDefangedLen) {
-        return text;
-    }
-
-    let low = 0;
-    let high = Math.min(text.length, maxDefangedLen);
-
-    while (low < high) {
-        const mid = Math.ceil((low + high) / 2);
-
-        if (defang(text.slice(0, mid)).length <= maxDefangedLen) {
-            low = mid;
-        } else {
-            high = mid - 1;
-        }
-    }
-
-    return text.slice(0, low);
-}
-
-function formatTimestamp(at: number | undefined): string | undefined {
-    if (at === undefined || !Number.isFinite(at) || at <= 0) {
-        return undefined;
-    }
-
-    try {
-        return new Date(at).toISOString();
-    } catch {
-        return undefined;
-    }
-}
-
-function entryTimestamp(messages: readonly Message[] | undefined): number | undefined {
-    if (messages === undefined) {
-        return undefined;
-    }
-
-    for (const message of messages) {
-        const ts = message.timestamp;
-
-        if (typeof ts === "number" && Number.isFinite(ts) && ts > 0) {
-            return ts;
-        }
-    }
-
-    return undefined;
-}
-
-/** Any assistant message counts, also an aborted or failed one, so every turn marks its provider. */
-function assistantProviderOf(messages: readonly Message[]): string | undefined {
-    for (const message of messages) {
-        if (
-            message.role === "assistant" &&
-            typeof message.provider === "string" &&
-            message.provider !== ""
-        ) {
-            return message.provider;
-        }
-    }
-
-    return undefined;
-}
-
-function applyEntryToIndex(state: RecallIndexState, entry: EntryRecord): void {
-    const entryId = Number(entry.id);
-
-    if (entryId <= state.watermark) {
-        return;
-    }
-
-    if (entry.kind === "pi.reset") {
-        state.latestResetId = entryId;
-        state.edits = [];
-        state.providers = [];
-        delete state.overflowed;
-        state.watermark = entryId;
-
-        return;
-    }
-
-    if (state.overflowed === true) {
-        state.watermark = entryId;
-
-        return;
-    }
-
-    // Durable's `pi.system` entries only omit earlier `pi.system` entries, which recall never shows.
-    if (entry.kind !== "pi.system" && entry.edits !== undefined && entry.edits.length > 0) {
-        for (let editIndex = 0; editIndex < entry.edits.length; editIndex++) {
-            const edit = entry.edits[editIndex]!;
-
-            if (state.edits.length >= MAX_INDEXED_EDITS) {
-                state.overflowed = true;
-                break;
-            }
-
-            state.edits.push({
-                target: Number(edit.target),
-                editEntryId: entryId,
-                editIndex,
-                action: edit.action,
-                ...(edit.action === "replace"
-                    ? { assistant: edit.messages.some((message) => message.role === "assistant") }
-                    : {}),
-            });
-        }
-    }
-
-    if (entry.kind === "pi.compaction") {
-        if (state.providers.length >= MAX_INDEXED_PROVIDERS) {
-            state.overflowed = true;
-        } else {
-            state.providers.push({ startId: entryId, endId: entryId, provider: "" });
-        }
-    } else if (entry.kind !== "pi.system" && entry.model !== undefined && entry.model.length > 0) {
-        const provider = assistantProviderOf(entry.model);
-
-        if (provider !== undefined) {
-            const last = state.providers.at(-1);
-
-            if (last !== undefined && last.provider === provider) {
-                last.endId = entryId;
-            } else if (state.providers.length >= MAX_INDEXED_PROVIDERS) {
-                state.overflowed = true;
-            } else {
-                state.providers.push({ startId: entryId, endId: entryId, provider });
-            }
-        }
-    }
-
-    state.watermark = entryId;
-}
-
-function effectiveEditMapAt(
-    edits: readonly RecallEditRef[],
-    snapshotTail: number,
-): Map<number, RecallEditRef> {
-    const out = new Map<number, RecallEditRef>();
-
-    for (let i = edits.length - 1; i >= 0; i--) {
-        const ref = edits[i]!;
-
-        if (ref.editEntryId > snapshotTail) {
-            continue;
-        }
-
-        if (!out.has(ref.target)) {
-            out.set(ref.target, ref);
-        }
-    }
-
-    return out;
-}
-
-const EDITED_PROVIDER = "unknown (edited history)";
-
-/**
- * The provider an entry was recorded under: its own assistant provider, else the nearest assistant run's. A tool
- * result follows its call, so it takes the run before it; a user turn takes the run that answered it. A neighbor
- * replaced with an assistant message can change that, so such an entry gets `EDITED_PROVIDER` (withheld).
- */
-function resolveEntryProvider(
-    entry: EntryRecord,
-    effectiveMessages: readonly Message[],
-    spans: readonly RecallProviderSpan[],
-    editMap: ReadonlyMap<number, RecallEditRef>,
-    snapshotTail: number,
-    currentProvider: string | undefined,
-): string | undefined {
-    const own =
-        entry.kind === "pi.system" || entry.kind === "pi.compaction"
-            ? undefined
-            : assistantProviderOf(effectiveMessages);
-
-    if (own !== undefined) {
-        return own;
-    }
-
-    const entryId = Number(entry.id);
-    let prev: RecallProviderSpan | undefined;
-    let next: RecallProviderSpan | undefined;
-    let barrier = snapshotTail;
-
-    for (const span of spans) {
-        if (span.startId > snapshotTail) {
-            break;
-        }
-
-        if (span.provider === "") {
-            if (span.startId > entryId && editMap.get(span.startId)?.action !== "omit") {
-                barrier = span.startId;
-                break;
-            }
-
-            continue;
-        }
-
-        if (span.startId < entryId) {
-            prev = span;
-        }
-
-        if (Math.min(span.endId, snapshotTail) > entryId) {
-            next = span;
-            break;
-        }
-    }
-
-    const low = prev?.startId ?? 0;
-    const high = next === undefined ? barrier : Math.min(next.endId, snapshotTail);
-
-    for (const ref of editMap.values()) {
-        if (
-            ref.action === "replace" &&
-            ref.assistant !== false &&
-            ref.target !== entryId &&
-            ref.target >= low &&
-            ref.target <= high
-        ) {
-            return EDITED_PROVIDER;
-        }
-    }
-
-    return effectiveMessages.some((message) => message.role === "toolResult")
-        ? (prev?.provider ?? next?.provider ?? currentProvider)
-        : (next?.provider ?? prev?.provider ?? currentProvider);
-}
-
-function rawEntryChars(messages: readonly Message[]): number {
-    let chars = 0;
-
-    for (const message of messages) {
-        const content = (message as { content?: unknown }).content;
-
-        if (typeof content === "string") {
-            chars += content.length;
-            continue;
-        }
-
-        if (!Array.isArray(content)) {
-            continue;
-        }
-
-        for (const block of content as {
-            type?: string;
-            text?: unknown;
-            thinking?: unknown;
-            data?: unknown;
-            arguments?: unknown;
-        }[]) {
-            if (block.type === "text" && typeof block.text === "string") {
-                chars += block.text.length;
-            } else if (block.type === "thinking" && typeof block.thinking === "string") {
-                chars += block.thinking.length;
-            } else if (block.type === "image" && typeof block.data === "string") {
-                chars += block.data.length;
-            } else if (block.type === "toolCall" && block.arguments !== undefined) {
-                try {
-                    chars += JSON.stringify(block.arguments).length;
-                } catch {
-                    chars += 64;
-                }
-            }
-        }
-    }
-
-    return chars;
-}
-
-function redactJsonValue(value: unknown, redactText: (s: string) => string, depth = 0): unknown {
-    if (typeof value === "string") {
-        return redactText(value);
-    }
-
-    if (depth >= 8 || value === null || typeof value !== "object") {
-        return value;
-    }
-
-    if (Array.isArray(value)) {
-        return value.map((item) => redactJsonValue(item, redactText, depth + 1));
-    }
-
-    const out: Record<string, unknown> = {};
-
-    for (const [k, v] of Object.entries(value)) {
-        out[redactText(k)] = redactJsonValue(v, redactText, depth + 1);
-    }
-
-    return out;
-}
-
-function formatCompactArgs(args: unknown, redactText: (s: string) => string): string {
-    if (typeof args !== "object" || args === null || Array.isArray(args)) {
-        return "";
-    }
-
-    const parts: string[] = [];
-
-    for (const [key, value] of Object.entries(args)) {
-        const safeKey = redactText(key);
-        let rendered: string;
-
-        if (typeof value === "string") {
-            const safeVal = redactText(value);
-
-            rendered =
-                safeVal.length > MAX_TOOL_ARG_VALUE_CHARS
-                    ? JSON.stringify(`${safeVal.slice(0, MAX_TOOL_ARG_VALUE_CHARS - 1)}…`)
-                    : JSON.stringify(safeVal);
-        } else {
-            try {
-                const safeObj = redactJsonValue(value, redactText);
-                const json = redactText(JSON.stringify(safeObj) ?? "undefined");
-
-                rendered =
-                    json.length > MAX_TOOL_ARG_VALUE_CHARS
-                        ? `${json.slice(0, MAX_TOOL_ARG_VALUE_CHARS - 1)}…`
-                        : json;
-            } catch {
-                rendered = "[unserializable]";
-            }
-        }
-
-        parts.push(`${safeKey}=${rendered}`);
-    }
-
-    const joined = redactText(parts.join(", "));
-
-    if (joined.length <= MAX_TOOL_CALL_CHARS) {
-        return joined;
-    }
-
-    return `${joined.slice(0, MAX_TOOL_CALL_CHARS - 1)}…`;
-}
-
-function extractContentBlocks(content: unknown, redactToolCall?: (s: string) => string): string {
-    if (redactToolCall === undefined && typeof content === "string") {
-        return content;
-    }
-
-    if (!Array.isArray(content)) {
-        return "";
-    }
-
-    const parts: string[] = [];
-    let imageIndex = 0;
-
-    for (const block of content as {
-        type?: string;
-        text?: unknown;
-        mimeType?: unknown;
-        name?: unknown;
-        arguments?: unknown;
-    }[]) {
-        if (
-            redactToolCall !== undefined &&
-            (block.type === "thinking" || block.type === "redacted_thinking")
-        ) {
-            continue;
-        }
-
-        if (block.type === "text" && typeof block.text === "string") {
-            if (block.text !== "") {
-                parts.push(block.text);
-            }
-        } else if (block.type === "image") {
-            imageIndex++;
-            const mime =
-                typeof block.mimeType === "string" && block.mimeType.trim() !== ""
-                    ? block.mimeType.trim()
-                    : "unknown";
-
-            parts.push(`[image #${String(imageIndex)}: ${mime}]`);
-        } else if (
-            redactToolCall !== undefined &&
-            block.type === "toolCall" &&
-            typeof block.name === "string" &&
-            !RECALL_TOOL_NAMES.has(block.name)
-        ) {
-            parts.push(
-                `[toolCall: ${redactToolCall(block.name)}(${formatCompactArgs(block.arguments, redactToolCall)})]`,
-            );
-        }
-    }
-
-    return parts.join("\n");
-}
-
-function extractTextAndImages(content: unknown): string {
-    return extractContentBlocks(content);
-}
-
-function extractAssistantText(content: unknown, redactText: (s: string) => string): string {
-    return extractContentBlocks(content, redactText);
-}
-
-/** `lowerPos` in `text.toLowerCase()` as a position in `text`: lowercasing can change the length (`İ`). */
-function originalIndex(text: string, lower: string, lowerPos: number): number {
-    if (lowerPos <= 0 || lower.length === text.length) {
-        return lowerPos;
-    }
-
-    let at = 0;
-    let lowered = 0;
-
-    for (const char of text) {
-        if (lowered >= lowerPos) {
-            break;
-        }
-
-        lowered += char.toLowerCase().length;
-        at += char.length;
-    }
-
-    return at;
-}
-
-/** JSON a model can copy out of the evidence fence: `defang` changes `<`, and `\\u003c` is the same string. */
-function jsonArgs(value: unknown): string {
-    return JSON.stringify(value).replaceAll("<", "\\u003c");
-}
-
-function buildSnippet(text: string, matchPos: number, maxChars: number): string {
-    const flat = text.replace(/\s+/g, " ").trim();
-
-    if (flat.length <= maxChars) {
-        return flat;
-    }
-
-    const prefixFlat = text.slice(0, Math.max(0, matchPos)).replace(/\s+/g, " ").trimStart();
-    const flatPos = Math.min(prefixFlat.length, Math.max(0, flat.length - 1));
-    const half = Math.floor(maxChars / 2);
-    let start = Math.max(0, flatPos - half);
-    let end = start + maxChars;
-
-    if (end > flat.length) {
-        end = flat.length;
-        start = Math.max(0, end - maxChars);
-    }
-
-    const prefix = start > 0 ? "…" : "";
-    const suffix = end < flat.length ? "…" : "";
-    const available = Math.max(1, maxChars - prefix.length - suffix.length);
-    const slice = flat.slice(start, start + available).trim();
-
-    return `${prefix}${slice}${suffix}`;
-}
-
-function wrapEvidence(inner: string): string {
-    return `${EVIDENCE_OPEN}${defang(inner)}${EVIDENCE_CLOSE}`;
-}
-
-function formatReadHeader(
-    entry: NormalizedEntry,
-    isTarget: boolean,
-    showCrossProvider: boolean,
-): string {
-    const title = isTarget
-        ? `--- e#${String(entry.entryId)} [target] ---`
-        : `--- e#${String(entry.entryId)} ---`;
-    const meta: string[] = [`role=${entry.role}`];
-
-    if (entry.toolName !== undefined) {
-        meta.push(`tool=${sanitizeMetaValue(entry.toolName)}`);
-    }
-
-    if (entry.authorAtTime !== undefined) {
-        meta.push(`author_at_time=${sanitizeMetaValue(entry.authorAtTime)}`);
-    }
-
-    const iso = formatTimestamp(entry.at);
-
-    if (iso !== undefined) {
-        meta.push(`at=${iso}`);
-    }
-
-    if (entry.containedFencedExternalData) {
-        meta.push("contained_fenced_external_data=true");
-    }
-
-    if (entry.clipped) {
-        meta.push(
-            entry.clipReason === undefined
-                ? "clipped=true"
-                : `clipped=true (${sanitizeMetaValue(entry.clipReason)})`,
-        );
-    }
-
-    if (showCrossProvider && entry.providerAtTime !== undefined) {
-        meta.push(`provider_at_time=${sanitizeMetaValue(entry.providerAtTime)}`);
-    }
-
-    return `${title}\n${meta.join(" | ")}\n`;
-}
-
-function formatSearchHitLine(hit: TranscriptSearchHit): string {
-    const meta: string[] = [`e#${String(hit.entryId)}`, `role=${hit.role}`];
-
-    if (hit.toolName !== undefined) {
-        meta.push(`tool=${sanitizeMetaValue(hit.toolName)}`);
-    }
-
-    if (hit.authorAtTime !== undefined) {
-        meta.push(`author_at_time=${sanitizeMetaValue(hit.authorAtTime)}`);
-    }
-
-    const iso = formatTimestamp(hit.at);
-
-    if (iso !== undefined) {
-        meta.push(`at=${iso}`);
-    }
-
-    if (hit.offset !== undefined) {
-        meta.push(`read offset=${String(hit.offset)}`);
-    }
-
-    if (hit.clipped === true) {
-        meta.push(
-            hit.clipReason === undefined
-                ? "clipped=true"
-                : `clipped=true (${sanitizeMetaValue(hit.clipReason)})`,
-        );
-    }
-
-    return `${meta.join(" | ")}\n  ${hit.snippet}`;
-}
-
-function clampedArg(
-    value: unknown,
-    name: string,
-    fallback: number,
-    min: number,
-    max: number,
-): number {
-    if (value === undefined) {
-        return fallback;
-    }
-
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-        throw new Error(`${name} must be a finite number.`);
-    }
-
-    return Math.max(min, Math.min(max, Math.trunc(value)));
-}
-
-function entryIdArg(value: number | undefined, name: string, min: 0 | 1): number | undefined {
-    if (value !== undefined && (!Number.isSafeInteger(value) || value < min)) {
-        throw new Error(`${name} must be a ${min === 0 ? "non-negative" : "positive"} integer.`);
-    }
-
-    return value;
-}
-
-function isWithheld(
-    entry: NormalizedEntry,
-    currentProvider: string | undefined,
-    crossProvider: boolean,
-): boolean {
-    return (
-        !crossProvider &&
-        currentProvider !== undefined &&
-        entry.providerAtTime !== undefined &&
-        entry.providerAtTime !== currentProvider
-    );
-}
 
 export class TranscriptRecall {
     readonly #app: TranscriptRecallDeps;
@@ -1108,123 +306,16 @@ export class TranscriptRecall {
 
         for (const [id, control] of [...this.#controls]) {
             if (control.live && control.state.watermark > control.persisted) {
-                await this.#persist(id, control, background, epoch);
+                await persistControlIndexState(
+                    this.#app.harness,
+                    id,
+                    control,
+                    background,
+                    () =>
+                        this.enabled() && this.#epoch === epoch && this.#isEligibleConversation(id),
+                );
             }
         }
-    }
-
-    async #persist(
-        id: ConversationId,
-        control: Control,
-        callContext: typeof background,
-        epoch: number,
-    ): Promise<void> {
-        const active = () =>
-            this.enabled() && this.#epoch === epoch && this.#isEligibleConversation(id);
-
-        if (!active() || control.state.watermark <= control.persisted) {
-            return;
-        }
-
-        const snapshot = cloneIndexState(control.state);
-
-        let wrote = false;
-
-        control.writing = snapshot.watermark;
-
-        try {
-            await this.#app.harness.commit(async (tx) => {
-                // Checked again on Durable's mutation line: a write must never land after an opt-out.
-                if (!active()) {
-                    return;
-                }
-
-                const doc = await tx.doc(RecallIndexDoc, id);
-
-                if (!active()) {
-                    throw new Error("recall index persist aborted: disabled");
-                }
-
-                if (doc.conversationId !== Number(id) || doc.watermark < snapshot.watermark) {
-                    writeRecallIndexState(doc, snapshot);
-                    wrote = true;
-                }
-            }, callContext);
-            control.persisted = Math.max(control.persisted, snapshot.watermark);
-        } catch {
-            // The stored index only saves work after a restart; recall works without it.
-            wrote = false;
-        }
-
-        if (!wrote && control.writing === snapshot.watermark) {
-            control.writing = undefined;
-        }
-    }
-
-    async #captureSnapshotTail(
-        conversation: Conversation,
-        maxAt: EntryId | undefined,
-        callContext: typeof background,
-    ): Promise<number> {
-        const page = await conversation.entries(
-            maxAt === undefined ? {} : { maxEntryId: maxAt },
-            1,
-            undefined,
-            callContext,
-        );
-
-        return page.items.length > 0 ? Number(page.items[0]!.id) : 0;
-    }
-
-    async #scanHeadMarkers(
-        id: ConversationId,
-        snapshotTail: number,
-        callContext: typeof background,
-    ): Promise<HeadMarkerScanResult> {
-        const storage = this.#storage();
-        const epochs: CompactionEpochMarker[] = [];
-        let latestResetId = 0;
-        let cutoff: number | undefined = snapshotTail;
-
-        for (let step = 0; step < MAX_HEAD_MARKER_STEPS; step++) {
-            callContext.abortSignal?.throwIfAborted();
-
-            const marker = await storage.findLatestHeadMarker(
-                id,
-                cutoff as unknown as EntryId,
-                callContext,
-            );
-
-            if (marker === undefined) {
-                return { latestResetId, epochs, complete: true };
-            }
-
-            const markerId = Number(marker.id);
-
-            if (marker.kind === "pi.reset") {
-                latestResetId = markerId;
-
-                return { latestResetId, epochs, complete: true };
-            }
-
-            if (marker.kind === "pi.compaction") {
-                const at = entryTimestamp(marker.model);
-
-                epochs.push({
-                    compactionId: markerId,
-                    firstKept: Number(marker.head ?? 0),
-                    ...(at === undefined ? {} : { at }),
-                });
-            }
-
-            if (markerId <= 1) {
-                return { latestResetId, epochs, complete: true };
-            }
-
-            cutoff = markerId - 1;
-        }
-
-        return { latestResetId, epochs, complete: false };
     }
 
     async #lookupVisibleEntry(
@@ -1235,32 +326,6 @@ export class TranscriptRecall {
         const stored = await this.#storage().entry(id, entryId as unknown as EntryId, callContext);
 
         return stored?.entry;
-    }
-
-    async #lookupReplacementEdit(
-        id: ConversationId,
-        ref: RecallEditRef,
-        editEntryCache: Map<number, EntryRecord | null>,
-        callContext: typeof background,
-    ): Promise<ContextEdit | undefined> {
-        if (ref.action === "omit") {
-            return { target: ref.target as unknown as EntryId, action: "omit" };
-        }
-
-        let editEntry = editEntryCache.get(ref.editEntryId);
-
-        if (editEntry === undefined) {
-            editEntry = (await this.#lookupVisibleEntry(id, ref.editEntryId, callContext)) ?? null;
-            editEntryCache.set(ref.editEntryId, editEntry);
-        }
-
-        const raw = editEntry?.edits?.[ref.editIndex];
-
-        if (raw === undefined || Number(raw.target) !== ref.target) {
-            return undefined;
-        }
-
-        return raw;
     }
 
     /** The stored index of `id`; a fork without its own starts from its parent's, cut at the fork point. */
@@ -1310,7 +375,13 @@ export class TranscriptRecall {
         const edit =
             ref === undefined
                 ? undefined
-                : await this.#lookupReplacementEdit(id, ref, editEntryCache, callContext);
+                : await lookupReplacementEdit(
+                      this.#storage(),
+                      id,
+                      ref,
+                      editEntryCache,
+                      callContext,
+                  );
 
         return {
             edit,
@@ -1385,7 +456,7 @@ export class TranscriptRecall {
                 // Commits from now on are buffered; every earlier one is at or below `tail`, so none is missed.
                 const tail = Math.max(
                     snapshotTail,
-                    await this.#captureSnapshotTail(conversation, undefined, callContext),
+                    await captureSnapshotTail(conversation, undefined, callContext),
                 );
 
                 if (headInfo.complete && current.state.overflowed !== true) {
@@ -1409,7 +480,16 @@ export class TranscriptRecall {
                 current.buffered = undefined;
 
                 if (scanned > 0) {
-                    await this.#persist(id, current, callContext, epoch);
+                    await persistControlIndexState(
+                        this.#app.harness,
+                        id,
+                        current,
+                        callContext,
+                        () =>
+                            this.enabled() &&
+                            this.#epoch === epoch &&
+                            this.#isEligibleConversation(id),
+                    );
                 }
             })();
 
@@ -1459,7 +539,13 @@ export class TranscriptRecall {
         };
 
         if (persist && state.watermark - control.persisted >= PERSIST_WATERMARK_DELTA) {
-            await this.#persist(id, control, callContext, epoch);
+            await persistControlIndexState(
+                this.#app.harness,
+                id,
+                control,
+                callContext,
+                () => this.enabled() && this.#epoch === epoch && this.#isEligibleConversation(id),
+            );
         }
 
         return active() ? result : unavailable;
@@ -1600,194 +686,6 @@ export class TranscriptRecall {
         return budget;
     }
 
-    #normalizeEntry(
-        id: ConversationId,
-        entry: EntryRecord,
-        edit: ContextEdit | undefined,
-        entryProvider: string | undefined,
-        redact: boolean,
-    ): NormalizedEntry | undefined {
-        if (edit?.action === "omit") {
-            return undefined;
-        }
-
-        if (!isCitableEntry(entry)) {
-            return undefined;
-        }
-
-        const effectiveMessages = edit?.action === "replace" ? edit.messages : (entry.model ?? []);
-
-        if (effectiveMessages.length === 0) {
-            return undefined;
-        }
-
-        const redactText = redact
-            ? (value: string) => this.#app.hidden.replace(value, id)
-            : (value: string) => value;
-
-        let role: RecallRole | undefined;
-        let toolName: string | undefined;
-        let authorAtTime: string | undefined;
-        let at: number | undefined;
-        const segments: string[] = [];
-
-        for (const message of effectiveMessages) {
-            if (!isCitableEntry(entry, message) || message.role === "system") {
-                continue;
-            }
-
-            let body =
-                message.role === "assistant"
-                    ? extractAssistantText(message.content, redactText)
-                    : extractTextAndImages(message.content);
-
-            if (message.role !== "toolResult" && body.trim() === "") {
-                continue;
-            }
-
-            if (message.role === "user") {
-                const from = FROM_PREFIX.exec(body);
-
-                if (from !== null) {
-                    authorAtTime ??= from[1]!;
-                    body = body.slice(from[0].length);
-                }
-            } else if (message.role === "toolResult") {
-                toolName ??= message.toolName || "tool";
-            }
-
-            role ??= message.role;
-
-            if (at === undefined && typeof message.timestamp === "number") {
-                at = message.timestamp;
-            }
-
-            segments.push(body.replace(LINE_FROM_PREFIX, "$1[quoted-from: $2]"));
-        }
-
-        if (role === undefined || segments.length === 0) {
-            return undefined;
-        }
-
-        const joined = segments.join("\n\n");
-        const text = redactText(joined);
-        const safeAuthor = authorAtTime === undefined ? undefined : redactText(authorAtTime);
-        const safeTool = toolName === undefined ? undefined : redactText(toolName);
-        const { clipped, reason: clipReason } = detectClippedSource(entry, text);
-
-        return {
-            entryId: Number(entry.id),
-            role,
-            text,
-            ...(safeTool === undefined ? {} : { toolName: safeTool }),
-            ...(safeAuthor === undefined ? {} : { authorAtTime: safeAuthor }),
-            ...(at !== undefined && Number.isFinite(at) && at > 0 ? { at } : {}),
-            clipped,
-            ...(clipReason === undefined ? {} : { clipReason }),
-            containedFencedExternalData: FENCED_EXTERNAL_DATA_RE.test(text),
-            ...(entryProvider === undefined ? {} : { providerAtTime: entryProvider }),
-        };
-    }
-
-    #incompleteSearchResult(
-        id: ConversationId,
-        signal: AbortSignal | undefined,
-        budget: TurnBudget,
-        params: {
-            readonly query: string;
-            readonly mode: RecallSearchMode;
-            readonly role: RecallSearchRole;
-            readonly beforeEntryId: number | undefined;
-            readonly pageCeiling: number;
-            readonly controlTail: number;
-            readonly indexResult: ControlIndexResult;
-        },
-    ): TranscriptSearchResult {
-        this.#assertAuthorized(id, signal);
-        const { query, mode, role, beforeEntryId, pageCeiling, controlTail, indexResult } = params;
-        const limitReason = indexResult.limitReason ?? "control_metadata";
-        const limited = indexResult.limitExceeded === true;
-        const continuation = !limited && beforeEntryId !== undefined;
-        const header = [
-            `Search query=${JSON.stringify(query)}`,
-            `mode=${mode}`,
-            `role=${role}`,
-            "shown=0/0",
-            ...(limited
-                ? ["limitExceeded=true", `limitReason=${limitReason}`]
-                : [
-                      "truncated=true",
-                      "indexingInProgress=true",
-                      `indexedThrough=e#${String(indexResult.indexedThrough)}`,
-                  ]),
-            `snapshotEntryId=${String(pageCeiling)}`,
-            ...(continuation ? [`nextBeforeEntryId=${String(beforeEntryId)}`] : []),
-        ].join(" | ");
-        const body = limited
-            ? `Total Recall is unavailable for this session epoch because its control metadata reached the supported safety ceiling (${formatLimitReason(limitReason)}). Retrying will not advance indexing; do not loop. Recall resumes automatically after a session reset, or verify live state directly.`
-            : `Historical control metadata is still being indexed across a large unindexed gap (through e#${String(indexResult.indexedThrough)} of e#${String(controlTail)}). Call transcript_search again with the same parameters and snapshotEntryId=${String(pageCeiling)} to continue.`;
-        const text = wrapEvidence(`${header}\n\n${body}`);
-
-        budget.chars += text.length;
-
-        return {
-            text,
-            details: {
-                kind: "transcript_search",
-                query,
-                mode,
-                role,
-                totalHits: 0,
-                ...(limited
-                    ? { limitExceeded: true, limitReason }
-                    : {
-                          truncated: true,
-                          indexingInProgress: true,
-                          indexedThrough: indexResult.indexedThrough,
-                      }),
-                snapshotEntryId: pageCeiling,
-                ...(continuation ? { nextBeforeEntryId: beforeEntryId } : {}),
-                hits: [],
-            },
-        };
-    }
-
-    #incompleteReadResult(
-        id: ConversationId,
-        signal: AbortSignal | undefined,
-        budget: TurnBudget,
-        params: {
-            readonly targetEntryId: number;
-            readonly controlTail: number;
-            readonly indexResult: ControlIndexResult;
-        },
-    ): TranscriptReadResult {
-        this.#assertAuthorized(id, signal);
-        const { targetEntryId, controlTail, indexResult } = params;
-        const limitReason = indexResult.limitReason ?? "control_metadata";
-        const limited = indexResult.limitExceeded === true;
-        const text = wrapEvidence(
-            limited
-                ? `--- e#${String(targetEntryId)} [unsupported control limit] ---\nstatus=limit_exceeded | limitReason=${limitReason} | snapshotEntryId=${String(controlTail)}\nTotal Recall is unavailable for this session epoch because its control metadata reached the supported safety ceiling (${formatLimitReason(limitReason)}). Retrying will not advance verification; do not loop. Recall resumes automatically after a session reset, or verify live state directly.`
-                : `--- e#${String(targetEntryId)} [indexing in progress] ---\nstatus=incomplete | indexedThrough=e#${String(indexResult.indexedThrough)} | snapshotEntryId=${String(controlTail)}\nHistorical control metadata (resets, edits, provider boundaries) is still being indexed across a large unindexed gap. Call transcript_read({ entryId: ${String(targetEntryId)} }) again to continue verification.`,
-        );
-
-        budget.chars += text.length;
-
-        return {
-            text,
-            details: {
-                kind: "transcript_read",
-                targetEntryId,
-                ...(limited
-                    ? { limitExceeded: true, limitReason }
-                    : { incomplete: true, indexedThrough: indexResult.indexedThrough }),
-                snapshotEntryId: controlTail,
-                entries: [],
-            },
-        };
-    }
-
     async search(
         id: ConversationId,
         request: TranscriptSearchRequest,
@@ -1846,7 +744,7 @@ export class TranscriptRecall {
 
         const callContext = signal === undefined ? background : withAbortSignal(signal, background);
         const conversation = await this.#app.conversation(id);
-        const liveTail = await this.#captureSnapshotTail(conversation, undefined, callContext);
+        const liveTail = await captureSnapshotTail(conversation, undefined, callContext);
 
         if (liveTail === 0) {
             this.#assertAuthorized(id, signal);
@@ -1872,7 +770,7 @@ export class TranscriptRecall {
         const pageCeiling =
             requestedSnapshot === undefined ? liveTail : Math.min(requestedSnapshot, liveTail);
         const controlTail = liveTail;
-        const headInfo = await this.#scanHeadMarkers(id, controlTail, callContext);
+        const headInfo = await scanHeadMarkers(this.#storage(), id, controlTail, callContext);
         const indexResult = await this.#ensureControlIndex(
             id,
             conversation,
@@ -1882,7 +780,9 @@ export class TranscriptRecall {
         );
 
         if (!indexResult.complete) {
-            return this.#incompleteSearchResult(id, signal, budget, {
+            this.#assertAuthorized(id, signal);
+
+            return buildIncompleteSearchResult(budget, {
                 query,
                 mode,
                 role,
@@ -1957,8 +857,7 @@ export class TranscriptRecall {
                     scannedChars += entryChars;
                     lastScannedEntryId = entryId;
 
-                    const normalized = this.#normalizeEntry(
-                        id,
+                    const normalized = normalizeRecallEntry(
                         entry,
                         edit,
                         resolveEntryProvider(
@@ -1969,7 +868,7 @@ export class TranscriptRecall {
                             controlTail,
                             initialProvider,
                         ),
-                        true,
+                        (value: string) => this.#app.hidden.replace(value, id),
                     );
 
                     if (normalized !== undefined) {
@@ -2243,13 +1142,13 @@ export class TranscriptRecall {
 
         const callContext = signal === undefined ? background : withAbortSignal(signal, background);
         const conversation = await this.#app.conversation(id);
-        const snapshotTail = await this.#captureSnapshotTail(conversation, undefined, callContext);
+        const snapshotTail = await captureSnapshotTail(conversation, undefined, callContext);
 
         if (snapshotTail === 0 || targetEntryId > snapshotTail) {
             notFound();
         }
 
-        const headInfo = await this.#scanHeadMarkers(id, snapshotTail, callContext);
+        const headInfo = await scanHeadMarkers(this.#storage(), id, snapshotTail, callContext);
 
         if (headInfo.complete && targetEntryId <= headInfo.latestResetId) {
             notFound();
@@ -2270,7 +1169,9 @@ export class TranscriptRecall {
         );
 
         if (!indexResult.complete) {
-            return this.#incompleteReadResult(id, signal, budget, {
+            this.#assertAuthorized(id, signal);
+
+            return buildIncompleteReadResult(budget, {
                 targetEntryId,
                 controlTail: snapshotTail,
                 indexResult,
@@ -2306,7 +1207,9 @@ export class TranscriptRecall {
                 currentProvider,
             );
 
-            return this.#normalizeEntry(id, entry, edit, provider, true);
+            return normalizeRecallEntry(entry, edit, provider, (value: string) =>
+                this.#app.hidden.replace(value, id),
+            );
         };
 
         const resolvedTarget = (await normalize(targetEntry!)) ?? notFound();
@@ -2566,128 +1469,21 @@ export class TranscriptRecall {
         candidateIds: Iterable<number>,
         options?: VerifyCompactionSourcesOptions,
     ): Promise<VerifiedCompactionSources> {
-        const signal = options?.signal;
-
-        signal?.throwIfAborted();
-
-        const valid = new Map<number, VerifiedSourceInfo>();
-
-        if (!this.enabled() || !this.#isEligibleConversation(id)) {
-            return { valid, latestResetId: 0, epochs: [] };
-        }
-
-        const wanted = new Set<number>();
-
-        for (const candidate of candidateIds) {
-            if (Number.isSafeInteger(candidate) && candidate >= 1) {
-                wanted.add(candidate);
-            }
-        }
-
-        const callContext = signal === undefined ? background : withAbortSignal(signal, background);
-        const conversation = await this.#app.harness.conversation(id, callContext);
-
-        if (conversation === undefined) {
-            return { valid, latestResetId: 0, epochs: [] };
-        }
-
-        // `options.at` only bounds the candidates; reset and edit controls come from the live tail.
-        const liveTail = await this.#captureSnapshotTail(conversation, undefined, callContext);
-
-        if (liveTail === 0) {
-            return { valid, latestResetId: 0, epochs: [] };
-        }
-
-        const candidateCeiling =
-            options?.at === undefined ? liveTail : Math.min(Number(options.at), liveTail);
-
-        if (!Number.isSafeInteger(candidateCeiling) || candidateCeiling <= 0) {
-            return { valid, latestResetId: 0, epochs: [] };
-        }
-
-        const headInfo = await this.#scanHeadMarkers(id, liveTail, callContext);
-        const indexResult = await this.#ensureControlIndex(
+        return verifyCompactionSourcesImpl(
+            {
+                enabled: () => this.enabled(),
+                isEligible: (cid) => this.#isEligibleConversation(cid),
+                conversation: (cid, ctx) => this.#app.harness.conversation(cid, ctx),
+                storage: () => this.#storage(),
+                ensureControlIndex: (cid, conv, tail, headInfo, ctx, opts) =>
+                    this.#ensureControlIndex(cid, conv, tail, headInfo, ctx, opts),
+                lookupVisibleEntry: (cid, eid, ctx) => this.#lookupVisibleEntry(cid, eid, ctx),
+                effective: (cid, entry, editMap, cache, ctx) =>
+                    this.#effective(cid, entry, editMap, cache, ctx),
+            },
             id,
-            conversation,
-            liveTail,
-            headInfo,
-            callContext,
-            { persistOnComplete: false },
+            candidateIds,
+            options,
         );
-
-        // Fail closed: incomplete or capped controls never certify a carried citation.
-        if (!indexResult.complete) {
-            return {
-                valid,
-                latestResetId: indexResult.effectiveResetId,
-                epochs: [...headInfo.epochs]
-                    .filter((epoch) => epoch.compactionId <= candidateCeiling)
-                    .reverse(),
-                incomplete: true,
-                ...(indexResult.limitExceeded === true
-                    ? {
-                          limitExceeded: true,
-                          ...(indexResult.limitReason === undefined
-                              ? {}
-                              : { limitReason: indexResult.limitReason }),
-                      }
-                    : {}),
-            };
-        }
-
-        const editMap = effectiveEditMapAt(indexResult.state.edits, liveTail);
-        const editEntryCache = new Map<number, EntryRecord | null>();
-        const epochs = headInfo.epochs
-            .filter(
-                (epoch) =>
-                    epoch.compactionId <= candidateCeiling &&
-                    editMap.get(epoch.compactionId)?.action !== "omit",
-            )
-            .reverse();
-        const { effectiveResetId } = indexResult;
-
-        for (const candidateId of wanted) {
-            signal?.throwIfAborted();
-
-            if (candidateId <= effectiveResetId || candidateId > candidateCeiling) {
-                continue;
-            }
-
-            if (editMap.get(candidateId)?.action === "omit") {
-                continue;
-            }
-
-            const entry = await this.#lookupVisibleEntry(id, candidateId, callContext);
-            const normalized =
-                entry === undefined
-                    ? undefined
-                    : this.#normalizeEntry(
-                          id,
-                          entry,
-                          (await this.#effective(id, entry, editMap, editEntryCache, callContext))
-                              .edit,
-                          undefined,
-                          false,
-                      );
-
-            if (normalized === undefined) {
-                continue;
-            }
-
-            valid.set(candidateId, {
-                entryId: candidateId,
-                role: normalized.role,
-                clipped: normalized.clipped,
-                ...(normalized.clipReason === undefined
-                    ? {}
-                    : { clipReason: normalized.clipReason }),
-            });
-        }
-
-        if (!this.enabled() || !this.#isEligibleConversation(id)) {
-            return { valid: new Map(), latestResetId: 0, epochs: [] };
-        }
-
-        return { valid, latestResetId: effectiveResetId, epochs };
     }
 }
