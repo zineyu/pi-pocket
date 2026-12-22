@@ -12,7 +12,6 @@ import { origin } from "../auth.ts";
 import type { User } from "../config.ts";
 import type { ArtifactType } from "../docs.ts";
 import { HttpError } from "../errors.ts";
-import { ARTIFACT_INSPECT, withDeck } from "./artifact-inspect.ts";
 import { conversationId, escapeHtml, send } from "./io.ts";
 import { ARTIFACT_CSP, assetName, assetRoot, assetType, assetUser } from "./artifact-assets.ts";
 import { plainPage } from "./link-routes.ts";
@@ -121,13 +120,7 @@ const ARTIFACT_BRIDGE = `
 
     const tell = (data) => fire(new Heard("message", { data, source: stand, origin: address }));
 
-    const design = (${ARTIFACT_INSPECT})(toApp, false);
-
-    line.onmessage = (event) => {
-        if (!design.message(event.data)) {
-            tell(event.data);
-        }
-    };
+    line.onmessage = (event) => tell(event.data);
     Object.defineProperty(stand, "postMessage", {
         value: (message, ...rest) => {
             const copy = clone(message);
@@ -156,10 +149,7 @@ const ARTIFACT_BRIDGE = `
     return {
         realParent,
         realPost,
-        rearm: () => {
-            rearm();
-            design.restart();
-        },
+        rearm,
     };
 `;
 
@@ -291,14 +281,10 @@ export async function artifactResponse(
     // a proxy that drops it), it goes in too, or a page could say hello itself and send follow-ups with no tap. Outside
     // a frame, it does nothing.
     const dest = response.req?.headers["sec-fetch-dest"];
-    // A deck as a page of its own still shows one slide at a time (`withDeck`). A script's fetch (the inline card) gets
-    // the page as it was written: the card shows it as code, and runs it in the run frame, which has the bridge.
     const content =
-        dest === "empty"
+        !bridge || dest === "document" || dest === "empty"
             ? found.content
-            : !bridge || dest === "document"
-              ? withDeck(found.content)
-              : withBridge(found.content);
+            : withBridge(found.content);
 
     return send(response, 200, content, "text/html; charset=utf-8", headers);
 }

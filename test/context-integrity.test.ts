@@ -1316,9 +1316,6 @@ test("CE-08 unit: browser dev-server guidance, LEAD same-turn delegation, plan-m
     assert.ok(
         blockedInPlanMode("schedule", { action: "add", when: "in 5m", message: "x" }) !== undefined,
     );
-    assert.equal(blockedInPlanMode("design_system", { action: "read" }), undefined);
-    assert.equal(blockedInPlanMode("design_system", { action: "validate" }), undefined);
-    assert.ok(blockedInPlanMode("design_system", { action: "init" }) !== undefined);
 
     // Active-loop classifier wording does not falsely claim the idle stall rule fired.
     assert.match(STALL_VERDICT_QUESTIONS.verdict!.instructions, /stall rule fired once/);

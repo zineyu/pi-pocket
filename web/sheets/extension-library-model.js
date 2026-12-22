@@ -31,7 +31,6 @@ const GROUPS = {
     },
     "Creation & display": {
         artifacts: ["artifact", "Publish pages, slides and other artifacts."],
-        design: ["palette", "Design and check screens in the canvas."],
         diagrams: ["grid", "Render diagrams and math in the conversation."],
     },
     "Tools & system": {

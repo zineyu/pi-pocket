@@ -70,12 +70,6 @@ const route: FauxResponseStep = (request) => {
         );
     }
 
-    if (role !== "toolResult" && text.includes("need the design system")) {
-        return fauxAssistantMessage([fauxToolCall("tool_search", { query: "design_system" })], {
-            stopReason: "toolUse",
-        });
-    }
-
     if (role === "user" && text.includes("screenshot from a script")) {
         return fauxAssistantMessage(
             [
@@ -138,14 +132,7 @@ test("a new conversation is offered tool_search, not the tools that wait, and th
     assert.ok(offered.includes("tool_search"));
     assert.ok(offered.includes("artifact"), "tools in common use are offered");
 
-    for (const name of [
-        "browser",
-        "subagent",
-        "background",
-        "schedule",
-        "design_preview",
-        "design_system",
-    ]) {
+    for (const name of ["browser", "subagent", "background", "schedule"]) {
         assert.ok(!offered.includes(name), `${name} waits`);
         assert.ok(waiting.includes(name), `${name} can be loaded`);
     }
@@ -157,7 +144,7 @@ test("a new conversation is offered tool_search, not the tools that wait, and th
     assert.match(sections.deferred_tools ?? "no section", /- background: /);
     assert.match(sections.deferred_tools ?? "no section", /- subagent: /);
 
-    for (const key of ["browser", "subagents", "background_tasks", "design_mode"]) {
+    for (const key of ["browser", "subagents", "background_tasks"]) {
         assert.equal(sections[key], undefined, `${key} is not shown while its tool waits`);
     }
 });
@@ -183,13 +170,9 @@ test("on a model with tool changes in the messages, a query of tool names loads 
 
     assert.ok(offered.includes("browser"), "browser is offered after the search");
     assert.ok(!waiting.includes("browser"));
-    // Text search would also load design_preview, whose description names the browser.
-    assert.ok(!offered.includes("design_preview"), "a tool only named by another still waits");
     assert.ok(!offered.includes("schedule"), "a tool the search did not match still waits");
     assert.match(sections.browser ?? "no section", /Chromium/);
-    assert.match(sections.deferred_tools ?? "no section", /design_preview/);
     assert.doesNotMatch(sections.deferred_tools ?? "no section", /- browser:/);
-    assert.equal(sections.design_mode, undefined);
 });
 
 test("subagent loads with its guide: a section with tool changes in the messages, the search result through codemode", async () => {
@@ -220,19 +203,6 @@ test("subagent loads with its guide: a section with tool changes in the messages
             (await app.harness.snapshot(SubagentsDoc, id, context))?.agents.scripted !== undefined,
         "the subagent a script started",
     );
-});
-
-test("any design tool shows the design guide's section once it is loaded", async () => {
-    const id = await nativeSession();
-
-    await say(app, id, "need the design system");
-    await say(app, id, "and now?");
-
-    const { offered } = await agent(id);
-
-    assert.ok(offered.includes("design_system"));
-    assert.ok(!offered.includes("design_preview"));
-    assert.match(sections.design_mode ?? "no section", /Design canvas/);
 });
 
 test("on any other model, a search leaves the tool list alone and the tool is called from codemode", async () => {

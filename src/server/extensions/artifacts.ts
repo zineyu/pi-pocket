@@ -27,8 +27,6 @@ import { keepAssets, nextVersion } from "../artifacts.ts";
 import { APP_ROOT } from "../config.ts";
 import { openNoFollow } from "../no-follow.ts";
 import type { PocketHost } from "../host.ts";
-import { localFolder } from "../design/files.ts";
-import { loadDesignSystem } from "../design/tokens.ts";
 import { assetName, assetType } from "../http/artifact-assets.ts";
 import { expandHome, workspaceScheme } from "../paths.ts";
 
@@ -98,66 +96,6 @@ async function readArtifact(path: string): Promise<string> {
     } catch {
         throw new Error("Artifact paths must contain UTF-8 text, not binary data.");
     }
-}
-
-const DESIGN_FILES = {
-    "ds/tokens.css": "css",
-    "ds/tailwind.css": "tailwind",
-    "ds/components.css": "components",
-} as const;
-
-/**
- * Adds the compiled `.pi/design/dist/` files that `content` links and the call does not bring or drop. It reads files
- * before the commit, so a replayed call finds what it wrote. Returns notes for the result text.
- */
-async function attachDesignSystem(
-    content: string,
-    prepared: Map<string, { asset: ArtifactAsset; bytes: Buffer }>,
-    removed: readonly string[],
-    cwd: string | undefined,
-): Promise<string[]> {
-    const wanted = (Object.keys(DESIGN_FILES) as (keyof typeof DESIGN_FILES)[]).filter(
-        (name) => content.includes(name) && !prepared.has(name) && !removed.includes(name),
-    );
-
-    if (wanted.length === 0) {
-        return [];
-    }
-
-    let system;
-
-    try {
-        system = cwd === undefined ? undefined : loadDesignSystem(cwd);
-    } catch (error) {
-        return [
-            `The page links ${wanted.join(", ")}, but the design system could not be read: ${(error as Error).message}`,
-        ];
-    }
-
-    if (system === undefined) {
-        return [
-            `The page links ${wanted.join(", ")}, but this project has no design system (.pi/design/), so the link will not load. Create one with design_system init, or remove the link.`,
-        ];
-    }
-
-    for (const name of wanted) {
-        const bytes = Buffer.from(system.compiled[DESIGN_FILES[name]], "utf8");
-
-        prepared.set(name, {
-            asset: {
-                hash: createHash("sha256").update(bytes).digest("hex"),
-                size: bytes.length,
-                type: assetType(name),
-            },
-            bytes,
-        });
-    }
-
-    const errors = system.problems.filter((problem) => problem.level === "error").length;
-
-    return [
-        `Attached ${wanted.join(", ")} from the design system "${system.name}" (a snapshot of now; publish again to refresh).${errors > 0 ? ` The system has ${errors} error${errors === 1 ? "" : "s"}: run design_system validate.` : ""}`,
-    ];
 }
 
 function pathType(path: string): ArtifactType | undefined {
@@ -422,26 +360,6 @@ async function publish(
                 },
                 bytes,
             });
-        }
-
-        if (type === "html" && content.includes("ds/")) {
-            let cwd: string | undefined;
-
-            try {
-                cwd = localFolder((await api.agent(context)).cwd);
-            } catch {
-                // No session folder to look in: the page keeps its link.
-            }
-
-            notes = await attachDesignSystem(content, prepared, args.removeAssets ?? [], cwd);
-            preparedSize = [...prepared.values()].reduce(
-                (total, each) => total + each.bytes.length,
-                0,
-            );
-
-            if (preparedSize > MAX_ASSETS_BYTES) {
-                throw new Error(`Bundle assets are limited to ${MAX_ASSETS_BYTES} bytes.`);
-            }
         }
 
         version = await api.commit(async (tx) => {

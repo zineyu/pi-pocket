@@ -87,7 +87,6 @@ test("isolatedToolBlock allows env and pure tools and blocks host-reaching tools
         "team",
         "background",
         "watch_pr",
-        "design_export",
         "relay_reply",
         "mcp_custom_tool",
     ]) {

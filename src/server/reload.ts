@@ -71,7 +71,6 @@ const ORDER = [
     "ask-someone.ts",
     "surfaces.ts",
     "updates.ts",
-    "design.ts",
     "tool-search.ts",
     "gondolin.ts",
     "hush.ts",
@@ -122,7 +121,6 @@ const TITLES: Record<string, string> = {
     "ask-someone.ts": "Ask someone",
     "surfaces.ts": "Surfaces",
     "updates.ts": "Pi Pocket updates",
-    "design.ts": "Design",
     "tool-search.ts": "Tool search",
     "gondolin.ts": "Gondolin sandboxes",
     "hush.ts": "Hush",
@@ -169,9 +167,6 @@ export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
     "ask",
     "ask_someone",
     "ui",
-    "design_preview",
-    "design_export",
-    "design_system",
     "relay_reply",
 ]);
 

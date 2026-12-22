@@ -37,7 +37,6 @@ export const VENDOR: Record<string, string> = {
     // Loaded on demand by the diagrams extension (`extensions/diagrams/`), not by the app.
     "pele.mjs": vendor("pele", "dist", "pele.js"),
     "katex.mjs": vendor("katex", "dist", "katex.mjs"),
-    "culori.mjs": vendor("culori", "bundled", "culori.min.mjs"),
 };
 
 /**

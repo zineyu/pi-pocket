@@ -1,7 +1,6 @@
 /** Tool search keeps tools that few conversations use out of every request until Pi asks for them. */
 import type { Context } from "@earendil-works/chord/context";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
-import { DESIGN_GUIDE } from "../design/guide.ts";
 import {
     createToolSearchExtension,
     TOOL_SEARCH_TOOL_NAME,
@@ -19,9 +18,6 @@ import {
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 
 const SEARCH_LIMIT = 2;
-
-/** What the design guide's section would say, for the codemode route, where the section never shows. */
-const DESIGN_NOTE = `Before you make or change a design, read ${DESIGN_GUIDE}. Check each design with design_preview at mobile and desktop sizes before you reply. design_system read gives a summary of the project's design system.`;
 
 /**
  * The tools that wait. `section`: the prompt section that waits with them. `note`: what that section would say, for
@@ -44,24 +40,6 @@ const DEFERRED: Record<string, { use: string; section?: string; note?: string; g
         note: 'A message that starts with "[scheduled]" was set up earlier. Nobody may be watching: do the work, then end with a short summary that stands on its own.',
     },
     watch_pr: { use: "watch a pull request's checks" },
-    design_preview: {
-        use: "make, change, or check a design",
-        section: "design_mode",
-        guide: "design",
-        note: DESIGN_NOTE,
-    },
-    design_export: {
-        use: "export a design",
-        section: "design_mode",
-        guide: "design",
-        note: DESIGN_NOTE,
-    },
-    design_system: {
-        use: "read or write the design system",
-        section: "design_mode",
-        guide: "design",
-        note: DESIGN_NOTE,
-    },
     ask_someone: { use: "draft a question for someone outside this chat" },
     ui: {
         use: "when a person should pick, confirm, or fill in something with a tap",
