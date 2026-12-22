@@ -25,7 +25,7 @@ import type { PocketApp } from "../app.ts";
 import { liveBackgroundTaskState } from "../background.ts";
 import type { User } from "../config.ts";
 import { DeletedDoc, SessionsDoc } from "../docs.ts";
-import { describe, HttpError, optionalText } from "../errors.ts";
+import { AppError, describe, optionalText } from "../errors.ts";
 import { globalModelSettings, projectModelDefault, rememberedLevel } from "../project-model.ts";
 import {
     createWorktree,
@@ -95,7 +95,7 @@ export class SessionCommands {
         const remote = app.workspaceScheme(requested) !== undefined;
 
         if (remote && request.worktree === true) {
-            throw new HttpError(400, "Remote workspaces do not support worktrees.");
+            throw new AppError("invalid", "Remote workspaces do not support worktrees.");
         }
 
         const folder = await app.resolveCwd(requested);
@@ -158,7 +158,7 @@ export class SessionCommands {
             worktree.path !== join(app.dataDir, "worktrees", name) &&
             worktree.path !== join(root, name)
         ) {
-            throw new HttpError(409, "That worktree is outside the managed folder.");
+            throw new AppError("conflict", "That worktree is outside the managed folder.");
         }
 
         app.managedStorage.folder("worktrees", name);
@@ -177,15 +177,18 @@ export class SessionCommands {
         // A session made in a worktree while it is removed would work in a folder that is gone, and a worktree made from
         // one would run git there.
         if (this.#removing.some((tree) => inWorktree(tree, cwd))) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "This worktree is being removed. Try again in another folder.",
             );
         }
 
         // A folder taken before a wait (a linked start, a fork) may have gone since: a worktree removed meanwhile.
         if (this.#app.workspaceScheme(cwd) === undefined && !existsSync(cwd)) {
-            throw new HttpError(409, `${cwd} is not there anymore. Try again in another folder.`);
+            throw new AppError(
+                "conflict",
+                `${cwd} is not there anymore. Try again in another folder.`,
+            );
         }
 
         if (!isolated) {
@@ -429,18 +432,18 @@ export class SessionCommands {
         const worktree = app.sessionMeta(id)?.worktree;
 
         if (app.workspaceScheme(app.cwdOf(id)) !== undefined) {
-            throw new HttpError(400, "Remote workspaces do not support worktrees.");
+            throw new AppError("invalid", "Remote workspaces do not support worktrees.");
         }
 
         if (worktree === undefined) {
-            throw new HttpError(404, "This session has no worktree");
+            throw new AppError("not_found", "This session has no worktree");
         }
 
         const inside = (cwd: string) => inWorktree(worktree, cwd);
 
         // Anything at work there would lose its folder: this session's runs, its subagents', or another session's.
         if (app.busyConversations().some((busy) => inside(app.cwdOf(busy)))) {
-            throw new HttpError(409, "Pi is working in the worktree: stop it first.");
+            throw new AppError("conflict", "Pi is working in the worktree: stop it first.");
         }
 
         // A fork made without a worktree of its own works in this one.
@@ -453,35 +456,35 @@ export class SessionCommands {
             );
 
         if (sharing !== undefined) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 `“${sharing.title ?? "New session"}” works in this worktree too. Move it to another folder first.`,
             );
         }
 
         // A session made there now (a fork, a linked session) is not listed yet: its folder would go.
         if (this.#placing.some(inside)) {
-            throw new HttpError(409, "A session is being made in this worktree. Try again.");
+            throw new AppError("conflict", "A session is being made in this worktree. Try again.");
         }
 
         // A session that moves there now is not listed there yet either.
         if (this.#moving.some(inside)) {
-            throw new HttpError(409, "A session is moving into this worktree. Try again.");
+            throw new AppError("conflict", "A session is moving into this worktree. Try again.");
         }
 
         const assertNoLiveBackground = async (): Promise<void> => {
             const state = await liveBackgroundTaskState(app, id);
 
             if (state === "live") {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     "Background tasks are still running in this session: stop them first.",
                 );
             }
 
             if (state !== "none") {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     "Background tasks for this session could not be verified.",
                 );
             }
@@ -535,22 +538,25 @@ export class SessionCommands {
 
         // `again`: a removed session's worktree goes even while Remove worktree takes it; git's gate puts them in turn.
         if (options.again !== true && this.#removing.some((tree) => tree.path === worktree.path)) {
-            throw new HttpError(409, "This worktree is being removed already.");
+            throw new AppError("conflict", "This worktree is being removed already.");
         }
 
         const chained = () =>
             this.#removing.some((tree) => inWorktree(tree, worktree.source) || inside(tree.source));
 
         if (chained() && options.again !== true) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "A worktree made from this one, or the one it was made from, is being removed. Try again.",
             );
         }
 
         const stopped = () => {
             if (this.#stopping) {
-                throw new HttpError(503, "The server is stopping. Try again once it is back.");
+                throw new AppError(
+                    "unavailable",
+                    "The server is stopping. Try again once it is back.",
+                );
             }
         };
 
@@ -610,8 +616,8 @@ export class SessionCommands {
      */
     async whileMoving<T>(cwd: string, move: () => Promise<T>): Promise<T> {
         if (this.#removing.some((tree) => inWorktree(tree, cwd))) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "This worktree is being removed. Move the session to another folder.",
             );
         }
@@ -801,7 +807,7 @@ export class SessionCommands {
         optionalText(patch.title, "title");
 
         if (patch.archived !== undefined && typeof patch.archived !== "boolean") {
-            throw new HttpError(400, "archived must be true or false");
+            throw new AppError("invalid", "archived must be true or false");
         }
 
         await app.harness.commit(async (tx) => {
@@ -809,7 +815,7 @@ export class SessionCommands {
             const meta = sessions.items[String(id)];
 
             if (meta === undefined) {
-                throw new HttpError(404, "Not a session");
+                throw new AppError("not_found", "Not a session");
             }
 
             // A rename moves the session up the list. Archiving does not: brought back, or undone, it returns to where it was.

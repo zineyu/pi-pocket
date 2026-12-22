@@ -237,7 +237,7 @@ test("PiP's own context: compacted while PiP is on, refused while it is off", as
 
     try {
         await assert.rejects(app.extensionCompaction.start(pip, {}, "pip-off"), {
-            status: 409,
+            code: "conflict",
             message: /PiP is turned off/,
         });
         assert.deepEqual(await running(pip), []);

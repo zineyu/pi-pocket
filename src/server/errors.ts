@@ -38,18 +38,18 @@ export class HttpError extends Error {
 }
 
 /** A refusal whose fix is the agent's: choose a model from the owner's list that suits the work. */
-export class ChooseModelError extends HttpError {
+export class ChooseModelError extends AppError {
     readonly choose = true;
 }
 
-/** A request field that must be text when present: a wrong type is a 400 for the client, not a TypeError and a 500. */
+/** A request field that must be text when present: a wrong type is invalid input for the client, not a TypeError. */
 export function optionalText(value: unknown, name: string): string | undefined {
     if (value === undefined || value === null) {
         return undefined;
     }
 
     if (typeof value !== "string") {
-        throw new HttpError(400, `${name} must be text`);
+        throw new AppError("invalid", `${name} must be text`);
     }
 
     return value;
@@ -61,7 +61,7 @@ export function optionalFlag(value: unknown, name: string): boolean | undefined 
     }
 
     if (typeof value !== "boolean") {
-        throw new HttpError(400, `${name} must be true or false`);
+        throw new AppError("invalid", `${name} must be true or false`);
     }
 
     return value;

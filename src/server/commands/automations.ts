@@ -2,7 +2,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import type { Schedule } from "../docs.ts";
-import { describe, HttpError, optionalFlag, optionalText } from "../errors.ts";
+import { AppError, describe, optionalFlag, optionalText } from "../errors.ts";
 import { checkRepeat, knownZone, type Repeat } from "../when.ts";
 
 export class Automations {
@@ -32,7 +32,7 @@ export class Automations {
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
 
         if (zone !== undefined && !knownZone(zone)) {
-            throw new HttpError(400, `Unknown time zone ${zone}`);
+            throw new AppError("invalid", `Unknown time zone ${zone}`);
         }
 
         // From the Schedules sheet's editor: the text, and when as data, instead of `when` typed in words.
@@ -76,7 +76,7 @@ export class Automations {
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
 
         if (zone !== undefined && !knownZone(zone)) {
-            throw new HttpError(400, `Unknown time zone ${zone}`);
+            throw new AppError("invalid", `Unknown time zone ${zone}`);
         }
 
         const at = this.#scheduleTime(request);
@@ -100,7 +100,7 @@ export class Automations {
         every?: Repeat;
     } {
         if (request.next !== undefined && typeof request.next !== "number") {
-            throw new HttpError(400, "next must be a time in milliseconds");
+            throw new AppError("invalid", "next must be a time in milliseconds");
         }
 
         try {
@@ -115,7 +115,7 @@ export class Automations {
                       }),
             };
         } catch (error) {
-            throw new HttpError(400, describe(error));
+            throw new AppError("invalid", describe(error));
         }
     }
 
@@ -131,7 +131,7 @@ export class Automations {
         app.requireSee(user, id);
 
         if (typeof paused !== "boolean") {
-            throw new HttpError(400, "paused must be true or false");
+            throw new AppError("invalid", "paused must be true or false");
         }
 
         if (!paused) {
@@ -150,7 +150,7 @@ export class Automations {
         const schedule = await app.schedules.cancel(id, scheduleId);
 
         if (schedule === undefined) {
-            throw new HttpError(404, "No such scheduled message");
+            throw new AppError("not_found", "No such scheduled message");
         }
     }
 
@@ -240,7 +240,7 @@ export class Automations {
                 : Number(body.target);
 
         if (!Number.isSafeInteger(target) || target < 0) {
-            throw new HttpError(400, "Say which session the webhook messages.");
+            throw new AppError("invalid", "Say which session the webhook messages.");
         }
 
         const id = target as unknown as ConversationId;
@@ -262,7 +262,7 @@ export class Automations {
         app.requireSee(user, id);
 
         if (app.sessionMeta(id) === undefined) {
-            throw new HttpError(400, "Only sessions can have a goal");
+            throw new AppError("invalid", "Only sessions can have a goal");
         }
 
         await app.goals.set(id, user.id, optionalText(command, "command") ?? "");

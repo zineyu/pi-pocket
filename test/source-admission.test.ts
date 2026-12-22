@@ -187,7 +187,9 @@ for (const kind of ["send", "report", "extension first message"] as const) {
             f.annotation.resolve("fixture note");
 
             if (rejected && kind !== "report") {
-                await assert.rejects(result, { status: change === "source access" ? 403 : 409 });
+                await assert.rejects(result, {
+                    code: change === "source access" ? "forbidden" : "conflict",
+                });
             } else {
                 await result;
             }
@@ -215,7 +217,7 @@ for (const kind of ["send"] as const) {
         f.plan.add(f.source);
 
         f.annotation.resolve(undefined);
-        await assert.rejects(result, { status: 409 });
+        await assert.rejects(result, { code: "conflict" });
         assert.deepEqual(f.messages, []);
     });
 }

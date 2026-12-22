@@ -38,7 +38,7 @@ test("HttpError and ChooseModelError continue to map, while unexpected errors de
         status: 418,
         message: "teapot",
     });
-    assert.equal(httpStatusFor(new ChooseModelError(409, "choose")), 409);
+    assert.equal(httpStatusFor(new ChooseModelError("conflict", "choose")), 409);
     assert.equal(httpErrorOf(new Error("boom")), undefined);
     assert.equal(httpStatusFor(new Error("boom")), 500);
     assert.equal(httpErrorOf("plain string"), undefined);

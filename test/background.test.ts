@@ -884,7 +884,7 @@ test(
                 jobId: item.jobId!,
                 expectedAttempt: item.id,
             }),
-            { status: 409 },
+            { code: "conflict" },
         );
         await until(
             async () => (await userTexts(id)).some((text) => text.includes(`pid ${daemon}`)),

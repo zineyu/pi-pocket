@@ -171,7 +171,7 @@ test("a worktree Pi is working in stays until Pi stops", async () => {
 
     await until(() => app.isBusy(id), "Pi to start");
     await assert.rejects(app.commands.removeWorktree(id, owner(app), true), {
-        status: 409,
+        code: "conflict",
         message: /Pi is working in the worktree/,
     });
     await app.commands.abort(id, owner(app));
@@ -190,7 +190,7 @@ test("a worktree another session reaches through a symbolic link stays too", asy
     symlinkSync(app.sessionMeta(id)!.worktree!.path, link, "dir");
     await newSession(app, link);
     await assert.rejects(app.commands.removeWorktree(id, owner(app), true), {
-        status: 409,
+        code: "conflict",
         message: /works in this worktree too/,
     });
 });
@@ -233,7 +233,7 @@ test("a worktree another session works in stays, and a session's subagents leave
     const { id: fork } = await app.commands.fork(id, owner(app), { entryId: Number(reply.id) });
 
     await assert.rejects(app.commands.removeWorktree(id, owner(app), true), {
-        status: 409,
+        code: "conflict",
         message: /works in this worktree too/,
     });
     await app.commands.configure(fork, owner(app), { cwd: join(repo, "app") });
@@ -306,7 +306,7 @@ test("a fork made while its worktree is removed does not keep a folder that is g
             );
         }
 
-        await assert.rejects(fork, { status: 409, message: /being removed/ });
+        await assert.rejects(fork, { code: "conflict", message: /being removed/ });
     } finally {
         release();
         setWorktreeGitForTest();
@@ -411,7 +411,7 @@ test("a fork into a worktree of its own and Remove worktree of its source's work
         // Refused while the removal still runs; without the guard, the fork waits behind it instead.
         const refused = await Promise.race([
             fork,
-            new Promise<{ status?: number; message?: string }>((resolve) =>
+            new Promise<{ code?: string; message?: string }>((resolve) =>
                 setTimeout(() => resolve({ message: "no answer while the removal ran" }), 5_000),
             ),
         ]);
@@ -420,7 +420,7 @@ test("a fork into a worktree of its own and Remove worktree of its source's work
             refused?.message,
             "This worktree is being removed. Try again in another folder.",
         );
-        assert.equal(refused.status, 409);
+        assert.equal(refused.code, "conflict");
         release();
         await removed;
         await fork;
@@ -458,7 +458,7 @@ test("a fork into a worktree of its own and Remove worktree of its source's work
 
         await second.started;
         await assert.rejects(app.commands.removeWorktree(other, owner(app), true), {
-            status: 409,
+            code: "conflict",
             message: "A session is being made in this worktree. Try again.",
         });
         release();
@@ -733,7 +733,7 @@ test("Remove worktree waits for no session that is being made in the worktree, a
 
     await making;
     await assert.rejects(app.commands.removeWorktree(id, owner(app), true), {
-        status: 409,
+        code: "conflict",
         message: /A session is being made in this worktree/,
     });
     assert.equal(existsSync(worktree.path), true);
@@ -795,7 +795,7 @@ test("no session moves into a worktree while it is removed, and a move elsewhere
         await removal.entered;
         await assert.rejects(
             app.commands.configure(other, owner(app), { cwd: join(worktree.path, "app") }),
-            { status: 409, message: /being removed/ },
+            { code: "conflict", message: /being removed/ },
         );
         assert.equal(app.cwdOf(other), repo, "the refused move changed nothing");
         // Moves to other folders go on: the session itself leaves its worktree while it goes.
@@ -924,7 +924,7 @@ test("a move into a worktree that has not committed yet holds off its removal an
         const first = await moving(other);
 
         await assert.rejects(app.commands.removeWorktree(id, owner(app), true), {
-            status: 409,
+            code: "conflict",
             message: /moving into this worktree/,
         });
         first.open();
@@ -933,7 +933,7 @@ test("a move into a worktree that has not committed yet holds off its removal an
         assert.equal(app.sessionMeta(other)!.cwd, into);
         // Once the move committed, the session that works there keeps the worktree.
         await assert.rejects(app.commands.removeWorktree(id, owner(app), true), {
-            status: 409,
+            code: "conflict",
             message: /works in this worktree too/,
         });
 
@@ -997,14 +997,14 @@ test("a linked session whose folder was removed while its start waited is refuse
         release();
         const made = await start.then(
             ({ session }) => session,
-            (error: { status?: number; message: string }) => error,
+            (error: { code?: string; message: string }) => error,
         );
 
         assert.ok(
             !(typeof made === "number" || typeof made === "string"),
             `the linked session works in ${app.cwdOf(made as never)}, which is gone`,
         );
-        assert.equal((made as { status?: number }).status, 409);
+        assert.equal((made as { code?: string }).code, "conflict");
         assert.match((made as Error).message, /is not there anymore/);
         assert.equal(existsSync(worktree.path), false);
     } finally {

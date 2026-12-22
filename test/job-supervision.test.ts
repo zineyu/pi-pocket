@@ -146,7 +146,7 @@ test("a requester change during the resume probe cannot reserve a new attempt", 
             command: "synthetic",
             key: "guard-test",
         }),
-        { status: 403 },
+        { code: "forbidden" },
     );
     assert.deepEqual(await app.harness.snapshot(BackgroundDoc, id, context), before);
     assert.equal(spawn.mock.calls.length, 0);
@@ -162,7 +162,7 @@ test("a requester change after reservation prevents spawn", async (t) => {
     app.background.beforeSpawn = async () => change();
     await assert.rejects(
         app.background.controlJob(id, { action: "start", ...target, command: "synthetic" }),
-        { status: 403 },
+        { code: "forbidden" },
     );
     assert.equal(spawn.mock.calls.length, 0);
 });
@@ -188,7 +188,7 @@ test("a queued durable abort checks the tool requester at admission", async (t) 
     );
 
     await assert.rejects(app.background.controlJob(id, { action: "stop", ...target }), {
-        status: 403,
+        code: "forbidden",
     });
     assert.equal(abort.mock.calls.length, 1);
     assert.deepEqual(cancelled, [false, true]);
@@ -211,7 +211,7 @@ test("a guarded stop cannot escalate for a replacement requester; a signed-in hu
     members.mockImplementation(async () => [123456]);
     signal.mockImplementation(async () => change());
     await assert.rejects(app.background.controlJob(id, { action: "stop", ...target }), {
-        status: 403,
+        code: "forbidden",
     });
     assert.deepEqual(
         signal.mock.calls.map((c) => c[1]),

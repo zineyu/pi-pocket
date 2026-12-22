@@ -20,7 +20,7 @@ export const ARCH_BASELINE = {
     serverSccCount: 2,
     appLines: 4467,
     pocketAppRefs: 65,
-    httpErrorOutsideHttp: 12,
+    httpErrorOutsideHttp: 0,
     largeServerFileCount: 14,
     webRootFiles: 121,
     webCycleCount: 2,
@@ -301,6 +301,7 @@ export function collectArchMetrics(rootDir = DEFAULT_ROOT) {
 
         if (
             !file.startsWith("http/") &&
+            file !== "http.ts" &&
             file !== "errors.ts" &&
             file !== "kernel/errors.ts" &&
             /\bHttpError\b/.test(text)

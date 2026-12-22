@@ -34,7 +34,7 @@ import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { PlanDoc, type Schedule, SessionsDoc, SubagentsDoc } from "./docs.ts";
 import { ATTACHMENTS_HEADING, NOTE_ENTRY } from "./entry-format.ts";
-import { describe, HttpError, optionalText } from "./errors.ts";
+import { AppError, describe, optionalText } from "./errors.ts";
 import { type Attachment, checkedUploads, uploadInput } from "./upload-references.ts";
 import type { Worktree } from "./worktrees.ts";
 import { forModel, issuedModelImage } from "./model-images.ts";
@@ -247,7 +247,7 @@ export class Commands {
         // PiP turned off takes nothing, from its person either: it would run without its rules, and be compacted without
         // its own summary (`pip-compact.ts`). What else goes to it (reports, schedules, watches) waits meanwhile.
         if (app.pip.ownerOf(id) !== undefined && !app.pip.available(user)) {
-            throw new HttpError(409, "PiP is turned off in Extensions.");
+            throw new AppError("conflict", "PiP is turned off in Extensions.");
         }
 
         const workspaceUnavailable =
@@ -256,7 +256,7 @@ export class Commands {
                 : undefined;
 
         if (workspaceUnavailable !== undefined) {
-            throw new HttpError(409, workspaceUnavailable);
+            throw new AppError("conflict", workspaceUnavailable);
         }
 
         const conversation = await app.conversation(id);
@@ -275,7 +275,7 @@ export class Commands {
         const refs = attachments.map((file) => `${id}/${basename(file.path)}`);
 
         if (text === "" && attachments.length === 0) {
-            throw new HttpError(400, "Nothing to send");
+            throw new AppError("invalid", "Nothing to send");
         }
 
         const agent = await app.agentState(id);
@@ -285,7 +285,7 @@ export class Commands {
                 : app.models.getModel(agent.model.provider, agent.model.modelId);
 
         if (model === undefined) {
-            throw new HttpError(409, "Pick a model for this conversation first.");
+            throw new AppError("conflict", "Pick a model for this conversation first.");
         }
 
         app.spend.check(user, id);
@@ -410,7 +410,10 @@ export class Commands {
             );
 
             if (sent === undefined) {
-                throw new HttpError(409, "The Interrupt message could not be sent. Try again.");
+                throw new AppError(
+                    "conflict",
+                    "The Interrupt message could not be sent. Try again.",
+                );
             }
 
             submissionId = sent.id;
@@ -680,7 +683,7 @@ export class Commands {
         app.requireSee(user, id);
 
         if (request.pipPanel === true && app.pip.ownerOf(id) !== user.id) {
-            throw new HttpError(403, "Only your own PiP can use this control.");
+            throw new AppError("forbidden", "Only your own PiP can use this control.");
         }
 
         const asked = request.model as { provider?: unknown; modelId?: unknown } | undefined;
@@ -691,7 +694,10 @@ export class Commands {
             optionalText(request.thinkingLevel, "thinkingLevel") !== undefined &&
             !isThinkingLevel(request.thinkingLevel)
         ) {
-            throw new HttpError(400, `thinkingLevel must be one of ${THINKING_LEVELS.join(", ")}`);
+            throw new AppError(
+                "invalid",
+                `thinkingLevel must be one of ${THINKING_LEVELS.join(", ")}`,
+            );
         }
 
         optionalText(request.cwd, "cwd");
@@ -706,8 +712,8 @@ export class Commands {
             ref === undefined ? undefined : app.models.getModel(ref.provider, ref.modelId);
 
         if (request.model !== undefined && model === undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `Unknown model ${request.model.provider}/${request.model.modelId}`,
             );
         }
@@ -737,8 +743,8 @@ export class Commands {
                 app.isIsolatedWorkspace(request.cwd) ||
                 app.isIsolatedConversation(id))
         ) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "Isolated sandbox sessions cannot be moved to another folder or workspace.",
             );
         }
@@ -752,8 +758,8 @@ export class Commands {
                 app.isIsolatedWorkspace(cwd) ||
                 app.isIsolatedConversation(id))
         ) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "Isolated sandbox sessions cannot be moved to another folder or workspace.",
             );
         }
@@ -773,8 +779,8 @@ export class Commands {
                     const live = await tx.doc(LiveDoc, id);
 
                     if (live.run !== undefined || (live.compactions?.length ?? 0) > 0) {
-                        throw new HttpError(
-                            409,
+                        throw new AppError(
+                            "conflict",
                             "PiP is working. Change its model when it is idle.",
                         );
                     }
@@ -819,7 +825,10 @@ export class Commands {
         const handoff = optionalText(note, "note")?.trim() || undefined;
 
         if (handoff !== undefined && handoff.length > MAX_HANDOFF) {
-            throw new HttpError(413, `Handoff notes are limited to ${MAX_HANDOFF} characters`);
+            throw new AppError(
+                "too_large",
+                `Handoff notes are limited to ${MAX_HANDOFF} characters`,
+            );
         }
 
         const conversation = await app.conversation(id);
@@ -847,13 +856,16 @@ export class Commands {
         app.requireSee(user, id);
 
         if (app.sessionMeta(id) === undefined) {
-            throw new HttpError(400, "Only sessions have instructions for Pi");
+            throw new AppError("invalid", "Only sessions have instructions for Pi");
         }
 
         const instructions = (optionalText(text, "instructions") ?? "").trim();
 
         if (instructions.length > MAX_INSTRUCTIONS) {
-            throw new HttpError(413, `Instructions are limited to ${MAX_INSTRUCTIONS} characters`);
+            throw new AppError(
+                "too_large",
+                `Instructions are limited to ${MAX_INSTRUCTIONS} characters`,
+            );
         }
 
         const before = (await app.agentState(id))?.instructions ?? "";
@@ -875,13 +887,13 @@ export class Commands {
         app.requireSee(user, id);
 
         if (typeof on !== "boolean") {
-            throw new HttpError(400, "on must be true or false");
+            throw new AppError("invalid", "on must be true or false");
         }
 
         this.#requireSession(id);
 
         if (on && !app.loader.extensionNames().includes(PLAN_EXTENSION)) {
-            throw new HttpError(409, "Plan mode is turned off in Extensions.");
+            throw new AppError("conflict", "Plan mode is turned off in Extensions.");
         }
 
         await this.#switchPlan(id, user, on);
@@ -895,7 +907,7 @@ export class Commands {
         this.#requireSession(id);
 
         if (!(await this.#switchPlan(id, user, false))) {
-            throw new HttpError(409, "Plan mode is not on.");
+            throw new AppError("conflict", "Plan mode is not on.");
         }
 
         return this.submit(id, user, { text: PLAN_APPROVED, requestId: randomUUID() });
@@ -904,8 +916,8 @@ export class Commands {
     /** Plan mode is set for a whole session, not for one of its subagents. */
     #requireSession(id: ConversationId): void {
         if (this.#app.parentOf(id) !== undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "Plan mode is set for the whole session, in its main conversation.",
             );
         }
@@ -1050,7 +1062,7 @@ export class Commands {
         // PiP's summaries are its own, written by its extension's hook with outside text left out: while PiP is off,
         // there is no hook, and Pi Durable's summary would read what came from outside as it is.
         if (app.pip.ownerOf(id) !== undefined && !app.pip.available(user)) {
-            throw new HttpError(409, "PiP is turned off in Extensions.");
+            throw new AppError("conflict", "PiP is turned off in Extensions.");
         }
 
         // Compacting asks the model for a summary, which costs like any other request.

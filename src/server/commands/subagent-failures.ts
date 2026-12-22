@@ -16,7 +16,7 @@ import {
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import { STOPPED, type SubagentRecord, SubagentsDoc } from "../docs.ts";
-import { describe, HttpError } from "../errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { snippet } from "../projection.ts";
 import { newestOf } from "../room.ts";
 import { whyUnanswered } from "../subagent-runs.ts";
@@ -271,11 +271,11 @@ export class SubagentFailures {
         app.requireSee(user, id);
 
         if (typeof at !== "number" || !Number.isFinite(at)) {
-            throw new HttpError(400, "at must be the time of the failure seen");
+            throw new AppError("invalid", "at must be the time of the failure seen");
         }
 
         if (app.parentOf(id) === undefined) {
-            throw new HttpError(404, "Not a subagent");
+            throw new AppError("not_found", "Not a subagent");
         }
 
         return this.#dismissFailure(id, user, at);
@@ -298,17 +298,17 @@ export class SubagentFailures {
         app.requireSee(user, id);
 
         if (typeof hidden !== "boolean") {
-            throw new HttpError(400, "hidden must be true or false");
+            throw new AppError("invalid", "hidden must be true or false");
         }
 
         if (hidden && (typeof at !== "number" || !Number.isFinite(at))) {
-            throw new HttpError(400, "at must be the time of the newest thing seen");
+            throw new AppError("invalid", "at must be the time of the newest thing seen");
         }
 
         const parent = app.parentOf(id);
 
         if (parent === undefined) {
-            throw new HttpError(404, "Not a subagent");
+            throw new AppError("not_found", "Not a subagent");
         }
 
         if (hidden && app.isBusy(id)) {

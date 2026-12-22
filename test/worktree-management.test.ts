@@ -1701,10 +1701,10 @@ test("manual worktree paths protect live background tasks and revalidate in lock
 
         await paused.promise;
         await assert.rejects(app.commands.createSession(owner(app), { cwd: tree.path }), {
-            status: 409,
+            code: "conflict",
         });
         await assert.rejects(app.commands.configure(mover, owner(app), { cwd: tree.path }), {
-            status: 409,
+            code: "conflict",
         });
         release.resolve();
         assert.equal((await removal)[0]!.done, true);

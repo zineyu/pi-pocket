@@ -215,7 +215,7 @@ test(
             ["failure"],
         );
         assert.doesNotMatch(JSON.stringify(recentAdverse), /sample-/);
-        await assert.rejects(app.background.start(id, request), { status: 410 });
+        await assert.rejects(app.background.start(id, request), { code: "gone" });
         await assertNoNotification(id);
     },
 );
@@ -310,7 +310,7 @@ test(
         );
         assert.ok(uncertain.processObservedAt !== undefined);
         assert.equal(uncertain.processAlive, undefined);
-        await assert.rejects(resume(uncertain.id), { status: 409 });
+        await assert.rejects(resume(uncertain.id), { code: "conflict" });
         assert.equal(spawn.mock.calls.length, 1);
         assert.ok(members.mock.calls.some(([ref]) => ref.marker.endsWith(`/${uncertain.id}`)));
         const { jobs, recentAdverse } = await app.background.jobs(id);
@@ -558,7 +558,7 @@ test("a guarded terminal stop retains the attempt until its group and descendant
     await localApp.background.sweep();
     assert.ok((await stored())[row.id], "a surviving group needs its stop handle");
     assert.equal((await stored()).bbbbbb, undefined, "a stale daemon handle can be pruned");
-    await assert.rejects(resume, { status: 409 });
+    await assert.rejects(resume, { code: "conflict" });
 
     group = undefined;
     const unknown = await stop();
@@ -578,7 +578,7 @@ test("a guarded terminal stop retains the attempt until its group and descendant
     await localApp.background.sweep();
     assert.equal((await stored()).dddddd, undefined);
     assert.ok((await stored())[row.id]);
-    await assert.rejects(resume, { status: 409 });
+    await assert.rejects(resume, { code: "conflict" });
 
     group = [];
     escaped = [345678];
@@ -587,7 +587,7 @@ test("a guarded terminal stop retains the attempt until its group and descendant
     assert.deepEqual(signals.splice(0), ["SIGTERM", "SIGKILL"]);
     assert.deepEqual(survivor.left, escaped);
     assert.equal(survivor.processAlive, true);
-    await assert.rejects(resume, { status: 409 });
+    await assert.rejects(resume, { code: "conflict" });
     escaped = [];
     await localApp.background.sweep();
     assert.equal((await stored())[row.id], undefined, "both scans now confirm absence");
@@ -660,7 +660,7 @@ test(
                     expectedAttempt: attempt.id,
                     notify: false,
                 }),
-                { status: 409 },
+                { code: "conflict" },
             );
         } finally {
             writeFileSync(releaseFile, "");

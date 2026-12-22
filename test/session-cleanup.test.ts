@@ -668,7 +668,7 @@ test("a fork that a removal overtakes is refused, so it never reads uploads that
         return agentState(each);
     };
 
-    await assert.rejects(app.commands.fork(id, owner(app), { entryId }), { status: 409 });
+    await assert.rejects(app.commands.fork(id, owner(app), { entryId }), { code: "conflict" });
     assert.equal(existsSync(files.uploads), false);
 });
 

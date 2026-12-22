@@ -78,7 +78,7 @@ import {
     SubagentsDoc,
     SurfacesDoc,
 } from "./docs.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { ExtensionCommands } from "./extension-commands.ts";
 import { ExtensionWebs } from "./extension-web.ts";
 import { FolderFavorites } from "./folder-favorites.ts";
@@ -1993,8 +1993,8 @@ export class PocketApp {
         // 400, not 503: an unknown scheme and a provider module that is off look the same here.
         // Only the owner can fix either one, and a retry does not help.
         if (registration === undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `No workspace provider is registered for URI scheme ${scheme}`,
             );
         }
@@ -2003,8 +2003,8 @@ export class PocketApp {
         const canonical = await registration.provider.resolveCwd(cwd, signal);
 
         if (this.#workspaceProviders.get(scheme)?.at(-1)?.token !== registration.token) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 `Workspace provider ${scheme} changed while resolving the workspace URI`,
             );
         }
@@ -2789,7 +2789,7 @@ export class PocketApp {
 
     requireSee(user: User, id: ConversationId): void {
         if (!this.canSee(user, id)) {
-            throw new HttpError(404, "This session is not available.");
+            throw new AppError("not_found", "This session is not available.");
         }
     }
 
@@ -3199,7 +3199,7 @@ export class PocketApp {
                 const conversation = await this.harness.conversation(id, context);
 
                 if (conversation === undefined) {
-                    throw new HttpError(404, `Conversation ${String(id)} does not exist`);
+                    throw new AppError("not_found", `Conversation ${String(id)} does not exist`);
                 }
 
                 const room = new Room(this, id);
@@ -3902,7 +3902,7 @@ export class PocketApp {
         const conversation = await this.harness.conversation(id, context);
 
         if (conversation === undefined) {
-            throw new HttpError(404, `Conversation ${String(id)} does not exist`);
+            throw new AppError("not_found", `Conversation ${String(id)} does not exist`);
         }
 
         return conversation;
@@ -3948,7 +3948,7 @@ export class PocketApp {
         const refused = allow ? this.cannotAllow(current, request) : undefined;
 
         if (refused !== undefined) {
-            throw new HttpError(403, refused);
+            throw new AppError("forbidden", refused);
         }
 
         let given: Record<string, string> | undefined;
@@ -3958,7 +3958,7 @@ export class PocketApp {
             try {
                 given = checkValues(request.form.fields, values);
             } catch (error) {
-                throw new HttpError(400, describe(error));
+                throw new AppError("invalid", describe(error));
             }
         }
 

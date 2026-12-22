@@ -54,7 +54,7 @@ import {
     type BackgroundTask,
     type SessionMeta,
 } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { defang, quoted } from "./fence.ts";
 import type { CommandEnvs, HiddenValues } from "./hidden.ts";
 import type { ManagedStorage } from "./managed-storage.ts";
@@ -214,7 +214,10 @@ function currentAttempt(
     const item = Object.hasOwn(items, expectedAttempt) ? items[expectedAttempt] : undefined;
 
     if (item === undefined || item.superseded || item.jobId !== jobId) {
-        throw new HttpError(409, "The job or expected attempt is no longer current. Check jobs.");
+        throw new AppError(
+            "conflict",
+            "The job or expected attempt is no longer current. Check jobs.",
+        );
     }
 
     return item;
@@ -2008,17 +2011,17 @@ export class BackgroundTasks {
     /** Where Pi can start one: a session's own conversation, not a subagent's or PiP's. */
     #check(conversationId: ConversationId): void {
         if (!this.running) {
-            throw new HttpError(409, "Background tasks are turned off in Extensions.");
+            throw new AppError("conflict", "Background tasks are turned off in Extensions.");
         }
 
         const meta = this.#app.sessionMeta(conversationId);
 
         if (meta === undefined) {
-            throw new HttpError(400, "Only sessions can run background tasks, not subagents.");
+            throw new AppError("invalid", "Only sessions can run background tasks, not subagents.");
         }
 
         if (meta.pip !== undefined) {
-            throw new HttpError(400, "PiP does not run commands.");
+            throw new AppError("invalid", "PiP does not run commands.");
         }
     }
 
@@ -2048,7 +2051,7 @@ export class BackgroundTasks {
     }
 
     /**
-     * Start a command in the background. Throws an HttpError Pi can act on when it may not start. A start that `signal`
+     * Start a command in the background. Throws an AppError Pi can act on when it may not start. A start that `signal`
      * cancels before its process starts leaves nothing behind.
      */
     async start(
@@ -2074,7 +2077,7 @@ export class BackgroundTasks {
         const requestedBy = this.#app.attribution.requesterOf(conversationId);
 
         if (requestedBy === undefined) {
-            throw new HttpError(403, "A job control needs a current requester.");
+            throw new AppError("forbidden", "A job control needs a current requester.");
         }
 
         const authorize = () => {
@@ -2084,7 +2087,7 @@ export class BackgroundTasks {
                 this.#app.attribution.requesterOf(conversationId) !== requestedBy ||
                 this.#app.steeringUser(conversationId, requestedBy) === undefined
             ) {
-                throw new HttpError(403, "The current requester cannot control this job.");
+                throw new AppError("forbidden", "The current requester cannot control this job.");
             }
         };
 
@@ -2124,7 +2127,10 @@ export class BackgroundTasks {
             authorize?.();
 
             if (app.steeringUser(conversationId, request.requestedBy) === undefined) {
-                throw new HttpError(403, "A background task needs someone who can steer here.");
+                throw new AppError(
+                    "forbidden",
+                    "A background task needs someone who can steer here.",
+                );
             }
         };
 
@@ -2132,35 +2138,41 @@ export class BackgroundTasks {
         const command = request.command.trim();
 
         if (command === "") {
-            throw new HttpError(400, "Say what command to run.");
+            throw new AppError("invalid", "Say what command to run.");
         }
 
         if (command.length > MAX_COMMAND) {
-            throw new HttpError(413, `A command can have ${MAX_COMMAND} characters at most.`);
+            throw new AppError(
+                "too_large",
+                `A command can have ${MAX_COMMAND} characters at most.`,
+            );
         }
 
         const cwd = app.cwdOf(conversationId);
 
         // A workspace URI (`ssh://…`) names another machine: a process here cannot run there.
         if (app.workspaceScheme(cwd) !== undefined) {
-            throw new HttpError(400, "Background tasks are not available for remote workspaces.");
+            throw new AppError(
+                "invalid",
+                "Background tasks are not available for remote workspaces.",
+            );
         }
 
         // Where a task's processes cannot be told from others that took their ids, a stop could hit those: none starts.
         const unsupported = await this.#procs.unsupported();
 
         if (unsupported !== undefined) {
-            throw new HttpError(501, unsupported);
+            throw new AppError("not_implemented", unsupported);
         }
 
         if (!existsSync(cwd)) {
-            throw new HttpError(400, `The session's folder is not there: ${cwd}`);
+            throw new AppError("invalid", `The session's folder is not there: ${cwd}`);
         }
 
         signal?.throwIfAborted();
 
         if ((request.jobId === undefined) !== (request.expectedAttempt === undefined)) {
-            throw new HttpError(400, "A resume needs both jobId and expectedAttempt.");
+            throw new AppError("invalid", "A resume needs both jobId and expectedAttempt.");
         }
 
         // Probe outside the transaction. The reservation rechecks the exact immutable attempt inside it.
@@ -2205,7 +2217,7 @@ export class BackgroundTasks {
                 (same !== undefined && same.requestedBy !== request.requestedBy) ||
                 (receipt?.attemptId && receipt.requestedBy !== request.requestedBy)
             ) {
-                throw new HttpError(403, "The original requester must replay this launch.");
+                throw new AppError("forbidden", "The original requester must replay this launch.");
             }
 
             if (same !== undefined) {
@@ -2213,15 +2225,18 @@ export class BackgroundTasks {
                     same.resumedFrom !== request.expectedAttempt ||
                     (request.jobId !== undefined && same.jobId !== request.jobId)
                 ) {
-                    throw new HttpError(409, "This launch key belongs to a different attempt.");
+                    throw new AppError(
+                        "conflict",
+                        "This launch key belongs to a different attempt.",
+                    );
                 }
 
                 return { item: JSON.parse(JSON.stringify(same)) as BackgroundTask, fresh: false };
             }
 
             if (receipt?.attemptId) {
-                throw new HttpError(
-                    410,
+                throw new AppError(
+                    "gone",
                     `Attempt ${receipt.attemptId} is no longer retained. This call will not start it again.`,
                 );
             }
@@ -2232,7 +2247,7 @@ export class BackgroundTasks {
                     : currentAttempt(doc.items, request.jobId, request.expectedAttempt!);
 
             if (previous !== undefined && previous.requestedBy !== request.requestedBy) {
-                throw new HttpError(403, "Only the original requester can resume this job.");
+                throw new AppError("forbidden", "Only the original requester can resume this job.");
             }
 
             if (
@@ -2243,8 +2258,8 @@ export class BackgroundTasks {
                     observed?.endedAt === undefined ||
                     cannotConfirmEmpty)
             ) {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     "Cannot confirm the expected attempt ended with no remaining processes. Check jobs before resuming.",
                 );
             }
@@ -2254,8 +2269,8 @@ export class BackgroundTasks {
             ).length;
 
             if (busy >= this.limits.running) {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     `A session can run ${this.limits.running} background tasks at once. Stop one first.`,
                 );
             }
@@ -2264,7 +2279,7 @@ export class BackgroundTasks {
             const id = serial.toString(16).padStart(6, "0");
 
             if (!Number.isSafeInteger(serial) || Object.hasOwn(doc.items, id)) {
-                throw new HttpError(409, "Cannot reserve a new background attempt safely.");
+                throw new AppError("conflict", "Cannot reserve a new background attempt safely.");
             }
 
             doc.nextAttemptId = serial + 1;
@@ -2341,7 +2356,7 @@ export class BackgroundTasks {
             await this.beforeSpawn?.();
 
             if ((await this.#stored(conversationId, item.id))?.status !== "starting") {
-                throw new HttpError(409, "The task was stopped before it started.");
+                throw new AppError("conflict", "The task was stopped before it started.");
             }
 
             signal?.throwIfAborted();
@@ -2359,7 +2374,7 @@ export class BackgroundTasks {
                 .catch((error: Error) => {
                     authorize?.();
 
-                    throw new HttpError(500, error.message);
+                    throw new AppError("internal", error.message);
                 });
 
             item.pid = spawned;
@@ -2423,8 +2438,8 @@ export class BackgroundTasks {
             }).status === 0;
 
         if (!this.#split) {
-            throw new HttpError(
-                500,
+            throw new AppError(
+                "internal",
                 "Background tasks need the split command (coreutils), and it is not on this machine's PATH.",
             );
         }
@@ -2865,8 +2880,8 @@ export class BackgroundTasks {
             authorize !== undefined &&
             (await this.#processEvidence(conversationId, item)).processAlive === undefined
         ) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "Process identity is unknown. This guarded stop did not signal the attempt.",
             );
         }
@@ -2998,7 +3013,7 @@ export class BackgroundTasks {
             signal?.throwIfAborted();
 
             if (this.#app.steeringUser(conversationId, requestedBy) === undefined) {
-                throw new HttpError(403, "Stopping a job needs someone who can steer here.");
+                throw new AppError("forbidden", "Stopping a job needs someone who can steer here.");
             }
         };
 
@@ -3013,7 +3028,7 @@ export class BackgroundTasks {
             authorize();
 
             if (result === undefined) {
-                throw new HttpError(409, "The expected attempt is no longer available.");
+                throw new AppError("conflict", "The expected attempt is no longer available.");
             }
 
             return result;

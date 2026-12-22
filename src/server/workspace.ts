@@ -22,7 +22,7 @@ import {
 } from "./branches.ts";
 import { type Changes, changesIn, diffOf, editFacts, revertFile } from "./changes.ts";
 import type { User } from "./config.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import type { ReadableFile, UploadContent } from "./upload-content.ts";
 import { uploadDirectory } from "./upload-references.ts";
 import { filePolicy } from "./file-policy.ts";
@@ -46,8 +46,8 @@ export class Workspace {
     /** Refuse a local file or Git action for a session on a workspace URI. */
     requireLocal(id: ConversationId): void {
         if (this.#app.workspaceScheme(this.#app.cwdOf(id)) !== undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "Local file and Git operations are not available for remote workspaces.",
             );
         }
@@ -115,11 +115,11 @@ export class Workspace {
         const cwd = this.#app.cwdOf(id);
 
         if (this.#gitDir(cwd) === undefined) {
-            throw new HttpError(404, "This session's folder is not in a git repository.");
+            throw new AppError("not_found", "This session's folder is not in a git repository.");
         }
 
         return branchesIn(cwd).catch((error: unknown) => {
-            throw new HttpError(409, describe(error));
+            throw new AppError("conflict", describe(error));
         });
     }
 
@@ -143,16 +143,19 @@ export class Workspace {
         const cwd = this.#app.cwdOf(id);
 
         if (track !== undefined && !(await isRemoteBranch(cwd, track))) {
-            throw new HttpError(400, `${track} is not a remote branch here.`);
+            throw new AppError("invalid", `${track} is not a remote branch here.`);
         }
 
         if (!name || !(await validBranchName(cwd, name))) {
-            throw new HttpError(400, `${name ? `“${name}”` : "That"} cannot be a branch name.`);
+            throw new AppError(
+                "invalid",
+                `${name ? `“${name}”` : "That"} cannot be a branch name.`,
+            );
         }
 
         if (this.#app.isBusy(id)) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "Pi is working here: wait for it, or stop it, before switching branches.",
             );
         }
@@ -164,7 +167,7 @@ export class Workspace {
             create: request.create === true,
             ...(track ? { track } : {}),
         }).catch((error: unknown) => {
-            throw new HttpError(409, describe(error));
+            throw new AppError("conflict", describe(error));
         });
         const from = before !== undefined && "branch" in before ? ` from ${before.branch}` : "";
         const what =
@@ -180,8 +183,8 @@ export class Workspace {
     /** A folder to work in, as its whole path: a 404 when it is not there, so the folder picker can offer to make it. */
     checkDirectory(path: string): string {
         if (this.#app.workspaceScheme(path.trim()) !== undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "Use the registered workspace resolver for remote workspace URIs.",
             );
         }
@@ -203,25 +206,25 @@ export class Workspace {
             const code = (error as NodeJS.ErrnoException).code;
 
             if (code === "ENOTDIR") {
-                throw new HttpError(400, `${absolute} is inside a file, not a folder.`);
+                throw new AppError("invalid", `${absolute} is inside a file, not a folder.`);
             }
 
             if (code === "ELOOP") {
-                throw new HttpError(400, `${absolute} is a link to nothing.`);
+                throw new AppError("invalid", `${absolute} is a link to nothing.`);
             }
 
             if (code !== "ENOENT") {
-                throw new HttpError(400, `Could not open ${absolute}: ${describe(error)}`);
+                throw new AppError("invalid", `Could not open ${absolute}: ${describe(error)}`);
             }
 
             // Not there, unless it is a link to nowhere: that cannot be made a folder either.
             throw lstatSync(absolute, { throwIfNoEntry: false }) === undefined
-                ? new HttpError(404, `${absolute} isn't there.`)
-                : new HttpError(400, `${absolute} is a link to nothing.`);
+                ? new AppError("not_found", `${absolute} isn't there.`)
+                : new AppError("invalid", `${absolute} is a link to nothing.`);
         }
 
         if (!found.isDirectory()) {
-            throw new HttpError(400, `${absolute} is a file, not a folder.`);
+            throw new AppError("invalid", `${absolute} is a file, not a folder.`);
         }
 
         return absolute;
@@ -236,13 +239,13 @@ export class Workspace {
         const written = path.trim();
 
         if (written === "" || written.includes("\0")) {
-            throw new HttpError(400, "Name the folder to make.");
+            throw new AppError("invalid", "Name the folder to make.");
         }
 
         const expanded = expandHome(written);
 
         if (!isAbsolute(expanded)) {
-            throw new HttpError(400, "Give the folder's whole path, from / or ~.");
+            throw new AppError("invalid", "Give the folder's whole path, from / or ~.");
         }
 
         const absolute = resolve(expanded);
@@ -253,8 +256,8 @@ export class Workspace {
             const code = (error as NodeJS.ErrnoException).code;
 
             // A file in the way, or a link that leads nowhere (or in a loop): the path cannot be a folder.
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 code === "EEXIST" || code === "ENOTDIR"
                     ? `${absolute} is a file, or inside one.`
                     : code === "ENOENT" || code === "ELOOP"
@@ -309,7 +312,7 @@ export class Workspace {
         this.requireLocal(id);
 
         if (this.#app.sessionMeta(this.#app.rootOf(id)) === undefined) {
-            throw new HttpError(404, "No such session");
+            throw new AppError("not_found", "No such session");
         }
 
         return undefined;
@@ -330,7 +333,7 @@ export class Workspace {
         const result = policy === undefined ? file : policy.file(file);
 
         if (result === undefined) {
-            throw new HttpError(404, "Image not found");
+            throw new AppError("not_found", "Image not found");
         }
 
         return result;
@@ -394,15 +397,15 @@ export class Workspace {
                 ...(await viewFile(file)),
             };
         } catch (error) {
-            if (error instanceof HttpError && error.status !== 404) {
+            if (error instanceof AppError && error.code !== "not_found") {
                 throw error;
             }
 
-            if (error instanceof HttpError || (error as NodeJS.ErrnoException).code === "ENOENT") {
-                throw new HttpError(404, `${path} is not there.`);
+            if (error instanceof AppError || (error as NodeJS.ErrnoException).code === "ENOENT") {
+                throw new AppError("not_found", `${path} is not there.`);
             }
 
-            throw new HttpError(409, describe(error));
+            throw new AppError("conflict", describe(error));
         }
     }
 
@@ -415,14 +418,14 @@ export class Workspace {
         this.requireLocal(id);
 
         if (this.#app.isBusy(id)) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "Pi is working here: wait for it, or stop it, before undoing a file.",
             );
         }
 
         const kind = await revertFile(this.#app.cwdOf(id), path, false).catch((error: unknown) => {
-            throw new HttpError(409, describe(error));
+            throw new AppError("conflict", describe(error));
         });
         const what =
             kind === "new" || kind === "added"
@@ -501,7 +504,7 @@ export class Workspace {
         try {
             return await diffOf(this.#app.cwdOf(id), path, false);
         } catch (error) {
-            throw new HttpError(404, describe(error));
+            throw new AppError("not_found", describe(error));
         }
     }
 

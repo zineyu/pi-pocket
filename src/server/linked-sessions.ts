@@ -44,7 +44,7 @@ import {
     type SessionMeta,
     SessionsDoc,
 } from "./docs.ts";
-import { AppError, ChooseModelError, describe, HttpError } from "./errors.ts";
+import { AppError, ChooseModelError, describe } from "./errors.ts";
 import { UPLOAD_INPUT } from "./entry-format.ts";
 import { defang, INVISIBLE_CLASS, quoted } from "./fence.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "./models.ts";
@@ -121,8 +121,8 @@ const INVISIBLE = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
 
 function tooLong(message: string): void {
     if (message.length > MAX_MESSAGE) {
-        throw new HttpError(
-            413,
+        throw new AppError(
+            "too_large",
             `A message to a linked session is at most ${String(MAX_MESSAGE)} characters.`,
         );
     }
@@ -564,7 +564,10 @@ export class LinkedSessions implements LinkedSessionsApi {
         const user = app.steeringUser(source, requester);
 
         if (meta === undefined || meta.pip !== undefined || user === undefined) {
-            throw new HttpError(403, "Linked sessions need a session where Pi works for someone.");
+            throw new AppError(
+                "forbidden",
+                "Linked sessions need a session where Pi works for someone.",
+            );
         }
 
         app.requireSee(user, source);
@@ -574,7 +577,7 @@ export class LinkedSessions implements LinkedSessionsApi {
 
     #caller(source: ConversationId, previous?: { by?: string }): User {
         if (previous !== undefined && previous.by === undefined) {
-            throw new HttpError(403, "This saved linked-session request has no requester.");
+            throw new AppError("forbidden", "This saved linked-session request has no requester.");
         }
 
         return this.#person(source, previous?.by);
@@ -602,7 +605,7 @@ export class LinkedSessions implements LinkedSessionsApi {
                 : await tx.doc(PlanDoc, source);
 
         if (plan?.on) {
-            throw new HttpError(409, "This session is in plan mode.");
+            throw new AppError("conflict", "This session is in plan mode.");
         }
     }
 
@@ -617,7 +620,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const user = actor.current();
 
         if (plan.on) {
-            throw new HttpError(409, "This session is in plan mode.");
+            throw new AppError("conflict", "This session is in plan mode.");
         }
 
         this.#app.spend.check(user, source);
@@ -644,8 +647,8 @@ export class LinkedSessions implements LinkedSessionsApi {
         this.#app.spend.check(user, target);
 
         if (targetPlan.on || settingsOf(child) !== settingsOf(approved)) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "The linked session settings changed. Review them and try again.",
             );
         }
@@ -695,8 +698,8 @@ export class LinkedSessions implements LinkedSessionsApi {
         ]);
         const stop = () =>
             stopped.abort(
-                new HttpError(
-                    409,
+                new AppError(
+                    "conflict",
                     "Session policy changed before the linked session could start. Review it and try again.",
                 ),
             );
@@ -753,7 +756,10 @@ export class LinkedSessions implements LinkedSessionsApi {
                         app.sessionMeta(source)?.linkedFrom !== undefined ||
                         app.sessionMeta(target)?.linkedFrom?.id !== Number(source)
                     ) {
-                        throw new HttpError(403, "This person cannot start linked sessions.");
+                        throw new AppError(
+                            "forbidden",
+                            "This person cannot start linked sessions.",
+                        );
                     }
 
                     // Includes current model allowance, auth and supported thinking metadata.
@@ -1245,9 +1251,7 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         const what = outcome === "done" ? "finished" : outcome;
 
-        const retryable =
-            (error instanceof AppError && error.code === "conflict") ||
-            (error as { status?: unknown } | null)?.status === 409;
+        const retryable = error instanceof AppError && error.code === "conflict";
 
         if (!retryable || end === undefined) {
             this.#app.notice(
@@ -1302,7 +1306,7 @@ export class LinkedSessions implements LinkedSessionsApi {
                     }
 
                     await this.#report(id, lead, end).catch((error: unknown) => {
-                        if ((error as { status?: unknown } | null)?.status !== 409) {
+                        if (!(error instanceof AppError && error.code === "conflict")) {
                             this.#owed.delete(key);
                             this.#refused(id, lead, end.outcome, error);
                         }
@@ -1725,15 +1729,15 @@ export class LinkedSessions implements LinkedSessionsApi {
         this.#person(source);
 
         if (text === "") {
-            throw new HttpError(400, "A step needs one line of text.");
+            throw new AppError("invalid", "A step needs one line of text.");
         }
 
         if (
             eta !== undefined &&
             (typeof eta !== "number" || !Number.isFinite(eta) || eta < 0 || eta > MAX_ETA_MINUTES)
         ) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `eta is the minutes left: a number from 0 to ${String(MAX_ETA_MINUTES)}.`,
             );
         }
@@ -1741,7 +1745,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const meta = app.sessionMeta(source);
 
         if (meta === undefined || meta.pip !== undefined) {
-            throw new HttpError(404, "Only a session in the list has a step.");
+            throw new AppError("not_found", "Only a session in the list has a step.");
         }
 
         const at = app.now();
@@ -1891,13 +1895,19 @@ export class LinkedSessions implements LinkedSessionsApi {
         const currentRequesterId = app.attribution.requesterOf(source);
 
         if (currentRequesterId === undefined || currentRequesterId !== expectedRequesterId) {
-            throw new HttpError(403, "Linked sessions need a session where Pi works for someone.");
+            throw new AppError(
+                "forbidden",
+                "Linked sessions need a session where Pi works for someone.",
+            );
         }
 
         const user = this.#person(source, currentRequesterId);
 
         if (user.id !== expectedRequesterId) {
-            throw new HttpError(403, "Linked sessions need a session where Pi works for someone.");
+            throw new AppError(
+                "forbidden",
+                "Linked sessions need a session where Pi works for someone.",
+            );
         }
 
         const id = target as unknown as ConversationId;
@@ -1909,8 +1919,8 @@ export class LinkedSessions implements LinkedSessionsApi {
             !app.canSee(user, id) ||
             !this.#inFamily(source, target, user)
         ) {
-            throw new HttpError(
-                404,
+            throw new AppError(
+                "not_found",
                 "That session is not linked here, or not shared with the person Pi works for.",
             );
         }
@@ -1942,13 +1952,19 @@ export class LinkedSessions implements LinkedSessionsApi {
         const requesterId = app.attribution.requesterOf(source);
 
         if (requesterId === undefined) {
-            throw new HttpError(403, "Linked sessions need a session where Pi works for someone.");
+            throw new AppError(
+                "forbidden",
+                "Linked sessions need a session where Pi works for someone.",
+            );
         }
 
         const initialUser = this.#person(source, requesterId);
 
         if (initialUser.id !== requesterId) {
-            throw new HttpError(403, "Linked sessions need a session where Pi works for someone.");
+            throw new AppError(
+                "forbidden",
+                "Linked sessions need a session where Pi works for someone.",
+            );
         }
 
         const peers =
@@ -1956,7 +1972,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const target = Object.hasOwn(peers, request.to) ? peers[request.to] : undefined;
 
         if (target === undefined || target === Number(source)) {
-            throw new HttpError(404, "No linked session has that address here.");
+            throw new AppError("not_found", "No linked session has that address here.");
         }
 
         this.#requireReadAccess(source, target, requesterId);
@@ -1968,7 +1984,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             const entryId = match === null ? Number.NaN : Number(match[1]);
 
             if (!Number.isSafeInteger(entryId) || entryId <= 0) {
-                throw new HttpError(400, "Invalid report reference.");
+                throw new AppError("invalid", "Invalid report reference.");
             }
 
             pinnedEntryId = entryId;
@@ -2027,8 +2043,8 @@ export class LinkedSessions implements LinkedSessionsApi {
                     : undefined;
 
             if (pinned === undefined) {
-                throw new HttpError(
-                    404,
+                throw new AppError(
+                    "not_found",
                     "No finished answer matches that report reference in that linked session.",
                 );
             }
@@ -2094,7 +2110,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         actor?.current();
 
         if (!request.message.trim()) {
-            throw new HttpError(400, "A linked session needs a first message.");
+            throw new AppError("invalid", "A linked session needs a first message.");
         }
 
         tooLong(request.message);
@@ -2113,7 +2129,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const user = actor?.current() ?? this.#caller(source, previous);
 
         if (actor !== undefined && previous !== undefined && previous.by !== user.id) {
-            throw new HttpError(409, "This start key belongs to another person.");
+            throw new AppError("conflict", "This start key belongs to another person.");
         }
 
         let approved: StartSettings | undefined;
@@ -2191,14 +2207,14 @@ export class LinkedSessions implements LinkedSessionsApi {
         }
 
         if (typeof cwd !== "string") {
-            throw new HttpError(400, "The working directory must be a folder path.");
+            throw new AppError("invalid", "The working directory must be a folder path.");
         }
 
         const resolved = await this.#app.resolveCwd(cwd);
 
         if (sourceIsolated && resolved !== inherited) {
-            throw new HttpError(
-                403,
+            throw new AppError(
+                "forbidden",
                 "Isolated sandbox sessions cannot start linked sessions in another folder.",
             );
         }
@@ -2209,12 +2225,12 @@ export class LinkedSessions implements LinkedSessionsApi {
     /** Refuse a model the owner does not allow: with a list, the asker's fix is to choose from it. */
     #notListed(model: string, listed: readonly string[]): never {
         throw listed.length === 0
-            ? new HttpError(
-                  403,
+            ? new AppError(
+                  "forbidden",
                   `The model ${model} is not allowed here: the owner allows no other model than the source's. Do not pick another model on your own.`,
               )
             : new ChooseModelError(
-                  403,
+                  "forbidden",
                   `The model ${model} is not allowed here: the owner allows only ${listed.join(", ")}. Choose one of those that suits the work; never use another.`,
               );
     }
@@ -2235,7 +2251,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             (source === undefined || !listed.includes(source))
         ) {
             throw new ChooseModelError(
-                400,
+                "invalid",
                 `A model is required: this session's model is not on the owner's list for subagents and linked sessions. Choose one that suits the work: ${listed.join(", ")}.`,
             );
         }
@@ -2244,14 +2260,17 @@ export class LinkedSessions implements LinkedSessionsApi {
         const asked = request.thinking ?? agent.thinkingLevel ?? "off";
 
         if (!spec || spec.indexOf("/") <= 0) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "This session has no model, and none was named as provider/modelId.",
             );
         }
 
         if (!isThinkingLevel(asked)) {
-            throw new HttpError(400, `Thinking must be one of: ${THINKING_LEVELS.join(", ")}.`);
+            throw new AppError(
+                "invalid",
+                `Thinking must be one of: ${THINKING_LEVELS.join(", ")}.`,
+            );
         }
 
         // A full name off the list is refused as such, before its sign-in or its being known is asked.
@@ -2272,8 +2291,8 @@ export class LinkedSessions implements LinkedSessionsApi {
         const thinking = levelFor(selected, asked);
 
         if (strict && request.thinking !== undefined && thinking !== asked) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `The model ${spec} does not support the requested thinking level ${asked}.`,
             );
         }
@@ -2304,7 +2323,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const title = request.title;
 
         if (app.sessionMeta(source)?.linkedFrom !== undefined) {
-            throw new HttpError(403, "A linked session cannot start sessions.");
+            throw new AppError("forbidden", "A linked session cannot start sessions.");
         }
 
         await this.#maySend(source, user, actor);
@@ -2318,7 +2337,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const problem = await app.providers.problem(model, true);
 
         if (problem !== undefined) {
-            throw new HttpError(400, `The model ${spec} cannot be used now: ${problem}.`);
+            throw new AppError("invalid", `The model ${spec} cannot be used now: ${problem}.`);
         }
 
         // A remote workspace or a sandbox has no worktree: refused before its folder is looked up.
@@ -2327,7 +2346,10 @@ export class LinkedSessions implements LinkedSessionsApi {
             app.workspaceScheme(request.cwd?.trim() || (agent.cwd ?? app.cwdOf(source))) !==
                 undefined
         ) {
-            throw new HttpError(400, "Remote workspaces and sandboxes do not support worktrees.");
+            throw new AppError(
+                "invalid",
+                "Remote workspaces and sandboxes do not support worktrees.",
+            );
         }
 
         const folder = approved?.cwd ?? (await this.#directory(source, user, agent, request.cwd));
@@ -2351,15 +2373,15 @@ export class LinkedSessions implements LinkedSessionsApi {
                             actor.checkSource(inherited);
 
                             if (this.#selection(agent, request, true).thinking !== thinking) {
-                                throw new HttpError(
-                                    409,
+                                throw new AppError(
+                                    "conflict",
                                     "The selected model's thinking support changed. Try again.",
                                 );
                             }
 
                             if (app.sessionMeta(source)?.linkedFrom !== undefined) {
-                                throw new HttpError(
-                                    403,
+                                throw new AppError(
+                                    "forbidden",
                                     "This source cannot start linked sessions.",
                                 );
                             }
@@ -2376,7 +2398,10 @@ export class LinkedSessions implements LinkedSessionsApi {
                             receipt.by !== undefined &&
                             receipt.by !== actor.current().id
                         ) {
-                            throw new HttpError(409, "This start key belongs to another person.");
+                            throw new AppError(
+                                "conflict",
+                                "This start key belongs to another person.",
+                            );
                         }
 
                         if (receipt.conversationId !== undefined) {
@@ -2434,8 +2459,8 @@ export class LinkedSessions implements LinkedSessionsApi {
                             actor.checkSource(await tx.doc(AgentDoc, source));
 
                             if (this.#selection(agent, request, true).thinking !== thinking) {
-                                throw new HttpError(
-                                    409,
+                                throw new AppError(
+                                    "conflict",
                                     "The selected model's thinking support changed. Try again.",
                                 );
                             }
@@ -2465,7 +2490,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         key: string,
     ): Promise<{ answers: boolean; busy: boolean; queued: number }> {
         if (!request.message.trim()) {
-            throw new HttpError(400, "A message cannot be empty.");
+            throw new AppError("invalid", "A message cannot be empty.");
         }
 
         tooLong(request.message);
@@ -2478,8 +2503,8 @@ export class LinkedSessions implements LinkedSessionsApi {
         );
 
         if (app.isIsolatedConversation(source) && !app.isIsolatedConversation(id)) {
-            throw new HttpError(
-                403,
+            throw new AppError(
+                "forbidden",
                 "Isolated sandbox sessions cannot message non-isolated sessions.",
             );
         }
@@ -2498,15 +2523,15 @@ export class LinkedSessions implements LinkedSessionsApi {
             app.sessionMeta(source)?.linkedFrom?.id !== target
         ) {
             if (runs === undefined) {
-                throw new HttpError(
-                    403,
+                throw new AppError(
+                    "forbidden",
                     "That linked session has no model to check against the owner's list.",
                 );
             }
 
             if (!listed.includes(`${runs.provider}/${runs.modelId}`)) {
-                throw new HttpError(
-                    403,
+                throw new AppError(
+                    "forbidden",
                     `That linked session runs on ${runs.provider}/${runs.modelId}, which is not one of the models the owner allows for subagents and linked sessions.`,
                 );
             }
@@ -2547,8 +2572,8 @@ export class LinkedSessions implements LinkedSessionsApi {
                     );
 
                     if (record.conversationId !== undefined && record.conversationId !== target) {
-                        throw new HttpError(
-                            409,
+                        throw new AppError(
+                            "conflict",
                             "This call already refers to another linked session.",
                         );
                     }
@@ -2611,7 +2636,10 @@ export class LinkedSessions implements LinkedSessionsApi {
                 );
 
                 if (record.conversationId !== undefined && record.conversationId !== target) {
-                    throw new HttpError(409, "This call already refers to another linked session.");
+                    throw new AppError(
+                        "conflict",
+                        "This call already refers to another linked session.",
+                    );
                 }
 
                 record.conversationId = target;
@@ -2682,7 +2710,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const user = this.#caller(source, previous);
 
         if (previous?.conversationId !== undefined && previous.conversationId !== Number(source)) {
-            throw new HttpError(409, "This call already refers to another linked session.");
+            throw new AppError("conflict", "This call already refers to another linked session.");
         }
 
         if (previous?.result !== undefined && "take" in previous.result) {
@@ -2696,11 +2724,14 @@ export class LinkedSessions implements LinkedSessionsApi {
             const record = recordOf(await tx.doc(LinkedSessionCallsDoc, source), token, app.now());
 
             if (record.conversationId !== undefined && record.conversationId !== Number(source)) {
-                throw new HttpError(409, "This call already refers to another linked session.");
+                throw new AppError(
+                    "conflict",
+                    "This call already refers to another linked session.",
+                );
             }
 
             if (record.result !== undefined && !("take" in record.result)) {
-                throw new HttpError(409, "This call already did something else.");
+                throw new AppError("conflict", "This call already did something else.");
             }
 
             if (record.result !== undefined) {
@@ -2710,7 +2741,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             const meta = (await tx.doc(SessionsDoc)).items[String(source)];
 
             if (meta === undefined) {
-                throw new HttpError(404, "Not a session");
+                throw new AppError("not_found", "Not a session");
             }
 
             if (take) {
@@ -2756,7 +2787,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         app.requireSee(user, id);
 
         if (app.steeringUser(id, user.id) === undefined) {
-            throw new HttpError(403, "The person Pi works for cannot steer that session.");
+            throw new AppError("forbidden", "The person Pi works for cannot steer that session.");
         }
 
         // The receipt is stored with the busy state, marked `stopping`, before the run stops, and marked done after.
@@ -2768,7 +2799,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         });
 
         if (!("busy" in claimed.result)) {
-            throw new HttpError(409, "This call already did something else.");
+            throw new AppError("conflict", "This call already did something else.");
         }
 
         if (!claimed.fresh && claimed.result.stopping !== true) {
@@ -2809,8 +2840,8 @@ export class LinkedSessions implements LinkedSessionsApi {
     /** Only the session that started `target` may stop or archive it: not the target itself, nor a sibling. */
     #requireLead(source: ConversationId, target: ConversationId): void {
         if (this.#app.sessionMeta(target)?.linkedFrom?.id !== Number(source)) {
-            throw new HttpError(
-                403,
+            throw new AppError(
+                "forbidden",
                 "Only the session that started a linked session can stop or archive it.",
             );
         }
@@ -2848,11 +2879,14 @@ export class LinkedSessions implements LinkedSessionsApi {
             const record = recordOf(await tx.doc(LinkedSessionCallsDoc, source), token, app.now());
 
             if (record.conversationId !== undefined && record.conversationId !== Number(id)) {
-                throw new HttpError(409, "This call already refers to another linked session.");
+                throw new AppError(
+                    "conflict",
+                    "This call already refers to another linked session.",
+                );
             }
 
             if (record.result !== undefined && !("archived" in record.result)) {
-                throw new HttpError(409, "This call already did something else.");
+                throw new AppError("conflict", "This call already did something else.");
             }
 
             if (record.result !== undefined && "archived" in record.result) {
@@ -2869,7 +2903,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             const meta = sessions.items[String(id)];
 
             if (meta === undefined) {
-                throw new HttpError(404, "Not a session");
+                throw new AppError("not_found", "Not a session");
             }
 
             const before = meta.archived === true;
@@ -2900,7 +2934,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const target = Object.hasOwn(peers, to) ? peers[to] : undefined;
 
         if (target === undefined || target === Number(source)) {
-            throw new HttpError(404, "No linked session has that address here.");
+            throw new AppError("not_found", "No linked session has that address here.");
         }
 
         const token = callKey(source, key);
@@ -2909,8 +2943,8 @@ export class LinkedSessions implements LinkedSessionsApi {
         const user = this.#caller(source, previous);
 
         if (!this.#inFamily(source, target, user)) {
-            throw new HttpError(
-                404,
+            throw new AppError(
+                "not_found",
                 "That session is not linked here, or not shared with the person Pi works for.",
             );
         }
@@ -2927,7 +2961,7 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         // A key that already acted on another session is refused before this one changes.
         if (previous?.conversationId !== undefined && previous.conversationId !== target) {
-            throw new HttpError(409, "This call already refers to another linked session.");
+            throw new AppError("conflict", "This call already refers to another linked session.");
         }
 
         return {
@@ -2956,7 +2990,10 @@ export class LinkedSessions implements LinkedSessionsApi {
             const record = recordOf(await tx.doc(LinkedSessionCallsDoc, source), token, app.now());
 
             if (record.conversationId !== undefined && record.conversationId !== Number(target)) {
-                throw new HttpError(409, "This call already refers to another linked session.");
+                throw new AppError(
+                    "conflict",
+                    "This call already refers to another linked session.",
+                );
             }
 
             if (record.result !== undefined) {

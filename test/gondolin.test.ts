@@ -769,7 +769,7 @@ test("createGondolin binds apply to reviewed patchHash and exposes sandboxByConv
                     patchHash: reviewed.patchHash,
                 },
             }),
-            { status: 409 },
+            { code: "conflict" },
         );
 
         // Refreshing diff and applying with the current patchHash succeeds.

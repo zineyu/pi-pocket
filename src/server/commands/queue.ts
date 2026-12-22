@@ -21,7 +21,7 @@ import {
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import { HeldDoc, type HeldMessage, InterruptsDoc, RunFailureDoc, SubagentsDoc } from "../docs.ts";
-import { describe, HttpError } from "../errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { ownRequest, requestPerson } from "../requests.ts";
 import {
     afterStops,
@@ -206,7 +206,7 @@ export class RunQueue {
         const user = this.#app.steeringUser(id, person);
 
         if (user === undefined) {
-            throw new HttpError(403, "This person can no longer steer this session.");
+            throw new AppError("forbidden", "This person can no longer steer this session.");
         }
 
         return user;
@@ -372,7 +372,7 @@ export class RunQueue {
         app.requireSee(user, id);
 
         if (app.pip.ownerOf(id) !== undefined && !app.pip.available(user)) {
-            throw new HttpError(409, "PiP is turned off in Extensions.");
+            throw new AppError("conflict", "PiP is turned off in Extensions.");
         }
 
         app.spend.check(user, id);
@@ -452,7 +452,7 @@ export class RunQueue {
         const item = await this.#heldItem(id, key);
 
         if (item.by !== user.id) {
-            throw new HttpError(403, "Only its sender can edit a held message.");
+            throw new AppError("forbidden", "Only its sender can edit a held message.");
         }
 
         const draft = await editableInput(app, id, item.content as UserInput, item.entry);
@@ -468,7 +468,7 @@ export class RunQueue {
         );
 
         if (item === undefined) {
-            throw new HttpError(409, "That message is no longer held.");
+            throw new AppError("conflict", "That message is no longer held.");
         }
 
         return item;
@@ -485,7 +485,7 @@ export class RunQueue {
         }, context);
 
         if (!gone) {
-            throw new HttpError(409, "That message is no longer held.");
+            throw new AppError("conflict", "That message is no longer held.");
         }
     }
 
@@ -545,11 +545,11 @@ export class RunQueue {
         app.requireSee(user, id);
 
         if (!Number.isInteger(submissionId) || submissionId <= 0) {
-            throw new HttpError(400, "Say which queued message to edit.");
+            throw new AppError("invalid", "Say which queued message to edit.");
         }
 
         if ((await app.attribution.submitter(submissionId)) !== user.id) {
-            throw new HttpError(403, "Only its sender can edit a queued message.");
+            throw new AppError("forbidden", "Only its sender can edit a queued message.");
         }
 
         const item = (await app.harness.snapshot(InboxDoc, id, context))?.items.find(
@@ -557,7 +557,7 @@ export class RunQueue {
         );
 
         if (item === undefined || item.mode === "write") {
-            throw new HttpError(409, "That message has already gone to Pi.");
+            throw new AppError("conflict", "That message has already gone to Pi.");
         }
 
         const draft = await editableInput(app, id, item.content, item.entry);
@@ -568,7 +568,7 @@ export class RunQueue {
         );
 
         if (result !== "aborted") {
-            throw new HttpError(409, "That message has already gone to Pi.");
+            throw new AppError("conflict", "That message has already gone to Pi.");
         }
 
         return draft;
@@ -593,16 +593,16 @@ export class RunQueue {
         app.requireSee(user, id);
 
         if (!Number.isInteger(submissionId) || submissionId <= 0) {
-            throw new HttpError(400, "Say which queued message to move.");
+            throw new AppError("invalid", "Say which queued message to move.");
         }
 
         if (mode !== "steer" && mode !== "followUp" && mode !== "interrupt") {
-            throw new HttpError(400, "Move a message to steer, followUp, or interrupt.");
+            throw new AppError("invalid", "Move a message to steer, followUp, or interrupt.");
         }
 
         // Its sender moves it, as with taking it back: after a restart this process may not know the sender yet.
         if ((await app.attribution.submitter(submissionId)) !== user.id) {
-            throw new HttpError(403, "Only its sender can move a queued message.");
+            throw new AppError("forbidden", "Only its sender can move a queued message.");
         }
 
         // To the queue, it only waits longer. To Steer or Interrupt, it acts on the run now: that is the driver's turn,
@@ -632,7 +632,7 @@ export class RunQueue {
             }, context);
 
             if (!moved) {
-                throw new HttpError(409, "That message has already gone to Pi.");
+                throw new AppError("conflict", "That message has already gone to Pi.");
             }
 
             return;
@@ -687,7 +687,7 @@ export class RunQueue {
                             : undefined;
 
                     if (item?.mode === "write" || ("submissionId" in input && item === undefined)) {
-                        throw new HttpError(409, "That message has already gone to Pi.");
+                        throw new AppError("conflict", "That message has already gone to Pi.");
                     }
 
                     // Every table read comes before the commit's first table write.

@@ -146,7 +146,7 @@ test("the last provider wins; a disposer removes its own; a stale answer fails",
         assert.equal(which(app.envFor(id)), "second");
         second();
         assert.throws(() => app.envFor(id), /No workspace provider/);
-        await assert.rejects(app.resolveCwd(uri), { status: 400 });
+        await assert.rejects(app.resolveCwd(uri), { code: "invalid" });
 
         for (const path of ["C:\\work", "D:", "c:foo", "ssh:host"]) {
             assert.equal(app.workspaceScheme(path), undefined, path);

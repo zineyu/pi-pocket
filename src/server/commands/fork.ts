@@ -31,7 +31,7 @@ import {
     splitAttachments,
     UPLOAD_INPUT,
 } from "../entry-format.ts";
-import { AppError, HttpError, optionalText } from "../errors.ts";
+import { AppError, optionalText } from "../errors.ts";
 import { type Resend, resendDraft, type resendTask, userContent } from "../resend.ts";
 import { sameContent, uploadContent, type UploadContent } from "../upload-content.ts";
 import { uploadRefs } from "../upload-references.ts";
@@ -48,7 +48,7 @@ function entryIdOf(value: unknown): number {
     const id = Number(value);
 
     if (!Number.isInteger(id) || id < 0) {
-        throw new HttpError(400, "entryId must be a message id");
+        throw new AppError("invalid", "entryId must be a message id");
     }
 
     return id;
@@ -63,7 +63,7 @@ export function checkModel(asked: { provider?: unknown; modelId?: unknown } | un
             typeof asked.provider !== "string" ||
             typeof asked.modelId !== "string")
     ) {
-        throw new HttpError(400, "model must name a provider and a model id");
+        throw new AppError("invalid", "model must name a provider and a model id");
     }
 }
 
@@ -109,7 +109,7 @@ export class Forks {
         const entry = await this.#app.transcripts.visibleEntry(id, entryId);
 
         if (entry === undefined) {
-            throw new HttpError(404, "No such message");
+            throw new AppError("not_found", "No such message");
         }
 
         // A fork goes on from one of Pi's replies. One that called tools would leave the fork waiting for their results.
@@ -119,7 +119,7 @@ export class Forks {
             entry.kind !== "pi.assistant" ||
             (reply?.role === "assistant" && reply.stopReason === "toolUse")
         ) {
-            throw new HttpError(400, "Fork from one of Pi's finished replies.");
+            throw new AppError("invalid", "Fork from one of Pi's finished replies.");
         }
 
         return {
@@ -152,7 +152,7 @@ export class Forks {
         const entry = await app.transcripts.visibleEntry(id, entryId);
 
         if (entry?.kind !== "pi.user" && entry?.kind !== UPLOAD_INPUT) {
-            throw new HttpError(404, "No such message to Pi");
+            throw new AppError("not_found", "No such message to Pi");
         }
 
         app.spend.check(user, id);
@@ -165,8 +165,8 @@ export class Forks {
             ref === undefined ? undefined : app.models.getModel(ref.provider, ref.modelId);
 
         if (ref === undefined || model === undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 ref === undefined
                     ? "Pick a model first."
                     : `Unknown model ${ref.provider}/${ref.modelId}`,
@@ -183,7 +183,7 @@ export class Forks {
                 : undefined;
 
         if (edit === "" && files === undefined) {
-            throw new HttpError(400, "Nothing to send");
+            throw new AppError("invalid", "Nothing to send");
         }
 
         // Sent again, edited or not, the message is from whoever sent it again, with the original's files attached: what
@@ -281,14 +281,17 @@ export class Forks {
         app.requireSee(user, id);
 
         if (app.sessionMeta(id) === undefined) {
-            throw new HttpError(400, "Only sessions can be forked");
+            throw new AppError("invalid", "Only sessions can be forked");
         }
 
         // The fork works in this session's folder: a remote one is the owner's to start sessions in.
 
         // A fork would carry PiP's tools and none of PiP: they act as PiP's person, which a fork is not.
         if (app.sessionMeta(id)?.pip !== undefined) {
-            throw new HttpError(400, "PiP's conversation cannot be forked. Start fresh instead.");
+            throw new AppError(
+                "invalid",
+                "PiP's conversation cannot be forked. Start fresh instead.",
+            );
         }
     }
 
@@ -316,7 +319,7 @@ export class Forks {
         const sourceCwd = source?.cwd ?? meta.cwd;
 
         if (branch.worktree && app.workspaceScheme(sourceCwd) !== undefined) {
-            throw new HttpError(400, "Remote workspaces do not support worktrees.");
+            throw new AppError("invalid", "Remote workspaces do not support worktrees.");
         }
 
         return this.#sessions.inPlace(sourceCwd, branch.worktree, title, (place) =>
@@ -451,7 +454,7 @@ export class Forks {
         const init: ConversationCreateOptions["init"] = async (tx, forked) => {
             // Removed while the fork was made: its uploads may be on their way out (`session-cleanup.ts`).
             if ((await tx.doc(DeletedDoc)).items[String(id)] !== undefined) {
-                throw new HttpError(409, "That session was removed.");
+                throw new AppError("conflict", "That session was removed.");
             }
 
             this.#requireForkable(id, this.#queue.requireRequester(id, user.id));
@@ -556,7 +559,7 @@ export class Forks {
             at !== undefined &&
             (await app.harness.snapshot(DeletedDoc, context))?.items[String(id)] !== undefined
         ) {
-            throw new HttpError(409, "That session was removed.");
+            throw new AppError("conflict", "That session was removed.");
         }
 
         const forked =
@@ -586,13 +589,12 @@ export class Forks {
                       .fork(at as unknown as EntryId, { ownership, agent, init }, context)
                       .catch(async (error: unknown) => {
                           if (
-                              !(error instanceof HttpError) &&
                               !(error instanceof AppError) &&
                               (await app.harness.snapshot(DeletedDoc, context))?.items[
                                   String(id)
                               ] !== undefined
                           ) {
-                              throw new HttpError(409, "That session was removed.");
+                              throw new AppError("conflict", "That session was removed.");
                           }
 
                           throw error;

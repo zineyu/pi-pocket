@@ -251,9 +251,9 @@ test(
             jobId: first.jobId!,
         };
 
-        await assert.rejects(app.background.start(id, resume), { status: 409 });
+        await assert.rejects(app.background.start(id, resume), { code: "conflict" });
         member(201, "Z", 201, 201, 12, 2);
-        await assert.rejects(app.background.start(id, resume), { status: 409 });
+        await assert.rejects(app.background.start(id, resume), { code: "conflict" });
         member(201, "Z", 201, 201);
         write("stat", "unavailable");
         next();
@@ -264,7 +264,7 @@ test(
             first.id,
             "retained replay uses the receipt",
         );
-        await assert.rejects(app.background.start(id, resume), { status: 409 });
+        await assert.rejects(app.background.start(id, resume), { code: "conflict" });
         assert.equal(spawn.mock.calls.length, 1);
         write("stat", "processes 25\n");
         next();
@@ -273,10 +273,10 @@ test(
         assert.equal(second.resumedFrom, first.id);
         assert.notEqual(second.id, first.id);
         await assert.rejects(app.background.start(id, { ...resume, key: "stale" }), {
-            status: 409,
+            code: "conflict",
         });
         await app.background.sweep();
-        await assert.rejects(app.background.start(id, request), { status: 410 });
+        await assert.rejects(app.background.start(id, request), { code: "gone" });
         assert.equal(spawn.mock.calls.length, 2, "only the two authorized launches ran");
     },
 );

@@ -2097,10 +2097,12 @@ test("a session's step is one line of 80 characters at most, with minutes left a
     ]);
 
     for (const eta of [-1, Number.NaN, 2000, "5" as unknown as number]) {
-        await assert.rejects(app.linkedSessions.step(id, { text: "A step", eta }), { status: 400 });
+        await assert.rejects(app.linkedSessions.step(id, { text: "A step", eta }), {
+            code: "invalid",
+        });
     }
 
-    await assert.rejects(app.linkedSessions.step(id, { text: " \n " }), { status: 400 });
+    await assert.rejects(app.linkedSessions.step(id, { text: " \n " }), { code: "invalid" });
     // Invisible characters go, and a cut never splits a character in two.
     await app.linkedSessions.step(id, { text: `a \u200b b ${"😀".repeat(100)}` });
     const cut = app.sessions().find((each) => each.id === Number(id))!.step!.text;
@@ -2365,7 +2367,7 @@ test("a key that switched reports cannot archive or stop, and an archive's key c
     const id = await source();
     const { session: target, address } = await start(id);
     const conflict = (error: unknown) =>
-        error instanceof Error && (error as { status?: number }).status === 409;
+        error instanceof Error && (error as { code?: string }).code === "conflict";
 
     await until(async () => (await sent(target)) === 1 && !app.isBusy(target), "the first answer");
     await takes(id, false, "switch-key");

@@ -19,7 +19,7 @@ import {
     FROM_PREFIX,
     splitAttachments,
 } from "../entry-format.ts";
-import { describe, HttpError } from "../errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { attribute } from "../fence.ts";
 import { mentionedPaths, viewFile } from "../files.ts";
 import { forModel, MAX_INLINE_IMAGE, modelImage } from "../model-images.ts";
@@ -48,8 +48,8 @@ export async function editableInput(
     const data = uploadData(entry);
     const refs = uploadRefs(entry);
     const unsafe = () =>
-        new HttpError(
-            409,
+        new AppError(
+            "conflict",
             "The attachment list cannot be verified. This message has not changed. Attach the files again in a new message.",
         );
 
@@ -156,18 +156,18 @@ export class MessagePrep {
         const session = typeof about === "object" && about !== null ? about.session : undefined;
 
         if (app.pip.ownerOf(id) === undefined) {
-            throw new HttpError(400, "Only a message to PiP says which session it is about");
+            throw new AppError("invalid", "Only a message to PiP says which session it is about");
         }
 
         if (typeof session !== "number" || !Number.isSafeInteger(session) || session <= 0) {
-            throw new HttpError(400, "about.session must be a session's number");
+            throw new AppError("invalid", "about.session must be a session's number");
         }
 
         const target = session as unknown as ConversationId;
         const meta = app.sessionMeta(target);
 
         if (meta === undefined || meta.pip !== undefined) {
-            throw new HttpError(404, "There is no such session.");
+            throw new AppError("not_found", "There is no such session.");
         }
 
         app.requireSee(user, target);
