@@ -1,23 +1,16 @@
-import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { ConversationId } from "@earendil-works/pi-durable";
+import { liveBackgroundTaskState } from "../execution/background.ts";
 import {
-    liveBackgroundTaskState,
-    type LiveBackgroundTaskStateDeps,
-} from "../execution/background.ts";
-import {
-    type ConfigStore,
     isValidWorktreeAutoCleanupDays,
     MAX_WORKTREE_AUTO_CLEANUP_DAYS,
     MIN_WORKTREE_AUTO_CLEANUP_DAYS,
-    type User,
-    type WorktreeAutoCleanupConfig,
 } from "../kernel/config.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "../docs.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import { git } from "./git.ts";
-import type { ManagedStorage } from "../infra/managed-storage.ts";
 import { workspaceScheme } from "../kernel/paths.ts";
 import {
     boundedSizeOf,
@@ -30,223 +23,45 @@ import {
     type SizeBudget,
 } from "./worktree-inventory.ts";
 import { inWorktree, type Worktree } from "./worktrees.ts";
+import {
+    AUTO_CLEANUP_STATE_FILE,
+    type AutoCleanupBudgetOptions,
+    AutoCleanupBudgetError,
+    type AutoCleanupCursor,
+    type AutoCleanupOutcome,
+    type AutoCleanupPreview,
+    type AutoCleanupPreviewItem,
+    type AutoCleanupRemovedItem,
+    AutoCleanupSkipError,
+    type AutoCleanupSkippedItem,
+    type AutoCleanupStatus,
+    DAY_MS,
+    INITIAL_DELAY_MS,
+    MAX_AUTO_EVALUATIONS_PER_RUN,
+    MAX_AUTO_REMOVALS_PER_SWEEP,
+    MAX_AUTO_RUN_MS,
+    MAX_STORED_SKIPPED,
+    readLastOutcome,
+    SWEEP_INTERVAL_MS,
+    type WorktreeAutoCleanupDeps,
+    writeJsonAtomic,
+} from "./worktree-auto-cleanup-state.ts";
+
+export type {
+    AutoCleanupBudgetOptions,
+    AutoCleanupCursor,
+    AutoCleanupOutcome,
+    AutoCleanupPreview,
+    AutoCleanupPreviewItem,
+    AutoCleanupRemovedItem,
+    AutoCleanupSkippedItem,
+    AutoCleanupStatus,
+    WorktreeAutoCleanupDeps,
+};
 
 const context = BACKGROUND_CONTEXT;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** Delay after startup before the first scheduled sweep runs, avoiding heavy startup disk/git work. */
-const INITIAL_DELAY_MS = 5 * 60 * 1000;
-const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
-
-const MAX_AUTO_REMOVALS_PER_SWEEP = 20;
-/** Maximum archived worktree candidates evaluated in a single preview or sweep (including protected entries). */
-const MAX_AUTO_EVALUATIONS_PER_RUN = INVENTORY_LIMITS.maxEntries;
-const MAX_AUTO_RUN_MS = INVENTORY_LIMITS.maxScanMs;
-const MAX_STORED_SKIPPED = 50;
-const AUTO_CLEANUP_STATE_FILE = "worktree-auto-cleanup.json";
-
 const yieldTurn = (): Promise<void> => new Promise((resolveTurn) => setImmediate(resolveTurn));
-
-export type AutoCleanupCursor = {
-    updatedAt: number;
-    sessionId: number;
-};
-
-export type AutoCleanupBudgetOptions = {
-    maxEvaluations: number;
-    maxRunMs: number;
-    clock: () => number;
-};
-
-export type AutoCleanupPreviewItem = {
-    sessionId: number;
-    title: string;
-    branch: string;
-    path: string;
-    updatedAt: number;
-    bytes: number;
-    bytesTruncated?: boolean;
-};
-
-export type AutoCleanupSkippedItem = {
-    sessionId: number;
-    title: string;
-    branch?: string;
-    reason: string;
-};
-
-export type AutoCleanupPreview = {
-    idleDays: number;
-    eligible: AutoCleanupPreviewItem[];
-    skipped: AutoCleanupSkippedItem[];
-    skippedTotal: number;
-    estimatedBytes: number;
-    bytesTruncated: boolean;
-    maxRemovalsPerSweep: number;
-    evaluatedCount: number;
-    totalCandidates: number;
-    truncated: boolean;
-    timedOut: boolean;
-};
-
-export type AutoCleanupRemovedItem = {
-    sessionId: number;
-    title: string;
-    branch: string;
-    bytes: number;
-};
-
-export type AutoCleanupOutcome = {
-    version: 1;
-    ranAt: number;
-    finishedAt: number;
-    trigger: "scheduled" | "manual";
-    idleDays: number;
-    removed: AutoCleanupRemovedItem[];
-    skipped: AutoCleanupSkippedItem[];
-    skippedTotal: number;
-    bytesFreed: number;
-    evaluatedCount?: number;
-    totalCandidates?: number;
-    truncated?: boolean;
-    timedOut?: boolean;
-    cancelled?: boolean;
-    nextCursor?: AutoCleanupCursor;
-    error?: string;
-};
-
-export type AutoCleanupStatus = {
-    config: WorktreeAutoCleanupConfig;
-    running: boolean;
-    lastOutcome: AutoCleanupOutcome | null;
-    minIdleDays: number;
-    maxIdleDays: number;
-    maxRemovalsPerSweep: number;
-    maxEvaluationsPerRun: number;
-};
-
-/** Internal refusal raised during revalidation so `removeWorktree` aborts cleanly with a clear skip reason. */
-class AutoCleanupSkipError extends Error {
-    readonly skipReason: string;
-
-    constructor(reason: string) {
-        super(reason);
-        this.skipReason = reason;
-    }
-}
-
-/** Internal refusal raised when the run time budget expires before `git worktree remove` starts. */
-class AutoCleanupBudgetError extends Error {
-    constructor() {
-        super("Automatic cleanup reached its time budget before removal.");
-    }
-}
-
-function writeJsonAtomic(file: string, value: unknown): void {
-    const tmp = `${file}.${process.pid}.tmp`;
-
-    writeFileSync(tmp, `${JSON.stringify(value, null, "\t")}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
-}
-
-function readLastOutcome(dataDir: string): AutoCleanupOutcome | null {
-    const file = join(dataDir, AUTO_CLEANUP_STATE_FILE);
-
-    if (!existsSync(file)) {
-        return null;
-    }
-
-    try {
-        const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<AutoCleanupOutcome>;
-
-        if (
-            parsed.version !== 1 ||
-            typeof parsed.ranAt !== "number" ||
-            typeof parsed.finishedAt !== "number" ||
-            typeof parsed.idleDays !== "number" ||
-            !Array.isArray(parsed.removed) ||
-            !Array.isArray(parsed.skipped)
-        ) {
-            return null;
-        }
-
-        const rawCursor = parsed.nextCursor as Partial<AutoCleanupCursor> | undefined;
-        const nextCursor =
-            rawCursor !== undefined &&
-            typeof rawCursor === "object" &&
-            rawCursor !== null &&
-            typeof rawCursor.updatedAt === "number" &&
-            Number.isFinite(rawCursor.updatedAt) &&
-            typeof rawCursor.sessionId === "number" &&
-            Number.isInteger(rawCursor.sessionId)
-                ? { updatedAt: rawCursor.updatedAt, sessionId: rawCursor.sessionId }
-                : undefined;
-
-        return {
-            version: 1,
-            ranAt: parsed.ranAt,
-            finishedAt: parsed.finishedAt,
-            trigger: parsed.trigger === "manual" ? "manual" : "scheduled",
-            idleDays: parsed.idleDays,
-            removed: parsed.removed,
-            skipped: parsed.skipped.slice(0, MAX_STORED_SKIPPED),
-            skippedTotal:
-                typeof parsed.skippedTotal === "number"
-                    ? parsed.skippedTotal
-                    : parsed.skipped.length,
-            bytesFreed: typeof parsed.bytesFreed === "number" ? parsed.bytesFreed : 0,
-            ...(typeof parsed.evaluatedCount === "number"
-                ? { evaluatedCount: parsed.evaluatedCount }
-                : {}),
-            ...(typeof parsed.totalCandidates === "number"
-                ? { totalCandidates: parsed.totalCandidates }
-                : {}),
-            ...(parsed.truncated === true ? { truncated: true } : {}),
-            ...(parsed.timedOut === true ? { timedOut: true } : {}),
-            ...(parsed.cancelled === true ? { cancelled: true } : {}),
-            ...(nextCursor === undefined ? {} : { nextCursor }),
-            ...(typeof parsed.error === "string" ? { error: parsed.error } : {}),
-        };
-    } catch {
-        return null;
-    }
-}
-
-export interface WorktreeAutoCleanupDeps extends LiveBackgroundTaskStateDeps {
-    readonly dataDir: string;
-    readonly managedStorage: Pick<ManagedStorage, "root" | "folder">;
-    readonly harness: Pick<Harness, "snapshot">;
-    readonly config: Pick<
-        ConfigStore,
-        "userById" | "extensionChoice" | "worktreeAutoCleanup" | "owner"
-    >;
-    readonly attribution: {
-        requesterOf(id: ConversationId): string | undefined;
-    };
-    readonly commands: {
-        readonly stopping: boolean;
-        isWorktreeInFlight(
-            worktree: Worktree,
-            options?: { ignoreSelfRemoving?: string },
-        ): "removing" | "moving" | "placing" | undefined;
-        removeWorktree(
-            id: ConversationId,
-            user: User,
-            force: unknown,
-            options?: {
-                beforeRemove?: () => Promise<void>;
-                check?: () => void;
-                skipBackgroundCheck?: boolean;
-            },
-        ): Promise<void>;
-    };
-    cwdOf(id: ConversationId): string;
-    isBusy(id: ConversationId): boolean;
-    busyConversations(): ConversationId[];
-    sessionMeta(id: ConversationId): SessionMeta | undefined;
-    sessions(): readonly { id: number }[];
-    log(line: string): void;
-}
 
 export class WorktreeAutoCleanup {
     readonly #app: WorktreeAutoCleanupDeps;
