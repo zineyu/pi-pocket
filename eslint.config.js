@@ -9,6 +9,7 @@ export default [
             "**/node_modules/**",
             "**/.venv/**",
             "data/**",
+            "dist/**",
             "docs-site/dist/**",
             "docs-site/.astro/**",
         ],

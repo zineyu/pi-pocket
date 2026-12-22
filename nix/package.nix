@@ -40,6 +40,7 @@ stdenv.mkDerivation {
     root = ../.;
     fileset = lib.fileset.unions [
       ../bin
+      ../scripts
       ../src
       ../web
       ../test
@@ -71,8 +72,12 @@ stdenv.mkDerivation {
   ];
 
   strictDeps = true;
-  dontBuild = true;
   dontStrip = true;
+  buildPhase = ''
+    runHook preBuild
+    npm run build
+    runHook postBuild
+  '';
 
   # The HTTP and installed-package tests start servers on loopback.
   __darwinAllowLocalNetworking = true;

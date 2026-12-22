@@ -1,4 +1,4 @@
-// Pi Pocket web app. No build step: edit a file under web/ and every open browser reloads.
+// Pi Pocket web app: editing a file under web/ reloads every open browser in dev.
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {

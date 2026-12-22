@@ -7,8 +7,7 @@ npm install
 npm start
 ```
 
-There is no build step.
-
+- `npm run build` compiles and verifies the server and web modules.
 - `npm run check` checks the types and the public types file.
 - `npm run lint` checks the style.
 - `npm test` runs the tests.

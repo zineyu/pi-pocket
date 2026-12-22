@@ -1,4 +1,5 @@
 node_modules/
+dist/
 # What an update from the app keeps while it works (src/server/update-state.ts).
 /.pocket-update/
 /.pocket-image.json
