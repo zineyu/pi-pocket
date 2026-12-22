@@ -298,8 +298,15 @@ export type LiveBackgroundTaskState = "none" | "live" | "uncertain" | "interrupt
  * Whether `id` or any of its subagents has a live background task (including ended commands with live `left`
  * processes). Fails closed as `"uncertain"` on lookup error, or `"interrupted"` if `interrupted()` fires.
  */
+export interface LiveBackgroundTaskStateDeps {
+    conversationsOf(id: ConversationId): ConversationId[];
+    readonly background: {
+        list(id: ConversationId): Promise<readonly BackgroundView[]>;
+    };
+}
+
 export async function liveBackgroundTaskState(
-    app: PocketApp,
+    app: LiveBackgroundTaskStateDeps,
     id: ConversationId,
     options: { interrupted?: () => boolean } = {},
 ): Promise<LiveBackgroundTaskState> {

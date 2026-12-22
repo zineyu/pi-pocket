@@ -1,18 +1,20 @@
 import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import { liveBackgroundTaskState } from "./background.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import { liveBackgroundTaskState, type LiveBackgroundTaskStateDeps } from "./background.ts";
 import {
+    type ConfigStore,
     isValidWorktreeAutoCleanupDays,
     MAX_WORKTREE_AUTO_CLEANUP_DAYS,
     MIN_WORKTREE_AUTO_CLEANUP_DAYS,
+    type User,
     type WorktreeAutoCleanupConfig,
 } from "./config.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "./docs.ts";
 import { AppError, describe } from "./errors.ts";
 import { git } from "./git.ts";
+import type { ManagedStorage } from "./managed-storage.ts";
 import { workspaceScheme } from "./paths.ts";
 import {
     boundedSizeOf,
@@ -207,8 +209,44 @@ function readLastOutcome(dataDir: string): AutoCleanupOutcome | null {
     }
 }
 
+export interface WorktreeAutoCleanupDeps extends LiveBackgroundTaskStateDeps {
+    readonly dataDir: string;
+    readonly managedStorage: Pick<ManagedStorage, "root" | "folder">;
+    readonly harness: Pick<Harness, "snapshot">;
+    readonly config: Pick<
+        ConfigStore,
+        "userById" | "extensionChoice" | "worktreeAutoCleanup" | "owner"
+    >;
+    readonly attribution: {
+        requesterOf(id: ConversationId): string | undefined;
+    };
+    readonly commands: {
+        readonly stopping: boolean;
+        isWorktreeInFlight(
+            worktree: Worktree,
+            options?: { ignoreSelfRemoving?: string },
+        ): "removing" | "moving" | "placing" | undefined;
+        removeWorktree(
+            id: ConversationId,
+            user: User,
+            force: unknown,
+            options?: {
+                beforeRemove?: () => Promise<void>;
+                check?: () => void;
+                skipBackgroundCheck?: boolean;
+            },
+        ): Promise<void>;
+    };
+    cwdOf(id: ConversationId): string;
+    isBusy(id: ConversationId): boolean;
+    busyConversations(): ConversationId[];
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    sessions(): readonly { id: number }[];
+    log(line: string): void;
+}
+
 export class WorktreeAutoCleanup {
-    readonly #app: PocketApp;
+    readonly #app: WorktreeAutoCleanupDeps;
     readonly #isManualCleanupBusy: () => boolean;
     #timer: NodeJS.Timeout | undefined;
     #running: Promise<AutoCleanupOutcome> | undefined;
@@ -226,7 +264,7 @@ export class WorktreeAutoCleanup {
         clock: () => Date.now(),
     };
 
-    constructor(app: PocketApp, isManualCleanupBusy: () => boolean) {
+    constructor(app: WorktreeAutoCleanupDeps, isManualCleanupBusy: () => boolean) {
         this.#app = app;
         this.#isManualCleanupBusy = isManualCleanupBusy;
     }

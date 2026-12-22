@@ -2,12 +2,13 @@ import { lstatSync, realpathSync } from "node:fs";
 import { lstat, opendir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import { liveBackgroundTaskState } from "./background.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { ConfigStore } from "./config.ts";
+import { liveBackgroundTaskState, type LiveBackgroundTaskStateDeps } from "./background.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "./docs.ts";
 import { describe } from "./errors.ts";
 import { git } from "./git.ts";
+import type { ManagedStorage } from "./managed-storage.ts";
 import { openNoFollow } from "./no-follow.ts";
 import { workspaceScheme } from "./paths.ts";
 import { isEnvFile } from "./secrets.ts";
@@ -920,8 +921,25 @@ async function inspectKnownRepo(
     };
 }
 
+export interface WorktreeInventoryDeps extends LiveBackgroundTaskStateDeps {
+    readonly dataDir: string;
+    readonly defaultCwd: string;
+    readonly managedStorage: Pick<ManagedStorage, "canonicalDataDir" | "root" | "folder">;
+    readonly harness: Pick<Harness, "snapshot">;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly commands: {
+        isWorktreeInFlight(
+            worktree: Worktree,
+            options?: { ignoreSelfRemoving?: string },
+        ): "removing" | "moving" | "placing" | undefined;
+    };
+    cwdOf(id: ConversationId): string;
+    isBusy(id: ConversationId): boolean;
+    busyConversations(): ConversationId[];
+}
+
 export async function scanWorktreeInventory(
-    app: PocketApp,
+    app: WorktreeInventoryDeps,
     options: { signal?: AbortSignal; maxScanMs?: number } = {},
 ): Promise<WorktreeInventory> {
     const scannedAt = Date.now();
@@ -1683,7 +1701,7 @@ export async function scanWorktreeInventory(
 }
 
 async function inspectOwnedSessionFolder(params: {
-    app: PocketApp;
+    app: WorktreeInventoryDeps;
     id: number;
     meta: SessionMeta;
     worktree: Worktree;

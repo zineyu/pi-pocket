@@ -15,9 +15,10 @@
 | **Phase 0**  | 已完成 | 新增 `scripts/check-arch.mjs`（`npm run check:arch`）与 `test/docs-contract.test.ts`（锁定 41 个文档定义）                                   | 基线建立：`126` 顶层 / `60` cycles / `2` SCCs / `4,603`L `app.ts` / `70` `PocketApp` refs / `51` `HttpError` refs |
 | **Phase 1A** | 已完成 | 新增 `AppError` 与 `src/server/http/errors.ts` 映射，首批迁移 15 个核心文件至 `AppError`，补齐 `test/errors.test.ts`                         | `httpErrorOutsideHttp`: `51` → `36`                                                                               |
 | **Phase 1B** | 已完成 | 下沉 `app.ts` 中的 `readGitHeadSync`（至 `git.ts`）与 subagent 状态统计/裁剪助手（至 `subagent-runs.ts`），补齐 `test/subagent-runs.test.ts` | `appLines`: `4,603` → `4,467`                                                                                     |
-| **Phase 1C** | 进行中 | 窄 `Deps` 接口试点：`worktree-inventory.ts` 与 `worktree-auto-cleanup.ts` 脱离 `PocketApp`                                                   | 待更新                                                                                                            |
+| **Phase 1C** | 已完成 | 窄 `Deps` 接口试点：`worktree-inventory.ts` 与 `worktree-auto-cleanup.ts` 改为结构化 `Deps` 接口并脱离 `PocketApp`                           | `pocketAppRefs`: `70` → `68`；`serverCycles`: `60` → `58`                                                         |
+| **Phase 1D** | 待开始 | `background.ts` 与 `linked-sessions.ts` 窄 `Deps` 解耦 + 剩余 36 个非 `http/` 文件的 `HttpError` → `AppError` 迁移                           | 待更新                                                                                                            |
 
-**下一接手点**：完成 Phase 1B / 1C 后，继续推进 Phase 1D（`background.ts` 与 `linked-sessions.ts` 的窄 `Deps` 解耦 + 剩余 36 个非 `http/` 文件的 `HttpError` → `AppError` 迁移）。
+**下一接手点**：从 `jj log` 最新提交继续执行 **Phase 1D**：先为 `src/server/background.ts` 与 `src/server/linked-sessions.ts` 抽取窄 `Deps` 接口（切断 `app.ts -> host-factory.ts -> extension-points.ts -> host.ts -> background.ts -> app.ts` 等多条环路），再分批完成剩余 36 个非 `http/` 文件的 `HttpError` → `AppError` 迁移（当前 `npm run check:arch` 棘轮基线：`126` 顶层 / `58` cycles / `2` SCCs / `4,467`L `app.ts` / `68` `PocketApp` refs / `36` `HttpError` refs）。
 
 **已知基线测试提示**：在当前环境全量并发 `npm test` 下存在 3 个单跑仍复现的既有失败（`test/watch-tree.test.ts:73`、`test/mobile-ui.test.ts:207`、`test/transcript-reading-ui.test.ts:175`）及 2 个高负载并发抖动（`test/limit-gate.test.ts`、`test/composer-ui.test.ts`，单跑通过）。验证变更时请对受影响测试做定向或单跑确认。
 
