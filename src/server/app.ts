@@ -156,13 +156,11 @@ import { SeenLooks } from "./seen.ts";
 import { BackgroundTasks } from "./background.ts";
 import { SessionCleanup } from "./session-cleanup.ts";
 import { runStartupPurgeIfScheduled } from "./sqlite-purge.ts";
-import { Shares } from "./share.ts";
 import { CommandEnvs, HiddenValues, wrapEnv } from "./hidden.ts";
 import { TurnNotes } from "./turn-notes.ts";
 import { withQuietLimit } from "./deadline.ts";
 import { AppEventBus } from "./app-events.ts";
 import { checkValues } from "./extension-points.ts";
-import { PublicLinks } from "./public-links.ts";
 import { Shell } from "./shell.ts";
 import type { ProjectTrust, TrustChoice } from "./skills.ts";
 import { Spend } from "./spend.ts";
@@ -540,11 +538,7 @@ export class PocketApp {
     readonly folderFavorites = new FolderFavorites(this);
     /** When each person last looked at each session, shared by their devices, in memory (`seen.ts`). */
     readonly seen = new SeenLooks(this);
-    /** Artifacts published to anyone with their address (`share.ts`), which needs no sign-in. */
-    readonly shares = new Shares(this);
     readonly sessionCleanup = new SessionCleanup(this);
-    /** Extension modules' pages for anyone with the address (`public-links.ts`), which need no sign-in. */
-    readonly publicLinks = new PublicLinks(this);
     /** What happens in the app, for extensions (`app-events.ts`, `host.on`). */
     readonly events = new AppEventBus((line) => this.#log(line));
     /** Values extensions hide from what commands and tools give back (`hidden.ts`, `host.hide`). */
@@ -813,7 +807,6 @@ export class PocketApp {
             log: (line) => this.#log(line),
             // Something about a module only the owner can mend: their tabs, as what it says can name the server's folders.
             warn: (message) => this.ownerNotice("warning", message),
-            links: this.publicLinks,
             settings: (module) => this.config.extensionSettings(module),
         });
         this.#unsetComponents = setComponentSource(() => this.webs.surfaceComponents());

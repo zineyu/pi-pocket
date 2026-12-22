@@ -14,7 +14,25 @@ import type { ArtifactType } from "../docs.ts";
 import { HttpError } from "../errors.ts";
 import { conversationId, escapeHtml, send } from "./io.ts";
 import { ARTIFACT_CSP, assetName, assetRoot, assetType, assetUser } from "./artifact-assets.ts";
-import { plainPage } from "./link-routes.ts";
+
+function plainPage(title: string, text: string): string {
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 48px 20px; color: #222; background: #f6f6f4; }
+main { max-width: 34rem; margin: 0 auto; }
+h1 { font-size: 1.3rem; }
+@media (prefers-color-scheme: dark) { body { color: #eee; background: #161616; } }
+</style>
+</head>
+<body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></main></body>
+</html>
+`;
+}
 
 /**
  * A Markdown artifact's look, from a few colors: the browser's light or dark by default, the app's theme when the
@@ -389,54 +407,6 @@ export async function artifact(
         query,
         true,
         Object.keys(manifest ?? {}).length > 0 ? bundleOrigin(response.req) + root : undefined,
-    );
-}
-
-/** A published bundle keeps its existing share token as the sole access capability. */
-export async function publicArtifactBundle(
-    app: PocketApp,
-    request: IncomingMessage,
-    response: ServerResponse,
-    token: string | undefined,
-    name = "",
-    query = new URLSearchParams(),
-): Promise<void> {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-        response.setHeader("allow", "GET, HEAD");
-
-        throw new HttpError(405, "Published artifacts are only read");
-    }
-
-    const published = token === undefined ? undefined : await app.shares.open(token);
-
-    if (published === undefined) {
-        throw new HttpError(404, "No such page");
-    }
-
-    const root = `${bundleOrigin(request)}/pub/${encodeURIComponent(token!)}/`;
-    const { found, share } = published;
-
-    if (name !== "") {
-        return artifactAssetResponse(
-            app,
-            response,
-            conversationId(share.conversation),
-            share.id,
-            found.version,
-            name,
-            root + name.slice(0, name.lastIndexOf("/") + 1),
-            false,
-        );
-    }
-
-    const manifest = found.meta.versions.find((each) => each.version === found.version)!.assets;
-
-    return artifactResponse(
-        response,
-        found,
-        query,
-        false,
-        Object.keys(manifest ?? {}).length > 0 ? root : undefined,
     );
 }
 

@@ -231,52 +231,6 @@ const press = (element: Element) => (element.props.onClick as () => unknown)();
 const button = (elements: Element[], label: string) =>
     elements.find((each) => each.type === "button" && each.text === label);
 
-test("Questions asks before a Delete, and only its confirmation deletes", async () => {
-    const ask = await import(join(extensions, "ask-someone", "index.js"));
-
-    for (const question of [
-        { id: "d1", status: "draft", title: "Ferry times", text: "Which ferry?" },
-        {
-            id: "a2",
-            status: "answered",
-            title: "Map colors",
-            text: "Which color?",
-            answer: { text: "Blue for the harbor.", at: 0 },
-            used: false,
-        },
-    ]) {
-        const deleted: string[] = [];
-        const { pocket, show, listeners } = fakePocket(async (path, _body, options) => {
-            if ((options as { method?: string } | undefined)?.method === "DELETE") {
-                deleted.push(path.split("/").at(-1)!);
-
-                return {};
-            }
-
-            return { questions: [{ conversation: 3, ...question }] };
-        });
-
-        ask.default(pocket);
-        listeners.conversation!(3);
-        await settle();
-
-        let drawn = await show("questions", { close: () => {} });
-
-        press(button(drawn.elements, "Delete")!);
-        drawn = await show("questions", { close: () => {} });
-        assert.match(drawn.text, /cannot be restored/);
-        press(button(drawn.elements, "Keep it")!);
-        drawn = await show("questions", { close: () => {} });
-        assert.deepEqual(deleted, [], "Delete asks first, and Keep it keeps");
-
-        press(button(drawn.elements, "Delete")!);
-        drawn = await show("questions", { close: () => {} });
-        await press(drawn.elements.find((each) => each.props.class === "danger")!);
-        await settle();
-        assert.deepEqual(deleted, [question.id]);
-    }
-});
-
 test('a Gondolin diff that cannot be read again drops the old one: no "No changes", no apply', async () => {
     let reads = 0;
     const { pocket, show, listeners } = fakePocket(async (path) => {

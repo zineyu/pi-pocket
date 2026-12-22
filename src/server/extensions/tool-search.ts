@@ -40,7 +40,6 @@ const DEFERRED: Record<string, { use: string; section?: string; note?: string; g
         note: 'A message that starts with "[scheduled]" was set up earlier. Nobody may be watching: do the work, then end with a short summary that stands on its own.',
     },
     watch_pr: { use: "watch a pull request's checks" },
-    ask_someone: { use: "draft a question for someone outside this chat" },
     ui: {
         use: "when a person should pick, confirm, or fill in something with a tap",
         section: "surfaces",

@@ -11,11 +11,9 @@ import { helloUser } from "./config.ts";
 import { describe, HttpError } from "./errors.ts";
 import { createApi } from "./http/api.ts";
 import { artifact, artifactErrorPage } from "./http/artifacts.ts";
-import { publicArtifactBundle } from "./http/artifacts.ts";
 import { appleTouchIcon, iconAddress, iconRoute, manifestFor } from "./http/icon-route.ts";
 import { extensionFile } from "./http/extension-routes.ts";
 import { hookRoute } from "./http/hook-routes.ts";
-import { linkRoute } from "./http/link-routes.ts";
 import {
     KATEX_CSS,
     KATEX_FONT,
@@ -83,30 +81,6 @@ export function createHandler(options: HttpOptions) {
             // Webhooks: posts from other services, let in by the hook's secret, not by a sign-in.
             if (parts[0] === "hook" && parts[1] !== undefined) {
                 return await hookRoute(app, request, response, parts[1], parts[2]);
-            }
-
-            // An artifact published to anyone with its address: the token is the whole of the access, no sign-in.
-            // `/pub/<token>` is the page, and `/pub/<token>/<name>` one of its bundle's files (`http/artifact-assets.ts`).
-            if (parts[0] === "pub") {
-                const token = parts.length >= 2 ? parts[1] : undefined;
-                const name = parts.slice(2).join("/");
-
-                return await publicArtifactBundle(
-                    app,
-                    request,
-                    response,
-                    token,
-                    name,
-                    url.searchParams,
-                );
-            }
-
-            // A page an extension module shows to anyone with its link: the token is the whole of the access, no sign-in.
-            // Exactly `/l/<token>`.
-            if (parts[0] === "l") {
-                const token = parts.length === 2 ? parts[1] : undefined;
-
-                return await linkRoute(app, request, response, token, url);
             }
 
             if (parts[0] === "a") {
@@ -243,10 +217,7 @@ export function createHandler(options: HttpOptions) {
 
             const first = url.pathname.split("/")[1];
 
-            if (
-                (first === "pub" || first === "a") &&
-                artifactErrorPage(request, response, status, describe(error))
-            ) {
+            if (first === "a" && artifactErrorPage(request, response, status, describe(error))) {
                 return;
             }
 

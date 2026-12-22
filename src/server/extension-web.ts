@@ -16,8 +16,6 @@ import type {
     ConversationWebRequest,
     ExtensionCommand,
     ExtensionWeb,
-    PublicLinks as ModuleLinks,
-    PublicPageHandler,
     WebHandler,
     WebMethod,
 } from "./host.ts";
@@ -36,7 +34,6 @@ import {
     type SettingValue,
     settingValue,
 } from "./extension-settings.ts";
-import type { PublicLinks } from "./public-links.ts";
 import { checkComponentSpec, type RegisteredComponent } from "./surfaces/components.ts";
 
 /**
@@ -183,8 +180,6 @@ export class WebPart {
     readonly directory: string;
     readonly routes: Route[] = [];
     client: Client | undefined;
-    /** What draws the module's public pages (`web.publicPage`), for anyone with one of its links. */
-    page: PublicPageHandler | undefined;
     /** What the module offers other modules (`web.provide`), and the settings it declares (`web.settings`). */
     service: object | undefined;
     settings: SettingField[] | undefined;
@@ -221,7 +216,6 @@ export class WebPart {
         return (
             this.routes.length === 0 &&
             this.client === undefined &&
-            this.page === undefined &&
             this.service === undefined &&
             this.settings === undefined &&
             this.commands.length === 0 &&
@@ -246,8 +240,6 @@ interface Options {
     commandsChanged?: () => void;
     /** How modules show their own inputs changed: open transcripts must project again. */
     presentationsChanged?: () => void;
-    /** Where public links are kept (`public-links.ts`). Without it, `web.links` refuses. */
-    links?: PublicLinks;
     /** The owner's values for modules' settings (config.json). Without it, every setting has its default. */
     settings?: (module: string) => Record<string, SettingValue>;
 }
@@ -398,20 +390,6 @@ export class ExtensionWebs {
 
                 part.surfaceComponents.push(registered);
             },
-            publicPage: (handle) => {
-                open("publicPage");
-
-                if (typeof handle !== "function") {
-                    throw new Error("web.publicPage: give it a function that draws the page");
-                }
-
-                if (part.page !== undefined) {
-                    throw new Error("web.publicPage: a module has one public page handler");
-                }
-
-                part.page = handle;
-            },
-            links: this.#links(part),
             provide: (service) => {
                 open("provide");
 
@@ -510,46 +488,6 @@ export class ExtensionWebs {
         };
 
         return { part, web: Object.freeze(web) };
-    }
-
-    /**
-     * A module's public links: only its own, and only while this version runs. A version that went makes, lists, and ends
-     * none, as a turned-off module's links answer nothing.
-     */
-    #links(part: WebPart): ModuleLinks {
-        const store = (what: string): PublicLinks => {
-            if (part.disposed) {
-                throw new Error(`web.links.${what}: this version of the module has gone`);
-            }
-
-            if (!MODULE_NAME.test(part.module)) {
-                throw new Error(
-                    `web.links.${what}: rename ${part.file}: a module with a web part needs a name of letters, digits, - and _`,
-                );
-            }
-
-            const links = this.#options.links;
-
-            if (links === undefined) {
-                throw new Error(`web.links.${what}: this server keeps no public links`);
-            }
-
-            return links;
-        };
-
-        return Object.freeze({
-            create: async (request) => store("create").create(part.module, request),
-            get: async (token) => store("get").get(part.module, token),
-            list: async () => store("list").list(part.module),
-            end: async (token) => store("end").end(part.module, token),
-        } satisfies ModuleLinks);
-    }
-
-    /** The page handler of a module that is on, for a public link it made; none while it is off or has none. */
-    publicPage(module: string): { part: WebPart; handle: PublicPageHandler } | undefined {
-        const part = this.#parts.get(module);
-
-        return part?.page === undefined ? undefined : { part, handle: part.page };
     }
 
     #send(part: WebPart, event: unknown, data: unknown, options: unknown): void {
@@ -1028,7 +966,6 @@ export class ExtensionWebs {
               routes: string[];
               client: boolean;
               commands: string[];
-              publicPage: boolean;
               service: boolean;
               settings: boolean;
           }
@@ -1043,7 +980,6 @@ export class ExtensionWebs {
             routes: part.routes.map((route) => `${route.method} ${route.path}`),
             client: part.client !== undefined,
             commands: part.commands.map((command) => `${command.scope} /${command.name}`),
-            publicPage: part.page !== undefined,
             service: part.service !== undefined,
             settings: part.settings !== undefined,
         };

@@ -10,7 +10,6 @@ import * as h from "./helpers.ts";
 
 let app: h.App;
 let server: Server;
-let shareRequests = 0;
 
 before(async () => {
     app = await h.openApp(h.scriptedModel());
@@ -21,13 +20,7 @@ before(async () => {
         restart: () => {},
     });
 
-    server = createServer((req, res) => {
-        if (req.url?.includes("/shares")) {
-            shareRequests += 1;
-        }
-
-        handle(req, res);
-    });
+    server = createServer(handle);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 });
 

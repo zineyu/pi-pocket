@@ -28,12 +28,7 @@ import { SessionSheet } from "./sheets/session.js";
 import { ShortcutsSheet } from "./sheets/shortcuts.js";
 import { SpendSheet } from "./sheets/spend.js";
 import { TextSheet } from "./sheets/text.js";
-import {
-    ArtifactsSheet,
-    ArtifactShareSheet,
-    ArtifactViewer,
-    ImageViewer,
-} from "./sheets/viewers.js";
+import { ArtifactsSheet, ArtifactViewer, ImageViewer } from "./sheets/viewers.js";
 import { PiSessionSheet, PiSessionsSheet, piSessionsAvailable } from "./sheets/pi-sessions.js";
 import { WorktreeSheet } from "./sheets/worktree.js";
 import { TrustSheet } from "./trust.js";
@@ -317,11 +312,6 @@ function sheetBody(sheet) {
         case "viewer":
             body = view.conversation
                 ? html`<${ArtifactViewer} id=${sheet.id} version=${sheet.version} />`
-                : null;
-            break;
-        case "artifact-share":
-            body = view.conversation
-                ? html`<${ArtifactShareSheet} id=${sheet.id} version=${sheet.version} />`
                 : null;
             break;
         case "providers":

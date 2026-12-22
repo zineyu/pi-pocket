@@ -272,110 +272,19 @@ test("version byte and count limits include retained assets", async () => {
         /at most/,
     );
 });
-test("published bundle routes serve only their share's assets and close them with the share", async () => {
-    const share = await app.shares.create(session, owner(app), { id: "bundle", version: 1 });
-    const response = await get(share.path, false);
-    const html = await response.text();
-
-    assert.equal(response.status, 200);
-    assert.doesNotMatch(html, /pocket-bridge/);
-    assert.ok(html.includes(`<base href="${base.slice("http:".length)}/pub/${share.token}/">`));
-    const nested = await get(share.path + "/nested/about.html", false);
-
-    assert.equal(nested.status, 200);
-    assert.doesNotMatch(await nested.text(), /pocket-bridge/);
-    assert.match(nested.headers.get("content-security-policy")!, /^sandbox /);
-    const asset = await get(share.path + "/assets/style.css", false);
-
-    assert.equal(await asset.text(), "body{color:red}");
-    assert.equal(asset.headers.get("x-content-type-options"), "nosniff");
-    assert.equal(asset.headers.get("content-type"), "text/css; charset=utf-8");
-    assert.equal(
-        (await get(share.path + "/opaque.bin", false)).headers.get("content-type"),
-        "application/octet-stream",
-    );
-    assert.equal((await get(share.path + "/absent", false)).status, 404);
-    assert.equal((await get(share.path + "/bad%5cname", false)).status, 404);
-    assert.equal((await get(share.path + "/bad%00name", false)).status, 404);
-    await app.shares.revoke(owner(app), session, share.token);
-    assert.equal((await get(share.path, false)).status, 404);
-    assert.equal((await get(share.path + "/assets/style.css", false)).status, 404);
-    assert.equal((await get(share.path + "/nested/about.html", false)).status, 404);
-});
 
 test("behind a proxy that ends TLS and does not say so, a bundle's base keeps the page's scheme", async () => {
-    const share = await app.shares.create(session, owner(app), { id: "bundle", version: 1 });
     const proxied = { "x-forwarded-host": "pocket.example" };
-    const bases = await Promise.all(
-        [
-            fetch(new URL(`/a/${session}/bundle/1`, base), {
-                headers: { ...proxied, authorization: `Bearer ${app.config.ownerToken}` },
-            }),
-            fetch(new URL(share.path, base), { headers: proxied }),
-        ].map(async (response) => /<base href="([^"]+)">/.exec(await (await response).text())![1]!),
-    );
+    const response = await fetch(new URL(`/a/${session}/bundle/1`, base), {
+        headers: { ...proxied, authorization: `Bearer ${app.config.ownerToken}` },
+    });
+    const baseHref = /<base href="([^"]+)">/.exec(await response.text())![1]!;
 
-    assert.ok(bases[0]!.startsWith(`//pocket.example/a/${session}/bundle/1~`));
-    assert.equal(bases[1], `//pocket.example/pub/${share.token}/`);
-    const asset = bases[0]!.replace("//pocket.example", "") + "nested/about.html";
+    assert.ok(baseHref.startsWith(`//pocket.example/a/${session}/bundle/1~`));
+    const asset = baseHref.replace("//pocket.example", "") + "nested/about.html";
     const nested = await fetch(new URL(asset, base), { headers: proxied });
 
-    assert.equal(/<base href="([^"]+)">/.exec(await nested.text())![1], `${bases[0]}nested/`);
-    await app.shares.revoke(owner(app), session, share.token);
-});
-
-test("published links select pinned or latest manifests, and expiry closes every asset", async () => {
-    await publish({
-        id: "public-versioned",
-        title: "Versioned",
-        content: "<h1>Version 1</h1>",
-        assets: [
-            { name: "value.txt", content: "one" },
-            { name: "removed.txt", content: "old" },
-        ],
-    });
-    const pinned = await app.shares.create(session, owner(app), {
-        id: "public-versioned",
-        version: 1,
-        hours: 24,
-    });
-    const latest = await app.shares.create(session, owner(app), {
-        id: "public-versioned",
-        hours: 24,
-    });
-
-    assert.equal(await (await get(latest.path + "/value.txt", false)).text(), "one");
-    await publish({
-        id: "public-versioned",
-        title: "Versioned",
-        content: "<h1>Version 2</h1>",
-        removeAssets: ["removed.txt"],
-        assets: [
-            { name: "value.txt", content: "two" },
-            { name: "added.txt", content: "new" },
-        ],
-    });
-    assert.match(await (await get(pinned.path, false)).text(), /Version 1/);
-    assert.match(await (await get(latest.path, false)).text(), /Version 2/);
-    assert.equal(await (await get(pinned.path + "/value.txt", false)).text(), "one");
-    assert.equal(await (await get(latest.path + "/value.txt", false)).text(), "two");
-    assert.equal((await get(pinned.path + "/removed.txt", false)).status, 200);
-    assert.equal((await get(latest.path + "/removed.txt", false)).status, 404);
-    assert.equal((await get(pinned.path + "/added.txt", false)).status, 404);
-    assert.equal((await get(latest.path + "/added.txt", false)).status, 200);
-    const before = clock;
-
-    try {
-        clock += 24 * 60 * 60 * 1000 + 1;
-
-        for (const share of [pinned, latest]) {
-            for (const name of ["", "/value.txt", "/removed.txt", "/added.txt"]) {
-                assert.equal((await get(share.path + name, false)).status, 404);
-            }
-        }
-    } finally {
-        clock = before;
-    }
+    assert.equal(/<base href="([^"]+)">/.exec(await nested.text())![1], `${baseHref}nested/`);
 });
 
 test("capability-authenticated HTML assets cannot renew their own expiry", async () => {
@@ -491,24 +400,6 @@ test(
                         await page.evaluate("return JSON.stringify(Boolean(window.bundleResult))"),
                     ),
                 "own-tab assets",
-                30000,
-            );
-            assert.deepEqual(
-                JSON.parse(await page.evaluate("return JSON.stringify(bundleResult)")),
-                reports[0],
-            );
-            const published = await app.shares.create(session, owner(app), {
-                id: "real-bundle",
-                version: 1,
-            });
-
-            await page.navigate(base + published.path);
-            await until(
-                async () =>
-                    JSON.parse(
-                        await page.evaluate("return JSON.stringify(Boolean(window.bundleResult))"),
-                    ),
-                "published bundle assets",
                 30000,
             );
             assert.deepEqual(

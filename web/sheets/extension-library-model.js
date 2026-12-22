@@ -12,7 +12,6 @@ const GROUPS = {
     },
     Communication: {
         ask: ["chat", "Ask a question in the conversation."],
-        "ask-someone": ["reply", "Draft a question for someone outside the chat."],
         surfaces: ["tiles", "Show interactive cards in a conversation."],
         pip: ["pip", "Follow work with your personal assistant."],
     },

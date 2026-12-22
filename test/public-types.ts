@@ -25,10 +25,6 @@ import type {
     BrowserPageHandle as RealBrowserPageHandle,
     BrowserControl as RealBrowserControl,
     BrowserTarget as RealBrowserTarget,
-    PublicLinkInfo as RealPublicLinkInfo,
-    PublicLinkRequest as RealPublicLinkRequest,
-    PublicLinks as RealPublicLinks,
-    PublicPageRequest as RealPublicPageRequest,
     WebRequest as RealWebRequest,
 } from "../src/server/host.ts";
 import type { ToolOptions as RealToolOptions } from "../src/server/extensions/subagents.ts";
@@ -57,10 +53,6 @@ import type {
     BrowserPageHandle,
     BrowserControl,
     BrowserTarget,
-    PublicLinkInfo,
-    PublicLinkRequest,
-    PublicLinks,
-    PublicPageRequest,
     Web,
     WebRequest,
 } from "../types/pocket.d.ts";
@@ -145,14 +137,6 @@ export const command = (real: ExtensionCommand): Command => real;
 export const commandBack = (types: Command): ExtensionCommand => types;
 export const result = (real: RealCommandResult): CommandResult => real;
 export const resultBack = (types: CommandResult): RealCommandResult => types;
-export const publicLinks = (real: RealPublicLinks): PublicLinks => real;
-export const publicLinksBack = (types: PublicLinks): RealPublicLinks => types;
-export const publicLinkInfo = (real: RealPublicLinkInfo): PublicLinkInfo => real;
-export const publicLinkInfoBack = (types: PublicLinkInfo): RealPublicLinkInfo => types;
-export const publicLinkRequest = (real: RealPublicLinkRequest): PublicLinkRequest => real;
-export const publicLinkRequestBack = (types: PublicLinkRequest): RealPublicLinkRequest => types;
-export const publicPageRequest = (real: RealPublicPageRequest): PublicPageRequest => real;
-export const publicPageRequestBack = (types: PublicPageRequest): RealPublicPageRequest => types;
 export const askRequest = (real: RealAskRequest): AskRequest => real;
 export const askRequestBack = (types: AskRequest): RealAskRequest => types;
 export const askAnswer = (real: RealAskAnswer): AskAnswer => real;

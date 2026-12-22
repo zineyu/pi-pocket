@@ -23,7 +23,7 @@ import { ConfigStore } from "../src/server/config.ts";
 
 const workflows = ["agent-teams.ts", "run-outcomes.ts"];
 const alreadyOn = ["background.ts", "subagents.ts", "schedules.ts", "triggers.ts", "pip.ts"];
-const stillOff = ["guard.ts", "session-tags.ts", "ask-someone.ts"];
+const stillOff = ["guard.ts", "session-tags.ts"];
 
 after(cleanUp);
 

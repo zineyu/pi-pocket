@@ -473,18 +473,6 @@ const convRouter = new ApiRouter<ConversationContext>()
     .delete("/artifacts/:name", ({ app, id, user, params }) =>
         deleteArtifact(app, id, user, params.name!),
     )
-    .get("/shares", async ({ app, id, user }) => ({
-        shares: await app.shares.list(id, user),
-        base: app.access?.url ?? null,
-    }))
-    .post("/shares", async ({ app, id, request, user }) =>
-        app.shares.create(id, user, await readJson(request)),
-    )
-    .post("/shares/:token", async ({ app, id, user, params }) => {
-        await app.shares.revoke(user, id, params.token!);
-
-        return OK;
-    })
     .get("/files", async ({ app, id, request, response, url, user }) => {
         const listing = await app.workspace.fileList(id, user);
 

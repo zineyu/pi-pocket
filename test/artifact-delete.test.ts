@@ -182,8 +182,6 @@ test("removing an archived session retires its artifacts, not assets another ses
     const childHash = childIndex!.items.demo!.versions[0]!.assets!["child.txt"]!.hash;
 
     await publish(other, "other", { assets: [shared] });
-    const share = await app.shares.create(id, owner(app), { id: "demo" });
-    const otherShare = await app.shares.create(other, owner(app), { id: "demo" });
     const index = await app.harness.snapshot(ArtifactsDoc, id, context);
     const own = index!.items.demo!.versions[0]!.assets!["old.txt"]!.hash;
 
@@ -194,11 +192,9 @@ test("removing an archived session retires its artifacts, not assets another ses
 
     assert.equal(JSON.parse(clean.text).outcomes[0].done, true, clean.text);
     assert.equal(await body(id, 1), "old", "archive and worktree cleanup keep artifacts");
-    assert.ok(await app.shares.open(share.token));
 
     assert.equal(JSON.parse((await remove()).text).outcomes[0].done, true);
     assert.equal((await call(me, "DELETE", `/api/c/${id}/artifacts/demo`)).status, 404);
-    assert.equal(await app.shares.open(share.token), undefined);
     assert.equal(await body(id, 1), undefined);
     assert.equal(await body(id, 2), undefined);
     assert.equal(await app.harness.snapshot(ArtifactBodyDoc, id, "another@1", context), undefined);
@@ -210,7 +206,6 @@ test("removing an archived session retires its artifacts, not assets another ses
     assert.equal(JSON.parse((await remove()).text).outcomes[0].done, false, "already removed");
     assert.equal(await body(other, 1), "other");
     assert.ok(await app.artifactAsset(other, "demo", 1, shared.name));
-    assert.ok(await app.shares.open(otherShare.token));
 });
 
 test("bytes stored again while the sweep reads stay", async () => {

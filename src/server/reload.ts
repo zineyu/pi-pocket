@@ -65,7 +65,6 @@ const ORDER = [
     "session-cleanup.ts",
     "session-tags.ts",
     "ask.ts",
-    "ask-someone.ts",
     "surfaces.ts",
     "tool-search.ts",
     "gondolin.ts",
@@ -82,7 +81,6 @@ const REQUIRED = new Set(["prompt.ts"]);
 const OFF_BY_DEFAULT = new Set([
     "guard.ts",
     "session-tags.ts",
-    "ask-someone.ts",
     "gondolin.ts",
     "hush.ts",
     "pippen-voice.ts",
@@ -111,7 +109,6 @@ const TITLES: Record<string, string> = {
     "session-tags.ts": "Session tags",
     "session-cleanup.ts": "Session cleanup",
     "ask.ts": "Ask",
-    "ask-someone.ts": "Ask someone",
     "surfaces.ts": "Surfaces",
     "tool-search.ts": "Tool search",
     "gondolin.ts": "Gondolin sandboxes",
@@ -157,7 +154,6 @@ export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
     "repo_watch",
     "session_watch_pr",
     "ask",
-    "ask_someone",
     "ui",
 ]);
 
