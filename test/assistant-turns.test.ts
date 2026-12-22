@@ -34,7 +34,7 @@ import {
     turnSpeech,
     turnState,
     type TurnSnapshot,
-} from "../src/server/assistant-turns.ts";
+} from "../src/server/assistant/assistant-turns.ts";
 import type { ClientEntry } from "../src/server/projection.ts";
 import { requestFor } from "../src/server/requests.ts";
 

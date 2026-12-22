@@ -9,7 +9,7 @@ import type {
     EntryId,
     EntryRecord,
 } from "@earendil-works/pi-durable";
-import { TRANSCRIPT_RECALL_FILE } from "../src/server/transcript-recall.ts";
+import { TRANSCRIPT_RECALL_FILE } from "../src/server/assistant/transcript-recall.ts";
 
 const USAGE = {
     input: 4,

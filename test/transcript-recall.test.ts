@@ -42,7 +42,7 @@ import {
     RECALL_MAX_CALLS_PER_TURN,
     TRANSCRIPT_RECALL_FILE,
     TRANSCRIPT_RECALL_MODULE,
-} from "../src/server/transcript-recall.ts";
+} from "../src/server/assistant/transcript-recall.ts";
 
 const openApps: App[] = [];
 

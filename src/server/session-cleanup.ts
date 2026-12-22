@@ -32,7 +32,7 @@ import {
 import { AppError, describe } from "./errors.ts";
 import { git } from "./workspace/git.ts";
 import type { ManagedFolderProof, ManagedStorage } from "./infra/managed-storage.ts";
-import { sessionKey } from "./memory.ts";
+import { sessionKey } from "./assistant/memory.ts";
 import { isEnvFile } from "./secrets.ts";
 import {
     checkCompactSpace,

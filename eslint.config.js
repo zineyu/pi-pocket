@@ -184,4 +184,31 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/assistant/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "../http/*",
+                                "../http.ts",
+                                "../app.ts",
+                                "../kernel/app.ts",
+                                "../extensions/*",
+                                "../extension-host/*",
+                                "../host.ts",
+                                "../reload.ts",
+                                "../orchestration/*",
+                            ],
+                            message:
+                                "src/server/assistant/ must not import HTTP, PocketApp, extension-host, or orchestration layers.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

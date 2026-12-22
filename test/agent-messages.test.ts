@@ -458,7 +458,7 @@ test("the server's source still holds the words these envelopes rely on", () => 
             "still fails (exit code ${check.code}, check ${now.tries} of ${now.max}). ${output}",
         ),
     );
-    assert.ok(read("pip.ts").includes("\\nReported outcome: ${label}."));
-    assert.ok(read("pip.ts").includes('SESSION_OPEN = "<session-output>"'));
+    assert.ok(read("assistant/pip.ts").includes("\\nReported outcome: ${label}."));
+    assert.ok(read("assistant/pip.ts").includes('SESSION_OPEN = "<session-output>"'));
     assert.ok(read("execution/schedules.ts").includes('SCHEDULED_PREFIX = "[scheduled] "'));
 });

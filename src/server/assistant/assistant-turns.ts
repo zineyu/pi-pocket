@@ -17,7 +17,7 @@ import {
     type SubmissionId,
     type SubmissionRecord,
 } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
+import type { User } from "../config.ts";
 
 export interface AssistantTurnsDeps {
     readonly harness: Pick<Harness, "commit" | "observeDoc">;
@@ -43,11 +43,11 @@ export interface AssistantTurnsDeps {
     };
     endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined;
 }
-import { UPLOAD_INPUT } from "./entry-format.ts";
-import { AppError } from "./errors.ts";
-import { type ClientBlock, type ClientEntry, projectEntry, projectLive } from "./projection.ts";
-import { ownRequest } from "./requests.ts";
-import { fingerprint } from "../../web/text-hash.js";
+import { UPLOAD_INPUT } from "../entry-format.ts";
+import { AppError } from "../errors.ts";
+import { type ClientBlock, type ClientEntry, projectEntry, projectLive } from "../projection.ts";
+import { ownRequest } from "../requests.ts";
+import { fingerprint } from "../../../web/text-hash.js";
 
 const context = BACKGROUND_CONTEXT;
 

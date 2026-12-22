@@ -11,7 +11,7 @@ import {
     RECALL_MAX_SEARCH_LIMIT,
     RECALL_MAX_WINDOW,
     TRANSCRIPT_RECALL_EXTENSION,
-} from "../transcript-recall.ts";
+} from "../assistant/transcript-recall.ts";
 
 const GUIDE = `Pre-compaction turns in this session can be reopened on demand with \`transcript_read\` and \`transcript_search\`.
 - When a compacted summary point carries a \`[src: e#<id>]\` reference and you need the exact wording, decision, or output behind it, call \`transcript_read({ entryId: <id> })\` directly.

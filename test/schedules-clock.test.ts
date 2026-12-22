@@ -115,7 +115,7 @@ test("a scheduled message whose time comes after the machine woke goes out at it
 test("a schedule due while the server starts waits for the start: PiP's tuning and the steering checks come first", async () => {
     await app?.close();
     const { PocketApp } = await import("../src/server/app.ts");
-    const { Pip } = await import("../src/server/pip.ts");
+    const { Pip } = await import("../src/server/assistant/pip.ts");
     let answeredAt: number | undefined;
     // Pi's answer to the scheduled message says when it went out.
     const model = scriptedModel((request) => {

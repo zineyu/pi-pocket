@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { afterAll, beforeAll, test } from "vitest";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
-import { PIP_EXTENSIONS } from "../src/server/pip.ts";
+import { PIP_EXTENSIONS } from "../src/server/assistant/pip.ts";
 
 const dataDir = join(root, "data");
 const dropIns = join(dataDir, "extensions");

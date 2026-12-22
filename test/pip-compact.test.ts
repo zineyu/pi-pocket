@@ -26,13 +26,13 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import { type ConversationId, type HookApi, LiveDoc, UsageDoc } from "@earendil-works/pi-durable";
 import { FollowsDoc, PipCompactionDoc } from "../src/server/docs.ts";
 import { PAYLOAD_CLOSE, PAYLOAD_OPEN } from "../src/server/execution/hooks.ts";
-import { fenced } from "../src/server/pip.ts";
+import { fenced } from "../src/server/assistant/pip.ts";
 import {
     leaveOutside,
     PIP_COMPACT_DEFAULT,
     SUMMARY_SYSTEM,
     summarySource,
-} from "../src/server/pip-compact.ts";
+} from "../src/server/assistant/pip-compact.ts";
 import { EVENT_CLOSE, EVENT_OPEN } from "../src/server/execution/repo-watches.ts";
 
 /** What sessions, posts, GitHub, and files say here: orders that must never reach a summary. */

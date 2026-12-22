@@ -46,7 +46,7 @@ import {
 } from "../src/server/compaction-evidence.ts";
 import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "../src/server/docs.ts";
 import { COMMAND_ENTRY } from "../src/server/entry-format.ts";
-import { TRANSCRIPT_RECALL_MODULE } from "../src/server/transcript-recall.ts";
+import { TRANSCRIPT_RECALL_MODULE } from "../src/server/assistant/transcript-recall.ts";
 
 const openApps: App[] = [];
 

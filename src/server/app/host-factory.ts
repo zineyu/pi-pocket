@@ -29,11 +29,11 @@ import type { LancetGuard } from "../models/lancet.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { LinkedSessions } from "../linked-sessions.ts";
 import type { LocalClassifier } from "../models/local-classifier.ts";
-import type { Memory } from "../memory.ts";
+import type { Memory } from "../assistant/memory.ts";
 import { modelInfo, resolveModel, type SignInNeeded, THINKING_LEVELS } from "../models/models.ts";
 import { type PendingApprovalsDeps, pendingApprovalsFor } from "../pending-approvals.ts";
-import type { Pip } from "../pip.ts";
-import type { PipCompaction } from "../pip-compact.ts";
+import type { Pip } from "../assistant/pip.ts";
+import type { PipCompaction } from "../assistant/pip-compact.ts";
 import type { Providers } from "../models/providers.ts";
 import { createPublicFetch } from "../infra/public-fetch.ts";
 import type { RepoWatches } from "../execution/repo-watches.ts";
@@ -52,7 +52,7 @@ import {
     type RelayReceipt,
     type SurfaceWhere,
 } from "../surfaces/relay.ts";
-import type { TranscriptRecall } from "../transcript-recall.ts";
+import type { TranscriptRecall } from "../assistant/transcript-recall.ts";
 import type { TurnNotes } from "../turn-notes.ts";
 import { pocketVersion } from "../versions.ts";
 import type { Watches } from "../execution/watches.ts";

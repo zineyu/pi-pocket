@@ -19,12 +19,12 @@ import {
     type LocalClassifierStatus,
 } from "../models/local-classifier.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "../models/models.ts";
-import { PIP_COMPACT_CHOICES, type PipCompaction } from "../pip-compact.ts";
+import { PIP_COMPACT_CHOICES, type PipCompaction } from "../assistant/pip-compact.ts";
 import type { ExtensionInfo } from "../reload.ts";
 import type { CoreSecrets } from "../secrets.ts";
 import { BASE_THEME, DEFAULT_COLORS, type Themes } from "../themes.ts";
 import { THEME_ID } from "../themes/format.ts";
-import { TRANSCRIPT_RECALL_FILE } from "../transcript-recall.ts";
+import { TRANSCRIPT_RECALL_FILE } from "../assistant/transcript-recall.ts";
 
 export interface OwnerSettingsDeps {
     readonly browsers: Pick<Browsers, "closeAll">;

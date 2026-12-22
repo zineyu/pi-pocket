@@ -38,16 +38,16 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { Commands } from "./commands.ts";
-import { normalCompactionReserve } from "./compaction.ts";
-import type { ConfigStore, User } from "./config.ts";
-import { AuthorsDoc, FollowsDoc, PipAskedDoc, type SessionMeta, SessionsDoc } from "./docs.ts";
-import type { EntryPresentations } from "./entry-presentation.ts";
-import type { HookView } from "./execution/hooks.ts";
-import type { Providers } from "./models/providers.ts";
-import type { Schedules } from "./execution/schedules.ts";
-import type { Spend } from "./models/spend.ts";
-import type { Watches } from "./execution/watches.ts";
+import type { Commands } from "../commands.ts";
+import { normalCompactionReserve } from "../compaction.ts";
+import type { ConfigStore, User } from "../config.ts";
+import { AuthorsDoc, FollowsDoc, PipAskedDoc, type SessionMeta, SessionsDoc } from "../docs.ts";
+import type { EntryPresentations } from "../entry-presentation.ts";
+import type { HookView } from "../execution/hooks.ts";
+import type { Providers } from "../models/providers.ts";
+import type { Schedules } from "../execution/schedules.ts";
+import type { Spend } from "../models/spend.ts";
+import type { Watches } from "../execution/watches.ts";
 
 interface PipApproval {
     readonly id: string;
@@ -134,20 +134,20 @@ export interface PipDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     workspaceScheme(cwd: string): string | undefined;
 }
-import { presentationOptions, presentationPip } from "./entry-presentation.ts";
-import { NOTE_ENTRY } from "./entry-format.ts";
-import { AppError, describe } from "./errors.ts";
-import { clip, defang, quoted } from "./infra/fence.ts";
-import { git } from "./workspace/git.ts";
-import { originRepo, parseRepo, requirePush, sameRepo } from "./workspace/github.ts";
-import { indexed, modelsNamed, personNamed, sharePhrase, words } from "./models/model-names.ts";
-import { findModel } from "./models/models.ts";
-import { homePath } from "./paths.ts";
-import { type ClientEntry, projectEntry, snippet } from "./projection.ts";
-import type { RepoWatchRequest, RepoWatchView } from "./execution/repo-watches.ts";
-import { clientKey, requestFor, waitOrWithdrawWhenIdle } from "./requests.ts";
-import { afterStops } from "./resend.ts";
-import { describeMoment, describeRepeat } from "./execution/when.ts";
+import { presentationOptions, presentationPip } from "../entry-presentation.ts";
+import { NOTE_ENTRY } from "../entry-format.ts";
+import { AppError, describe } from "../errors.ts";
+import { clip, defang, quoted } from "../infra/fence.ts";
+import { git } from "../workspace/git.ts";
+import { originRepo, parseRepo, requirePush, sameRepo } from "../workspace/github.ts";
+import { indexed, modelsNamed, personNamed, sharePhrase, words } from "../models/model-names.ts";
+import { findModel } from "../models/models.ts";
+import { homePath } from "../paths.ts";
+import { type ClientEntry, projectEntry, snippet } from "../projection.ts";
+import type { RepoWatchRequest, RepoWatchView } from "../execution/repo-watches.ts";
+import { clientKey, requestFor, waitOrWithdrawWhenIdle } from "../requests.ts";
+import { afterStops } from "../resend.ts";
+import { describeMoment, describeRepeat } from "../execution/when.ts";
 
 const context = BACKGROUND_CONTEXT;
 

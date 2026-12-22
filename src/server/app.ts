@@ -47,7 +47,7 @@ import {
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { CodingTools, createCodingTools } from "@earendil-works/pi-durable/tools";
 import { Alerts } from "./alerts.ts";
-import { AssistantTurns } from "./assistant-turns.ts";
+import { AssistantTurns } from "./assistant/assistant-turns.ts";
 import { sweepAssets } from "./artifacts/artifacts.ts";
 import { Attribution, type Missing } from "./attribution.ts";
 import { Browsers } from "./browser.ts";
@@ -96,7 +96,7 @@ import {
     type LocalClassifierStatus,
 } from "./models/local-classifier.ts";
 import { takeLock } from "./infra/lock.ts";
-import { Memory } from "./memory.ts";
+import { Memory } from "./assistant/memory.ts";
 import type { RunOutcomes } from "./extensions/run-outcomes.ts";
 import { modelList } from "./models/models.ts";
 import { pocketPackage, pocketVersion } from "./versions.ts";
@@ -107,11 +107,11 @@ import { configureHttp } from "./infra/net.ts";
 import { workspaceScheme } from "./paths.ts";
 import { Hooks } from "./execution/hooks.ts";
 import { Inbox } from "./inbox.ts";
-import { Pip, PIP_EXTENSION } from "./pip.ts";
+import { Pip, PIP_EXTENSION } from "./assistant/pip.ts";
 import { setComponentSource } from "./surfaces/components.ts";
 import { PendingActions } from "./surfaces/pending.ts";
 import type { Surface } from "./surfaces/types.ts";
-import { PipCompaction } from "./pip-compact.ts";
+import { PipCompaction } from "./assistant/pip-compact.ts";
 import { SessionCompaction } from "./session-compact.ts";
 import { RepoWatches } from "./execution/repo-watches.ts";
 import type { PromptTemplate, SkillCommand } from "./models/prompts.ts";
@@ -171,7 +171,7 @@ import { Shell } from "./execution/shell.ts";
 import type { ProjectTrust, TrustChoice } from "./models/skills.ts";
 import { Spend } from "./models/spend.ts";
 import { Transcripts } from "./transcripts.ts";
-import { TranscriptRecall } from "./transcript-recall.ts";
+import { TranscriptRecall } from "./assistant/transcript-recall.ts";
 import { Watches } from "./execution/watches.ts";
 import { Workspace } from "./workspace/workspace.ts";
 import {

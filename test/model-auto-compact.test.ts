@@ -15,7 +15,7 @@ import {
     summaryReserve,
 } from "../src/server/compaction.ts";
 import { ConfigStore } from "../src/server/config.ts";
-import { SUMMARY_SYSTEM } from "../src/server/pip-compact.ts";
+import { SUMMARY_SYSTEM } from "../src/server/assistant/pip-compact.ts";
 
 let app: App | undefined;
 

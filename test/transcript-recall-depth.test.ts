@@ -47,7 +47,7 @@ import {
     RECALL_MAX_SCAN_ENTRIES,
     TRANSCRIPT_RECALL_EXTENSION,
     TRANSCRIPT_RECALL_FILE,
-} from "../src/server/transcript-recall.ts";
+} from "../src/server/assistant/transcript-recall.ts";
 
 const openApps: App[] = [];
 /** More than the 64 entries `#persist` waits for. */
