@@ -970,7 +970,7 @@ kbd {
     .rail {
         gap: 2px;
     }
-    .rail > :is(span.rail-brand, span.rail-brand + .rail-gap, span.rail-button) {
+    .rail > :is(span.rail-brand, span.rail-button) {
         display: none;
     }
 }
@@ -1056,12 +1056,9 @@ kbd {
     :root[data-tiling="on"][data-focus="browser-panel"] .browser,
     :root[data-tiling="on"][data-focus="files-panel"] .files-tile,
     :root[data-tiling="on"][data-focus="extension-panel"] .ext-panel,
-    :root[data-tiling="on"][data-focus="people-panel"] .people,
     :root[data-tiling="on"]:not([data-focus="sidebar"]):not([data-focus="browser-panel"]):not(
             [data-focus="files-panel"]
-        ):not([data-focus="extension-panel"]):not([data-focus="people-panel"]):not(
-            [data-focus="peeks"]
-        )
+        ):not([data-focus="extension-panel"]):not([data-focus="peeks"])
         .pane {
         border-color: var(--window-border-active);
         box-shadow: var(--window-ring);
@@ -1161,7 +1158,6 @@ kbd {
         .files-bar,
         .ext-panel-bar,
         .browser-bar,
-        .people-head,
         .sessions-head
     ) {
     app-region: drag;
@@ -1482,25 +1478,6 @@ kbd {
     color: var(--accent);
 }
 
-/* Who is here: an avatar with its online mark, and how many more, in a pill that lights while the panel is open. */
-.topbar .people-button {
-    height: 36px;
-    min-width: 36px;
-    padding: 0 4px;
-    border-radius: var(--r-pill);
-    color: var(--muted);
-}
-
-.topbar .people-button.on {
-    background: var(--accent-soft);
-    color: var(--accent);
-}
-
-.topbar .online-mark {
-    width: 8px;
-    height: 8px;
-}
-
 .topbar .avatar,
 .rail .avatar {
     font-size: 11px;
@@ -1528,11 +1505,6 @@ kbd {
         min-width: 44px;
         height: 44px;
     }
-    /* As wide as who is here: an avatar, and how many more. */
-    .topbar > .people-button {
-        min-width: 44px;
-        height: 44px;
-    }
     /* Over the title's button, whose box reaches a little under it. */
     .topbar > .topbar-back {
         z-index: 1;
@@ -1556,14 +1528,6 @@ kbd {
 @container topbar (max-width: 477px) {
     .topbar .top-toggle {
         display: none;
-    }
-}
-
-@media (min-width: 700px) {
-    @container topbar (max-width: 417px) {
-        .topbar .people-button {
-            display: none;
-        }
     }
 }
 
@@ -3315,11 +3279,6 @@ button.pop-menu-row.on[data-touch-press] {
         background-color var(--t-hover) var(--ease-out);
 }
 
-.answer-actions > button.answer-pin[aria-pressed="true"] {
-    color: var(--body);
-    font-weight: 600;
-}
-
 .answer-actions button:focus-visible {
     outline-offset: -2px;
 }
@@ -3388,12 +3347,6 @@ button.pop-menu-row.on[data-touch-press] {
     }
 }
 
-/* Leave room for Pinned so that Copy and More stay put when the pin changes. */
-.answer-actions > button.answer-pin {
-    min-width: 6em;
-}
-
-/* Keep a 12-hour time and all five controls on one row at 320px, including Pinned. */
 @container (width < 360px) {
     .answer-actions > time {
         margin-inline-end: 0;
@@ -3401,14 +3354,6 @@ button.pop-menu-row.on[data-touch-press] {
 
     .answer-actions > button.answer-tool {
         padding-inline: 3px;
-    }
-
-    .answer-actions > button.answer-pin {
-        min-width: 4em;
-    }
-
-    .answer-actions > .answer-pin .icon {
-        display: none;
     }
 }
 
@@ -3421,16 +3366,6 @@ button.pop-menu-row.on[data-touch-press] {
         display: none;
     }
 
-    .answer-actions > button.answer-pin {
-        min-width: 30px;
-    }
-
-    .answer-actions > .answer-pin .icon {
-        display: block;
-        width: 18px;
-        height: 18px;
-    }
-
     .answer-actions > button.answer-copy {
         gap: 6px;
     }
@@ -3438,11 +3373,6 @@ button.pop-menu-row.on[data-touch-press] {
     @container (min-width: 452px) {
         .answer-actions > button.answer-tool > .answer-caption {
             display: inline;
-        }
-
-        .answer-actions > button.answer-pin {
-            min-width: 6.5em;
-            justify-content: flex-start;
         }
     }
 
@@ -3476,15 +3406,9 @@ button.pop-menu-row.on[data-touch-press] {
         color: var(--muted);
     }
 
-    .answer-actions > button.answer-pin[aria-pressed="true"]:not(:hover),
     .answer-actions .reaction.add[aria-expanded="true"]:not(:hover) {
         background: var(--accent-soft);
         color: var(--accent);
-    }
-
-    .answer-pin[aria-pressed="true"] .icon {
-        color: var(--accent);
-        fill: currentColor;
     }
 
     .answer-actions button:is(:disabled, [aria-disabled="true"]) {
@@ -3504,18 +3428,6 @@ button.pop-menu-row.on[data-touch-press] {
         max-width: max-content;
         line-height: 1.25;
         text-wrap: balance;
-    }
-}
-
-/* On a short phone use the space beside React, unless a key took focus to another action. */
-@media (max-height: 420px) and (any-pointer: coarse) {
-    @container (460px <= width <= 760px) {
-        .answer-actions:not(:has(> button:focus-visible))
-            > .reaction-host:is(:first-child, time:first-child + *)
-            .reaction-picker {
-            inset: 50% 0 auto auto;
-            translate: 0 -50%;
-        }
     }
 }
 
@@ -5496,17 +5408,6 @@ pre.diff .del {
     gap: 0;
 }
 
-.more-sheet .more-lead,
-.more-sheet .more-foot {
-    margin: 0;
-    padding: 12px 16px 8px;
-}
-
-.more-sheet .more-foot {
-    padding: 10px 16px 14px;
-    border-top: 1px solid var(--hair);
-}
-
 .more-sheet .more-list {
     display: flex;
     flex-direction: column;
@@ -7149,7 +7050,6 @@ pre.diff .del {
 }
 
 .rail-new,
-.rail-running.lit,
 .rail-agents.lit,
 .rail-pip.lit {
     color: var(--accent);
@@ -13133,19 +13033,7 @@ body.plain-page {
     }
 }
 
-/* ─── People: who is here, typing, and the side chat ───────── */
-
-/* Who else is here, in the top bar: an avatar with an online mark, and how many more. */
-
-.online-mark.away {
-    background: var(--faint);
-}
-
-.people-button .people-here > .badge {
-    top: -6px;
-    right: -9px;
-    z-index: 1;
-}
+/* ─── Avatars ──────────────────────────────────────────────── */
 
 .avatar {
     display: inline-grid;
@@ -13162,7 +13050,6 @@ body.plain-page {
     letter-spacing: 0;
 }
 
-.avatar-img,
 .prompt-avatar img {
     width: 100%;
     height: 100%;
@@ -13182,55 +13069,6 @@ body.plain-page {
     50% {
         background: var(--accent-soft);
         box-shadow: 0 0 0 2px var(--accent-soft);
-    }
-}
-
-@keyframes typing-dot {
-    0%,
-    60%,
-    100% {
-        opacity: 0.3;
-    }
-    30% {
-        opacity: 1;
-    }
-}
-
-.chat-msg.mine {
-    align-items: flex-end;
-}
-
-.chat-msg:not(.grouped) {
-    margin-top: 10px;
-}
-
-.chat-meta .muted {
-    color: var(--faint);
-}
-
-.chat-msg.mine .chat-text {
-    border-radius: calc(var(--r-window) + 2px) calc(var(--r-window) + 2px) var(--r-tag)
-        calc(var(--r-window) + 2px);
-    background: var(--accent-soft);
-}
-
-.chat-compose .round.send {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    flex: none;
-}
-
-.chat-compose .round.send:disabled {
-    background: var(--card-2);
-    color: var(--faint);
-    opacity: 1;
-}
-
-@media (pointer: coarse) {
-    .chat-compose .round.send {
-        width: 40px;
-        height: 40px;
     }
 }
 
@@ -13273,7 +13111,7 @@ body.plain-page {
     word-break: break-word;
 }
 
-/* ─── Collaboration: activity, quotes, mentions, pins, notes, reactions, take turns ─── */
+/* ─── Status bars above the message box ────────────────────── */
 
 .avatar.away {
     opacity: 0.45;
@@ -13288,82 +13126,9 @@ body.plain-page {
     white-space: nowrap;
 }
 
-.chat-msg.open .chat-text,
-.chat-msg.mentions-me .chat-text {
-    box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-
-/* Inside the bubble: the log's edge would clip a ring outside it. */
-
-@media (hover: hover) {
-    .chat-msg:not(.open, .mentions-me) .chat-text[role="button"]:hover {
-        box-shadow: inset 0 0 0 1px var(--hair-2);
-    }
-}
-
-@media (pointer: coarse) {
-    .chat-actions .link.small {
-        min-width: 44px;
-        padding-inline: 8px;
-        text-align: center;
-    }
-}
-
-/* Clamped inside the button's padding: clamped on the button, a fourth line would show in it. */
-
-.quote-draft .quote-text {
-    flex: 1;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.mention {
-    color: var(--accent);
-    font-weight: 700;
-}
-
-.mention.me {
-    background: var(--accent-soft);
-    padding: 0 0.15rem;
-}
-
-.mention-list .list-item {
-    flex: none;
-    margin: 0;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-}
-
-.pin {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    background: var(--card);
-    border: 1px solid var(--hair);
-    border-radius: calc(var(--r-control) + 1px);
-    padding: 9px 8px 9px 12px;
-}
-
-@media (hover: hover) {
-    .pin:has(> .pin-main:hover) {
-        border-color: var(--line);
-        background: var(--raised);
-        cursor: pointer;
-    }
-}
-
-textarea.notes {
-    min-height: 12rem;
-    resize: vertical;
-    line-height: 1.5;
-}
-
-/* Bars above the message box: who drives (take turns), plan mode, a goal, a PR watch, and project trust. The dot says
-   which: the accent for plan mode, a goal, and a watch, the warning color for a question (who drives, whether to
+/* Bars above the message box: plan mode, held messages, a goal, a PR watch, and project trust. The dot says
+   which: the accent for plan mode, a goal, and a watch, the warning color for a question (whether to
    trust) and for a watch that had to stop. */
-.driver-bar,
 .plan-bar,
 .held-bar,
 .goal-bar,
@@ -13384,7 +13149,6 @@ textarea.notes {
     line-height: 1.4;
 }
 
-.driver-bar::before,
 .plan-bar::before,
 .held-bar::before,
 .goal-bar::before,
@@ -13523,24 +13287,6 @@ textarea.notes {
     margin-left: auto;
 }
 
-.driver-bar.mine {
-    --tone: var(--ok);
-}
-
-.driver-label > .icon {
-    color: var(--tone, var(--muted));
-}
-
-@media (max-width: 699px) {
-    .driver-bar:not(.mine) > .driver-label {
-        flex: 1 1 calc(100% - 17px);
-    }
-
-    .driver-bar > .grow + * {
-        margin-left: auto;
-    }
-}
-
 .view-only {
     --tone: var(--muted);
 }
@@ -13563,23 +13309,6 @@ textarea.notes {
     .sheet[data-sheet="people"] .sheet-body > .button {
         width: auto;
         align-self: flex-end;
-    }
-    .sheet.dialog .person-row {
-        padding-block: 9px;
-        grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) 240px;
-        overflow-wrap: anywhere;
-    }
-}
-
-.invite-as-owner .muted {
-    display: block;
-}
-
-/* Unpin and Stop quoting: 24 px marks whose touch area reaches a full 44 px, past the 40 px of other small icons. */
-@media (pointer: coarse) {
-    .pin .icon-button.small::before,
-    .quote-draft .icon-button.small::before {
-        inset: -12px;
     }
 }
 
@@ -17314,26 +17043,7 @@ textarea.notes {
     animation: boot-breathe 3s var(--ease-in-out) infinite;
 }
 
-/* ─── People panel ─────────────────────────────────────────── */
-
-/* Wide screens: the chat, pinned, and notes in a window beside the conversation, sliding in from the right. Narrower
- * ones show them as a sheet instead, so the panel exists only where it fits. */
-.people {
-    flex: 0 0 var(--people-w, 320px);
-    height: 100dvh;
-    border-left: 1px solid var(--hair);
-    background: var(--bg);
-}
-
-/* Past the tiled windows' pop-in, which would otherwise win. */
-:root .layout > .people.window {
-    animation: people-in var(--t-in) var(--ease-out) backwards;
-}
-
-:root .layout > .people.window.leaving {
-    animation: people-out var(--t-out) linear forwards;
-}
-
+/* Side-panel slide keyframes shared by Peek tiles. */
 @keyframes people-in {
     from {
         opacity: 0;
@@ -17345,137 +17055,6 @@ textarea.notes {
     to {
         opacity: 0;
         transform: translateX(48px);
-    }
-}
-
-.people-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 58px;
-    flex: none;
-    padding: 0 10px 0 16px;
-    border-bottom: 1px solid var(--hair);
-}
-
-.people-head h2 {
-    margin: 0;
-    color: var(--text);
-    font-size: 15px;
-    font-weight: 600;
-}
-
-.people-head .icon-button {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--r-row);
-}
-
-.people .sheet-body,
-.people-sheet .sheet-body {
-    flex: 1;
-    min-height: 0;
-    padding: 0;
-    overflow: hidden;
-}
-
-.people-sheet .sheet-head h2 {
-    flex: none;
-}
-
-.people-content > :not(.chat-log, .pin-list, .notes) {
-    flex-shrink: 0;
-}
-
-@media (max-height: 900px), (pointer: coarse) {
-    .people-stack > .avatar + .avatar {
-        margin-left: -5px;
-    }
-
-    .people-stack .avatar {
-        background:
-            linear-gradient(color-mix(in srgb, var(--who, var(--accent)) 20%, transparent) 0 0),
-            var(--card);
-        box-shadow: 0 0 0 2px var(--card);
-    }
-
-    .people-fold:not(.open) > .people-roster,
-    .people-fold:not(.open) > .people-turns:not(.on) {
-        display: none;
-    }
-
-    .people-fold:not(.open) > .people-turns.on {
-        padding-block: 6px;
-    }
-
-    .people-fold:not(.open) > .people-turns.on .people-turns-hint {
-        display: none;
-    }
-}
-
-@container dialog (min-width: 760px) {
-    .people-sheet .sheet-body {
-        position: relative;
-        padding-left: 272px;
-    }
-
-    .people-sheet .people-fold .people-turns:not(.on) {
-        display: flex;
-    }
-}
-
-.people-person-state.typing {
-    color: var(--accent);
-}
-
-.people-turns .button {
-    min-height: 28px;
-    border-radius: calc(var(--r-row) - 1px);
-    padding: 0 11px;
-    font-size: 12px;
-    flex: none;
-}
-
-.people-pin > .icon {
-    color: var(--accent);
-    flex: none;
-    margin-top: 3px;
-}
-
-.people-content textarea.notes {
-    flex: 1;
-    min-height: 160px;
-    resize: none;
-    border-radius: var(--r-card);
-    font-size: 13.5px;
-}
-
-.people-content .notes-actions.editing {
-    position: sticky;
-    bottom: -10px;
-    margin: 0 -10px -10px;
-    padding: 6px 10px 10px;
-    background: var(--bg);
-}
-
-.people-sheet .people-content .notes-actions.editing {
-    background: var(--panel);
-}
-
-.people-button.on {
-    color: var(--accent);
-    background: var(--accent-soft);
-}
-
-@media (pointer: coarse) {
-    .people-head .icon-button,
-    .people-turns .button {
-        min-height: 40px;
-        min-width: 40px;
-    }
-
-    .people-content textarea.notes {
-        font-size: 16px;
     }
 }
 
@@ -20885,14 +20464,10 @@ button.ft-row:active {
     gap: 0;
 }
 
-.nav-menu :is(.menu-session, .group) {
+.nav-menu .group {
     margin: 0;
     padding: 6px 6px 8px;
     border-top: 1px solid var(--hair);
-}
-
-.nav-menu .menu-session:empty {
-    display: none;
 }
 
 .nav-menu .group-title {
@@ -20953,10 +20528,6 @@ button.ft-row:active {
 .places-sheet .list-item {
     width: auto;
     margin: 0 6px 8px;
-}
-
-.nav-menu .menu-signout {
-    color: var(--err);
 }
 
 @media (min-width: 700px) {
@@ -22247,13 +21818,9 @@ button.ft-row:active {
     font-size: 0.76rem;
 }
 
-.agent-stop,
-.agent-hide {
+.agent-stop {
     flex: none;
     margin-right: 0.2rem;
-}
-
-.agent-stop {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -22312,16 +21879,6 @@ button.ft-row:active {
     overflow-y: auto;
     padding: 1rem calc(1rem + var(--inset-r)) calc(env(safe-area-inset-bottom) + 1rem)
         calc(1rem + var(--inset-l));
-}
-
-/*
- * Extensions' rail buttons, together, after the app's own tools: they take the room they need, and a rail with more
- * buttons than room scrolls as a whole (above).
- */
-
-/* Inside the button, where the rail's edge does not cut it off. */
-.rail-exts .rail-button:focus-visible {
-    outline-offset: -1px;
 }
 
 /* An extension's badge may be text: it stays within its button, cut with an ellipsis. */
@@ -24843,14 +24400,6 @@ button.ft-row:active {
     text-overflow: ellipsis;
 }
 
-.ext-row-meta.warn {
-    color: var(--warn);
-}
-
-.ext-row-meta.accent {
-    color: var(--accent);
-}
-
 .ext-facts {
     display: flex;
     flex-wrap: wrap;
@@ -24899,10 +24448,6 @@ button.ft-row:active {
 
 .ext-why.warn {
     color: var(--warn);
-}
-
-.ext-row.open .ext-row-chevron {
-    rotate: 180deg;
 }
 
 .ext-row-end {
@@ -26259,11 +25804,6 @@ button.ft-row:active {
     overflow-wrap: anywhere;
 }
 
-.gallery-panel > .setting {
-    margin: 0;
-    padding: 10px 14px;
-}
-
 .gallery-address {
     overflow-wrap: anywhere;
     color: var(--text);
@@ -26674,17 +26214,6 @@ pre.gallery-code {
     box-shadow:
         var(--shadow),
         0 0 0 4px color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-/* Panels beside the conversation, and screens pushed over it on phones: in on the spring or the glide. */
-:root[data-motion="fluid"] .layout > .people.window {
-    animation:
-        fluid-fade var(--t-fade) var(--ease-glide),
-        people-in var(--t-spring) var(--ease-spring) backwards;
-}
-
-:root[data-motion="fluid"] .layout > .people.window.leaving {
-    animation: people-out var(--t-exit) var(--ease-exit) forwards;
 }
 
 @media (max-width: 959px) {
@@ -28147,12 +27676,6 @@ button.live-why.open {
 
 .jump-dot.pulse {
     animation: pulse 1.4s ease-in-out infinite;
-}
-
-/* Chat: New messages jump button & mention keyboard highlight */
-
-.mention-list .list-item.on {
-    background: var(--hover);
 }
 
 /* Sheets: Model inline star + locked + empty action, Find timestamp, Message branching, Branch blocked/switching */

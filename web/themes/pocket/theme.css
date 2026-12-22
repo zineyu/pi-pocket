@@ -673,14 +673,6 @@
     color: var(--muted);
 }
 
-.session-needs {
-    height: auto;
-    padding: 0;
-    border-radius: 0;
-    background: none;
-    font: 500 12px var(--sans);
-}
-
 .session-chips {
     margin-inline-start: 33px;
 }

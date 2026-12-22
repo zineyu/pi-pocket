@@ -83,7 +83,6 @@ import {
     start,
     store,
     toggleNavigation,
-    viewSynced,
     workspaceOrder,
 } from "./store.js";
 import { prefs, setPrefs, startTheme, thinkingName, toggleThinking } from "./theme.js";

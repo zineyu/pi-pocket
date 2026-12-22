@@ -655,22 +655,6 @@ function focusComposer() {
 /** A message in PiP's conversation without the "[from: Name]" a server with several people puts first. */
 const writtenPipText = (text) => text.replace(/^\[from: [^\]\n]{1,60}\] /, "");
 
-/** Whether an entry in PiP's conversation is a person's own message (not a report, schedule, webhook, or watch). */
-function isPipPersonMessage(entry) {
-    if (entry?.kind !== "user") {
-        return false;
-    }
-
-    const body = writtenPipText(entry.text ?? "");
-
-    return (
-        !body.startsWith(REPORT) &&
-        !body.startsWith(SCHEDULED) &&
-        !WEBHOOK.test(body) &&
-        !REPO_WATCH.test(body)
-    );
-}
-
 /**
  * PiP's words with bare session addresses (`/s/12`, as reports and tool results write them) made links named after
  * their sessions. Links already written stay as they are.

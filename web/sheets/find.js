@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { jumpToEntry } from "../jump.js";
 import { fromServer } from "../seen.js";
-import { actions, closeSheet, isRow, loadEarlier, openSheet, store } from "../store.js";
+import { actions, closeSheet, isRow, loadEarlier, store } from "../store.js";
 import {
     clockTime,
     formatWhen,
