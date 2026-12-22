@@ -5,19 +5,11 @@
 import { readdirSync, statSync } from "node:fs";
 import { access } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { homedir, networkInterfaces } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import QRCode from "qrcode";
 import { MAX_PEEKS } from "../app.ts";
 import { MAX_SEEN_ITEMS } from "../seen.ts";
-import {
-    type Auth,
-    COOKIE,
-    clearAuthCookie,
-    origin,
-    parseCookies,
-    SIGN_IN_LINK_MS,
-} from "../auth.ts";
+import { type Auth, COOKIE, clearAuthCookie, parseCookies, SIGN_IN_LINK_MS } from "../auth.ts";
 import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";
 import { runningBoard, runningNow } from "../running.ts";
@@ -29,14 +21,6 @@ import { isIconColors, storeIconColors } from "../icon-store.ts";
 import { type ApiRequest, conversationId, type HttpOptions, json, readJson } from "./io.ts";
 import { pushRoutes } from "./push-routes.ts";
 import { ApiRouter } from "./router.ts";
-
-/** This machine's non-internal IPv4 addresses, for invite links other devices on its networks can open. */
-function lanAddresses(): string[] {
-    return Object.values(networkInterfaces())
-        .flat()
-        .filter((net) => net !== undefined && net.family === "IPv4" && !net.internal)
-        .map((net) => net!.address);
-}
 
 /**
  * The machine's drive roots on Windows (`C:\`, `R:\`, …), for the folder picker. Probed off the
@@ -731,52 +715,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             );
 
             return OK;
-        })
-        .post("/invite/cancel", async ({ request }) => {
-            const body = (await readJson(request)) as { code?: unknown };
-
-            if (typeof body.code !== "string") {
-                throw new HttpError(400, "Say which invite.");
-            }
-
-            auth.cancelInvite(body.code);
-
-            return OK;
-        })
-        .post("/invite", async ({ request }) => {
-            const invite = auth.createInvite();
-            const here = origin(request);
-            const loopback = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(
-                here,
-            );
-            const { listen } = options;
-            const lan =
-                "port" in listen && loopback && (listen.host === "0.0.0.0" || listen.host === "::")
-                    ? lanAddresses().map((address) => `http://${address}:${listen.port}`)
-                    : [];
-            const tunnel = loopback ? app.access?.url : undefined;
-            const base = tunnel ?? lan[0] ?? here;
-            const link = `${base}/join/${invite.code}`;
-            const svg = await QRCode.toString(link, {
-                type: "svg",
-                margin: 1,
-                color: { dark: "#000000", light: "#ffffff" },
-            }).catch((error: unknown) => {
-                auth.cancelInvite(invite.code);
-
-                throw error;
-            });
-
-            return {
-                ...invite,
-                url: link,
-                svg,
-                alternatives: (tunnel === undefined ? lan.slice(1) : lan).map(
-                    (address) => `${address}/join/${invite.code}`,
-                ),
-                local: loopback && lan.length === 0 && tunnel === undefined,
-                ...(app.access === undefined ? {} : { access: app.access }),
-            };
         })
         .post("/sign-in-link", () => ({
             path: `/login?once=${auth.createSignInLink()}`,

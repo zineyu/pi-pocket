@@ -49,7 +49,6 @@ import {
     green,
     interactive,
     onKeys,
-    qrLines,
     red,
     restoreTerminal,
     yellow,
@@ -499,10 +498,10 @@ function sendAccess(): void {
 
 const KEYS_HINT =
     options.socket === undefined
-        ? "q quit · r restart server · a access · o open here · s sign-in QR"
+        ? "q quit · r restart server · a access · o open here · s sign-in link"
         : "q quit · r restart server · s sign-in path";
 
-async function showPanel(withQr: boolean): Promise<void> {
+async function showPanel(_withQr: boolean): Promise<void> {
     const width = columns();
     const row = (label: string, value: string) => `  ${dim(label.padEnd(9))}${value}`;
     const lines = ["", `  ${accent("π")} ${bold("Pi Pocket")}  ${green("● running")}`, ""];
@@ -531,18 +530,7 @@ async function showPanel(withQr: boolean): Promise<void> {
         lines.push(row("Sign in", `${state.loginPath} ${dim("at your reverse proxy's address")}`));
         lines.push("");
     } else if (login !== undefined) {
-        if (withQr && reachable()) {
-            lines.push(
-                `  ${bold("Scan to sign in on your phone.")} ${dim("It is your owner link: keep it private.")}`,
-                "",
-            );
-
-            for (const line of await qrLines(login)) {
-                lines.push(`  ${line}`);
-            }
-
-            lines.push("");
-        } else if (!reachable()) {
+        if (!reachable()) {
             lines.push(
                 dim(
                     interactive

@@ -16,7 +16,7 @@ export function SignIn() {
         try {
             const url = new URL(text, location.origin);
 
-            if (url.pathname.startsWith("/join/") || url.searchParams.has("token")) {
+            if (url.searchParams.has("token")) {
                 location.href = `${url.pathname}${url.search}`;
 
                 return;
@@ -25,13 +25,7 @@ export function SignIn() {
             // not a URL
         }
 
-        // Invite codes are ten lowercase letters and digits, and phones capitalize the first letter typed. Tokens are longer.
-        // The invite sheet shows a code in two groups, so spaces typed or copied between them are dropped.
-        const code = text.toLowerCase().replace(/\s+/g, "");
-
-        location.href = /^[a-z0-9]{10}$/.test(code)
-            ? `/join/${code}`
-            : `/login?token=${encodeURIComponent(text)}`;
+        location.href = `/login?token=${encodeURIComponent(text)}`;
     };
 
     const onSubmit = (event) => {
@@ -43,13 +37,13 @@ export function SignIn() {
         <div class="pi big">π</div>
         <h1>Pi Pocket</h1>
         <p class="muted">
-            Use the startup sign-in link, a token, or an invite from a signed-in device.
+            Use the startup sign-in link or your owner token.
         </p>
         <form class="row" onSubmit=${onSubmit}>
             <input
                 value=${value}
-                placeholder="Link, token, or invite code"
-                aria-label="Sign-in link or invite code"
+                placeholder="Sign-in link or token"
+                aria-label="Sign-in link or token"
                 enterkeyhint="go"
                 autocapitalize="none"
                 autocorrect="off"

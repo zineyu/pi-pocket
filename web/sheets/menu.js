@@ -871,7 +871,6 @@ function settings() {
                 </div>`,
             ]),
         menuGroup("Administration", [
-            item("Sign in another device", () => openSheet({ type: "invite" })),
             item("Spend", () => openSheet({ type: "spend" }), owner ? "" : "yours"),
             owner && item("Providers", () => openSheet({ type: "providers" })),
             item("Pocket Models", () => openSheet({ type: "models" }), "local models"),

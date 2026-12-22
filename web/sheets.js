@@ -19,7 +19,6 @@ import { MenuSheet, PlacesSheet } from "./sheets/menu.js";
 import { MessageSheet } from "./sheets/message.js";
 import { ModelPicker } from "./sheets/model.js";
 import { ModelsSheet } from "./sheets/models.js";
-import { InviteSheet } from "./sheets/people.js";
 import { AuthDialog, ProvidersSheet } from "./sheets/providers.js";
 import { UsageSheet } from "./sheets/usage.js";
 import { HooksSheet } from "./sheets/hooks.js";
@@ -347,9 +346,6 @@ function sheetBody(sheet) {
             break;
         case "image":
             body = html`<${ImageViewer} src=${sheet.src} alt=${sheet.alt} />`;
-            break;
-        case "invite":
-            body = html`<${InviteSheet} />`;
             break;
         case "notifications":
             body = html`<${NotificationsSheet} />`;

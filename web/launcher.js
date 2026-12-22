@@ -524,11 +524,6 @@ function actionItems() {
         { label: "Extensions", icon: "shield", run: () => openSheet({ type: "extensions" }) },
         { label: "Spend", icon: "pulse", run: () => openSheet({ type: "spend" }) },
         {
-            label: "Sign in another device",
-            icon: "users",
-            run: () => openSheet({ type: "invite" }),
-        },
-        {
             label: "Keyboard shortcuts",
             icon: "keyboard",
             keys: "?",

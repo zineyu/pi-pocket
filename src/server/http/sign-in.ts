@@ -64,64 +64,6 @@ export async function login(
     return;
 }
 
-export async function join(
-    auth: Auth,
-    request: IncomingMessage,
-    response: ServerResponse,
-    code: string,
-): Promise<void> {
-    if (request.method === "POST") {
-        if (crossSite(request)) {
-            throw new HttpError(403, "Join from Pi Pocket's own page.");
-        }
-
-        await readBody(request, 10_000);
-        const switched = auth.switchBrowserForInvite(request, code);
-        const redeemed = auth.redeem(code);
-
-        if (redeemed === undefined) {
-            return send(
-                response,
-                410,
-                page(
-                    "Pi Pocket",
-                    '<h1>Invite expired</h1><p>Ask for a new one.</p><p><a href="/">Back to sign in</a></p>',
-                ),
-                "text/html; charset=utf-8",
-            );
-        }
-
-        setAuthCookie(request, response, redeemed.token, { clearPush: switched });
-        response.writeHead(303, { location: "/" });
-        response.end();
-
-        return;
-    }
-
-    if (!auth.inviteValid(code)) {
-        return send(
-            response,
-            410,
-            page(
-                "Pi Pocket",
-                '<h1>Invite expired</h1><p>Each invite works once, and only until it expires. Ask for a new one.</p><p><a href="/">Back to sign in</a></p>',
-            ),
-            "text/html; charset=utf-8",
-        );
-    }
-
-    return send(
-        response,
-        200,
-        page(
-            "Sign in as owner · Pi Pocket",
-            `<h1>Sign in as owner</h1><p>This device will sign in as you, the owner. It gets full control of Pi Pocket and of this machine.</p><form method="post"><button type="submit">Sign in as owner</button></form>`,
-        ),
-        "text/html; charset=utf-8",
-        { "referrer-policy": "no-referrer" },
-    );
-}
-
 /** `/share`: a share that reached the server, before the service worker that takes shares was installed here. */
 export function sharePage(response: ServerResponse): void {
     return send(

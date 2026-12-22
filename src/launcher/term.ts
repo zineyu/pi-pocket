@@ -1,5 +1,4 @@
-// Terminal helpers for the launcher: colors, keys, a one-line menu, yes/no questions, and QR codes.
-import QRCode from "qrcode";
+// Terminal helpers for the launcher: colors, keys, a one-line menu, and yes/no questions.
 
 export const interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
 const colors = process.stdout.isTTY === true && process.env.NO_COLOR === undefined;
@@ -208,14 +207,4 @@ export function confirm(question: string, fallback: boolean): Promise<boolean> {
             resolve(answer);
         });
     });
-}
-
-export async function qrLines(text: string): Promise<string[]> {
-    const out = await QRCode.toString(text, {
-        type: "terminal",
-        small: true,
-        errorCorrectionLevel: "L",
-    });
-
-    return out.split("\n").filter((line) => line.length > 0);
 }

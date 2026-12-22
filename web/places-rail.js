@@ -177,7 +177,6 @@ function Account() {
     return [
         menuGroup("Your account", [
             sheetRow("Your name", "users", "name", me?.name),
-            sheetRow("Sign in another device", "phone", "invite"),
             sheetRow("Notifications", "unread", "notifications"),
             menuRow("Sign out", signOut, { icon: "logout" }),
         ]),

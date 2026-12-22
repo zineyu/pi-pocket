@@ -1,14 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { parse as parseCookieHeader, serialize as serializeCookie } from "hono/utils/cookie";
-import type { ConfigStore, StoredInvite, User } from "./config.ts";
+import type { ConfigStore, User } from "./config.ts";
 import { HttpError } from "./errors.ts";
 import type { PushStore } from "./push.ts";
 
 export const PUSH_COOKIE = "pocket_push";
 export const COOKIE = "pocket_auth";
-
-const INVITE_MINUTES = 15;
 
 /** How long a one-time sign-in link lasts: the desktop app opens its window with it at once. */
 export const SIGN_IN_LINK_MS = 60_000;
@@ -151,15 +149,6 @@ export class Auth {
         return false;
     }
 
-    /** End a previous browser push binding before redeeming a one-time invite. */
-    switchBrowserForInvite(request: IncomingMessage, code: string): boolean {
-        if (!this.inviteValid(code)) {
-            return false;
-        }
-
-        return this.switchBrowser(request, this.#config.owner);
-    }
-
     #deviceUser(device: string): string | undefined {
         if (this.#push !== undefined) {
             try {
@@ -198,47 +187,6 @@ export class Auth {
 
     tokenUser(token: string): User | undefined {
         return this.#config.userByToken(token);
-    }
-
-    /** A new invite that signs another device in as the owner: it lasts 15 minutes. */
-    createInvite(): { code: string; expiresAt: number; minutes: number } {
-        // Unambiguous characters, easy to type on a phone.
-        const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
-        const bytes = randomBytes(10);
-        let code = "";
-
-        for (const byte of bytes) {
-            code += alphabet[byte % alphabet.length];
-        }
-
-        const expiresAt = Date.now() + INVITE_MINUTES * 60_000;
-
-        this.#config.addInvite(code, expiresAt);
-
-        return { code, expiresAt, minutes: INVITE_MINUTES };
-    }
-
-    /** End an invite before its time: when the sheet that showed it moves on to another. */
-    cancelInvite(code: string): void {
-        this.#config.removeInvite(code);
-    }
-
-    /** A live invite, or undefined when it expired or was used. */
-    invite(code: string): StoredInvite | undefined {
-        return this.#config.invite(code);
-    }
-
-    inviteValid(code: string): boolean {
-        return this.invite(code) !== undefined;
-    }
-
-    /** Spend an invite on another device: it gets the owner and the owner's token, and the invite is gone. */
-    redeem(code: string): { user: User; token: string } | undefined {
-        if (!this.#config.removeInvite(code)) {
-            return undefined;
-        }
-
-        return { user: this.#config.owner, token: this.#config.ownerToken };
     }
 
     /**

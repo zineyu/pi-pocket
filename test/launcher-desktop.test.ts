@@ -312,14 +312,7 @@ test("the desktop app's launcher: a ready file, a window that signs in once, no 
             "the link is spent",
         );
 
-        // A guest's browser that opens the owner's own link switches without a page that would show the token.
-        const guest = await fetch(`${running.url}/api/invite`, {
-            method: "POST",
-            body: "{}",
-            headers: { authorization: `Bearer ${token}`, "x-pocket": "1" },
-        });
-
-        assert.equal(guest.status, 200);
+        // A browser with another cookie that opens the owner's own link switches without a page that would show the token.
         const next = (await (
             await ask({ authorization: `Bearer ${token}`, "x-pocket": "1" })
         ).json()) as {
