@@ -24,7 +24,7 @@ export const ARCH_BASELINE = {
     largeServerFileCount: 0,
     webRootFiles: 2,
     webCycleCount: 0,
-    largeWebFileCount: 5,
+    largeWebFileCount: 3,
 };
 
 const BASELINE_LABELS = {
