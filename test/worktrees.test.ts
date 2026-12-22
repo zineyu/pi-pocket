@@ -405,7 +405,7 @@ test("a fork into a worktree of its own and Remove worktree of its source's work
         await first.started;
         const fork = app.commands.fork(id, owner(app), { worktree: true }).then(
             () => undefined,
-            (error: unknown) => error as { status?: number; message?: string },
+            (error: unknown) => error as { code?: string; message?: string },
         );
 
         // Refused while the removal still runs; without the guard, the fork waits behind it instead.
@@ -534,7 +534,7 @@ test("a worktree made from a worktree that was removed since is removed too, and
         await started;
         const parentRemoved = app.commands.removeWorktree(again, owner(app), true).then(
             () => undefined,
-            (error: unknown) => error as { status?: number; message?: string },
+            (error: unknown) => error as { code?: string; message?: string },
         );
 
         release();

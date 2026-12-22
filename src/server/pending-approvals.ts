@@ -2,7 +2,15 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { AppError } from "./errors.ts";
-import type { ApprovalRequest } from "./host.ts";
+
+/** Minimal approval request fields needed for redaction and visibility checks without importing `host.ts`. */
+export interface ApprovalRequestLike {
+    readonly id: string;
+    readonly conversationId: ConversationId;
+    readonly createdAt: number;
+    readonly tool: string;
+    readonly form?: unknown;
+}
 
 /** A pending approval. No arguments, free-text reasons, form fields, or answers leave this API. */
 export interface PendingApproval {
@@ -36,8 +44,8 @@ export interface PendingApprovalsApi {
 
 /** Internal transitions carry the original request, never exposed to an extension through the public facade. */
 export type ApprovalTransition =
-    | { event: "created"; request: ApprovalRequest }
-    | { event: "resolved"; request: ApprovalRequest; outcome: ResolvedApproval["outcome"] };
+    | { event: "created"; request: ApprovalRequestLike }
+    | { event: "resolved"; request: ApprovalRequestLike; outcome: ResolvedApproval["outcome"] };
 
 const summaries = {
     bash: "Run a command (arguments redacted)",
@@ -47,7 +55,7 @@ const summaries = {
     tool: "Run a tool (arguments redacted)",
 } as const;
 
-function describe(app: PocketApp, request: ApprovalRequest): PendingApproval {
+function describe(app: PocketApp, request: ApprovalRequestLike): PendingApproval {
     // Do not try to recognize secrets in arbitrary shell commands, paths, or prose. Withhold all such text.
     const tool =
         request.form !== undefined
@@ -85,7 +93,7 @@ export function pendingApprovalsFor(app: PocketApp): PendingApprovalsApi {
         return user.id;
     }
 
-    function visible(source: ConversationId, by: string, request: ApprovalRequest): boolean {
+    function visible(source: ConversationId, by: string, request: ApprovalRequestLike): boolean {
         const user = app.config.userById(by);
         const meta = app.sessionMeta(source);
         const target = app.sessionMeta(app.rootOf(request.conversationId));

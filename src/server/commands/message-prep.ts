@@ -9,7 +9,6 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { ConversationId, UserInput } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
-import type { SubmitRequest } from "../commands.ts";
 import type { User } from "../config.ts";
 import { SessionsDoc } from "../docs.ts";
 import {
@@ -28,6 +27,25 @@ import { unwrapSkill } from "../prompts.ts";
 import { userContent } from "../resend.ts";
 import { wantsTitle, writeTitle } from "../titles.ts";
 import { type ReadableFile, withUploadBytes } from "../upload-content.ts";
+
+export interface SubmitRequest {
+    text: string;
+    attachments?: Attachment[];
+    /**
+     * `steer` joins the running work after its current tool round; `interrupt` stops the run at once (as Stop does) and
+     * sends the message to the idle conversation; anything else queues a follow-up while busy.
+     */
+    mode?: "steer" | "followUp" | "interrupt";
+    /** Client-generated, so a retried POST does not submit twice. */
+    requestId: string;
+    /** Send the files the message mentions with `@` along with it, so Pi need not read them first. */
+    inlineFiles?: boolean;
+    /**
+     * PiP only: the session a passage quoted in the message came from (Ask PiP by a selection). PiP gets which session
+     * it is, unseen by people (`CONTEXT_BLOCK`).
+     */
+    about?: { session: number };
+}
 import { type Attachment, checkedUploads, uploadData, uploadRefs } from "../upload-references.ts";
 
 const context = BACKGROUND_CONTEXT;

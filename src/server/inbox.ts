@@ -5,10 +5,37 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { AppError } from "./errors.ts";
 import { attribute, clip, defang } from "./fence.ts";
-import type { InboxDelivery } from "./host.ts";
 import { requestFor } from "./requests.ts";
 
-export type { InboxDelivery };
+/** What `host.inbox.deliver` delivers. */
+export interface InboxDelivery {
+    /** The id of the person Pi works for on it: they must be able to steer in the session. */
+    by: string;
+    /** One short line: the message shows as `[via <via>]`. */
+    via: string;
+    /** What came, as text: core makes it safe between tags and cuts it to 8,000 characters. */
+    payload: string;
+    /** Delivers once: a delivery again with the same key, also after a restart, sends nothing. */
+    key: string;
+    /** The person's own instructions, first and outside the fence. Default: say what it is, and whether to act. */
+    instructions?: string;
+    /** The fence's tag: a lowercase word with `-`, such as `chat-message`. Default `outside-data`. */
+    tag?: string;
+    /** Attributes of the fence's opening tag, up to 8 (not `from` or `from-id`), each made one line without quotes. */
+    attributes?: Readonly<Record<string, string>>;
+    /**
+     * Who sent it: the fence's `from` and `from-id`, inside it. Outside it, only `trusted`: the id is one the owner marked
+     * (guidance to the model, not a boundary).
+     */
+    sender?: { name: string; id?: string; trusted?: boolean };
+    /** A cap of messages an hour for one source (`bucket`), counted in memory across every caller; at most 600. */
+    limit?: { bucket: string; perHour: number };
+    /**
+     * How the message lands: `steer` joins the run that is going at its next tool round, and `followUp` waits for its
+     * end. Without one it is kept for Pi's next pause.
+     */
+    mode?: "steer" | "followUp";
+}
 
 const context = BACKGROUND_CONTEXT;
 

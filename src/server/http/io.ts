@@ -1,5 +1,5 @@
 /** What every route uses: the request it answers, reading its body or a file, and writing its response. */
-import { closeSync, constants, fstatSync, openSync, readFileSync, readlinkSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
@@ -7,6 +7,9 @@ import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";
 import { accepted, compressed, compressible, MIN_COMPRESS_BYTES } from "./compress.ts";
 import { httpErrorOf } from "./errors.ts";
+import { opened } from "../no-follow.ts";
+
+export { opened };
 
 const MAX_JSON = 1_000_000;
 
@@ -164,33 +167,6 @@ export function conversationId(value: string | undefined): ConversationId {
     }
 
     return id as unknown as ConversationId;
-}
-
-/**
- * Whether `fd`, with these `stats`, is the file that was checked: the same file (device and inode) as the check saw, and,
- * where the system says where an open file is (Linux), at the path checked. A folder on the way swapped for a link
- * between the check and the open leads to another file, which fails the first test everywhere. `proc` is for tests.
- */
-export function opened(
-    fd: number,
-    checked: { file: string; dev: number; ino: number },
-    stats: { dev: number; ino: number },
-    proc = true,
-): boolean {
-    if (stats.dev !== checked.dev || stats.ino !== checked.ino) {
-        return false;
-    }
-
-    if (!proc) {
-        return true;
-    }
-
-    try {
-        return readlinkSync(`/proc/self/fd/${fd}`) === checked.file;
-    } catch {
-        // No /proc here (macOS): the same file as checked is the test.
-        return true;
-    }
 }
 
 /**

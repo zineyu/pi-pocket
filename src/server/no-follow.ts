@@ -1,4 +1,12 @@
-import { type BigIntStats, closeSync, constants, fstatSync, lstatSync, openSync } from "node:fs";
+import {
+    type BigIntStats,
+    closeSync,
+    constants,
+    fstatSync,
+    lstatSync,
+    openSync,
+    readlinkSync,
+} from "node:fs";
 import { lstat, open, type FileHandle } from "node:fs/promises";
 
 /** `O_RDONLY | O_NONBLOCK` where the system has it: a pipe swapped in for the file does not hold the reader. */
@@ -63,4 +71,31 @@ export async function openNoFollow(path: string, flags: number = READ_FLAGS): Pr
     }
 
     return handle;
+}
+
+/**
+ * Whether `fd`, with these `stats`, is the file that was checked: the same file (device and inode) as the check saw, and,
+ * where the system says where an open file is (Linux), at the path checked. A folder on the way swapped for a link
+ * between the check and the open leads to another file, which fails the first test everywhere. `proc` is for tests.
+ */
+export function opened(
+    fd: number,
+    checked: { file: string; dev: number; ino: number },
+    stats: { dev: number; ino: number },
+    proc = true,
+): boolean {
+    if (stats.dev !== checked.dev || stats.ino !== checked.ino) {
+        return false;
+    }
+
+    if (!proc) {
+        return true;
+    }
+
+    try {
+        return readlinkSync(`/proc/self/fd/${fd}`) === checked.file;
+    } catch {
+        // No /proc here (macOS): the same file as checked is the test.
+        return true;
+    }
 }

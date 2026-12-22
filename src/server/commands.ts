@@ -45,7 +45,7 @@ import { clientKey, ownRequest, requestFor } from "./requests.ts";
 import { afterStops, type CanSteer, type Interrupt, interruptTask, resendTask } from "./resend.ts";
 import { Automations } from "./commands/automations.ts";
 import { checkModel, Forks } from "./commands/fork.ts";
-import { attachmentLine, MessagePrep } from "./commands/message-prep.ts";
+import { attachmentLine, MessagePrep, type SubmitRequest } from "./commands/message-prep.ts";
 import { RunQueue } from "./commands/queue.ts";
 import { type Place, SessionCommands } from "./commands/sessions.ts";
 import {
@@ -60,25 +60,7 @@ const context = BACKGROUND_CONTEXT;
 
 export type { Attachment } from "./upload-references.ts";
 export { dealtWith } from "./commands/subagent-failures.ts";
-
-export interface SubmitRequest {
-    text: string;
-    attachments?: Attachment[];
-    /**
-     * `steer` joins the running work after its current tool round; `interrupt` stops the run at once (as Stop does) and
-     * sends the message to the idle conversation; anything else queues a follow-up while busy.
-     */
-    mode?: "steer" | "followUp" | "interrupt";
-    /** Client-generated, so a retried POST does not submit twice. */
-    requestId: string;
-    /** Send the files the message mentions with `@` along with it, so Pi need not read them first. */
-    inlineFiles?: boolean;
-    /**
-     * PiP only: the session a passage quoted in the message came from (Ask PiP by a selection). PiP gets which session
-     * it is, unseen by people (`CONTEXT_BLOCK`).
-     */
-    about?: { session: number };
-}
+export type { SubmitRequest };
 
 /** The extension that makes plan mode block changes; without it, plan mode would do nothing. */
 const PLAN_EXTENSION = "pocket-plan";

@@ -12,7 +12,9 @@ import type {
     ImageContent,
 } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { LOCAL_CLASSIFIER_SPEC } from "./local-classifier.ts";
+
+/** The classifier spec owners pick in Menu → Providers when Pulse Nano is installed. */
+export const LOCAL_CLASSIFIER_SPEC = "local/pulse-nano";
 
 /** What `host.classify` throws when no classifier model is named and the owner chose none. */
 export const NO_CLASSIFIER_MESSAGE =
