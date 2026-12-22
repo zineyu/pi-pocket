@@ -176,6 +176,9 @@ export function ModePick({ mode, onPick }) {
     </div>`;
 }
 
+/** Who sent a message, as the server writes it at the start when several people use Pi (`FROM_PREFIX`). */
+export const FROM = /^\[from: [^\]\n]{1,60}\] /;
+
 /**
  * What a Stop held out of the queue: it waits until someone sends it. Send sends them all, in their order; Show lists
  * them, each with Edit (its sender's) and a × to withdraw it.

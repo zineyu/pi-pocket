@@ -1981,7 +1981,6 @@ export function Composer({ focusOnOpen = true }) {
                             item.by !== undefined &&
                             item.by === me?.id &&
                             canSteer() &&
-                            !blocked &&
                             (item.mode === "steer" || item.mode === "followUp");
 
                         return html`<div
@@ -2020,7 +2019,6 @@ export function Composer({ focusOnOpen = true }) {
                             }
                             ${
                                 canSteer() &&
-                                (!blocked || item.by === me?.id) &&
                                 html`<button
                                     class="icon-button small queued-remove"
                                     aria-label=${queuedReports(item) ? "Discard these reports" : "Withdraw"}
@@ -2089,19 +2087,10 @@ export function Composer({ focusOnOpen = true }) {
             <${TrustBar} />
         </div>
         <${ParentSessionButton} />
-        ${
-            blocked
-                ? html`${
-                      busy &&
-                      html`<div class="composer-row stop-only">
-                          <span class="muted small grow">Pi is working…</span>
-                          <${StopButton} />
-                      </div>`
-                  }`
-                : html`<div
-                    class=${`composer-edit ${released ? "released" : ""}`}
-                    style=${reserve ? { height: `${release.height}px` } : undefined}
-                >
+        <div
+            class=${`composer-edit ${released ? "released" : ""}`}
+            style=${reserve ? { height: `${release.height}px` } : undefined}
+        >
                 ${
                     searching &&
                     html`<div
@@ -2594,8 +2583,7 @@ export function Composer({ focusOnOpen = true }) {
                         ${busy && html`<${StopButton} />`}
                     <//>
                 </div>
-            </div>`
-        }
+            </div>
         <${StatusLine} />
     </footer>`;
 }
