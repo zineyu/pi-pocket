@@ -35,7 +35,7 @@ import { RUNNING_FILE, removeRunning, writeRunning } from "./desktop.ts";
 import { fail, parseArgs } from "./options.ts";
 import { removeStaleServe, TailscaleServe } from "./serve.ts";
 import { createStopWatchdog } from "./stop-watchdog.ts";
-import { takeLock } from "../server/lock.ts";
+import { takeLock } from "../server/infra/lock.ts";
 import {
     accent,
     bold,

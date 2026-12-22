@@ -55,9 +55,9 @@ import {
     type SessionMeta,
 } from "./docs.ts";
 import { AppError } from "./errors.ts";
-import { defang, quoted } from "./fence.ts";
+import { defang, quoted } from "./infra/fence.ts";
 import type { CommandEnvs, HiddenValues } from "./hidden.ts";
-import type { ManagedStorage } from "./managed-storage.ts";
+import type { ManagedStorage } from "./infra/managed-storage.ts";
 import { BACKGROUND_MARKER, type TaskProcesses, type TaskRef, taskProcesses } from "./processes.ts";
 import { requestFor } from "./requests.ts";
 import { afterStops } from "./resend.ts";

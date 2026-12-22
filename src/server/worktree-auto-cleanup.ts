@@ -14,7 +14,7 @@ import {
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "./docs.ts";
 import { AppError, describe } from "./errors.ts";
 import { git } from "./git.ts";
-import type { ManagedStorage } from "./managed-storage.ts";
+import type { ManagedStorage } from "./infra/managed-storage.ts";
 import { workspaceScheme } from "./paths.ts";
 import {
     boundedSizeOf,

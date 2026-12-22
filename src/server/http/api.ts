@@ -17,7 +17,7 @@ import { browserRoutes } from "./browser-routes.ts";
 import { conversationRoutes } from "./conversation-routes.ts";
 import { createEventStreams, keptPart } from "./events.ts";
 import { extensionRoute } from "./extension-routes.ts";
-import { isIconColors, storeIconColors } from "../icon-store.ts";
+import { isIconColors, storeIconColors } from "../infra/icon-store.ts";
 import { type ApiRequest, conversationId, type HttpOptions, json, readJson } from "./io.ts";
 import { pushRoutes } from "./push-routes.ts";
 import { ApiRouter } from "./router.ts";

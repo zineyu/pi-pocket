@@ -44,7 +44,7 @@ export interface RepoWatchesDeps {
     now(): number;
 }
 import { AppError, describe } from "./errors.ts";
-import { attribute, clip, defang, quoted } from "./fence.ts";
+import { attribute, clip, defang, quoted } from "./infra/fence.ts";
 import {
     apiArgs,
     fromWriter,

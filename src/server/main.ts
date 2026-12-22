@@ -22,7 +22,7 @@ import {
     prepareSocketPath,
     socketArgument,
     SocketPathError,
-} from "./socket-path.ts";
+} from "./infra/socket-path.ts";
 
 const RESTART_CODE = 75;
 /**

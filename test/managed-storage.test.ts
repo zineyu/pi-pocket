@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "vitest";
 import { mock } from "./mocks.ts";
-import { ManagedStorage, type ManagedFolderProof } from "../src/server/managed-storage.ts";
+import { ManagedStorage, type ManagedFolderProof } from "../src/server/infra/managed-storage.ts";
 
 function fixture(t: TestContext): string {
     const sandbox = mkdtempSync(join(tmpdir(), "pocket-storage-id-"));

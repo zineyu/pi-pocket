@@ -31,7 +31,7 @@ import {
 } from "./docs.ts";
 import { AppError, describe } from "./errors.ts";
 import { git } from "./git.ts";
-import type { ManagedFolderProof, ManagedStorage } from "./managed-storage.ts";
+import type { ManagedFolderProof, ManagedStorage } from "./infra/managed-storage.ts";
 import { sessionKey } from "./memory.ts";
 import { isEnvFile } from "./secrets.ts";
 import {
@@ -44,7 +44,7 @@ import {
     readPendingPurge,
     writeLastPurge,
     writePendingPurge,
-} from "./sqlite-purge.ts";
+} from "./infra/sqlite-purge.ts";
 import {
     type AutoCleanupOutcome,
     type AutoCleanupPreview,

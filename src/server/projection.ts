@@ -4,6 +4,7 @@
  */
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import type { EntryRecord, LiveState, UsageState } from "@earendil-works/pi-durable";
+import { snippet } from "./infra/fence.ts";
 import {
     COMMAND_ENTRY,
     type CommandData,
@@ -1026,12 +1027,7 @@ export function plainText(markdown: string): string {
         .replace(/^[ \t]{0,3}(#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "");
 }
 
-/** A short single-line snippet of a message. */
-export function snippet(text: string, max = 280): string {
-    const flat = text.replace(/\s+/g, " ").trim();
-
-    return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
-}
+export { snippet };
 
 /** The visible text of a projected entry, as plain text: what a person or Pi wrote. */
 export function entryText(entry: ClientEntry): string {

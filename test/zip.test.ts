@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { inflateRawSync } from "node:zlib";
-import { zip } from "../src/server/zip.ts";
+import { zip } from "../src/server/infra/zip.ts";
 
 function decode(archive: Buffer): { name: string; bytes: Buffer; method: number }[] {
     // Find the EOCD, then walk the central directory.

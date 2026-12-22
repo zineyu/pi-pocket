@@ -20,7 +20,7 @@ import {
 import { join } from "node:path";
 import numberToWordsLib from "number-to-words";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
-import { ONNX_RUNTIME_NODE_VERSION, onnxPlatformUnsupportedReason } from "../onnx-runtime.ts";
+import { ONNX_RUNTIME_NODE_VERSION, onnxPlatformUnsupportedReason } from "../infra/onnx-runtime.ts";
 import {
     buildModelStatus,
     createJsonLineEngine,

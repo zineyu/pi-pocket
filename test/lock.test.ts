@@ -13,10 +13,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "vitest";
-import { takeLock } from "../src/server/lock.ts";
+import { takeLock } from "../src/server/infra/lock.ts";
 
 const linux = process.platform === "linux";
-const lockModule = new URL("../src/server/lock.ts", import.meta.url).href;
+const lockModule = new URL("../src/server/infra/lock.ts", import.meta.url).href;
 // A child that takes the lock itself, as a running server does.
 const holderScript = `
     import { takeLock } from ${JSON.stringify(lockModule)};

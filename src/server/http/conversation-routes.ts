@@ -10,7 +10,7 @@ import { readState, writeState } from "../artifact-state.ts";
 import { deleteArtifact } from "../artifacts.ts";
 import { outcome } from "../background.ts";
 import { readJobSupervision } from "../job-supervision.ts";
-import { openNoFollow } from "../no-follow.ts";
+import { openNoFollow } from "../infra/no-follow.ts";
 import type { Attachment, SubmitRequest } from "../commands.ts";
 import { HttpError } from "../errors.ts";
 import type { CommandRequest } from "../extension-commands.ts";

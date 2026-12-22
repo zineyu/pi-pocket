@@ -3,7 +3,7 @@
  * reads entries by the same rules (`gallery/entry.ts`), so a theme it installs is one this reads.
  */
 import { extname } from "node:path";
-import { INVISIBLE_CLASS } from "../fence.ts";
+import { INVISIBLE_CLASS } from "../infra/fence.ts";
 import { atLeast } from "../versions.ts";
 import { THEME_API } from "../../../web/theme-surface.js";
 

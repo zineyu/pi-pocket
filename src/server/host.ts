@@ -25,7 +25,7 @@ import type { BackgroundTasks } from "./background.ts";
 import type { JobSupervision } from "./job-supervision.ts";
 import type { RepoWatches } from "./repo-watches.ts";
 import type { Watches } from "./watches.ts";
-import type { FetchPublic } from "./public-fetch.ts";
+import type { FetchPublic } from "./infra/public-fetch.ts";
 import type { BrowserControl } from "./browser/page.ts";
 import type { CommandEnvProvider, HiddenValue } from "./hidden.ts";
 import type { TurnAnnotator } from "./turn-notes.ts";

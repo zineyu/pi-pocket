@@ -1,4 +1,4 @@
-import { type ManagedFolderProof, ManagedStorage } from "./managed-storage.ts";
+import { type ManagedFolderProof, ManagedStorage } from "./infra/managed-storage.ts";
 import { createRequire } from "node:module";
 import { cpus, homedir, loadavg } from "node:os";
 import { join } from "node:path";
@@ -95,7 +95,7 @@ import {
     LocalClassifier,
     type LocalClassifierStatus,
 } from "./local-classifier.ts";
-import { takeLock } from "./lock.ts";
+import { takeLock } from "./infra/lock.ts";
 import { Memory } from "./memory.ts";
 import type { RunOutcomes } from "./extensions/run-outcomes.ts";
 import { modelList } from "./models.ts";
@@ -103,7 +103,7 @@ import { pocketPackage, pocketVersion } from "./versions.ts";
 import { serverBuild } from "./build.ts";
 import { presentedBuild } from "./entry-presentation.ts";
 import { compactionReader, type ReserveModel } from "./compaction.ts";
-import { configureHttp } from "./net.ts";
+import { configureHttp } from "./infra/net.ts";
 import { workspaceScheme } from "./paths.ts";
 import { Hooks } from "./hooks.ts";
 import { Inbox } from "./inbox.ts";
@@ -130,7 +130,7 @@ import { measureModelStreams } from "./timing.ts";
 import { createModelRuntime } from "./pi-only-providers.ts";
 import { Providers } from "./providers.ts";
 import { CustomProviders } from "./custom-providers.ts";
-import { type EmbedderMessage, PushStore } from "./push.ts";
+import { type EmbedderMessage, PushStore } from "./infra/push.ts";
 import { writeDropInConfig } from "./dropin-config.ts";
 import {
     type ExtensionInfo,
@@ -161,7 +161,7 @@ import { CoreSecrets } from "./secrets.ts";
 import { SeenLooks } from "./seen.ts";
 import { BackgroundTasks } from "./background.ts";
 import { SessionCleanup } from "./session-cleanup.ts";
-import { runStartupPurgeIfScheduled } from "./sqlite-purge.ts";
+import { runStartupPurgeIfScheduled } from "./infra/sqlite-purge.ts";
 import { CommandEnvs, HiddenValues, wrapEnv } from "./hidden.ts";
 import { TurnNotes } from "./turn-notes.ts";
 import { withQuietLimit } from "./deadline.ts";

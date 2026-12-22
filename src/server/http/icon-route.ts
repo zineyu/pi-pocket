@@ -1,8 +1,8 @@
 /** `/app-icon.png?frame=&card=&ring1=&ring2=&pi=&size=&maskable=1`: the app icon in those colors (hex, no `#`), as `icon-render.ts` draws it. */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HttpError } from "../errors.ts";
-import { storedIconColors } from "../icon-store.ts";
-import { APP_ICON, type IconColors, MIN_ICON, renderIcon } from "../icon-render.ts";
+import { storedIconColors } from "../infra/icon-store.ts";
+import { APP_ICON, type IconColors, MIN_ICON, renderIcon } from "../infra/icon-render.ts";
 
 /** The largest icon the route draws: no sign-in is needed, and the drawing runs on the main thread. */
 const MAX_SIZE = 192;

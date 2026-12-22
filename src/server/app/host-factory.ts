@@ -19,7 +19,7 @@ import type { ConfigStore } from "../config.ts";
 import type { ExtensionCompaction } from "../extension-compaction.ts";
 import { ask, type AskDeps, browserFor } from "../extension-points.ts";
 import type { ExtensionSessions } from "../extension-sessions.ts";
-import { defang, quoted } from "../fence.ts";
+import { defang, quoted } from "../infra/fence.ts";
 import type { Goals } from "../goals.ts";
 import type { CommandEnvs, HiddenValues } from "../hidden.ts";
 import type { Approvals, ModelRequestShaper, PocketHost, WorkspaceProvider } from "../host.ts";
@@ -35,7 +35,7 @@ import { type PendingApprovalsDeps, pendingApprovalsFor } from "../pending-appro
 import type { Pip } from "../pip.ts";
 import type { PipCompaction } from "../pip-compact.ts";
 import type { Providers } from "../providers.ts";
-import { createPublicFetch } from "../public-fetch.ts";
+import { createPublicFetch } from "../infra/public-fetch.ts";
 import type { RepoWatches } from "../repo-watches.ts";
 import type { Schedules } from "../schedules.ts";
 import type { SessionCleanup } from "../session-cleanup.ts";

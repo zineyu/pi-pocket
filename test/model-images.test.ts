@@ -11,7 +11,7 @@ import {
     modelImage,
     prepareModelImage,
 } from "../src/server/model-images.ts";
-import { heicToJpeg } from "../src/server/heic.ts";
+import { heicToJpeg } from "../src/server/infra/heic.ts";
 
 // A 1×1 PNG, and a 2×2 blue one.
 const PNG = Buffer.from(

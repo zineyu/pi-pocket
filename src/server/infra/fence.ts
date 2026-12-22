@@ -3,7 +3,13 @@
  * inside may end the fence early: every `<` with a `/` soon after it loses its `<` (whatever lies between: spaces,
  * invisible characters, JSON's `\n`), and attribute values lose what would end them.
  */
-import { snippet } from "./projection.ts";
+
+/** A short single-line snippet of a message. */
+export function snippet(text: string, max = 280): string {
+    const flat = text.replace(/\s+/g, " ").trim();
+
+    return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
 
 /**
  * Characters that show as nothing (controls, format characters, lone surrogates, private and unassigned ones, variation

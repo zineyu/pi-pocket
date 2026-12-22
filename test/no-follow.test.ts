@@ -3,7 +3,7 @@ import { closeSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { openNoFollow, openNoFollowSync } from "../src/server/no-follow.ts";
+import { openNoFollow, openNoFollowSync } from "../src/server/infra/no-follow.ts";
 
 test("a file opens, and a link to one is refused", async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "pocket-no-follow-"));

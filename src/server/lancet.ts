@@ -19,7 +19,7 @@ import {
     installStagedNpmPackages,
     loadSharedOnnxRuntime,
     onnxPlatformUnsupportedReason,
-} from "./onnx-runtime.ts";
+} from "./infra/onnx-runtime.ts";
 
 /** Pinned `specpi-lancet-guard` npm version installed on demand by Menu → Extensions → LANCET Guard. */
 export const LANCET_GUARD_VERSION = "0.7.0";

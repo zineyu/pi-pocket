@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { parse as parseCookieHeader, serialize as serializeCookie } from "hono/utils/cookie";
 import type { ConfigStore, User } from "./config.ts";
 import { AppError } from "./errors.ts";
-import type { PushStore } from "./push.ts";
+import type { PushStore } from "./infra/push.ts";
 
 export const PUSH_COOKIE = "pocket_push";
 export const COOKIE = "pocket_auth";

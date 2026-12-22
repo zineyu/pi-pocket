@@ -47,4 +47,20 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/infra/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: ["../*"],
+                            message: "src/server/infra/ must not import from outside infra/.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

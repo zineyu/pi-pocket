@@ -44,7 +44,7 @@ import {
     loadSharedOnnxRuntime,
     ONNX_RUNTIME_NODE_VERSION,
     onnxPlatformUnsupportedReason,
-} from "./onnx-runtime.ts";
+} from "./infra/onnx-runtime.ts";
 import { compareReleases } from "./versions.ts";
 
 export { LOCAL_CLASSIFIER_SPEC };

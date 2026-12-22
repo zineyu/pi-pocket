@@ -29,7 +29,7 @@ import type { User } from "../src/server/config.ts";
 import { AuthorsDoc, type PrWatch, ScheduleDoc, SessionsDoc } from "../src/server/docs.ts";
 import { prWatchLine, repoWatchLine } from "../src/server/extensions/pip.ts";
 import { CONTEXT_BLOCK } from "../src/server/entry-format.ts";
-import { quoted } from "../src/server/fence.ts";
+import { quoted } from "../src/server/infra/fence.ts";
 import { summarySource } from "../src/server/pip-compact.ts";
 import { userContent } from "../src/server/resend.ts";
 import { PIP_EXTENSION, PIP_EXTENSIONS, SESSION_CLOSE, SESSION_OPEN } from "../src/server/pip.ts";

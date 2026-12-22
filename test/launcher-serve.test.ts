@@ -600,12 +600,17 @@ async function launchLocal(
         mkdirSync(join(root, "src", "launcher"), { recursive: true });
         mkdirSync(join(root, "src", "server"));
 
+        mkdirSync(join(root, "src", "server", "infra"), { recursive: true });
+
         for (const file of readdirSync(join(repo, "src", "launcher"))) {
             copyFileSync(join(repo, "src", "launcher", file), join(root, "src", "launcher", file));
         }
 
         for (const file of ["lock.ts", "socket-path.ts"]) {
-            copyFileSync(join(repo, "src", "server", file), join(root, "src", "server", file));
+            copyFileSync(
+                join(repo, "src", "server", "infra", file),
+                join(root, "src", "server", "infra", file),
+            );
         }
 
         symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));

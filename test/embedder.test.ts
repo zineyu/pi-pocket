@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { createHandler } from "../src/server/http.ts";
 import type { Client } from "../src/server/room.ts";
-import type { EmbedderMessage } from "../src/server/push.ts";
+import type { EmbedderMessage } from "../src/server/infra/push.ts";
 import {
     type App,
     cleanUp,

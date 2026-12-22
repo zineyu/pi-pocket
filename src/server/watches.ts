@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { User } from "./config.ts";
 import { type PrWatch, type SessionMeta, type WatchStatus, WatchDoc } from "./docs.ts";
-import type { PushMessage, PushPrefs } from "./push.ts";
+import type { PushMessage, PushPrefs } from "./infra/push.ts";
 import type { SubmitRequest } from "./commands/message-prep.ts";
 
 export interface WatchesDeps {
@@ -61,7 +61,7 @@ export interface WatchesDeps {
     workspaceScheme(cwd: string): string | undefined;
 }
 import { AppError, describe } from "./errors.ts";
-import { attribute, clip, defang, quoted } from "./fence.ts";
+import { attribute, clip, defang, quoted } from "./infra/fence.ts";
 import {
     fromWriter,
     type Gh,

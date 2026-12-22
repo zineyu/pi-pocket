@@ -53,7 +53,7 @@ import {
     SubagentsDoc,
 } from "../docs.ts";
 import { describe } from "../errors.ts";
-import { defang } from "../fence.ts";
+import { defang } from "../infra/fence.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { levelFor, sameModel } from "../models.ts";
 import { modelLine } from "../model-facts.ts";

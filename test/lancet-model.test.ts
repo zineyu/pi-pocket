@@ -124,7 +124,7 @@ export async function installModel({ onProgress }) {
 
 test("loadSharedOnnxRuntime caches the first loaded module across paths and resets after load failure", async () => {
     const { loadSharedOnnxRuntime, resetSharedOnnxRuntimeForTest, sharedOnnxRuntimePath } =
-        await import("../src/server/onnx-runtime.ts");
+        await import("../src/server/infra/onnx-runtime.ts");
 
     resetSharedOnnxRuntimeForTest();
 

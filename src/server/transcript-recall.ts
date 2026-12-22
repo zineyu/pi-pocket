@@ -50,7 +50,7 @@ import {
     SessionsDoc,
 } from "./docs.ts";
 import { FROM_PREFIX } from "./entry-format.ts";
-import { defang } from "./fence.ts";
+import { defang } from "./infra/fence.ts";
 
 export const TRANSCRIPT_RECALL_FILE = "transcript-recall.ts";
 export const TRANSCRIPT_RECALL_MODULE = "transcript-recall";

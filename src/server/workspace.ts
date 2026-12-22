@@ -9,7 +9,7 @@ import { isAbsolute, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { Conversation, ConversationId } from "@earendil-works/pi-durable";
 import type { SessionMeta } from "./docs.ts";
-import type { ManagedStorage } from "./managed-storage.ts";
+import type { ManagedStorage } from "./infra/managed-storage.ts";
 import type { Transcripts } from "./transcripts.ts";
 
 export interface WorkspaceDeps {

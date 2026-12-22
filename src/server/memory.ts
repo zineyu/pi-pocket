@@ -29,7 +29,7 @@ export interface MemoryDeps {
     now(): number;
 }
 import { AppError } from "./errors.ts";
-import { INVISIBLE_CLASS } from "./fence.ts";
+import { INVISIBLE_CLASS } from "./infra/fence.ts";
 import { git } from "./git.ts";
 import { workspaceScheme } from "./paths.ts";
 

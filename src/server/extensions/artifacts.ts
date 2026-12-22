@@ -25,7 +25,7 @@ import {
 } from "../docs.ts";
 import { keepAssets, nextVersion } from "../artifacts.ts";
 import { APP_ROOT } from "../config.ts";
-import { openNoFollow } from "../no-follow.ts";
+import { openNoFollow } from "../infra/no-follow.ts";
 import type { PocketHost } from "../host.ts";
 import { assetName, assetType } from "../http/artifact-assets.ts";
 import { expandHome, workspaceScheme } from "../paths.ts";

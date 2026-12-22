@@ -24,7 +24,7 @@ export interface InboxDeps {
     log(line: string): void;
 }
 import { AppError } from "./errors.ts";
-import { attribute, clip, defang } from "./fence.ts";
+import { attribute, clip, defang } from "./infra/fence.ts";
 import { requestFor } from "./requests.ts";
 
 /** What `host.inbox.deliver` delivers. */

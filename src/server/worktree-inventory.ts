@@ -8,8 +8,8 @@ import { liveBackgroundTaskState, type LiveBackgroundTaskStateDeps } from "./bac
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "./docs.ts";
 import { describe } from "./errors.ts";
 import { git } from "./git.ts";
-import type { ManagedStorage } from "./managed-storage.ts";
-import { openNoFollow } from "./no-follow.ts";
+import type { ManagedStorage } from "./infra/managed-storage.ts";
+import { openNoFollow } from "./infra/no-follow.ts";
 import { workspaceScheme } from "./paths.ts";
 import { isEnvFile } from "./secrets.ts";
 import { inWorktree, type Worktree } from "./worktrees.ts";

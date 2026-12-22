@@ -7,7 +7,7 @@ import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";
 import { accepted, compressed, compressible, MIN_COMPRESS_BYTES } from "./compress.ts";
 import { httpErrorOf } from "./errors.ts";
-import { opened } from "../no-follow.ts";
+import { opened } from "../infra/no-follow.ts";
 
 export { opened };
 

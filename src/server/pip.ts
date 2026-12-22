@@ -137,7 +137,7 @@ export interface PipDeps {
 import { presentationOptions, presentationPip } from "./entry-presentation.ts";
 import { NOTE_ENTRY } from "./entry-format.ts";
 import { AppError, describe } from "./errors.ts";
-import { clip, defang, quoted } from "./fence.ts";
+import { clip, defang, quoted } from "./infra/fence.ts";
 import { git } from "./git.ts";
 import { originRepo, parseRepo, requirePush, sameRepo } from "./github.ts";
 import { indexed, modelsNamed, personNamed, sharePhrase, words } from "./model-names.ts";

@@ -5,7 +5,7 @@ import { isIP, type AddressInfo } from "node:net";
 import type { networkInterfaces } from "node:os";
 import { afterAll, beforeAll, test } from "vitest";
 import { gzipSync } from "node:zlib";
-import { createPublicFetch, isPublicAddress } from "../src/server/public-fetch.ts";
+import { createPublicFetch, isPublicAddress } from "../src/server/infra/public-fetch.ts";
 
 test("public addresses are the public internet alone", () => {
     for (const address of ["8.8.8.8", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"]) {

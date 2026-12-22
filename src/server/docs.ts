@@ -13,7 +13,7 @@ import {
     type EntryId,
     type TaskId,
 } from "@earendil-works/pi-durable";
-import type { ManagedFolderProof } from "./managed-storage.ts";
+import type { ManagedFolderProof } from "./infra/managed-storage.ts";
 import type { SurfacesState } from "./surfaces/types.ts";
 import type { Repeat } from "./when.ts";
 import type { Worktree } from "./worktrees.ts";

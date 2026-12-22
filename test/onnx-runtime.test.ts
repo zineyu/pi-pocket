@@ -14,7 +14,10 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, test } from "vitest";
-import { installStagedNpmPackages, type StagedNpmInstall } from "../src/server/onnx-runtime.ts";
+import {
+    installStagedNpmPackages,
+    type StagedNpmInstall,
+} from "../src/server/infra/onnx-runtime.ts";
 
 const root = mkdtempSync(join(tmpdir(), "staged-npm-"));
 

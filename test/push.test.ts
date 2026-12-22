@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { Readable } from "node:stream";
 import { test } from "vitest";
-import { generateVapidKeys, PushStore, sendPush, type PushKeys } from "../src/server/push.ts";
+import { generateVapidKeys, PushStore, sendPush, type PushKeys } from "../src/server/infra/push.ts";
 import { pushRoutes } from "../src/server/http/push-routes.ts";
 
 const hmac = (key: Buffer, ...data: Buffer[]) => {

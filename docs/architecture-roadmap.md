@@ -26,8 +26,9 @@
 | **Phase 1F-2**  | 已完成 | 17 个中等耦合模块（8–12 属性）改为结构化 `Deps` 接口并脱离 `PocketApp`                                                                                                                                                                         | `pocketAppRefs`: `42` → `25`；`serverCycles`: `31` → `15`                                                              |
 | **Phase 1F-3a** | 已完成 | 8 个核心模块（13–15 属性：`providers`、`schedules`、`watches`、`commands/fork`、`commands/queue`、`commands/sessions`、`transcript-recall`、`workspace`）脱离 `PocketApp`，并在 `app.ts` 补齐显式字段类型标注避免 TS7022                       | `pocketAppRefs`: `25` → `17`；`serverCycles`: `15` → `7`                                                               |
 | **Phase 1F-3b** | 已完成 | 拆解最后 8 个非 HTTP 模块（`running`、`alerts`、`session-cleanup`、`app/owner-settings`、`room`、`commands`、`pip`、`app/host-factory`），清零全部服务端循环依赖并收口 Phase 1                                                                 | `pocketAppRefs`: `17` → `9`（仅剩 `main.ts` 与 8 个 `http/*`）；`serverCycles`: `7` → `0`；`serverSccCount`: `1` → `0` |
+| **Phase 2.1**   | 已完成 | 迁移 18 个基础设施模块与 `heic-convert.d.ts` 至 `src/server/infra/`（将纯函数 `snippet` 下沉至 `fence.ts` 并由 `projection.ts` 重导出以保证零环），新增 `eslint.config.js` `infra/` 边界规则                                                   | `serverRootFiles`: `126` → `108`；`serverCycles`: `0`；`serverSccCount`: `0`                                           |
 
-**下一接手点**：**Phase 1 已全部完成**。请从 `jj log` 最新提交继续执行 **Phase 2（服务端按限界上下文渐进迁移，建议从 `infra/` 起步）**（当前 `npm run check:arch` 棘轮基线：`126` 顶层 / **`0` cycles** / **`0` SCCs** / `4,467`L `app.ts` / **`9` `PocketApp` refs（仅 `main.ts` 与 `http/*`）** / **`0` `HttpError` refs**）。
+**下一接手点**：继续执行 **Phase 2.2（`workspace/` 迁移）**（当前 `npm run check:arch` 棘轮基线：`108` 顶层 / **`0` cycles** / **`0` SCCs** / `4,467`L `app.ts` / **`9` `PocketApp` refs（仅 `main.ts` 与 `http/*`）** / **`0` `HttpError` refs**）。
 
 **已知基线测试提示**：在当前环境全量并发 `npm test` 下存在 3 个单跑仍复现的既有失败（`test/watch-tree.test.ts:73`、`test/mobile-ui.test.ts:207`、`test/transcript-reading-ui.test.ts:175`）及 2 个高负载并发抖动（`test/limit-gate.test.ts`、`test/composer-ui.test.ts`，单跑通过）。验证变更时请对受影响测试做定向或单跑确认。
 

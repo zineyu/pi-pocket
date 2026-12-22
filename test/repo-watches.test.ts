@@ -24,7 +24,7 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { RepoWatchesDoc } from "../src/server/docs.ts";
-import { quoted } from "../src/server/fence.ts";
+import { quoted } from "../src/server/infra/fence.ts";
 import {
     BRANCH,
     login,

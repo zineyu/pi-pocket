@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
 import { compareVersions, syncAppVolume } from "../docker/sync-app.ts";
-import { npmInstallKind, npmWritable } from "../src/server/npm-install.ts";
+import { npmInstallKind, npmWritable } from "../src/server/infra/npm-install.ts";
 
 function writePackage(dir: string, version: string, marker: string, buildId?: string): void {
     mkdirSync(join(dir, "bin"), { recursive: true });

@@ -3,7 +3,7 @@
  * conversation), ending one, and what Pi reads when an action wakes it. They change the draft a commit gives them.
  */
 import type { JsonValue } from "@earendil-works/chord/json";
-import { attribute, defang, quoted } from "../fence.ts";
+import { attribute, defang, quoted } from "../infra/fence.ts";
 import { keepFallbacks } from "./components.ts";
 import { toText } from "./text.ts";
 import {

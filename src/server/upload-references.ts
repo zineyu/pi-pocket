@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { User } from "./config.ts";
-import type { ManagedStorage } from "./managed-storage.ts";
+import type { ManagedStorage } from "./infra/managed-storage.ts";
 
 export interface UploadReferencesDeps {
     readonly dataDir: string;
@@ -20,7 +20,7 @@ export interface UploadReferencesDeps {
 import { IssuedUploadsDoc } from "./docs.ts";
 import { UPLOAD_INPUT } from "./entry-format.ts";
 import { AppError } from "./errors.ts";
-import { openNoFollow } from "./no-follow.ts";
+import { openNoFollow } from "./infra/no-follow.ts";
 import type { BoundUpload } from "./upload-content.ts";
 
 export type Attachment = { path: string; name: string; mime: string; size: number };

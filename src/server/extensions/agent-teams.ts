@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/pi-durable";
 // At run time this module uses nothing of Pi Pocket's but the host and web, and pure helpers: model facts, stall facts,
 // defang, and the classifier helpers (`classify.ts`, `classifier-activity.ts`).
-import { defang } from "../fence.ts";
+import { defang } from "../infra/fence.ts";
 import type { ExtensionWeb, LinkedSession, PocketHost } from "../host.ts";
 import { modelLine } from "../model-facts.ts";
 import { requestFor } from "../requests.ts";

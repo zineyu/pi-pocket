@@ -15,7 +15,7 @@ import {
     duration,
     outcome,
 } from "../background.ts";
-import { quoted } from "../fence.ts";
+import { quoted } from "../infra/fence.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { literal } from "../tool-schema.ts";
 

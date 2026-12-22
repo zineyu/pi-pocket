@@ -21,7 +21,7 @@ import type { PrWatch, RepoEvent, Schedule } from "../docs.ts";
 import { classifierFor, type ClassifyRequest } from "../classify.ts";
 import { classifyFor } from "../classifier-activity.ts";
 import type { ClassifierScoreAnswer } from "@earendil-works/pi-ai";
-import { quoted } from "../fence.ts";
+import { quoted } from "../infra/fence.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { withoutInline } from "./artifacts.ts";
 import {

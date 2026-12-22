@@ -32,7 +32,7 @@ export interface HooksDeps {
     log(line: string): void;
 }
 import { AppError } from "./errors.ts";
-import { attribute } from "./fence.ts";
+import { attribute } from "./infra/fence.ts";
 import { BRANCH_EVENTS, canWrite, MAY_WRITE, parseRepo } from "./github.ts";
 import { clientKey } from "./requests.ts";
 import { TRIGGERS_EXTENSION } from "./watches.ts";

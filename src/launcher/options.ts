@@ -2,7 +2,7 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs as parseCliArgs } from "node:util";
-import { parseSocketPath, socketArgument } from "../server/socket-path.ts";
+import { parseSocketPath, socketArgument } from "../server/infra/socket-path.ts";
 import { ACCESS_MODES, type AccessMode, isAccessMode } from "./access.ts";
 import { restoreTerminal } from "./term.ts";
 

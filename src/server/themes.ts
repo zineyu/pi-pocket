@@ -25,7 +25,7 @@ import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { APP_ROOT } from "./config.ts";
 import { AppError, describe } from "./errors.ts";
-import { openNoFollowSync, opened } from "./no-follow.ts";
+import { openNoFollowSync, opened } from "./infra/no-follow.ts";
 import { watchTree } from "./reload.ts";
 import { cssReferences, themeFile, tokenize } from "./themes/css.ts";
 import { reservedThemeIds } from "./themes/reserved.ts";
