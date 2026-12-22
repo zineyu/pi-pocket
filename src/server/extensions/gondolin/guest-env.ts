@@ -785,11 +785,7 @@ export class GuestEnv implements ExecutionEnv {
             return err(new ExecutionError("aborted", "aborted"));
         }
 
-        let lease: GuestLease;
-
-        try {
-            lease = await this.#host.acquire("exec", signal);
-        } catch (error) {
+        const toExecError = (error: unknown): Result<ShellExecResult, ExecutionError> => {
             if (signal?.aborted) {
                 return err(new ExecutionError("aborted", "aborted"));
             }
@@ -801,6 +797,14 @@ export class GuestEnv implements ExecutionEnv {
                     error instanceof Error ? error : undefined,
                 ),
             );
+        };
+
+        let lease: GuestLease;
+
+        try {
+            lease = await this.#host.acquire("exec", signal);
+        } catch (error) {
+            return toExecError(error);
         }
 
         const { vm, stopSignal } = lease;
@@ -897,17 +901,7 @@ export class GuestEnv implements ExecutionEnv {
 
             return ok({ exitCode: result.value.exitCode });
         } catch (error) {
-            if (signal?.aborted) {
-                return err(new ExecutionError("aborted", "aborted"));
-            }
-
-            return err(
-                new ExecutionError(
-                    "spawn_error",
-                    error instanceof Error ? error.message : String(error),
-                    error instanceof Error ? error : undefined,
-                ),
-            );
+            return toExecError(error);
         } finally {
             if (timer !== undefined) {
                 clearTimeout(timer);

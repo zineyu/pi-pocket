@@ -208,6 +208,44 @@ function header(system: CompileInput, file: string, lines: string[]): string {
     ].join("\n");
 }
 
+function appendModeBlocks(
+    out: string[],
+    system: CompileInput,
+    parts: ReturnType<typeof blocks>,
+    modeComment: (mode: string) => string,
+    includeMediaComment: boolean,
+): void {
+    for (const { mode, lines } of parts.others) {
+        out.push(
+            "",
+            modeComment(mode),
+            `[data-theme="${mode}"] {`,
+            `    color-scheme: ${schemeOf(system, mode)};`,
+            "",
+            ...lines,
+            "}",
+        );
+    }
+
+    if (parts.media !== undefined) {
+        out.push(
+            "",
+            ...(includeMediaComment
+                ? [
+                      `/* Follow the operating system's ${parts.media.scheme} setting until a data-theme is set. */`,
+                  ]
+                : []),
+            `@media (prefers-color-scheme: ${parts.media.scheme}) {`,
+            "    :root:not([data-theme]) {",
+            `        color-scheme: ${parts.media.scheme};`,
+            "",
+            ...parts.media.lines.map((line) => (line === "" ? line : `    ${line}`)),
+            "    }",
+            "}",
+        );
+    }
+}
+
 function tokensCss(system: CompileInput): string {
     const base = system.modes[0]!;
     const modes = system.modes
@@ -230,31 +268,14 @@ function tokensCss(system: CompileInput): string {
         "}",
     ];
 
-    for (const { mode, lines } of parts.others) {
-        out.push(
-            "",
+    appendModeBlocks(
+        out,
+        system,
+        parts,
+        (mode) =>
             `/* Mode: ${comment(mode)}. Repeats each token that differs from ${comment(base)}. */`,
-            `[data-theme="${mode}"] {`,
-            `    color-scheme: ${schemeOf(system, mode)};`,
-            "",
-            ...lines,
-            "}",
-        );
-    }
-
-    if (parts.media !== undefined) {
-        out.push(
-            "",
-            `/* Follow the operating system's ${parts.media.scheme} setting until a data-theme is set. */`,
-            `@media (prefers-color-scheme: ${parts.media.scheme}) {`,
-            "    :root:not([data-theme]) {",
-            `        color-scheme: ${parts.media.scheme};`,
-            "",
-            ...parts.media.lines.map((line) => (line === "" ? line : `    ${line}`)),
-            "    }",
-            "}",
-        );
-    }
+        true,
+    );
 
     return `${out.join("\n")}\n`;
 }
@@ -355,30 +376,7 @@ function tailwindCss(system: CompileInput): string {
         "}",
     ];
 
-    for (const { mode, lines } of parts.others) {
-        out.push(
-            "",
-            `/* Mode: ${comment(mode)} */`,
-            `[data-theme="${mode}"] {`,
-            `    color-scheme: ${schemeOf(system, mode)};`,
-            "",
-            ...lines,
-            "}",
-        );
-    }
-
-    if (parts.media !== undefined) {
-        out.push(
-            "",
-            `@media (prefers-color-scheme: ${parts.media.scheme}) {`,
-            "    :root:not([data-theme]) {",
-            `        color-scheme: ${parts.media.scheme};`,
-            "",
-            ...parts.media.lines.map((line) => (line === "" ? line : `    ${line}`)),
-            "    }",
-            "}",
-        );
-    }
+    appendModeBlocks(out, system, parts, (mode) => `/* Mode: ${comment(mode)} */`, false);
 
     return `${out.join("\n")}\n`;
 }

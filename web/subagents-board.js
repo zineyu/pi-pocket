@@ -22,7 +22,7 @@ import {
     stateOf,
     unresolved,
 } from "./subagents.js";
-import { html, Icon, timeAgo } from "./ui.js";
+import { BOTTOM_SHEETS, html, Icon, timeAgo, useMatches } from "./ui.js";
 
 /** The states, most urgent first: the order of the bar, the legend, the squares, and the sessions' summaries. */
 const STATES = ["waiting", "failed", "working", "stopped", "done"];
@@ -46,9 +46,6 @@ const needsYou = (agent) => boardState(agent) === "waiting" || unresolved(agent)
 /** A subagent's state in words: "Failed · dismissed" for a failure someone dealt with. */
 const labelOf = (agent) =>
     `${LABELS[boardState(agent)]}${boardState(agent) === "failed" && agent.dealt ? " · dismissed" : ""}`;
-
-/** The board goes to one column below this width, as sheets come up from the bottom. */
-const PHONE = matchMedia("(max-width: 699px)");
 
 // While the board shows, this tab gets every subagent with each session list: the server is told which connection
 // wants them, again on each new one (a reconnect or a restart; a session switch keeps the connection), and when the
@@ -418,24 +415,9 @@ function Search({ query, setQuery }) {
     </label>`;
 }
 
-/** Re-render when a media query starts or stops matching. */
-function useMatches(query) {
-    const [matches, setMatches] = useState(query.matches);
-
-    useEffect(() => {
-        const change = () => setMatches(query.matches);
-
-        query.addEventListener("change", change);
-
-        return () => query.removeEventListener("change", change);
-    }, []);
-
-    return matches;
-}
-
 export function SubagentsBoard() {
     const { boardAgents, sessions } = store.state;
-    const phone = useMatches(PHONE);
+    const phone = useMatches(BOTTOM_SHEETS);
     const [filter, setFilter] = useState("all");
     const [query, setQuery] = useState("");
     const [selected, setSelected] = useState(null);

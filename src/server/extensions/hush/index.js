@@ -1,7 +1,7 @@
 // Hush's browser module: the mic's recognizer (`pocket.dictation`) once Hush is set up, and the owner's Hush sheet to
 // set it up. The recognizer records the microphone in this tab and streams it to the server's speech engine; the
 // words come back as results, as the browser's own speech recognition gives them. Nothing is stored in the browser.
-import { Confirm } from "/model-confirm.js";
+import { registerLocalModelExtension, setAudioSession } from "/local-model-setup.js";
 
 export const pocketApi = 2;
 
@@ -10,17 +10,6 @@ const SEND_SAMPLES = 16_000 / 4;
 const MAX_SAMPLES = 16_000 * 3;
 /** A microphone that sends no samples for this long has stopped (iOS ends it when the phone locks). */
 const SILENT_MIC_MS = 2500;
-
-/** Sets the iOS audio session type (Safari 16.4 and later); does nothing elsewhere. */
-function setAudioSession(type) {
-    try {
-        if (navigator.audioSession && navigator.audioSession.type !== type) {
-            navigator.audioSession.type = type;
-        }
-    } catch {
-        // Not supported here.
-    }
-}
 
 function base64(samples) {
     const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
@@ -347,162 +336,33 @@ const REMOVE_WORDS =
     "This deletes the Hush engine and all installed models (Lite and Accurate) from this server. No one can use Hush until you download a model again.";
 
 export default function setup(pocket) {
-    const { html, useEffect, useState } = pocket;
-    const owner = pocket.me() != null;
     /** The dictations listening now: a new version of the module stops them. */
     const active = new Set();
-    let status = null;
-    let added = null;
-    const listeners = new Set();
 
-    const apply = (next) => {
-        status = next;
-
-        // The mic uses Hush once it is set up: before, it stays the browser's own.
-        if (typeof pocket.dictation === "function") {
-            if (status?.state === "ready" && added === null) {
-                added = pocket.dictation({
-                    id: "hush",
-                    label: "Hush, on this server",
-                    recognition: () => new HushRecognition(pocket, active),
-                });
-            } else if (status?.state !== "ready" && added !== null) {
-                added.remove();
-                added = null;
-            }
-        }
-
-        for (const listener of listeners) {
-            listener(status);
-        }
-    };
-
-    pocket.on("status", apply);
-    pocket.api("status").then(apply, () => {});
     pocket.onDispose(() => {
         for (const recognition of active) {
             recognition.abort();
         }
     });
 
-    if (!owner) {
-        return;
-    }
-
-    function Setup() {
-        const [shown, setShown] = useState(status);
-        const [error, setError] = useState(null);
-        const [removing, setRemoving] = useState(null);
-
-        useEffect(() => {
-            listeners.add(setShown);
-
-            return () => listeners.delete(setShown);
-        }, []);
-
-        const act = (method) => {
-            setError(null);
-
-            return pocket
-                .api("setup", method === "POST" ? {} : undefined, { method })
-                .then(apply, (failure) => setError(failure.message));
-        };
-
-        if (shown === null) {
-            return html`<${pocket.Loader} label="Hush" />`;
-        }
-
-        const { state, detail, updateAvailable, latestVersion, updateError } = shown;
-        const asking = removing === shown;
-        const pending = removing === "pending";
-
-        return html`<div class="hush-setup">
-            <p>${SETUP_ABOUT}</p>
-            <div class="setting">
-                <div class="grow">
-                    <div class="small">Speech engine and model</div>
-                    <div class=${`small ${state === "failed" ? "warn" : "muted"}`}>${detail}</div>
-                </div>
-                ${
-                    state === "installing" || state === "missing" || state === "failed"
-                        ? html`<button
-                              class="button small primary"
-                              aria-disabled=${state === "installing"}
-                              onClick=${() => state !== "installing" && act("POST")}
-                          >
-                              ${
-                                  state === "installing"
-                                      ? "Setting up…"
-                                      : state === "failed"
-                                        ? "Try again"
-                                        : "Set up"
-                              }
-                          </button>`
-                        : state === "ready"
-                          ? html`<div class="hush-actions">
-                                ${
-                                    updateAvailable &&
-                                    html`<button
-                                        class="button small primary"
-                                        disabled=${asking || pending}
-                                        onClick=${() => act("POST")}
-                                    >
-                                        ${
-                                            latestVersion
-                                                ? `Update to v${latestVersion}`
-                                                : "Update model"
-                                        }
-                                    </button>`
-                                }
-                                <button
-                                    type="button"
-                                    class="button small"
-                                    disabled=${pending}
-                                    aria-expanded=${asking}
-                                    onClick=${() => setRemoving(asking ? null : shown)}
-                                >
-                                    Remove
-                                </button>
-                            </div>`
-                          : null
-                }
-            </div>
-            ${
-                asking &&
-                html`<${Confirm}
-                    title="Remove Hush's models?"
-                    text=${REMOVE_WORDS}
-                    yes="Remove"
-                    onNo=${() => setRemoving(null)}
-                    onYes=${() => {
-                        setRemoving("pending");
-                        act("DELETE").finally(() => setRemoving(null));
-                    }}
-                />`
-            }
-            ${
-                (error || updateError) &&
-                html`<div class="error-box small">${error || `Update failed: ${updateError}`}</div>`
-            }
-            ${
-                typeof pocket.dictation !== "function" &&
-                html`<div class="error-box small">
-                    This version of Pi Pocket cannot give the mic to Hush.
-                </div>`
-            }
-            <details class="models-credit">
-                <summary>Credits and licence</summary>
-                <p class="muted">${shown.tier === "accurate" ? ACCURATE_CREDITS : SETUP_CREDITS}</p>
-            </details>
-        </div>`;
-    }
-
-    pocket.style("style.css");
-    pocket.sheet({ id: "setup", title: "Hush", component: Setup, size: "form" });
-    pocket.menu({
-        id: "hush",
-        label: "Hush dictation",
-        hint: "Speech to text on this server",
-        sheet: "setup",
+    registerLocalModelExtension(pocket, {
+        capability: "dictation",
+        createCapability: () => ({
+            id: "hush",
+            label: "Hush, on this server",
+            recognition: () => new HushRecognition(pocket, active),
+        }),
+        title: "Hush",
+        setupClass: "hush-setup",
+        actionsClass: "hush-actions",
+        about: SETUP_ABOUT,
+        settingLabel: "Speech engine and model",
+        removeTitle: "Remove Hush's models?",
+        removeText: REMOVE_WORDS,
+        unsupportedCapability: "This version of Pi Pocket cannot give the mic to Hush.",
+        credits: (shown) => (shown.tier === "accurate" ? ACCURATE_CREDITS : SETUP_CREDITS),
+        menuId: "hush",
+        menuLabel: "Hush dictation",
+        menuHint: "Speech to text on this server",
     });
 }

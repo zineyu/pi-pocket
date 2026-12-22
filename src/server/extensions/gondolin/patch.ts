@@ -16,6 +16,7 @@ import { lstatSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { cleanGitEnv } from "./guest.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -453,22 +454,32 @@ export function inspectPatch(rawPatch: string): PatchInspection {
             continue;
         }
 
+        const checkBlockedMode = (mode: string | undefined): boolean => {
+            if (mode === "120000") {
+                blocked.push(
+                    `Symlink mode (120000)${current ? ` on "${current.path}"` : ""} is not allowed.`,
+                );
+
+                return true;
+            }
+
+            if (mode === "160000") {
+                blocked.push(
+                    `Submodule/gitlink mode (160000)${current ? ` on "${current.path}"` : ""} is not allowed.`,
+                );
+
+                return true;
+            }
+
+            return false;
+        };
+
         const modeMatch = /^(?:new file mode|deleted file mode|old mode|new mode) ([0-7]+)$/.exec(
             line,
         );
 
         if (modeMatch !== null) {
-            const mode = modeMatch[1]!;
-
-            if (mode === "120000") {
-                blocked.push(
-                    `Symlink mode (120000)${current ? ` on "${current.path}"` : ""} is not allowed.`,
-                );
-            } else if (mode === "160000") {
-                blocked.push(
-                    `Submodule/gitlink mode (160000)${current ? ` on "${current.path}"` : ""} is not allowed.`,
-                );
-            } else if (current !== undefined) {
+            if (!checkBlockedMode(modeMatch[1]) && current !== undefined) {
                 if (line.startsWith("new file mode")) {
                     current.status = "added";
                 } else if (line.startsWith("deleted file mode")) {
@@ -479,7 +490,9 @@ export function inspectPatch(rawPatch: string): PatchInspection {
             continue;
         }
 
-        if (line.startsWith("rename from ") || line.startsWith("copy from ")) {
+        const renameMatch = /^(?:rename|copy) (from|to) (.+)$/.exec(line);
+
+        if (renameMatch !== null) {
             if (current === undefined) {
                 blocked.push(
                     "Rename/copy header appeared without a preceding 'diff --git' header.",
@@ -487,56 +500,37 @@ export function inspectPatch(rawPatch: string): PatchInspection {
                 continue;
             }
 
-            const p = unquoteDiffPath(line.slice(line.indexOf("from ") + 5));
+            const p = unquoteDiffPath(renameMatch[2]!);
 
             checkPath(p);
 
             if (p !== undefined) {
-                current.oldPath = p;
+                if (renameMatch[1] === "from") {
+                    current.oldPath = p;
+                } else {
+                    current.path = p;
+                }
+
                 current.status = "renamed";
             }
 
             continue;
         }
 
-        if (line.startsWith("rename to ") || line.startsWith("copy to ")) {
-            if (current === undefined) {
+        if (line.startsWith("--- ") || line.startsWith("+++ ")) {
+            if (current === undefined || sawPathsForCurrent) {
                 blocked.push(
-                    "Rename/copy header appeared without a preceding 'diff --git' header.",
+                    `Unexpected '${line.slice(0, 3)}' header outside a 'diff --git' section.`,
                 );
                 continue;
             }
 
-            const p = unquoteDiffPath(line.slice(line.indexOf("to ") + 3));
-
-            checkPath(p);
-
-            if (p !== undefined) {
-                current.path = p;
-                current.status = "renamed";
-            }
-
-            continue;
-        }
-
-        if (line.startsWith("--- ")) {
-            if (current === undefined || sawPathsForCurrent) {
-                blocked.push("Unexpected '---' header outside a 'diff --git' section.");
-                continue;
-            }
-
             checkPath(unquoteDiffPath(line.slice(4)));
-            continue;
-        }
 
-        if (line.startsWith("+++ ")) {
-            if (current === undefined || sawPathsForCurrent) {
-                blocked.push("Unexpected '+++' header outside a 'diff --git' section.");
-                continue;
+            if (line.startsWith("+++ ")) {
+                sawPathsForCurrent = true;
             }
 
-            checkPath(unquoteDiffPath(line.slice(4)));
-            sawPathsForCurrent = true;
             continue;
         }
 
@@ -544,16 +538,7 @@ export function inspectPatch(rawPatch: string): PatchInspection {
 
         if (indexMatch !== null) {
             // An unchanged mode appears only on the index line: a changed symlink target or submodule commit has no mode header.
-            if (indexMatch[1] === "120000") {
-                blocked.push(
-                    `Symlink mode (120000)${current ? ` on "${current.path}"` : ""} is not allowed.`,
-                );
-            } else if (indexMatch[1] === "160000") {
-                blocked.push(
-                    `Submodule/gitlink mode (160000)${current ? ` on "${current.path}"` : ""} is not allowed.`,
-                );
-            }
-
+            checkBlockedMode(indexMatch[1]);
             continue;
         }
 
@@ -584,22 +569,6 @@ export function inspectPatch(rawPatch: string): PatchInspection {
         totalAdded,
         totalRemoved,
     };
-}
-
-/** Clean, hardened git environment: strips inherited `GIT_*` overrides and disables hooks/filters/fsmonitor. */
-function cleanGitEnv(): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = {};
-
-    for (const [key, value] of Object.entries(process.env)) {
-        if (!key.startsWith("GIT_") && value !== undefined) {
-            env[key] = value;
-        }
-    }
-
-    env.GIT_TERMINAL_PROMPT = "0";
-    env.GIT_ATTR_NOSYSTEM = "1";
-
-    return env;
 }
 
 const HARDENED_GIT_FLAGS = [

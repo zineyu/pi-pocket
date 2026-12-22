@@ -77,6 +77,11 @@ export function withQuietLimit(base: ExecutionEnv, quietMs: () => number): Execu
         }
     };
 
+    return wrapEnvExec(base, exec);
+}
+
+/** Return a proxy around `base` that overrides `exec` while binding all other methods to `base`. */
+export function wrapEnvExec(base: ExecutionEnv, exec: ExecutionEnv["exec"]): ExecutionEnv {
     return new Proxy(base, {
         get(target, property) {
             if (property === "exec") {

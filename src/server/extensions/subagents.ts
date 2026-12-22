@@ -57,7 +57,7 @@ import { defang } from "../fence.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { levelFor, sameModel } from "../models.ts";
 import { modelLine } from "../model-facts.ts";
-import { requestFor, requestPerson } from "../requests.ts";
+import { requestFor, requestPerson, waitOrWithdrawWhenIdle } from "../requests.ts";
 import {
     ACTIVE_LOOP_QUESTIONS,
     advanceLoopWatch,
@@ -412,46 +412,11 @@ function reporterFor(
                 }
 
                 const submission = await subagent.submit({ ...request, requestId }, context);
-                // Pi Durable leaves a failed run's inbox alone, so a queued follow-up waits for a boundary that never
-                // comes: once the subagent is idle with it still queued, withdraw it, which ends the wait below.
-                const watch = await runtime.watchDoc(LiveDoc, conversationId, context);
-                let withdrawn = false;
-                // The withdrawal under way, if any. It settles the wait below before it can say it withdrew.
-                let withdrawing: Promise<unknown> = Promise.resolve();
-                let settled: Awaited<ReturnType<typeof submission.wait>>;
-
-                try {
-                    if (watch !== undefined) {
-                        // Once withdrawn it stays so: a later call finds the submission settled, which changes nothing.
-                        const strand = async (live: NonNullable<typeof watch>["value"]) => {
-                            if (live !== null && live.run === undefined) {
-                                const abort = submission.abort(context);
-
-                                withdrawing = abort;
-
-                                if ((await abort) === "aborted") {
-                                    withdrawn = true;
-                                }
-                            }
-                        };
-
-                        // A listener is never called inline, so the value it started on is this one's to check.
-                        await strand(watch.value);
-                        watch.start(async (call) => {
-                            if (call.kind === "value") {
-                                await strand(call.value);
-                            }
-                        });
-                    }
-
-                    settled = await submission.wait(context);
-                } finally {
-                    // On every way out, so no watch outlives the phase.
-                    await watch?.stop();
-                    // Stopping leaves a call under way running. Its reaction to the withdrawal was added first, so it
-                    // sets `withdrawn` before this goes on. A failed withdrawal surfaces where it was made.
-                    await withdrawing.catch(() => {});
-                }
+                const { settled, withdrawn } = await waitOrWithdrawWhenIdle(
+                    await runtime.watchDoc(LiveDoc, conversationId, context),
+                    submission,
+                    context,
+                );
 
                 await conclude(reporter, runtime, context, settled, withdrawn, {
                     id: submission.id,

@@ -410,25 +410,32 @@ export async function changesIn(
     };
 }
 
-/**
- * The diff of one changed file of the repository `cwd` is in, against the last commit; a new file's whole content.
- * Only files that git lists as changed: the path cannot point anywhere else. With `onlyHere`, only files in `cwd`.
- */
-export async function diffOf(cwd: string, path: string, onlyHere = false): Promise<string> {
+async function findChangedFile(cwd: string, path: string, onlyHere: boolean) {
     const root = (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
     const change = parseStatus(
         await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]),
     ).find((each) => each.path === path);
 
-    // A file outside the folder is as unknown as one without changes.
     if (change === undefined || (onlyHere && !path.startsWith(await prefixOf(cwd)))) {
         throw new Error("That file has no uncommitted changes");
     }
 
-    const hasHead = await git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]).then(
+    return { root, change };
+}
+
+const repoHasHead = (root: string) =>
+    git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]).then(
         () => true,
         () => false,
     );
+
+/**
+ * The diff of one changed file of the repository `cwd` is in, against the last commit; a new file's whole content.
+ * Only files that git lists as changed: the path cannot point anywhere else. With `onlyHere`, only files in `cwd`.
+ */
+export async function diffOf(cwd: string, path: string, onlyHere = false): Promise<string> {
+    const { root, change } = await findChangedFile(cwd, path, onlyHere);
+    const hasHead = await repoHasHead(root);
     // `--no-index` exits with 1 when the files differ, which is the point. A renamed file is both its paths: given
     // both, git shows what changed in it, not a whole new file.
     const paths = change.from === undefined ? [path] : [change.from, path];
@@ -450,14 +457,7 @@ export async function diffOf(cwd: string, path: string, onlyHere = false): Promi
  * `cwd`. A renamed file is left alone, as undoing it changes two paths.
  */
 export async function revertFile(cwd: string, path: string, onlyHere = false): Promise<ChangeKind> {
-    const root = (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
-    const change = parseStatus(
-        await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]),
-    ).find((each) => each.path === path);
-
-    if (change === undefined || (onlyHere && !path.startsWith(await prefixOf(cwd)))) {
-        throw new Error("That file has no uncommitted changes");
-    }
+    const { root, change } = await findChangedFile(cwd, path, onlyHere);
 
     // Unmerged (a conflict): both sides matter, and git is the place to choose.
     if (change.code.includes("U") || change.code === "AA" || change.code === "DD") {
@@ -476,10 +476,7 @@ export async function revertFile(cwd: string, path: string, onlyHere = false): P
         return kind;
     }
 
-    const hasHead = await git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]).then(
-        () => true,
-        () => false,
-    );
+    const hasHead = await repoHasHead(root);
     const inHead =
         hasHead &&
         (await git(root, ["cat-file", "-e", `HEAD:${path}`]).then(

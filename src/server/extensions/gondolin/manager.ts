@@ -9,6 +9,7 @@ import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { DEFAULT_IMAGE } from "./driver.ts";
 import {
     type Backend,
+    execGuestCapture,
     type GuestVm,
     type NetworkMode,
     type SandboxDriver,
@@ -120,69 +121,20 @@ function writeJsonAtomic(file: string, value: unknown): void {
     renameSync(tmp, file);
 }
 
-async function execCapture(
+function execCapture(
     vm: GuestVm,
     argv: string[],
     cwd?: string,
     signal?: AbortSignal,
     maxBytes = DEFAULT_CAPTURE_MAX_BYTES,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-    const controller = new AbortController();
-    const onAbort = () => controller.abort();
-
-    if (signal?.aborted) {
-        controller.abort();
-    } else {
-        signal?.addEventListener("abort", onAbort, { once: true });
-    }
-
-    const proc = vm.exec(argv, {
-        ...(cwd === undefined ? {} : { cwd }),
-        signal: controller.signal,
+    return execGuestCapture(vm, argv, {
+        cwd,
+        signal,
+        maxBytes,
+        overflowMessage: (bytes) =>
+            `Sandbox command output exceeded the ${Math.max(1, Math.round(bytes / 1024 / 1024))} MiB limit.`,
     });
-    const outChunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    let totalBytes = 0;
-    let exceeded = false;
-    const pump = (async () => {
-        for await (const chunk of proc.output()) {
-            totalBytes += chunk.data.byteLength;
-
-            if (totalBytes > maxBytes) {
-                exceeded = true;
-                controller.abort();
-                break;
-            }
-
-            if (chunk.stream === "stderr") {
-                errChunks.push(Buffer.from(chunk.data));
-            } else {
-                outChunks.push(Buffer.from(chunk.data));
-            }
-        }
-    })();
-
-    try {
-        const [res] = await Promise.allSettled([proc.result, pump]);
-
-        if (exceeded) {
-            throw new Error(
-                `Sandbox command output exceeded the ${Math.max(1, Math.round(maxBytes / 1024 / 1024))} MiB limit.`,
-            );
-        }
-
-        if (res.status === "rejected") {
-            throw res.reason;
-        }
-
-        return {
-            exitCode: res.value.exitCode,
-            stdout: Buffer.concat(outChunks).toString("utf8"),
-            stderr: Buffer.concat(errChunks).toString("utf8"),
-        };
-    } finally {
-        signal?.removeEventListener("abort", onAbort);
-    }
 }
 
 export class SandboxManager {

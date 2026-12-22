@@ -353,8 +353,25 @@ export async function shareDraft(options: {
     };
 
     // The draft as the index will read it, with what only the author can fill in stood in for.
+    checkDraftEntry(parseEntry, entry, problems);
+
+    return {
+        name,
+        entry,
+        problems,
+        notes,
+        declaresKnown: loaded,
+        ...submitPages(repoUrl, name),
+    };
+}
+
+function checkDraftEntry(
+    parse: (raw: unknown) => unknown,
+    entry: { author: { name: string } },
+    problems: string[],
+): void {
     try {
-        parseEntry({
+        parse({
             ...entry,
             author: { name: entry.author.name || "someone" },
             source: { repo: "someone/something", commit: "0".repeat(40), path: "" },
@@ -366,15 +383,6 @@ export async function shareDraft(options: {
 
         problems.push(`The index would refuse it: ${error.message}.`);
     }
-
-    return {
-        name,
-        entry,
-        problems,
-        notes,
-        declaresKnown: loaded,
-        ...submitPages(repoUrl, name),
-    };
 }
 
 /**
@@ -468,19 +476,7 @@ export async function shareThemeDraft(options: {
     };
 
     if (theme !== undefined && description !== "") {
-        try {
-            parseThemeEntry({
-                ...entry,
-                author: { name: entry.author.name || "someone" },
-                source: { repo: "someone/something", commit: "0".repeat(40), path: "" },
-            });
-        } catch (error) {
-            if (!(error instanceof EntryError)) {
-                throw error;
-            }
-
-            problems.push(`The index would refuse it: ${error.message}.`);
-        }
+        checkDraftEntry(parseThemeEntry, entry, problems);
     }
 
     return {

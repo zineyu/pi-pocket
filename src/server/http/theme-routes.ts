@@ -9,7 +9,7 @@ import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";
 import { THEME_LIMITS } from "../themes/format.ts";
 import { sniffImage } from "./assets.ts";
-import { readChecked, send, SVG_CSP } from "./io.ts";
+import { readChecked, requireFileRead, send, SVG_CSP } from "./io.ts";
 
 export function themeFile(
     app: PocketApp,
@@ -18,15 +18,7 @@ export function themeFile(
     parts: string[],
     user: User | undefined,
 ): void {
-    if (user === undefined) {
-        throw new HttpError(401, "Sign in first");
-    }
-
-    if (request.method !== "GET" && request.method !== "HEAD") {
-        response.setHeader("allow", "GET, HEAD");
-
-        throw new HttpError(405, "Files are only read");
-    }
+    requireFileRead(request, response, user);
 
     const [id, rev, ...path] = parts;
     const served = id === undefined ? undefined : app.themes.file(id, rev, path);

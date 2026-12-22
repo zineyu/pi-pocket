@@ -217,3 +217,86 @@ export function parseAllowedHosts(raw: string | readonly string[] | undefined): 
 
     return [...out];
 }
+
+export async function execGuestCapture(
+    vm: GuestVm,
+    argv: string[],
+    options: {
+        cwd?: string;
+        signal?: AbortSignal;
+        maxBytes: number;
+        overflowMessage: (maxBytes: number) => string;
+    },
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+    const { cwd, signal, maxBytes, overflowMessage } = options;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+
+    if (signal?.aborted) {
+        controller.abort();
+    } else {
+        signal?.addEventListener("abort", onAbort, { once: true });
+    }
+
+    const proc = vm.exec(argv, {
+        ...(cwd === undefined ? {} : { cwd }),
+        signal: controller.signal,
+    });
+    const outChunks: Buffer[] = [];
+    const errChunks: Buffer[] = [];
+    let totalBytes = 0;
+    let exceeded = false;
+    const pump = (async () => {
+        for await (const chunk of proc.output()) {
+            totalBytes += chunk.data.byteLength;
+
+            if (totalBytes > maxBytes) {
+                exceeded = true;
+                controller.abort();
+                break;
+            }
+
+            if (chunk.stream === "stderr") {
+                errChunks.push(Buffer.from(chunk.data));
+            } else {
+                outChunks.push(Buffer.from(chunk.data));
+            }
+        }
+    })();
+
+    try {
+        const [res] = await Promise.allSettled([proc.result, pump]);
+
+        if (exceeded) {
+            throw new Error(overflowMessage(maxBytes));
+        }
+
+        if (res.status === "rejected") {
+            throw res.reason;
+        }
+
+        return {
+            exitCode: res.value.exitCode,
+            stdout: Buffer.concat(outChunks).toString("utf8"),
+            stderr: Buffer.concat(errChunks).toString("utf8"),
+        };
+    } finally {
+        signal?.removeEventListener("abort", onAbort);
+    }
+}
+
+/** Clean, hardened git environment: strips inherited `GIT_*` overrides and disables prompts/system attrs. */
+export function cleanGitEnv(): NodeJS.ProcessEnv {
+    const env: NodeJS.ProcessEnv = {};
+
+    for (const [key, value] of Object.entries(process.env)) {
+        if (!key.startsWith("GIT_") && value !== undefined) {
+            env[key] = value;
+        }
+    }
+
+    env.GIT_TERMINAL_PROMPT = "0";
+    env.GIT_ATTR_NOSYSTEM = "1";
+
+    return env;
+}

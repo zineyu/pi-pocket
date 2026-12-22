@@ -35,7 +35,7 @@ const currentOf = (list, id) => (list.some((section) => section.id === id) ? id 
 export function createSystemView(env, canvas, sections, widgets) {
     const { pocket, store, parts, systemData } = env;
     const { html, useEffect, useMemo, useRef, useState } = pocket;
-    const { Ico, Popover } = parts;
+    const { Ico, Popover, BarEndActions } = parts;
 
     function ModeSwitch({ s, modes, narrow }) {
         const [menu, setMenu] = useState(false);
@@ -502,29 +502,12 @@ export function createSystemView(env, canvas, sections, widgets) {
                             >${historyButtons(s, " (Ctrl+Z)", " (Ctrl+Shift+Z)")}</span
                         >`
                     }
-                    ${
-                        env.beside() &&
-                        html`<button
-                            type="button"
-                            class=${`icon-button ${s.focus ? "on" : ""}`}
-                            title=${s.focus ? "Show the conversation" : "Hide the conversation"}
-                            aria-label=${s.focus ? "Show the conversation" : "Hide the conversation"}
-                            aria-pressed=${s.focus}
-                            onClick=${env.toggleFocus}
-                        >
-                            <${Ico} name=${s.focus ? "unfocus" : "focus"} size=${17} />
-                        </button>`
-                    }
-                    <button
-                        type="button"
-                        class="icon-button"
-                        title="More"
-                        aria-label="More"
-                        aria-haspopup="dialog"
-                        onClick=${() => setOpen("more")}
-                    >
-                        <${Ico} name="more" size=${18} />
-                    </button>
+                    <${BarEndActions}
+                        beside=${env.beside()}
+                        focus=${s.focus}
+                        onFocus=${env.toggleFocus}
+                        onMore=${() => setOpen("more")}
+                    />
                 </span>
             </div>
             <${SectionTabs} s=${s} data=${data} split=${split} hasDesign=${design !== null} />

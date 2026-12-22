@@ -7,7 +7,7 @@
  * against a pinned manifest of SHA-256 sums. Audio and words stay in memory, and after setup it uses no network.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { ONNX_RUNTIME_NODE_VERSION, onnxPlatformUnsupportedReason } from "../onnx-runtime.ts";
@@ -16,11 +16,13 @@ import {
     createJsonLineEngine,
     DEFAULT_IDLE_MS,
     downloadModelBundle,
+    ensureSafeModelsDir,
     hasOnnxRuntime,
     INSTALL_TIMEOUT_MS,
     installOnnxRuntime,
     readInstalledVersion,
     readModelManifest,
+    registerLocalModelRoutes,
 } from "./local-models/local-model.ts";
 
 type TierId = "lite" | "accurate";
@@ -173,11 +175,7 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
             const { files, pin, url, setupMinutes } = TIERS[tier];
 
             failure = undefined;
-            mkdirSync(home, { recursive: true, mode: 0o700 });
-
-            if (lstatSync(home).isSymbolicLink()) {
-                throw new Error("the models folder is a symbolic link");
-            }
+            ensureSafeModelsDir(home);
 
             const signal = AbortSignal.any([
                 stop.signal,
@@ -449,29 +447,16 @@ export default function createHush(host: PocketHost, web?: ExtensionWeb) {
     // People who can type in a message box use the mic: the owner, and guests who can steer.
     web.client("hush");
 
-    web.route("GET", "status", () => status());
-
-    web.route("POST", "setup", () => {
-        if (status().state === "unavailable") {
-            throw web.error(400, status().detail);
-        }
-
-        void setup();
-
-        return status();
-    });
-
-    web.route("DELETE", "setup", () => {
-        if (installing !== undefined) {
-            throw web.error(409, "Setup is under way.");
-        }
-
-        engine.quit();
-        rmSync(home, { recursive: true, force: true });
-        failure = undefined;
-        changed();
-
-        return status();
+    registerLocalModelRoutes(web, {
+        status,
+        setup,
+        isInstalling: () => installing !== undefined,
+        onRemove: () => {
+            engine.quit();
+            rmSync(home, { recursive: true, force: true });
+            failure = undefined;
+            changed();
+        },
     });
 
     // A piece of a dictation: its audio since the last piece, and whether it ends. Answers what is heard so far.

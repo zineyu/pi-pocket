@@ -32,6 +32,23 @@ export interface ApiRequest {
     readonly user: User;
 }
 
+/** Assert that a signed-in user is requesting a read-only file (`GET` or `HEAD`). */
+export function requireFileRead(
+    request: IncomingMessage,
+    response: ServerResponse,
+    user: User | undefined,
+): void {
+    if (user === undefined) {
+        throw new HttpError(401, "Sign in first");
+    }
+
+    if (request.method !== "GET" && request.method !== "HEAD") {
+        response.setHeader("allow", "GET, HEAD");
+
+        throw new HttpError(405, "Files are only read");
+    }
+}
+
 /** An answer, compressed when it is text the browser takes compressed and large enough to gain from it. */
 export function send(
     response: ServerResponse,

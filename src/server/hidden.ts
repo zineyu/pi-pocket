@@ -20,6 +20,7 @@ import type {
     ShellExecOptions,
     ShellOutputInfo,
 } from "@earendil-works/pi-durable/env";
+import { wrapEnvExec } from "./deadline.ts";
 
 /** The shortest value core hides: shorter ones would turn up by chance in ordinary output. */
 export const MIN_HIDDEN = 4;
@@ -529,17 +530,5 @@ export function wrapEnv(
         }
     };
 
-    return new Proxy(base, {
-        get(target, property) {
-            if (property === "exec") {
-                return exec;
-            }
-
-            const value = Reflect.get(target, property, target) as unknown;
-
-            return typeof value === "function"
-                ? (value as (...args: unknown[]) => unknown).bind(target)
-                : value;
-        },
-    });
+    return wrapEnvExec(base, exec);
 }

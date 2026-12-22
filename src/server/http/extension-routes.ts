@@ -11,7 +11,15 @@ import { ExtensionRequest } from "../extension-request.ts";
 import { conversationUsage } from "../conversation-usage.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { ConversationWebRequest, WebSession } from "../host.ts";
-import { type ApiRequest, json, readChecked, readJson, send, SVG_CSP } from "./io.ts";
+import {
+    type ApiRequest,
+    json,
+    readChecked,
+    readJson,
+    requireFileRead,
+    send,
+    SVG_CSP,
+} from "./io.ts";
 
 /** A request to a module's route: `parts` is the path after `/api/x/`. */
 export async function extensionRoute(
@@ -349,15 +357,7 @@ export function extensionFile(
     parts: string[],
     user: User | undefined,
 ): void {
-    if (user === undefined) {
-        throw new HttpError(401, "Sign in first");
-    }
-
-    if (request.method !== "GET" && request.method !== "HEAD") {
-        response.setHeader("allow", "GET, HEAD");
-
-        throw new HttpError(405, "Files are only read");
-    }
+    requireFileRead(request, response, user);
 
     const [module, _rev, ...path] = parts;
     // Someone who may not load it learns nothing of it.

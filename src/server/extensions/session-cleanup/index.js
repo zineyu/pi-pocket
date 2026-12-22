@@ -942,6 +942,14 @@ export default function setup(pocket) {
 
         const busy = loadingPreview || saving;
         const last = status.lastOutcome;
+        const previewButton = html`<button
+            class="button"
+            data-action="preview-auto-cleanup"
+            disabled=${busy}
+            onClick=${() => loadPreview(selectedDays, false)}
+        >
+            ${loadingPreview ? "Checking…" : "Preview scope"}
+        </button>`;
 
         return html`<section class="cleanup-part cleanup-auto" data-section="auto-worktree-cleanup">
             <div class="cleanup-section-head">
@@ -990,14 +998,7 @@ export default function setup(pocket) {
                               ${`Automatic cleanup is on (idle ≥ ${configuredDays} days, up to ${status.maxRemovalsPerSweep} worktrees per run). Disable anytime below or by turning off Session cleanup in Extensions.`}
                           </p>
                           <div class="cleanup-buttons">
-                              <button
-                                  class="button"
-                                  data-action="preview-auto-cleanup"
-                                  disabled=${busy}
-                                  onClick=${() => loadPreview(selectedDays, false)}
-                              >
-                                  ${loadingPreview ? "Checking…" : "Preview scope"}
-                              </button>
+                              ${previewButton}
                               <button
                                   class="button"
                                   data-action="disable-auto-cleanup"
@@ -1045,14 +1046,7 @@ export default function setup(pocket) {
                             </div>
                         </div>`
                       : html`<div class="cleanup-buttons">
-                            <button
-                                class="button"
-                                data-action="preview-auto-cleanup"
-                                disabled=${busy}
-                                onClick=${() => loadPreview(selectedDays, false)}
-                            >
-                                ${loadingPreview ? "Checking…" : "Preview scope"}
-                            </button>
+                            ${previewButton}
                             <button
                                 class="button"
                                 data-action="start-enable-auto-cleanup"

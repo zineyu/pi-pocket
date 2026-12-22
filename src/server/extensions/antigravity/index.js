@@ -1606,56 +1606,52 @@ export default function setup(pocket) {
                 <details class="agy-advanced" open=${hasAdvanced || undefined}>
                     <summary>CLI & context options</summary>
                     <div class="agy-section">
-                        <div class="agy-field dialog-setting">
-                            <label for="agy-compact-input">Auto-compact threshold</label>
-                            <input
-                                id="agy-compact-input"
-                                aria-invalid=${invalid?.field === "compact" || undefined}
-                                aria-describedby=${invalid?.field === "compact" ? "agy-field-error" : undefined}
-                                type="text"
-                                autocomplete="off"
-                                disabled=${saving}
-                                placeholder="e.g. 250K or 40%"
-                                value=${autoCompact}
-                                onInput=${(event) => {
-                                    setAutoCompact(event.currentTarget.value);
+                        ${[
+                            {
+                                id: "agy-compact-input",
+                                field: "compact",
+                                label: "Auto-compact threshold",
+                                placeholder: "e.g. 250K or 40%",
+                                value: autoCompact,
+                                set: setAutoCompact,
+                                hint: "Use at least 100K tokens or 20–100%. Leave blank for the agy default.",
+                            },
+                            {
+                                id: "agy-binary-input",
+                                field: "binary",
+                                label: "Path to agy",
+                                placeholder: "Uses PATH",
+                                value: binary,
+                                set: setBinary,
+                                hint: "Use an absolute path or leave blank to use PATH.",
+                            },
+                        ].map(
+                            ({ id, field, label, placeholder, value, set, hint }) =>
+                                html`<div class="agy-field dialog-setting" key=${field}>
+                                    <label for=${id}>${label}</label>
+                                    <input
+                                        id=${id}
+                                        aria-invalid=${invalid?.field === field || undefined}
+                                        aria-describedby=${invalid?.field === field ? "agy-field-error" : undefined}
+                                        type="text"
+                                        autocomplete="off"
+                                        disabled=${saving}
+                                        placeholder=${placeholder}
+                                        value=${value}
+                                        onInput=${(event) => {
+                                            set(event.currentTarget.value);
 
-                                    if (invalid?.field === "compact") {
-                                        setInvalid(null);
-                                    }
+                                            if (invalid?.field === field) {
+                                                setInvalid(null);
+                                            }
 
-                                    setSaved(false);
-                                }}
-                            />
-                            ${fieldError("compact")}
-                            <p class="muted">
-                                ${"Use at least 100K tokens or 20–100%. Leave blank for the agy default."}
-                            </p>
-                        </div>
-                        <div class="agy-field dialog-setting">
-                            <label for="agy-binary-input">Path to agy</label>
-                            <input
-                                id="agy-binary-input"
-                                aria-invalid=${invalid?.field === "binary" || undefined}
-                                aria-describedby=${invalid?.field === "binary" ? "agy-field-error" : undefined}
-                                type="text"
-                                autocomplete="off"
-                                disabled=${saving}
-                                placeholder="Uses PATH"
-                                value=${binary}
-                                onInput=${(event) => {
-                                    setBinary(event.currentTarget.value);
-
-                                    if (invalid?.field === "binary") {
-                                        setInvalid(null);
-                                    }
-
-                                    setSaved(false);
-                                }}
-                            />
-                            ${fieldError("binary")}
-                            <p class="muted">Use an absolute path or leave blank to use PATH.</p>
-                        </div>
+                                            setSaved(false);
+                                        }}
+                                    />
+                                    ${fieldError(field)}
+                                    <p class="muted">${hint}</p>
+                                </div>`,
+                        )}
                     </div>
                 </details>
             </div>

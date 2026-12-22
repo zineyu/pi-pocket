@@ -1,7 +1,7 @@
 // Pippen voice's browser module: registers the local speech provider (`pocket.speech`) once set up, and provides the
 // owner's setup sheet. Audio streams as raw 24 kHz PCM16 mono chunks from `/api/x/pippen-voice/speak`, plays gaplessly
 // via Web Audio, reports live RMS levels (~30 Hz) to `onlevel`, and stops immediately on abort.
-import { Confirm } from "/model-confirm.js";
+import { registerLocalModelExtension, setAudioSession } from "/local-model-setup.js";
 
 export const pocketApi = 2;
 
@@ -25,17 +25,6 @@ const GESTURE_EVENTS = [
     "keydown",
     "click",
 ];
-
-/** Sets the iOS audio session type (Safari 16.4 and later); does nothing elsewhere. */
-function setAudioSession(type) {
-    try {
-        if (navigator.audioSession && navigator.audioSession.type !== type) {
-            navigator.audioSession.type = type;
-        }
-    } catch {
-        // Not supported here.
-    }
-}
 
 /** Fetch a PCM16LE speech stream from the server, buffering chunks until a playback consumer attaches. */
 function startSpeechFetch(text, { queue = false } = {}) {
@@ -521,18 +510,13 @@ const REMOVE_WORDS =
     "This deletes the Pippen voice engine and model from this server. No one can use Pippen voice until you download the model again.";
 
 export default function setup(pocket) {
-    const { html, useEffect, useState } = pocket;
-    const owner = pocket.me() != null;
     /** Active playback stop callbacks: a reload or disable stops them at once. */
     const active = new Set();
     /** Single shared AudioContext, unlocked inside user gestures and reused across replies. */
     let sharedCtx = null;
     /** Pre-fetched second part started while an acknowledgement is still playing. */
     let prefetched = null;
-    let status = null;
-    let added = null;
     let preparing = false;
-    const listeners = new Set();
 
     const cancelPrefetch = () => {
         if (prefetched !== null) {
@@ -603,7 +587,10 @@ export default function setup(pocket) {
     };
 
     const onUserGesture = () => {
-        if (status?.state === "ready" && (sharedCtx === null || sharedCtx.state !== "running")) {
+        if (
+            extension.getStatus()?.state === "ready" &&
+            (sharedCtx === null || sharedCtx.state !== "running")
+        ) {
             unlockAudio();
         }
     };
@@ -615,7 +602,7 @@ export default function setup(pocket) {
     const runtime = { active, ensureAudioContext, takePrefetch, cancelPrefetch };
 
     const prepare = (text, options) => {
-        if (status?.state !== "ready") {
+        if (extension.getStatus()?.state !== "ready") {
             return;
         }
 
@@ -644,31 +631,6 @@ export default function setup(pocket) {
             });
     };
 
-    const apply = (next) => {
-        status = next;
-
-        if (typeof pocket.speech === "function") {
-            if (status?.state === "ready" && added === null) {
-                added = pocket.speech({
-                    id: "pippen-voice",
-                    label: "Pippen",
-                    speak: (text, options) => playSpokenReply(text, options, runtime),
-                    prepare,
-                    unlock: unlockAudio,
-                });
-            } else if (status?.state !== "ready" && added !== null) {
-                added.remove();
-                added = null;
-            }
-        }
-
-        for (const listener of listeners) {
-            listener(status);
-        }
-    };
-
-    pocket.on("status", apply);
-    pocket.api("status").then(apply, () => {});
     pocket.onDispose(() => {
         for (const type of GESTURE_EVENTS) {
             window.removeEventListener(type, onUserGesture, { capture: true });
@@ -688,124 +650,27 @@ export default function setup(pocket) {
         }
     });
 
-    if (!owner) {
-        return;
-    }
-
-    function Setup() {
-        const [shown, setShown] = useState(status);
-        const [error, setError] = useState(null);
-        const [removing, setRemoving] = useState(null);
-
-        useEffect(() => {
-            listeners.add(setShown);
-
-            return () => listeners.delete(setShown);
-        }, []);
-
-        const act = (method) => {
-            setError(null);
-
-            return pocket
-                .api("setup", method === "POST" ? {} : undefined, { method })
-                .then(apply, (failure) => setError(failure.message));
-        };
-
-        if (shown === null) {
-            return html`<${pocket.Loader} label="Pippen voice" />`;
-        }
-
-        const { state, detail, updateAvailable, latestVersion, updateError } = shown;
-        const asking = removing === shown;
-        const pending = removing === "pending";
-
-        return html`<div class="pippen-voice-setup">
-            <p>${SETUP_ABOUT}</p>
-            <div class="setting">
-                <div class="grow">
-                    <div class="small">Voice engine and model</div>
-                    <div class=${`small ${state === "failed" ? "warn" : "muted"}`}>${detail}</div>
-                </div>
-                ${
-                    state === "installing" || state === "missing" || state === "failed"
-                        ? html`<button
-                              class="button small primary"
-                              aria-disabled=${state === "installing"}
-                              onClick=${() => state !== "installing" && act("POST")}
-                          >
-                              ${
-                                  state === "installing"
-                                      ? "Setting up…"
-                                      : state === "failed"
-                                        ? "Try again"
-                                        : "Set up"
-                              }
-                          </button>`
-                        : state === "ready"
-                          ? html`<div class="pippen-voice-actions">
-                                ${
-                                    updateAvailable &&
-                                    html`<button
-                                        class="button small primary"
-                                        disabled=${asking || pending}
-                                        onClick=${() => act("POST")}
-                                    >
-                                        ${
-                                            latestVersion
-                                                ? `Update to v${latestVersion}`
-                                                : "Update model"
-                                        }
-                                    </button>`
-                                }
-                                <button
-                                    type="button"
-                                    class="button small"
-                                    disabled=${pending}
-                                    aria-expanded=${asking}
-                                    onClick=${() => setRemoving(asking ? null : shown)}
-                                >
-                                    Remove
-                                </button>
-                            </div>`
-                          : null
-                }
-            </div>
-            ${
-                asking &&
-                html`<${Confirm}
-                    title="Remove Pippen voice's model?"
-                    text=${REMOVE_WORDS}
-                    yes="Remove"
-                    onNo=${() => setRemoving(null)}
-                    onYes=${() => {
-                        setRemoving("pending");
-                        act("DELETE").finally(() => setRemoving(null));
-                    }}
-                />`
-            }
-            ${
-                (error || updateError) &&
-                html`<div class="error-box small">${error || `Update failed: ${updateError}`}</div>`
-            }
-            ${
-                typeof pocket.speech !== "function" &&
-                html`<div class="error-box small">
-                    This version of Pi Pocket cannot register a speech provider for Pippen voice.
-                </div>`
-            }
-            <details class="models-credit">
-                <summary>Credits and licence</summary>
-                <p class="muted">${SETUP_CREDITS}</p>
-            </details>
-        </div>`;
-    }
-
-    pocket.style("style.css");
-    pocket.sheet({ id: "setup", title: "Pippen voice", component: Setup, size: "form" });
-    pocket.menu({
-        id: "pippen-voice",
-        label: "Pippen voice",
-        hint: "Spoken replies on this server",
-        sheet: "setup",
+    const extension = registerLocalModelExtension(pocket, {
+        capability: "speech",
+        createCapability: () => ({
+            id: "pippen-voice",
+            label: "Pippen",
+            speak: (text, options) => playSpokenReply(text, options, runtime),
+            prepare,
+            unlock: unlockAudio,
+        }),
+        title: "Pippen voice",
+        setupClass: "pippen-voice-setup",
+        actionsClass: "pippen-voice-actions",
+        about: SETUP_ABOUT,
+        settingLabel: "Voice engine and model",
+        removeTitle: "Remove Pippen voice's model?",
+        removeText: REMOVE_WORDS,
+        unsupportedCapability:
+            "This version of Pi Pocket cannot register a speech provider for Pippen voice.",
+        credits: SETUP_CREDITS,
+        menuId: "pippen-voice",
+        menuLabel: "Pippen voice",
+        menuHint: "Spoken replies on this server",
     });
 }

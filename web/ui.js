@@ -2069,6 +2069,21 @@ export function memo(component, ignored = []) {
     return Memo;
 }
 
+/** Re-render when a media query starts or stops matching. */
+export function useMatches(query) {
+    const [matches, setMatches] = useState(query.matches);
+
+    useEffect(() => {
+        const change = () => setMatches(query.matches);
+
+        query.addEventListener("change", change);
+
+        return () => query.removeEventListener("change", change);
+    }, [query]);
+
+    return matches;
+}
+
 /** Phones: sheets from the bottom edge, which drag back down to close, and menus that a swipe closes. */
 export const BOTTOM_SHEETS = matchMedia("(max-width: 699px)");
 

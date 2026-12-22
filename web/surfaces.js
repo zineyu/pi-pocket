@@ -920,23 +920,14 @@ function PickerView({ id, component, ctx }) {
             )}
         </div>`;
     } else {
-        const known = options.some((option) => option.value === current);
-
-        control = html`<select
-            class="surf-input"
-            aria-label=${label}
-            aria-busy=${busy ? "true" : undefined}
-            value=${known ? current : ""}
+        control = html`<${SelectInput}
+            options=${options}
+            value=${current}
+            label=${label}
+            busy=${busy}
             disabled=${disabled}
-            onChange=${(event) => ctx.setValue(path, event.currentTarget.value)}
-        >
-            ${!known && html`<option value="" disabled>Choose…</option>`}
-            ${options.map(
-                (option) => html`<option value=${option.value} key=${option.value}>
-                    ${option.label}
-                </option>`,
-            )}
-        </select>`;
+            onChange=${(next) => ctx.setValue(path, next)}
+        />`;
     }
 
     return html`<div class="surf-field">
@@ -944,6 +935,26 @@ function PickerView({ id, component, ctx }) {
         ${control}
         <${Why} why=${why} />
     </div>`;
+}
+
+function SelectInput({ options, value, label, busy, disabled, onChange }) {
+    const known = options.some((option) => option.value === value);
+
+    return html`<select
+        class="surf-input"
+        aria-label=${label}
+        aria-busy=${busy ? "true" : undefined}
+        value=${known ? value : ""}
+        disabled=${disabled}
+        onChange=${(event) => onChange(event.currentTarget.value)}
+    >
+        ${!known && html`<option value="" disabled>Choose…</option>`}
+        ${options.map(
+            (option) => html`<option value=${option.value} key=${option.value}>
+                ${option.label}
+            </option>`,
+        )}
+    </select>`;
 }
 
 function TableView({ id, component, ctx }) {
@@ -961,23 +972,13 @@ function TableView({ id, component, ctx }) {
             const off = !state.enabled;
 
             if (Array.isArray(column.options)) {
-                const options = optionsOf(column.options);
-                const known = options.some((option) => option.value === stored);
-
-                return html`<select
-                    class="surf-input"
-                    aria-label=${`${textOf(column.label)}, row ${index + 1}`}
-                    value=${known ? stored : ""}
+                return html`<${SelectInput}
+                    options=${optionsOf(column.options)}
+                    value=${stored}
+                    label=${`${textOf(column.label)}, row ${index + 1}`}
                     disabled=${off}
-                    onChange=${(event) => ctx.setValue(path, event.currentTarget.value)}
-                >
-                    ${!known && html`<option value="" disabled>Choose…</option>`}
-                    ${options.map(
-                        (option) => html`<option value=${option.value} key=${option.value}>
-                            ${option.label}
-                        </option>`,
-                    )}
-                </select>`;
+                    onChange=${(next) => ctx.setValue(path, next)}
+                />`;
             }
 
             return html`<${DraftText}

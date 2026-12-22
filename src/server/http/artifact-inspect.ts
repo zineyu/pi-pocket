@@ -13,6 +13,8 @@
  * sets the slide size, as it sits in a script tag inside a template string.
  */
 
+import { elementSelectorScript } from "../design/lint-page-values.ts";
+
 /** Deck slides are laid out at this size (16:9) and scaled to fit; `<meta name="pocket-slide-size" content="1280x720">` changes it. */
 export const DECK_SLIDE_SIZE = { width: 1920, height: 1080 };
 
@@ -69,77 +71,7 @@ export const ARTIFACT_INSPECT = String.raw`(send, standalone) => {
 
     // ---------------------------------------------------------------------------------------------------------------
     // What an element is, as data: a short unique selector, its look, and where it sits.
-
-    const unique = (selector) => {
-        try {
-            return doc.querySelectorAll(selector).length === 1;
-        } catch {
-            return false;
-        }
-    };
-
-    const idSelector = (el) => (el.id ? "#" + CSS.escape(el.id) : "");
-    const pidSelector = (value) => "[data-pid=" + JSON.stringify(value) + "]";
-
-    /** One step of a selector: the tag, up to two plain classes, and a place among its siblings when those do not tell it apart. */
-    const step = (el) => {
-        const classes = [...el.classList].filter((name) => name.length <= 30 && !/\d{3,}/.test(name)).slice(0, 2);
-        let selector = el.localName + classes.map((name) => "." + CSS.escape(name)).join("");
-        const parent = el.parentElement;
-
-        if (parent) {
-            const same = [...parent.children].filter((child) => child.matches(selector));
-
-            if (same.length > 1) {
-                const ofType = [...parent.children].filter((child) => child.localName === el.localName);
-
-                selector += ":nth-of-type(" + (ofType.indexOf(el) + 1) + ")";
-            }
-        }
-
-        return selector;
-    };
-
-    const selectorOf = (el) => {
-        if (el === doc.documentElement) {
-            return "html";
-        }
-
-        if (el === doc.body) {
-            return "body";
-        }
-
-        if (el.id && unique(idSelector(el))) {
-            return idSelector(el);
-        }
-
-        const pid = el.getAttribute("data-pid");
-
-        if (pid && unique(pidSelector(pid))) {
-            return pidSelector(pid);
-        }
-
-        const parts = [];
-
-        for (let node = el; isEl(node) && node !== doc.documentElement; node = node.parentElement) {
-            if (node !== el && node.id && unique(idSelector(node))) {
-                parts.unshift(idSelector(node));
-                break;
-            }
-
-            parts.unshift(step(node));
-
-            if (unique(parts.join(" > "))) {
-                break;
-            }
-        }
-
-        while (parts.join(" > ").length > 500 && parts.length > 1) {
-            parts.shift();
-        }
-
-        return parts.join(" > ");
-    };
+    ${elementSelectorScript("shift")}
 
     const records = new Map();
 

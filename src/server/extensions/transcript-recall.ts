@@ -109,34 +109,11 @@ export default function createTranscriptRecall(host: PocketHost, web?: Extension
         ),
         replay: "safe",
         execute: async (args, api, context) => {
-            const recall = recallFrom(host);
             const live = await api.snapshot(LiveDoc, api.conversationId, context);
-            const turnKey = String(live?.run?.taskId ?? api.taskId);
-            const result = await recall.search(
-                api.conversationId,
-                {
-                    query: args.query,
-                    ...(args.mode === undefined ? {} : { mode: args.mode }),
-                    ...(args.role === undefined ? {} : { role: args.role }),
-                    ...(args.beforeEntryId === undefined
-                        ? {}
-                        : { beforeEntryId: args.beforeEntryId }),
-                    ...(args.afterEntryId === undefined ? {} : { afterEntryId: args.afterEntryId }),
-                    ...(args.snapshotEntryId === undefined
-                        ? {}
-                        : { snapshotEntryId: args.snapshotEntryId }),
-                    ...(args.limit === undefined ? {} : { limit: args.limit }),
-                },
-                {
-                    turnKey,
-                    ...(context.abortSignal === undefined ? {} : { signal: context.abortSignal }),
-                },
-            );
 
-            return {
-                output: [{ type: "text" as const, text: result.text }],
-                details: result.details,
-            };
+            return runRecall(String(live?.run?.taskId ?? api.taskId), context.abortSignal, (r, o) =>
+                r.search(api.conversationId, args, o),
+            );
         },
     });
 
@@ -175,30 +152,32 @@ export default function createTranscriptRecall(host: PocketHost, web?: Extension
         ),
         replay: "safe",
         execute: async (args, api, context) => {
-            const recall = recallFrom(host);
             const live = await api.snapshot(LiveDoc, api.conversationId, context);
-            const turnKey = String(live?.run?.taskId ?? api.taskId);
-            const result = await recall.read(
-                api.conversationId,
-                {
-                    entryId: args.entryId,
-                    ...(args.before === undefined ? {} : { before: args.before }),
-                    ...(args.after === undefined ? {} : { after: args.after }),
-                    ...(args.offset === undefined ? {} : { offset: args.offset }),
-                    ...(args.maxChars === undefined ? {} : { maxChars: args.maxChars }),
-                },
-                {
-                    turnKey,
-                    ...(context.abortSignal === undefined ? {} : { signal: context.abortSignal }),
-                },
-            );
 
-            return {
-                output: [{ type: "text" as const, text: result.text }],
-                details: result.details,
-            };
+            return runRecall(String(live?.run?.taskId ?? api.taskId), context.abortSignal, (r, o) =>
+                r.read(api.conversationId, args, o),
+            );
         },
     });
+
+    async function runRecall<TDetails>(
+        turnKey: string,
+        signal: AbortSignal | undefined,
+        run: (
+            recall: NonNullable<PocketHost["transcriptRecall"]>,
+            options: { turnKey: string; signal?: AbortSignal },
+        ) => Promise<{ text: string; details: TDetails }>,
+    ) {
+        const result = await run(recallFrom(host), {
+            turnKey,
+            ...(signal === undefined ? {} : { signal }),
+        });
+
+        return {
+            output: [{ type: "text" as const, text: result.text }],
+            details: result.details,
+        };
+    }
 
     return defineExtension({
         name: TRANSCRIPT_RECALL_EXTENSION,

@@ -81,25 +81,29 @@ export class SeenLooks {
         }
     }
 
+    #pruneMine(userId: string, mine: Map<number, number>): void {
+        for (const [id, at] of mine) {
+            const conversation = id as unknown as ConversationId;
+            const ended = this.#app.endedAt(conversation);
+
+            if (
+                ended === undefined ||
+                at < ended ||
+                this.#app.sessionMeta(conversation) === undefined
+            ) {
+                mine.delete(id);
+            }
+        }
+
+        if (mine.size === 0) {
+            this.#looks.delete(userId);
+        }
+    }
+
     /** Drop looks for sessions that are gone or whose latest run ended after the look. */
     prune(): void {
         for (const [userId, mine] of this.#looks) {
-            for (const [id, at] of mine) {
-                const conversation = id as unknown as ConversationId;
-                const ended = this.#app.endedAt(conversation);
-
-                if (
-                    ended === undefined ||
-                    at < ended ||
-                    this.#app.sessionMeta(conversation) === undefined
-                ) {
-                    mine.delete(id);
-                }
-            }
-
-            if (mine.size === 0) {
-                this.#looks.delete(userId);
-            }
+            this.#pruneMine(userId, mine);
         }
     }
 
@@ -114,25 +118,14 @@ export class SeenLooks {
             return;
         }
 
+        this.#pruneMine(client.user.id, mine);
+
         const looks: Record<number, number> = {};
 
         for (const [id, at] of mine) {
-            const conversation = id as unknown as ConversationId;
-            const ended = this.#app.endedAt(conversation);
-
-            if (
-                ended === undefined ||
-                at < ended ||
-                this.#app.sessionMeta(conversation) === undefined
-            ) {
-                mine.delete(id);
-            } else if (this.#app.canSee(client.user, conversation)) {
+            if (this.#app.canSee(client.user, id as unknown as ConversationId)) {
                 looks[id] = at;
             }
-        }
-
-        if (mine.size === 0) {
-            this.#looks.delete(client.user.id);
         }
 
         if (Object.keys(looks).length > 0) {

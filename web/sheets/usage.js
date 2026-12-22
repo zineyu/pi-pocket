@@ -390,6 +390,14 @@ function Panel({ onClose }) {
               : "From last response · sends no requests.";
     const refreshTitle =
         cooldownLeft > 0 ? `Refresh usage (ready in ${inWords(cooldownLeft)})` : "Refresh usage";
+    const renderRow = (view) => html`<${Row}
+        key=${view.provider.id}
+        view=${view}
+        now=${now}
+        open=${expanded === view.provider.id}
+        onToggle=${() => toggle(view.provider.id)}
+        refreshing=${refreshing}
+    />`;
 
     return html`<header class="usage-head">
             <div class="grip" aria-hidden="true"></div>
@@ -444,16 +452,7 @@ function Panel({ onClose }) {
                         }
                     </div>
                     <div class="usage-rows">
-                        ${reporting.map(
-                            (view) => html`<${Row}
-                                key=${view.provider.id}
-                                view=${view}
-                                now=${now}
-                                open=${expanded === view.provider.id}
-                                onToggle=${() => toggle(view.provider.id)}
-                                refreshing=${refreshing}
-                            />`,
-                        )}
+                        ${reporting.map(renderRow)}
                         ${
                             none.length > 0 &&
                             html`<div class="usage-row usage-group-row" data-open=${groupOpen}>
@@ -476,16 +475,7 @@ function Panel({ onClose }) {
                                 ${
                                     groupOpen &&
                                     html`<div class="usage-fold-list" id="usage-fold-list">
-                                        ${none.map(
-                                            (view) => html`<${Row}
-                                                key=${view.provider.id}
-                                                view=${view}
-                                                now=${now}
-                                                open=${expanded === view.provider.id}
-                                                onToggle=${() => toggle(view.provider.id)}
-                                                refreshing=${refreshing}
-                                            />`,
-                                        )}
+                                        ${none.map(renderRow)}
                                     </div>`
                                 }
                             </div>`

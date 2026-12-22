@@ -12,6 +12,7 @@ import { api, attempt, canSteer, navigate, notify, openSheet, store } from "./st
 import { motionLevel } from "./theme.js";
 import { openApproval } from "./transcript-approvals.js";
 import {
+    BOTTOM_SHEETS,
     formatClock,
     formatWhen,
     html,
@@ -20,6 +21,7 @@ import {
     repeatText,
     Spinner,
     splitAttachments,
+    useMatches,
 } from "./ui.js";
 import { linkedAddress, takeOutcome } from "./agent-messages.js";
 
@@ -46,8 +48,6 @@ const REACH = 24;
 
 /** How much of the timeline is the past: where work started, and what just went out. */
 const PAST = 0.14;
-
-const PHONE = matchMedia("(max-width: 699px)");
 
 /** A schedule's id is unique only in its own session: the board, which lists every session's, names one by both. */
 const scheduleKey = (schedule) => `${schedule.session}:${schedule.id}`;
@@ -281,20 +281,6 @@ function heldWhy(schedule) {
     return held;
 }
 
-function useMatches(query) {
-    const [matches, setMatches] = useState(query.matches);
-
-    useEffect(() => {
-        const change = () => setMatches(query.matches);
-
-        query.addEventListener("change", change);
-
-        return () => query.removeEventListener("change", change);
-    }, []);
-
-    return matches;
-}
-
 const FENCE_TAGS = /<\/?(?:subagent-report|linked-session-message|background-output)>\n?/g;
 const VIA_HEAD = /^\[via ([^\]\n]{1,300})\] /;
 const REPORT_HEAD = /(?:^|\n\n)\[subagent (\S+) (answered|failed|stopped|stalled)[^\]\n]*\]\s?/g;
@@ -462,7 +448,7 @@ export function useBoardFocus(box) {
 
 export function RunningBoard() {
     const { board, at: boardAt, error, reload } = useBoard();
-    const phone = useMatches(PHONE);
+    const phone = useMatches(BOTTOM_SHEETS);
     const [filter, setFilter] = useState("all");
     const [query, setQuery] = useState("");
     const [range, setRange] = useState("day");

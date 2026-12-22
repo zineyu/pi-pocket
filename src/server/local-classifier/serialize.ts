@@ -189,7 +189,12 @@ export function serializeStallVerdict(state: Record<string, unknown>): string {
     return sections.join("\n");
 }
 
-export function serializeRelayInbound(state: Record<string, unknown>): string {
+function serializeRelay(
+    task: "relay_inbound" | "relay_outbound",
+    bodyTag: "message" | "reply",
+    state: Record<string, unknown>,
+    includeFrom: boolean,
+): string {
     const attachments = Array.isArray(state.attachments)
         ? state.attachments
               .map((item) => normalizeText(item))
@@ -200,44 +205,27 @@ export function serializeRelayInbound(state: Record<string, unknown>): string {
         fieldLine("connector", state.connector),
         fieldLine("kind", state.kind),
         fieldLine("channel", state.channel),
-        fieldLine("from", state.from),
+        ...(includeFrom ? [fieldLine("from", state.from)] : []),
         fieldLine("attachments", attachments),
     ].filter((line): line is string => line !== undefined);
 
-    const sections = ["<task=relay_inbound>"];
+    const sections = [`<task=${task}>`];
 
     if (meta.length > 0) {
         sections.push(`<meta>\n${meta.join("\n")}\n</meta>`);
     }
 
-    sections.push(`<message>\n${capText(state.message, MAX_RELAY_TEXT)}\n</message>`);
+    sections.push(`<${bodyTag}>\n${capText(state[bodyTag], MAX_RELAY_TEXT)}\n</${bodyTag}>`);
 
     return sections.join("\n");
 }
 
+export function serializeRelayInbound(state: Record<string, unknown>): string {
+    return serializeRelay("relay_inbound", "message", state, true);
+}
+
 export function serializeRelayOutbound(state: Record<string, unknown>): string {
-    const attachments = Array.isArray(state.attachments)
-        ? state.attachments
-              .map((item) => normalizeText(item))
-              .filter((item) => item !== "")
-              .join(", ")
-        : "";
-    const meta = [
-        fieldLine("connector", state.connector),
-        fieldLine("kind", state.kind),
-        fieldLine("channel", state.channel),
-        fieldLine("attachments", attachments),
-    ].filter((line): line is string => line !== undefined);
-
-    const sections = ["<task=relay_outbound>"];
-
-    if (meta.length > 0) {
-        sections.push(`<meta>\n${meta.join("\n")}\n</meta>`);
-    }
-
-    sections.push(`<reply>\n${capText(state.reply, MAX_RELAY_TEXT)}\n</reply>`);
-
-    return sections.join("\n");
+    return serializeRelay("relay_outbound", "reply", state, false);
 }
 
 export function serializeMemoryWorthy(state: Record<string, unknown>): string {

@@ -5,6 +5,8 @@
  * a message retried with the same one is not sent twice.
  */
 import { randomUUID } from "node:crypto";
+import type { Context } from "@earendil-works/chord/context";
+import type { DocumentWatch, LiveState } from "@earendil-works/pi-durable";
 
 /** The key a browser gave a request it may retry, made safe for an id; a new one when it gave none. */
 export const clientKey = (key: string) =>
@@ -23,4 +25,54 @@ export function requestPerson(
     const match = /^([up]):([^:]+):/.exec(requestId ?? "");
 
     return match === null ? undefined : { userId: match[2]!, wrote: match[1] === "u" };
+}
+
+/**
+ * Wait for a submitted message, withdrawing it if the target conversation becomes idle while it is
+ * still queued (e.g. after a failed run leaves its inbox untouched).
+ */
+export async function waitOrWithdrawWhenIdle<TSettled>(
+    watch: DocumentWatch<LiveState> | undefined,
+    submission: {
+        wait(context: Context): Promise<TSettled>;
+        abort(context: Context): Promise<string>;
+    },
+    context: Context,
+): Promise<{
+    settled: TSettled;
+    withdrawn: boolean;
+}> {
+    let withdrawn = false;
+    let withdrawing: Promise<unknown> = Promise.resolve();
+    let settled: TSettled;
+
+    try {
+        if (watch !== undefined) {
+            const strand = async (live: LiveState | null) => {
+                if (live !== null && live.run === undefined) {
+                    const abort = submission.abort(context);
+
+                    withdrawing = abort;
+
+                    if ((await abort) === "aborted") {
+                        withdrawn = true;
+                    }
+                }
+            };
+
+            await strand(watch.value);
+            watch.start(async (call) => {
+                if (call.kind === "value") {
+                    await strand(call.value);
+                }
+            });
+        }
+
+        settled = await submission.wait(context);
+    } finally {
+        await watch?.stop();
+        await withdrawing.catch(() => {});
+    }
+
+    return { settled, withdrawn };
 }

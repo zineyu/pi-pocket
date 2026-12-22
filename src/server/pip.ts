@@ -50,7 +50,7 @@ import { findModel } from "./models.ts";
 import { homePath } from "./paths.ts";
 import { type ClientEntry, projectEntry, snippet } from "./projection.ts";
 import type { RepoWatchRequest, RepoWatchView } from "./repo-watches.ts";
-import { clientKey, requestFor } from "./requests.ts";
+import { clientKey, requestFor, waitOrWithdrawWhenIdle } from "./requests.ts";
 import { afterStops } from "./resend.ts";
 import { describeMoment, describeRepeat } from "./when.ts";
 
@@ -1765,40 +1765,11 @@ export class Pip {
 
         // The submission PiP made: a request id already known finds it without sending anything.
         const submission = await session.submit({ type: "input", content: "", requestId }, context);
-        // Pi Durable leaves a failed run's queue alone, so a queued message waits for a boundary that never comes: once
-        // the session is idle with it still queued, withdraw it, which ends the wait below.
-        const watch = await runtime.watchDoc(LiveDoc, input.sessionId, context);
-        let withdrawn = false;
-        let withdrawing: Promise<unknown> = Promise.resolve();
-        let settled: Awaited<ReturnType<typeof submission.wait>>;
-
-        try {
-            if (watch !== undefined) {
-                const strand = async (live: NonNullable<typeof watch>["value"]) => {
-                    if (live !== null && live.run === undefined) {
-                        const abort = submission.abort(context);
-
-                        withdrawing = abort;
-
-                        if ((await abort) === "aborted") {
-                            withdrawn = true;
-                        }
-                    }
-                };
-
-                await strand(watch.value);
-                watch.start(async (call) => {
-                    if (call.kind === "value") {
-                        await strand(call.value);
-                    }
-                });
-            }
-
-            settled = await submission.wait(context);
-        } finally {
-            await watch?.stop();
-            await withdrawing.catch(() => {});
-        }
+        const { settled, withdrawn } = await waitOrWithdrawWhenIdle(
+            await runtime.watchDoc(LiveDoc, input.sessionId, context),
+            submission,
+            context,
+        );
 
         if (settled.status === "unanswered") {
             return withdrawn

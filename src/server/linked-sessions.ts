@@ -510,7 +510,6 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         const user = actor.current();
 
-
         if (plan.on) {
             throw new HttpError(409, "This session is in plan mode.");
         }
@@ -2007,7 +2006,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             throw new HttpError(409, "This start key belongs to another person.");
         }
 
-
         let approved: StartSettings | undefined;
 
         if (actor !== undefined) {
@@ -2079,7 +2077,6 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         // A blank field (an empty form input) is no folder, not the home folder.
         if (cwd === undefined || (typeof cwd === "string" && cwd.trim() === "")) {
-
             return inherited;
         }
 
@@ -2357,35 +2354,18 @@ export class LinkedSessions implements LinkedSessionsApi {
         request: { to: string; message: string; steer?: boolean; interrupt?: boolean },
         key: string,
     ): Promise<{ answers: boolean; busy: boolean; queued: number }> {
-        const app = this.#app;
-        const peers =
-            (await app.harness.snapshot(LinkedSessionPeersDoc, source, context))?.peers ?? {};
-        const target = Object.hasOwn(peers, request.to) ? peers[request.to] : undefined;
-
         if (!request.message.trim()) {
             throw new HttpError(400, "A message cannot be empty.");
         }
 
         tooLong(request.message);
 
-        if (target === undefined || target === Number(source)) {
-            throw new HttpError(404, "No linked session has that address here.");
-        }
-
-        const token = callKey(source, key);
-        const previous = (await app.harness.snapshot(LinkedSessionCallsDoc, source, context))
-            ?.items[token];
-        const user = this.#caller(source, previous);
-
-
-        if (!this.#inFamily(source, target, user)) {
-            throw new HttpError(
-                404,
-                "That session is not linked here, or not shared with the person Pi works for.",
-            );
-        }
-
-        const id = target as unknown as ConversationId;
+        const app = this.#app;
+        const { target, id, token, previous, user } = await this.#resolvePeer(
+            source,
+            request.to,
+            key,
+        );
 
         if (app.isIsolatedConversation(source) && !app.isIsolatedConversation(id)) {
             throw new HttpError(
@@ -2590,7 +2570,6 @@ export class LinkedSessions implements LinkedSessionsApi {
         const previous = (await app.harness.snapshot(LinkedSessionCallsDoc, source, context))
             ?.items[token];
         const user = this.#caller(source, previous);
-
 
         if (previous?.conversationId !== undefined && previous.conversationId !== Number(source)) {
             throw new HttpError(409, "This call already refers to another linked session.");
@@ -2804,11 +2783,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         app.spend.check(user, target);
     }
 
-    /**
-     * The linked session at address `to`, as `send` finds it: the person Pi works for, a session of this team, and
-     * whether this `key` already acted on it.
-     */
-    async #addressed(source: ConversationId, to: string, key: string) {
+    async #resolvePeer(source: ConversationId, to: string, key: string) {
         const app = this.#app;
         const peers =
             (await app.harness.snapshot(LinkedSessionPeersDoc, source, context))?.peers ?? {};
@@ -2823,7 +2798,6 @@ export class LinkedSessions implements LinkedSessionsApi {
             ?.items[token];
         const user = this.#caller(source, previous);
 
-
         if (!this.#inFamily(source, target, user)) {
             throw new HttpError(
                 404,
@@ -2831,13 +2805,23 @@ export class LinkedSessions implements LinkedSessionsApi {
             );
         }
 
+        return { target, id: target as unknown as ConversationId, token, previous, user };
+    }
+
+    /**
+     * The linked session at address `to`, as `send` finds it: the person Pi works for, a session of this team, and
+     * whether this `key` already acted on it.
+     */
+    async #addressed(source: ConversationId, to: string, key: string) {
+        const { target, id, token, previous, user } = await this.#resolvePeer(source, to, key);
+
         // A key that already acted on another session is refused before this one changes.
         if (previous?.conversationId !== undefined && previous.conversationId !== target) {
             throw new HttpError(409, "This call already refers to another linked session.");
         }
 
         return {
-            id: target as unknown as ConversationId,
+            id,
             user,
             token,
             repeat: previous?.conversationId === target ? previous.result : undefined,
@@ -3003,7 +2987,6 @@ export class LinkedSessions implements LinkedSessionsApi {
                           if (ended === undefined) {
                               await this.#requireAgentTurn(source, user, tx);
                           }
-
                       }
                     : undefined,
             );

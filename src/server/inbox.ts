@@ -5,7 +5,10 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { HttpError } from "./errors.ts";
 import { attribute, clip, defang } from "./fence.ts";
+import type { InboxDelivery } from "./host.ts";
 import { requestFor } from "./requests.ts";
+
+export type { InboxDelivery };
 
 const context = BACKGROUND_CONTEXT;
 
@@ -18,21 +21,6 @@ const TAG = /^[a-z][a-z0-9-]{0,39}$/;
 const MAX_ATTRIBUTES = 8;
 const MAX_PER_HOUR = 600;
 const HOUR = 3_600_000;
-
-/** What to deliver: see `InboxApi.deliver` in `host.ts`. */
-export interface InboxDelivery {
-    by: string;
-    via: string;
-    payload: string;
-    key: string;
-    instructions?: string;
-    tag?: string;
-    attributes?: Readonly<Record<string, string>>;
-    sender?: { name: string; id?: string; trusted?: boolean };
-    limit?: { bucket: string; perHour: number };
-    /** How the message lands: `steer` joins the run that is going, `followUp` waits for its end. */
-    mode?: "steer" | "followUp";
-}
 
 /** A label as one line without brackets: the message shows as `[via <label>]`. */
 const viaLabel = (text: string): string =>

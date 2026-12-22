@@ -523,6 +523,44 @@ export class Gallery {
         return found;
     }
 
+    #installedBase(
+        provenance: Provenance | ThemeProvenance,
+        listed: Entry | ThemeEntry | undefined,
+        read: Read | undefined,
+    ) {
+        const { entry } = provenance;
+        const revoked = read === undefined ? undefined : revokedIn(read, provenance);
+
+        return {
+            name: entry.name,
+            title: entry.title,
+            version: entry.version,
+            commit: entry.source.commit,
+            repo: entry.source.repo,
+            sourceUrl: sourcePage(entry),
+            index: provenance.index,
+            installedAt: provenance.installedAt,
+            update:
+                listed !== undefined &&
+                listed.source.commit !== entry.source.commit &&
+                revocation(listed, listed.source.commit) === undefined
+                    ? { version: listed.version, commit: listed.source.commit, pin: pinOf(listed) }
+                    : null,
+            revoked: revoked ?? null,
+            listed: listed !== undefined,
+            unlisted:
+                read === undefined
+                    ? "the index could not be read"
+                    : read.address !== provenance.index
+                      ? `it came from another index, ${provenance.index}`
+                      : listed !== undefined
+                        ? null
+                        : read.index.newer.has(entry.name)
+                          ? "its newer version needs a newer Pi Pocket"
+                          : "the index no longer lists it",
+        };
+    }
+
     /** How an installed extension stands against the index read now. */
     async #state(provenance: Provenance, read: Read | undefined): Promise<Installed> {
         const { entry } = provenance;
@@ -542,39 +580,10 @@ export class Gallery {
             }
         }
 
-        const next = listed?.source.commit;
-        const revoked = read === undefined ? undefined : revokedIn(read, provenance);
-        const unlisted =
-            read === undefined
-                ? "the index could not be read"
-                : read.address !== provenance.index
-                  ? `it came from another index, ${provenance.index}`
-                  : listed !== undefined
-                    ? null
-                    : read.index.newer.has(entry.name)
-                      ? "its newer version needs a newer Pi Pocket"
-                      : "the index no longer lists it";
-
         return {
-            name: entry.name,
+            ...this.#installedBase(provenance, listed, read),
             file: `${entry.name}.ts`,
-            title: entry.title,
-            version: entry.version,
-            commit: entry.source.commit,
-            repo: entry.source.repo,
-            sourceUrl: sourcePage(entry),
-            index: provenance.index,
-            installedAt: provenance.installedAt,
             enabled: this.#app.loader.enabled(`${entry.name}.ts`),
-            update:
-                listed !== undefined &&
-                next !== entry.source.commit &&
-                revocation(listed, listed.source.commit) === undefined
-                    ? { version: listed.version, commit: listed.source.commit, pin: pinOf(listed) }
-                    : null,
-            revoked: revoked ?? null,
-            listed: listed !== undefined,
-            unlisted,
             changed,
             declares: entry.declares,
         };
@@ -1398,36 +1407,10 @@ export class Gallery {
             read?.address === provenance.index
                 ? read.index.themes.find((each) => each.name === entry.name)
                 : undefined;
-        const revoked = read === undefined ? undefined : revokedIn(read, provenance);
 
         return {
             kind: "theme",
-            name: entry.name,
-            title: entry.title,
-            version: entry.version,
-            commit: entry.source.commit,
-            repo: entry.source.repo,
-            sourceUrl: sourcePage(entry),
-            index: provenance.index,
-            installedAt: provenance.installedAt,
-            update:
-                listed !== undefined &&
-                listed.source.commit !== entry.source.commit &&
-                revocation(listed, listed.source.commit) === undefined
-                    ? { version: listed.version, commit: listed.source.commit, pin: pinOf(listed) }
-                    : null,
-            revoked: revoked ?? null,
-            listed: listed !== undefined,
-            unlisted:
-                read === undefined
-                    ? "the index could not be read"
-                    : read.address !== provenance.index
-                      ? `it came from another index, ${provenance.index}`
-                      : listed !== undefined
-                        ? null
-                        : read.index.newer.has(entry.name)
-                          ? "its newer version needs a newer Pi Pocket"
-                          : "the index no longer lists it",
+            ...this.#installedBase(provenance, listed, read),
             changed: await changedThemeFiles(this.#themes(), entry),
             problem:
                 this.#app.themes.list().find((each) => each.id === entry.name)?.problem ?? null,

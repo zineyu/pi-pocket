@@ -11,14 +11,13 @@ import { resolveDevice, useStore } from "./state.js";
 import { unsavedOf } from "./unsaved.js";
 
 /** The sheet's own width classes: below 560 px it stacks; from 900 px the side panel sits beside the canvas. */
-const NARROW = 560;
 const SIDE = 900;
 const STACK = 560;
 
 export function createWorkspace(env) {
     const { pocket, store, data, parts, app } = env;
     const { html, useEffect, useMemo, useRef, useState } = pocket;
-    const { Ico, Popover, Segmented, useSize } = parts;
+    const { Ico, Popover, Segmented, BarEndActions, useSize } = parts;
     const canvas = createCanvas(env);
     const { Picker } = createPicker(env);
 
@@ -363,29 +362,12 @@ export function createWorkspace(env) {
                     options=${devices.map((device) => ({ ...device, label: device.title }))}
                     onChange=${env.setDevice}
                 />
-                ${
-                    env.beside() &&
-                    html`<button
-                        type="button"
-                        class=${`icon-button ${s.focus ? "on" : ""}`}
-                        title=${s.focus ? "Show the conversation" : "Hide the conversation"}
-                        aria-label=${s.focus ? "Show the conversation" : "Hide the conversation"}
-                        aria-pressed=${s.focus}
-                        onClick=${env.toggleFocus}
-                    >
-                        <${Ico} name=${s.focus ? "unfocus" : "focus"} size=${17} />
-                    </button>`
-                }
-                <button
-                    type="button"
-                    class="icon-button"
-                    title="More"
-                    aria-label="More"
-                    aria-haspopup="dialog"
-                    onClick=${() => setOpen("more")}
-                >
-                    <${Ico} name="more" size=${18} />
-                </button>
+                <${BarEndActions}
+                    beside=${env.beside()}
+                    focus=${s.focus}
+                    onFocus=${env.toggleFocus}
+                    onMore=${() => setOpen("more")}
+                />
             </div>
             ${device === "custom" && html`<${CustomSize} s=${s} />`}
             <div class="dsn-tabs" role="group" aria-label="Mode">

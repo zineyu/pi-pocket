@@ -169,5 +169,32 @@ export function createParts(pocket) {
         </div>`;
     }
 
-    return { Ico, useSize, Popover, Segmented, ago };
+    /** Focus-toggle and More menu buttons shared by the workspace and design-system toolbars. */
+    function BarEndActions({ beside, focus, onFocus, onMore }) {
+        return html`${
+                beside &&
+                html`<button
+                    type="button"
+                    class=${`icon-button ${focus ? "on" : ""}`}
+                    title=${focus ? "Show the conversation" : "Hide the conversation"}
+                    aria-label=${focus ? "Show the conversation" : "Hide the conversation"}
+                    aria-pressed=${focus}
+                    onClick=${onFocus}
+                >
+                    <${Ico} name=${focus ? "unfocus" : "focus"} size=${17} />
+                </button>`
+            }
+            <button
+                type="button"
+                class="icon-button"
+                title="More"
+                aria-label="More"
+                aria-haspopup="dialog"
+                onClick=${onMore}
+            >
+                <${Ico} name="more" size=${18} />
+            </button>`;
+    }
+
+    return { Ico, useSize, Popover, Segmented, BarEndActions, ago };
 }

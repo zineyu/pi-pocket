@@ -25,12 +25,14 @@ import {
     createJsonLineEngine,
     DEFAULT_IDLE_MS,
     downloadModelBundle,
+    ensureSafeModelsDir,
     hasOnnxRuntime,
     INSTALL_TIMEOUT_MS,
     installOnnxRuntime,
     type ModelManifest,
     readInstalledVersion,
     readModelManifest,
+    registerLocalModelRoutes,
 } from "./local-models/local-model.ts";
 
 export const DEFAULT_MODELS_URL =
@@ -739,11 +741,7 @@ export default function createPippenVoice(host: PocketHost, web?: ExtensionWeb) 
     function setup(): Promise<void> {
         installing ??= (async () => {
             failure = undefined;
-            mkdirSync(home, { recursive: true, mode: 0o700 });
-
-            if (lstatSync(home).isSymbolicLink()) {
-                throw new Error("the models folder is a symbolic link");
-            }
+            ensureSafeModelsDir(home);
 
             const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(INSTALL_TIMEOUT_MS)]);
 
@@ -963,29 +961,16 @@ export default function createPippenVoice(host: PocketHost, web?: ExtensionWeb) 
 
     web.client("pippen-voice");
 
-    web.route("GET", "status", () => status());
-
-    web.route("POST", "setup", () => {
-        if (status().state === "unavailable") {
-            throw web.error(400, status().detail);
-        }
-
-        void setup();
-
-        return status();
-    });
-
-    web.route("DELETE", "setup", () => {
-        if (installing !== undefined) {
-            throw web.error(409, "Setup is under way.");
-        }
-
-        engine.quit();
-        rmSync(home, { recursive: true, force: true });
-        failure = undefined;
-        changed();
-
-        return status();
+    registerLocalModelRoutes(web, {
+        status,
+        setup,
+        isInstalling: () => installing !== undefined,
+        onRemove: () => {
+            engine.quit();
+            rmSync(home, { recursive: true, force: true });
+            failure = undefined;
+            changed();
+        },
     });
 
     web.route("POST", "prepare", async () => {

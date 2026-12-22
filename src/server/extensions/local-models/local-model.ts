@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type { ExtensionWeb } from "../../host.ts";
 import { installStagedNpmPackages, ONNX_RUNTIME_NODE_VERSION } from "../../onnx-runtime.ts";
 
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -571,4 +572,46 @@ export function createJsonLineEngine<TReady>(
         send,
         quit,
     };
+}
+
+export function ensureSafeModelsDir(home: string): void {
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+
+    if (lstatSync(home).isSymbolicLink()) {
+        throw new Error("the models folder is a symbolic link");
+    }
+}
+
+export function registerLocalModelRoutes(
+    web: ExtensionWeb,
+    options: {
+        status: () => LocalModelStatus;
+        setup: () => Promise<void>;
+        isInstalling: () => boolean;
+        onRemove: () => void;
+    },
+): void {
+    web.route("GET", "status", () => options.status());
+
+    web.route("POST", "setup", () => {
+        const current = options.status();
+
+        if (current.state === "unavailable") {
+            throw web.error(400, current.detail);
+        }
+
+        void options.setup();
+
+        return options.status();
+    });
+
+    web.route("DELETE", "setup", () => {
+        if (options.isInstalling()) {
+            throw web.error(409, "Setup is under way.");
+        }
+
+        options.onRemove();
+
+        return options.status();
+    });
 }

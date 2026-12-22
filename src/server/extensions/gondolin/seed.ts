@@ -19,7 +19,7 @@ import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { GuestVm } from "./guest.ts";
+import { cleanGitEnv, execGuestCapture, type GuestVm } from "./guest.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -244,82 +244,19 @@ export function validateGitUrl(raw: string): string {
 
 const MAX_GUEST_CAPTURE_BYTES = 1 * 1024 * 1024;
 
-async function execInGuest(
+function execInGuest(
     vm: GuestVm,
     argv: string[],
     cwd?: string,
     signal?: AbortSignal,
     maxBytes = MAX_GUEST_CAPTURE_BYTES,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-    const controller = new AbortController();
-    const onAbort = () => controller.abort();
-
-    if (signal?.aborted) {
-        controller.abort();
-    } else {
-        signal?.addEventListener("abort", onAbort, { once: true });
-    }
-
-    const proc = vm.exec(argv, {
-        ...(cwd === undefined ? {} : { cwd }),
-        signal: controller.signal,
+    return execGuestCapture(vm, argv, {
+        cwd,
+        signal,
+        maxBytes,
+        overflowMessage: (bytes) => `Sandbox seed command output exceeded ${bytes} bytes.`,
     });
-    const outChunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    let totalBytes = 0;
-    let exceeded = false;
-    const pump = (async () => {
-        for await (const chunk of proc.output()) {
-            totalBytes += chunk.data.byteLength;
-
-            if (totalBytes > maxBytes) {
-                exceeded = true;
-                controller.abort();
-                break;
-            }
-
-            if (chunk.stream === "stderr") {
-                errChunks.push(Buffer.from(chunk.data));
-            } else {
-                outChunks.push(Buffer.from(chunk.data));
-            }
-        }
-    })();
-
-    try {
-        const [res] = await Promise.allSettled([proc.result, pump]);
-
-        if (exceeded) {
-            throw new Error(`Sandbox seed command output exceeded ${maxBytes} bytes.`);
-        }
-
-        if (res.status === "rejected") {
-            throw res.reason;
-        }
-
-        return {
-            exitCode: res.value.exitCode,
-            stdout: Buffer.concat(outChunks).toString("utf8"),
-            stderr: Buffer.concat(errChunks).toString("utf8"),
-        };
-    } finally {
-        signal?.removeEventListener("abort", onAbort);
-    }
-}
-
-function cleanGitEnv(): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = {};
-
-    for (const [key, value] of Object.entries(process.env)) {
-        if (!key.startsWith("GIT_") && value !== undefined) {
-            env[key] = value;
-        }
-    }
-
-    env.GIT_TERMINAL_PROMPT = "0";
-    env.GIT_ATTR_NOSYSTEM = "1";
-
-    return env;
 }
 
 async function configureGuestGit(vm: GuestVm, signal?: AbortSignal): Promise<void> {

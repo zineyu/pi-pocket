@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import htm from "htm";
 
 type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
@@ -26,11 +27,26 @@ const CONFIRM = `export const Confirm = ({ title, text, yes, onYes, onNo }) => (
         { type: "button", props: { class: "danger", onClick: onYes }, children: [yes] }],
 });`;
 
+const webDir = join(import.meta.dirname, "..", "web");
+
 registerHooks({
-    resolve: (specifier, context, next) =>
-        specifier === "/model-confirm.js"
-            ? { url: `data:text/javascript,${encodeURIComponent(CONFIRM)}`, shortCircuit: true }
-            : next(specifier, context),
+    resolve: (specifier, context, next) => {
+        if (specifier === "/model-confirm.js" || specifier === "./model-confirm.js") {
+            return {
+                url: `data:text/javascript,${encodeURIComponent(CONFIRM)}`,
+                shortCircuit: true,
+            };
+        }
+
+        if (specifier === "/local-model-setup.js") {
+            return {
+                url: pathToFileURL(join(webDir, "local-model-setup.js")).href,
+                shortCircuit: true,
+            };
+        }
+
+        return next(specifier, context);
+    },
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

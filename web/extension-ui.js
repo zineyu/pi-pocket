@@ -999,6 +999,26 @@ function pocketFor(record) {
             );
         }
 
+        const notifyKind = () => {
+            if (MARKDOWN_KINDS.has(kind)) {
+                markdownChanged();
+            }
+
+            if (kind === "surfaceComponent") {
+                surfaceComponentsChanged();
+            }
+
+            if (kind === "sessionChips") {
+                chipsRev++;
+            }
+
+            if (kind === "sessionSearch") {
+                wordsRev++;
+            }
+
+            redraw();
+        };
+
         if (live()) {
             const before = record.adds[kind].get(current.id);
 
@@ -1009,24 +1029,7 @@ function pocketFor(record) {
                 current = before;
             } else {
                 record.adds[kind].set(current.id, current);
-
-                if (MARKDOWN_KINDS.has(kind)) {
-                    markdownChanged();
-                }
-
-                if (kind === "surfaceComponent") {
-                    surfaceComponentsChanged();
-                }
-
-                if (kind === "sessionChips") {
-                    chipsRev++;
-                }
-
-                if (kind === "sessionSearch") {
-                    wordsRev++;
-                }
-
-                redraw();
+                notifyKind();
             }
         }
 
@@ -1052,48 +1055,14 @@ function pocketFor(record) {
                 check(kind, next, record.module);
                 current = next;
                 record.adds[kind].set(current.id, current);
-
-                if (MARKDOWN_KINDS.has(kind)) {
-                    markdownChanged();
-                }
-
-                if (kind === "surfaceComponent") {
-                    surfaceComponentsChanged();
-                }
-
-                if (kind === "sessionChips") {
-                    chipsRev++;
-                }
-
-                if (kind === "sessionSearch") {
-                    wordsRev++;
-                }
-
-                redraw();
+                notifyKind();
             },
             remove() {
                 tick(record);
 
                 if (live() && record.adds[kind].get(current.id) === current) {
                     record.adds[kind].delete(current.id);
-
-                    if (MARKDOWN_KINDS.has(kind)) {
-                        markdownChanged();
-                    }
-
-                    if (kind === "surfaceComponent") {
-                        surfaceComponentsChanged();
-                    }
-
-                    if (kind === "sessionChips") {
-                        chipsRev++;
-                    }
-
-                    if (kind === "sessionSearch") {
-                        wordsRev++;
-                    }
-
-                    redraw();
+                    notifyKind();
                 }
             },
         });

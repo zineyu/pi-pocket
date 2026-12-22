@@ -679,38 +679,11 @@ function formatCompactArgs(args: unknown, redactText: (s: string) => string): st
     return `${joined.slice(0, MAX_TOOL_CALL_CHARS - 1)}…`;
 }
 
-function extractTextAndImages(content: unknown): string {
-    if (typeof content === "string") {
+function extractContentBlocks(content: unknown, redactToolCall?: (s: string) => string): string {
+    if (redactToolCall === undefined && typeof content === "string") {
         return content;
     }
 
-    if (!Array.isArray(content)) {
-        return "";
-    }
-
-    const parts: string[] = [];
-    let imageIndex = 0;
-
-    for (const block of content as { type?: string; text?: unknown; mimeType?: unknown }[]) {
-        if (block.type === "text" && typeof block.text === "string") {
-            if (block.text !== "") {
-                parts.push(block.text);
-            }
-        } else if (block.type === "image") {
-            imageIndex++;
-            const mime =
-                typeof block.mimeType === "string" && block.mimeType.trim() !== ""
-                    ? block.mimeType.trim()
-                    : "unknown";
-
-            parts.push(`[image #${String(imageIndex)}: ${mime}]`);
-        }
-    }
-
-    return parts.join("\n");
-}
-
-function extractAssistantText(content: unknown, redactText: (s: string) => string): string {
     if (!Array.isArray(content)) {
         return "";
     }
@@ -725,7 +698,10 @@ function extractAssistantText(content: unknown, redactText: (s: string) => strin
         name?: unknown;
         arguments?: unknown;
     }[]) {
-        if (block.type === "thinking" || block.type === "redacted_thinking") {
+        if (
+            redactToolCall !== undefined &&
+            (block.type === "thinking" || block.type === "redacted_thinking")
+        ) {
             continue;
         }
 
@@ -741,18 +717,27 @@ function extractAssistantText(content: unknown, redactText: (s: string) => strin
                     : "unknown";
 
             parts.push(`[image #${String(imageIndex)}: ${mime}]`);
-        } else if (block.type === "toolCall" && typeof block.name === "string") {
-            if (RECALL_TOOL_NAMES.has(block.name)) {
-                continue;
-            }
-
+        } else if (
+            redactToolCall !== undefined &&
+            block.type === "toolCall" &&
+            typeof block.name === "string" &&
+            !RECALL_TOOL_NAMES.has(block.name)
+        ) {
             parts.push(
-                `[toolCall: ${redactText(block.name)}(${formatCompactArgs(block.arguments, redactText)})]`,
+                `[toolCall: ${redactToolCall(block.name)}(${formatCompactArgs(block.arguments, redactToolCall)})]`,
             );
         }
     }
 
     return parts.join("\n");
+}
+
+function extractTextAndImages(content: unknown): string {
+    return extractContentBlocks(content);
+}
+
+function extractAssistantText(content: unknown, redactText: (s: string) => string): string {
+    return extractContentBlocks(content, redactText);
 }
 
 /** `lowerPos` in `text.toLowerCase()` as a position in `text`: lowercasing can change the length (`İ`). */

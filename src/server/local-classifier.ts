@@ -219,9 +219,13 @@ export function buildTokenWindows(
         Math.min(total, Math.floor(bodyBudget * avgCharsPerToken * 0.92)),
     );
 
-    const fitForward = (start: number, index: number): { end: number; wrapped: string } => {
-        let span = Math.min(total - start, initialSpan);
-        let wrapped = formatWindowPiece(spec, cpSlice(spec.body, start, start + span), index);
+    const fitWindow = (
+        maxSpan: number,
+        sliceFor: (span: number) => string,
+        index: number,
+    ): { span: number; wrapped: string } => {
+        let span = Math.min(maxSpan, initialSpan);
+        let wrapped = formatWindowPiece(spec, sliceFor(span), index);
 
         for (let attempt = 0; attempt < 6; attempt += 1) {
             const tokens = tokenizer.encode(wrapped).ids.length;
@@ -233,37 +237,22 @@ export function buildTokenWindows(
             const ratio = Math.min(0.85, bodyBudget / Math.max(1, tokens - overhead));
 
             span = Math.max(16, Math.floor(span * ratio));
-            wrapped = formatWindowPiece(spec, cpSlice(spec.body, start, start + span), index);
+            wrapped = formatWindowPiece(spec, sliceFor(span), index);
         }
 
-        return { end: start + span, wrapped };
-    };
-
-    const fitTail = (index: number): string => {
-        let span = Math.min(total, initialSpan);
-        let wrapped = formatWindowPiece(spec, cpSlice(spec.body, total - span, total), index);
-
-        for (let attempt = 0; attempt < 6; attempt += 1) {
-            const tokens = tokenizer.encode(wrapped).ids.length;
-
-            if (tokens <= effectiveMax || span <= 16) {
-                break;
-            }
-
-            const ratio = Math.min(0.85, bodyBudget / Math.max(1, tokens - overhead));
-
-            span = Math.max(16, Math.floor(span * ratio));
-            wrapped = formatWindowPiece(spec, cpSlice(spec.body, total - span, total), index);
-        }
-
-        return wrapped;
+        return { span, wrapped };
     };
 
     const windows: string[] = [];
     let start = 0;
 
     while (start < total && windows.length < maxWindows * 2) {
-        const { end, wrapped } = fitForward(start, windows.length);
+        const { span, wrapped } = fitWindow(
+            total - start,
+            (s) => cpSlice(spec.body, start, start + s),
+            windows.length,
+        );
+        const end = start + span;
 
         windows.push(wrapped);
 
@@ -276,7 +265,11 @@ export function buildTokenWindows(
         start += stride;
     }
 
-    const tailWrapped = fitTail(windows.length);
+    const tailWrapped = fitWindow(
+        total,
+        (s) => cpSlice(spec.body, total - s, total),
+        windows.length,
+    ).wrapped;
 
     if (windows[windows.length - 1] !== tailWrapped) {
         windows.push(tailWrapped);
@@ -1290,11 +1283,16 @@ export class LocalClassifier {
                 return [item.text];
             };
 
-            if (matched.head === "memory_worthy") {
+            if (matched.head === "memory_worthy" || matched.head === "relay_outbound") {
+                const isOutbound = matched.head === "relay_outbound";
+                const maxWin = isOutbound ? RELAY_SERVE_MAX_WINDOWS : MEMORY_SERVE_MAX_WINDOWS;
+                const targetTokens = isOutbound ? RELAY_WINDOW_TARGET_TOKENS : undefined;
+                const targetChoice = isOutbound ? "secret" : "yes";
+
                 for (const item of matched.items) {
-                    const windows = resolveWindows(item, MEMORY_SERVE_MAX_WINDOWS, true);
+                    const windows = resolveWindows(item, maxWin, true, targetTokens);
                     let best: ClassifierAnswer | undefined;
-                    let bestYes = -1;
+                    let bestProb = -1;
 
                     for (const windowText of windows) {
                         if (signal?.aborted) {
@@ -1307,50 +1305,13 @@ export class LocalClassifier {
                             [windowText],
                             signal,
                         );
-                        const probYes =
-                            candidate!.type === "choice" ? (candidate!.probabilities.yes ?? 0) : 0;
-
-                        if (best === undefined || probYes > bestYes) {
-                            bestYes = probYes;
-                            best = candidate!;
-                        }
-                    }
-
-                    result[item.questionId] = best!;
-                }
-
-                return result;
-            }
-
-            if (matched.head === "relay_outbound") {
-                for (const item of matched.items) {
-                    const windows = resolveWindows(
-                        item,
-                        RELAY_SERVE_MAX_WINDOWS,
-                        true,
-                        RELAY_WINDOW_TARGET_TOKENS,
-                    );
-                    let best: ClassifierAnswer | undefined;
-                    let bestSecret = -1;
-
-                    for (const windowText of windows) {
-                        if (signal?.aborted) {
-                            throw new Error("Local classifier request aborted.");
-                        }
-
-                        const [candidate] = await this.#predictBatch(
-                            runtime,
-                            matched.head,
-                            [windowText],
-                            signal,
-                        );
-                        const probSecret =
+                        const prob =
                             candidate!.type === "choice"
-                                ? (candidate!.probabilities.secret ?? 0)
+                                ? (candidate!.probabilities[targetChoice] ?? 0)
                                 : 0;
 
-                        if (best === undefined || probSecret > bestSecret) {
-                            bestSecret = probSecret;
+                        if (best === undefined || prob > bestProb) {
+                            bestProb = prob;
                             best = candidate!;
                         }
                     }

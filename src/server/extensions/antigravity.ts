@@ -2542,6 +2542,32 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
                 );
             };
 
+            const requestApproval = async (
+                memoKey: string,
+                subject: string,
+                reason: string,
+                createdAt: number,
+            ): Promise<ApprovalAnswer> =>
+                (await api.memo<ApprovalAnswer>(memoKey, context)) ??
+                (await api.memo<ApprovalAnswer>(
+                    memoKey,
+                    await host.approvals.request(
+                        {
+                            id: `${api.taskId}:${api.callId}`,
+                            conversationId,
+                            taskId: api.taskId,
+                            callId: api.callId,
+                            tool: "antigravity",
+                            ownerOnly: true,
+                            subject,
+                            reason,
+                            createdAt,
+                        },
+                        context,
+                    ),
+                    context,
+                ));
+
             if (args.action === "list") {
                 const items = (await background.list(conversationId)).filter(ours);
 
@@ -2687,29 +2713,14 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
                         Date.now(),
                         context,
                     );
-                    const answer =
-                        (await api.memo<ApprovalAnswer>("antigravity.approval", context)) ??
-                        (await api.memo<ApprovalAnswer>(
-                            "antigravity.approval",
-                            await host.approvals.request(
-                                {
-                                    id: `${api.taskId}:${api.callId}`,
-                                    conversationId,
-                                    taskId: api.taskId,
-                                    callId: api.callId,
-                                    tool: "antigravity",
-                                    ownerOnly: true,
-                                    subject: `In ${folder}: ${host.text.quoted(task, 400)}`,
-                                    reason:
-                                        judged?.decision.action === "ask"
-                                            ? `Lancet Guard asks: ${judged.decision.reason}`
-                                            : `Antigravity acts on its own with the owner's sign-in (mode: ${mode})`,
-                                    createdAt,
-                                },
-                                context,
-                            ),
-                            context,
-                        ));
+                    const answer = await requestApproval(
+                        "antigravity.approval",
+                        `In ${folder}: ${host.text.quoted(task, 400)}`,
+                        judged?.decision.action === "ask"
+                            ? `Lancet Guard asks: ${judged.decision.reason}`
+                            : `Antigravity acts on its own with the owner's sign-in (mode: ${mode})`,
+                        createdAt,
+                    );
 
                     if (!answer.allow) {
                         return reply(`${answer.by} did not allow this Antigravity run.`);
@@ -2816,26 +2827,12 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
 
                 // The owner already allowed the run; only Lancet Guard asking brings a card back.
                 if (judged?.decision.action === "ask") {
-                    const answer =
-                        (await api.memo<ApprovalAnswer>("antigravity.steer.approval", context)) ??
-                        (await api.memo<ApprovalAnswer>(
-                            "antigravity.steer.approval",
-                            await host.approvals.request(
-                                {
-                                    id: `${api.taskId}:${api.callId}`,
-                                    conversationId,
-                                    taskId: api.taskId,
-                                    callId: api.callId,
-                                    tool: "antigravity",
-                                    ownerOnly: true,
-                                    subject: `To run ${item.id}: ${host.text.quoted(message, 400)}`,
-                                    reason: `Lancet Guard asks: ${judged.decision.reason}`,
-                                    createdAt: Date.now(),
-                                },
-                                context,
-                            ),
-                            context,
-                        ));
+                    const answer = await requestApproval(
+                        "antigravity.steer.approval",
+                        `To run ${item.id}: ${host.text.quoted(message, 400)}`,
+                        `Lancet Guard asks: ${judged.decision.reason}`,
+                        Date.now(),
+                    );
 
                     if (!answer.allow) {
                         return reply(`${answer.by} did not allow this steering message.`);

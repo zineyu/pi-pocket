@@ -1,5 +1,82 @@
 // Plain JavaScript in a string: one part of the page script of `lint-page.ts`. The parts form one function body, so they share its locals.
-export const PAGE_VALUES = String.raw`
+export function elementSelectorScript(trimMode: "slice" | "shift"): string {
+    const finish =
+        trimMode === "slice"
+            ? `return parts.join(" > ").slice(0, 500);`
+            : `while (parts.join(" > ").length > 500 && parts.length > 1) {
+            parts.shift();
+        }
+
+        return parts.join(" > ");`;
+
+    return String.raw`
+    const unique = (selector) => {
+        try {
+            return doc.querySelectorAll(selector).length === 1;
+        } catch {
+            return false;
+        }
+    };
+    const idSelector = (el) => (el.id ? "#" + CSS.escape(el.id) : "");
+    const pidSelector = (value) => "[data-pid=" + JSON.stringify(value) + "]";
+    const step = (el) => {
+        const classes = [...el.classList].filter((name) => name.length <= 30 && !/\d{3,}/.test(name)).slice(0, 2);
+        let selector = el.localName + classes.map((name) => "." + CSS.escape(name)).join("");
+        const parent = el.parentElement;
+
+        if (parent) {
+            const same = [...parent.children].filter((child) => child.matches(selector));
+
+            if (same.length > 1) {
+                const ofType = [...parent.children].filter((child) => child.localName === el.localName);
+
+                selector += ":nth-of-type(" + (ofType.indexOf(el) + 1) + ")";
+            }
+        }
+
+        return selector;
+    };
+    const selectorOf = (el) => {
+        if (el === doc.documentElement) {
+            return "html";
+        }
+
+        if (el === doc.body) {
+            return "body";
+        }
+
+        if (el.id && unique(idSelector(el))) {
+            return idSelector(el);
+        }
+
+        const pid = el.getAttribute("data-pid");
+
+        if (pid && unique(pidSelector(pid))) {
+            return pidSelector(pid);
+        }
+
+        const parts = [];
+
+        for (let node = el; node && node.nodeType === 1 && node !== doc.documentElement; node = node.parentElement) {
+            if (node !== el && node.id && unique(idSelector(node))) {
+                parts.unshift(idSelector(node));
+                break;
+            }
+
+            parts.unshift(step(node));
+
+            if (unique(parts.join(" > "))) {
+                break;
+            }
+        }
+
+        ${finish}
+    };
+`;
+}
+
+export const PAGE_VALUES =
+    String.raw`
 
 const canvas = doc.createElement('canvas');
 canvas.width = canvas.height = 1;
@@ -116,58 +193,9 @@ const resolvedLengths = input.tokenLengths.map((token) => {
     return probe.style.width === '' ? null : probe.getBoundingClientRect().width;
 });
 probe.remove();
-
-
-const unique = (selector) => {
-    try {
-        return doc.querySelectorAll(selector).length === 1;
-    } catch {
-        return false;
-    }
-};
-const idSelector = (el) => (el.id ? '#' + CSS.escape(el.id) : '');
-const pidSelector = (value) => '[data-pid=' + JSON.stringify(value) + ']';
-const step = (el) => {
-    const classes = [...el.classList].filter((name) => name.length <= 30 && !/\d{3,}/.test(name)).slice(0, 2);
-    let selector = el.localName + classes.map((name) => '.' + CSS.escape(name)).join('');
-    const parent = el.parentElement;
-
-    if (parent) {
-        const same = [...parent.children].filter((child) => child.matches(selector));
-
-        if (same.length > 1) {
-            const ofType = [...parent.children].filter((child) => child.localName === el.localName);
-
-            selector += ':nth-of-type(' + (ofType.indexOf(el) + 1) + ')';
-        }
-    }
-
-    return selector;
-};
-const selectorOf = (el) => {
-    if (el === root) return 'html';
-    if (el === body) return 'body';
-    if (el.id && unique(idSelector(el))) return idSelector(el);
-
-    const pid = el.getAttribute('data-pid');
-
-    if (pid && unique(pidSelector(pid))) return pidSelector(pid);
-
-    const parts = [];
-
-    for (let node = el; node && node.nodeType === 1 && node !== root; node = node.parentElement) {
-        if (node !== el && node.id && unique(idSelector(node))) {
-            parts.unshift(idSelector(node));
-            break;
-        }
-
-        parts.unshift(step(node));
-
-        if (unique(parts.join(' > '))) break;
-    }
-
-    return parts.join(' > ').slice(0, 500);
-};
+` +
+    elementSelectorScript("slice") +
+    String.raw`
 const infoOf = (el) => {
     const rect = el.getBoundingClientRect();
     const owner = el.closest('[data-pid]');
