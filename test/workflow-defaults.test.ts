@@ -15,16 +15,13 @@ import {
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createProvider } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { ConfigStore } from "../src/server/config.ts";
-import { createHandler } from "../src/server/http.ts";
-import type { RelayContext, RelayService } from "../src/server/extensions/pocket-relay/types.ts";
 
-const workflows = ["agent-teams.ts", "pocket-relay.ts", "relay-triage.ts", "run-outcomes.ts"];
+const workflows = ["agent-teams.ts", "run-outcomes.ts"];
 const alreadyOn = ["background.ts", "subagents.ts", "schedules.ts", "triggers.ts", "pip.ts"];
 const stillOff = ["guard.ts", "session-tags.ts", "ask-someone.ts"];
 
@@ -97,7 +94,7 @@ test("existing profiles keep explicit choices and use the current defaults for a
         {},
         { enabledExtensions: workflows },
         { disabledExtensions: workflows },
-        { enabledExtensions: workflows.slice(0, 2), disabledExtensions: workflows.slice(2) },
+        { enabledExtensions: workflows.slice(0, 1), disabledExtensions: workflows.slice(1) },
     ];
 
     for (const [index, choice] of choices.entries()) {
@@ -144,25 +141,12 @@ test("existing profiles keep explicit choices and use the current defaults for a
     }
 });
 
-test("enabled workflows with no chosen classifier leave non-owner relay traffic and outcomes unchanged, even with a signed-in provider", async () => {
+test("enabled workflows with no chosen classifier leave outcomes unchanged, even with a signed-in provider", async () => {
     let classifierCalls = 0;
-    let reference: string | undefined;
     const requests: string[] = [];
     const model = scriptedModel((request) => {
         requests.push(JSON.stringify(request));
         const { text, role } = lastText(request as never);
-
-        if (role === "user" && text === "REPLY_TEST") {
-            return fauxAssistantMessage(
-                [
-                    fauxToolCall("relay_reply", {
-                        text: "Unchanged reply.",
-                        reply_to: reference!,
-                    }),
-                ],
-                { stopReason: "toolUse" },
-            );
-        }
 
         if (role === "user" && text === "START_TEAM_TEST") {
             return fauxAssistantMessage(
@@ -174,38 +158,12 @@ test("enabled workflows with no chosen classifier leave non-owner relay traffic 
         return fauxAssistantMessage([fauxText("Done.")]);
     });
     const app = await openApp(model, join(root, "no-classifier"));
-    const server = createServer(
-        createHandler({
-            app,
-            listen: { host: "127.0.0.1", port: 0 },
-            restart: () => {},
-        }),
-    );
     const tab = fakeTab(undefined, owner(app));
 
     await app.attach({ ...tab.client, embedder: "embedder-notify" });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-
-    const call = async (path: string, body?: unknown) => {
-        const response = await fetch(`${base}/api/${path}`, {
-            method: body === undefined ? "GET" : "POST",
-            headers: { authorization: `Bearer ${app.config.ownerToken}`, "x-pocket": "1" },
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
-
-        assert.equal(response.status, 200, path);
-
-        return response.json() as Promise<Record<string, unknown>>;
-    };
-
-    let remove = () => {};
 
     try {
         checkModules(app, workflows, true);
-        const empty = await call("x/pocket-relay/connectors");
-
-        assert.deepEqual(empty.connectors, [], "installation adds no connectors");
         assert.equal(requests.length, 0, "installation makes no model calls");
         app.models.registerNativeProvider(
             createProvider({
@@ -244,75 +202,13 @@ test("enabled workflows with no chosen classifier leave non-owner relay traffic 
         );
         assert.equal(app.config.classifierModel, undefined);
 
-        for (const module of ["agent-teams", "relay-triage", "run-outcomes"]) {
+        for (const module of ["agent-teams", "run-outcomes"]) {
             assert.equal(app.config.extensionSettings(module).classifyModel, undefined);
         }
 
         const id = await newSession(app);
-        const service = app.webs.serviceOf("pocket-relay") as RelayService;
-        const replies: { text: string; author?: string }[] = [];
-        let relayContext: RelayContext | undefined;
-
-        remove = service.register({
-            kind: "isolated-test",
-            label: "Isolated test",
-            shape: "stream",
-            fields: [],
-            run: async (current) => {
-                relayContext = current;
-                await new Promise<void>((resolve) =>
-                    current.signal.addEventListener("abort", () => resolve(), { once: true }),
-                );
-            },
-            reply: async (_current, reply) => {
-                replies.push({ text: reply.text, author: reply.to?.author.id });
-
-                return { id: "isolated-reply" };
-            },
-        });
-        await call("x/pocket-relay/connectors", {
-            name: "Test only",
-            kind: "isolated-test",
-            target: Number(id),
-            ownerIds: ["connector-owner"],
-            values: {},
-        });
-        await until(() => relayContext !== undefined, "the local test connector");
         const noticesBefore = tab.events.filter((event) => event.event === "notice").length;
 
-        await relayContext!.emit([
-            {
-                id: "non-owner-event",
-                text: "Unchanged inbound.",
-                author: { id: "not-the-owner", name: "Non-owner" },
-                channel: "test-channel",
-            },
-        ]);
-        await until(
-            async () =>
-                (await modelTexts(app, id)).some((text) => text.includes("Unchanged inbound.")),
-            "the inbound message",
-        );
-        await until(() => !app.isBusy(id), "the inbound answer");
-        const inbound = (await modelTexts(app, id)).join("\n");
-
-        assert.match(inbound, /Unchanged inbound\./);
-        assert.doesNotMatch(inbound, /Triage:/);
-        const payloads = (await modelTexts(app, id)).flatMap(messageTexts).flatMap((text) => {
-            const payload = /<relay-message[^>]*>\n([\s\S]*?)\n<\/relay-message>/.exec(text)?.[1];
-
-            return payload === undefined ? [] : [payload];
-        });
-
-        reference = /^event: (e-[A-Za-z0-9_-]+)$/m.exec(payloads[0] ?? "")?.[1];
-        assert.ok(reference);
-        assert.deepEqual(
-            payloads,
-            [`event: ${reference}\nchannel: (test-channel)\n\nUnchanged inbound.`],
-            "the actual non-owner payload arrives unchanged",
-        );
-        await say(app, id, "REPLY_TEST");
-        assert.deepEqual(replies, [{ text: "Unchanged reply.", author: "not-the-owner" }]);
         await say(app, id, "START_TEAM_TEST");
         const child = app.sessions().find((session) => session.linkedFrom?.id === Number(id));
 
@@ -363,21 +259,13 @@ test("enabled workflows with no chosen classifier leave non-owner relay traffic 
             "no model prompts or per-message warnings",
         );
         assert.doesNotMatch(requests.join("\n"), /No classifier model is chosen/);
-        const status = await call("x/relay-triage/status");
-
-        assert.equal(status.asked, 0);
-        assert.equal(status.failed, 0);
-        assert.deepEqual(status.outbound, { asked: 0, held: 0, failed: 0 });
         checkModules(app, workflows, true);
         checkModules(app, alreadyOn, true);
         checkModules(app, stillOff, false);
         assert.equal(app.config.classifierModel, undefined);
         assert.deepEqual(app.config.subagentModels, []);
     } finally {
-        remove();
         app.detach(tab.client);
-        server.closeAllConnections();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
         await app.close();
     }
 });

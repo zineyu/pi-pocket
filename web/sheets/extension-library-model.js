@@ -11,8 +11,6 @@ const GROUPS = {
         goals: ["check", "Set a condition for finishing work."],
     },
     Communication: {
-        "pocket-relay": ["send", "Connect conversations to chat services."],
-        "relay-triage": ["shield", "Screen inbound messages and replies."],
         ask: ["chat", "Ask a question in the conversation."],
         "ask-someone": ["reply", "Draft a question for someone outside the chat."],
         surfaces: ["tiles", "Show interactive cards in a conversation."],

@@ -401,9 +401,6 @@ function PipCompactAt({ owner, onChanged }) {
 
 const NEW_PROFILE_NOTES = {
     "agent-teams.ts": "Enabling does not start sessions or call models.",
-    "pocket-relay.ts": "No connections or credentials are used until you add a connector in Relay.",
-    "relay-triage.ts":
-        "Inactive until you pick a classifier here or in Providers. Once active, unmarked messages and replies (including any secrets) go to that provider. Best-effort screening, not a security boundary.",
     "run-outcomes.ts":
         "Inactive until you pick a classifier here or in Providers. Once active, final-answer excerpts (including unwatched subagents) go to that provider. Labels are not proof of success.",
 };

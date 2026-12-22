@@ -60,8 +60,6 @@ const ORDER = [
     "transcript-recall.ts",
     "pip.ts",
     "triggers.ts",
-    "pocket-relay.ts",
-    "relay-triage.ts",
     "run-outcomes.ts",
     "classifier-hub.ts",
     "gallery.ts",
@@ -110,8 +108,6 @@ const TITLES: Record<string, string> = {
     "transcript-recall.ts": "Total Recall",
     "pip.ts": "PiP",
     "triggers.ts": "Triggers",
-    "pocket-relay.ts": "Relay",
-    "relay-triage.ts": "Relay triage",
     "run-outcomes.ts": "Run outcomes",
     "classifier-hub.ts": "Classifier Hub",
     "gallery.ts": "Extension gallery",
@@ -167,7 +163,6 @@ export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
     "ask",
     "ask_someone",
     "ui",
-    "relay_reply",
 ]);
 
 /** Pi Pocket's own modules, or the owner's from the drop-in folder. */

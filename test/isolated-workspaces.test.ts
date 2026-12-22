@@ -82,14 +82,7 @@ test("isolatedToolBlock allows env and pure tools and blocks host-reaching tools
         /host file paths/,
     );
 
-    for (const blocked of [
-        "browser",
-        "team",
-        "background",
-        "watch_pr",
-        "relay_reply",
-        "mcp_custom_tool",
-    ]) {
+    for (const blocked of ["browser", "team", "background", "watch_pr", "mcp_custom_tool"]) {
         assert.match(isolatedToolBlock(blocked, {}) ?? "", /blocked in an isolated sandbox/);
     }
 });

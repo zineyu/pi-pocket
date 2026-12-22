@@ -276,12 +276,7 @@ test("the desktop app's launcher: a ready file, a window that signs in once, no 
             modules: { file: string; enabled: boolean; error?: string }[];
         };
 
-        for (const file of [
-            "agent-teams.ts",
-            "pocket-relay.ts",
-            "relay-triage.ts",
-            "run-outcomes.ts",
-        ]) {
+        for (const file of ["agent-teams.ts", "run-outcomes.ts"]) {
             const module = modules.find((each) => each.file === file);
 
             assert.equal(
