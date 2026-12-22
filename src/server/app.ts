@@ -83,7 +83,6 @@ import { describe, HttpError } from "./errors.ts";
 import { ExtensionCommands } from "./extension-commands.ts";
 import { ExtensionWebs } from "./extension-web.ts";
 import { FolderFavorites } from "./folder-favorites.ts";
-import { Gallery } from "./gallery.ts";
 import { Goals } from "./goals.ts";
 import {
     type ApprovalRequest,
@@ -557,8 +556,6 @@ export class PocketApp {
     /** What extensions add to the environment of each command (`hidden.ts`, `host.commandEnv`). */
     readonly commandEnvs = new CommandEnvs((line) => this.#log(line));
     readonly turnNotes = new TurnNotes(this);
-    /** Other people's drop-ins, from a reviewed index: found, installed off, read, updated, removed (`gallery.ts`). */
-    readonly gallery = new Gallery(this);
     /** Updates of Pi Pocket itself: the newest release, and updating to it (`updates.ts`). */
     readonly updates: Updates;
     /** Theme folders: the app's look and layout, built in and the owner's (`themes.ts`). */
@@ -1195,11 +1192,6 @@ export class PocketApp {
         );
         await this.themes.load().catch((error: unknown) => {
             this.#log(`Themes could not be read: ${describe(error)}`);
-        });
-        // A gallery update the server stopped in the middle of goes back first, so no extension loads half of one, and
-        // a theme it had out of its folder is back before the owner's default is checked.
-        await this.gallery.recover().catch((error: unknown) => {
-            this.#log(`The extension gallery could not check its updates: ${describe(error)}`);
         });
         await this.#themeDefaultStillHere();
         await this.loader.loadAll();

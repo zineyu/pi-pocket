@@ -37,7 +37,6 @@ import { arranged, move, resetSlot, setShown, SLOTS } from "../slots.js";
 import { html, Icon, Sheet, Switch } from "../ui.js";
 import { pipAvailable } from "../pip.js";
 import { QUOTE_STYLES, quoteStyleOf } from "../quote-box.js";
-import { galleryAvailable } from "./gallery.js";
 import { memoryAvailable } from "./memory.js";
 
 // Key hints are for people with a keyboard: a touch screen has none.
@@ -234,15 +233,6 @@ function LookTools() {
             html`<button class="button" onClick=${() => attempt(() => editWithPi(id))}>
                     <${Icon} name="sparkle" size=${14} /> Edit with Pi
                 </button>
-                ${
-                    galleryAvailable() &&
-                    html`<button
-                        class="button"
-                        onClick=${() => openSheet({ type: "gallery-share", id, theme: true })}
-                    >
-                        Share…
-                    </button>`
-                }
                 <button class="button ghost" onClick=${remove}>Remove</button>`
         }
     </div>`;
@@ -667,12 +657,6 @@ function AppearanceThemes({ desktop }) {
         ${
             owner &&
             html`<div class="look-actions">
-                ${
-                    galleryAvailable() &&
-                    html`<button class="link small" onClick=${() => openSheet({ type: "gallery" })}>
-                        Browse the gallery
-                    </button>`
-                }
                 <${LookTools} />
             </div>`
         }

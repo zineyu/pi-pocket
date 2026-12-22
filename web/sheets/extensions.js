@@ -7,11 +7,7 @@ import { groupOrder, iconOf, libraryRows, matchesRow } from "./extension-library
 
 const split = matchMedia("(min-width: 1000px)");
 
-function statusNote({ module, installed }) {
-    if (installed?.revoked != null) {
-        return "Revoked by the gallery";
-    }
-
+function statusNote({ module }) {
     if (module?.error) {
         return "Did not load";
     }
@@ -22,11 +18,7 @@ function statusNote({ module, installed }) {
         return "Off in this tab";
     }
 
-    if (installed?.changed.length) {
-        return "Files changed since install";
-    }
-
-    return installed?.update ? "Update available" : null;
+    return null;
 }
 
 function LibraryRow({ row, current, select }) {
@@ -61,21 +53,7 @@ export function ExtensionsSheet(props) {
     <//>`;
 }
 
-export function ExtensionsContent({
-    galleryInstalled,
-    galleryEntries,
-    bookmark,
-    selectedFile,
-    selectedGallery,
-    onSelect,
-    onSelectGallery,
-    onBack,
-    onChanged,
-    getThemes,
-    renderThemes,
-    renderGalleryDetail,
-    galleryProblem,
-}) {
+export function ExtensionsContent({ bookmark, selectedFile, onSelect, onBack, onChanged }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
     const [query, setQuery] = useState(bookmark?.from?.query ?? "");
@@ -92,7 +70,7 @@ export function ExtensionsContent({
     const modelState = store.state.guard?.model?.state;
     const modelDetail = store.state.guard?.model?.detail;
     const serverExtensions = store.state.server?.extensions?.join("\n");
-    const selected = selectedFile || selectedGallery;
+    const selected = selectedFile;
 
     const load = async () => {
         pending.current?.abort();
@@ -122,7 +100,7 @@ export function ExtensionsContent({
         load();
 
         return () => pending.current?.abort();
-    }, [modelState, modelDetail, serverExtensions, galleryInstalled]);
+    }, [modelState, modelDetail, serverExtensions]);
     useEffect(() => {
         const resize = () => setWide(split.matches);
 
@@ -198,21 +176,11 @@ export function ExtensionsContent({
         return () => sheet.removeEventListener("keydown", shortcut);
     }, [selected, wide]);
 
-    const rows = libraryRows(data?.modules ?? [], galleryInstalled, galleryEntries);
+    const rows = libraryRows(data?.modules ?? []);
     const visible = rows.filter((row) => matchesRow(row, query, filter));
-    const row = selectedFile
-        ? rows.find((row) => row.file === selectedFile)
-        : selectedGallery
-          ? rows.find((row) => row.installed?.name === selectedGallery)
-          : wide && visible[0];
-    const themesFor = (query, filter) => (filter === "All" && getThemes?.(query)) || [];
-    const themes = themesFor(query, filter);
-    const theme =
-        selectedGallery ??
-        (wide && !selectedFile && !row ? themes.find((each) => !each.own)?.name : null);
-    const item = row?.installed ?? galleryInstalled?.find((each) => each.name === theme);
-    const changed = () => Promise.all([load(), item && onChanged?.()]);
-    const gone = Boolean(selected && data && !row && !item);
+    const row = selectedFile ? rows.find((row) => row.file === selectedFile) : wide && visible[0];
+    const changed = () => Promise.all([load(), onChanged?.()]);
+    const gone = Boolean(selected && data && !row);
 
     useLayoutEffect(() => {
         if (gone && focusLost()) {
@@ -230,9 +198,7 @@ export function ExtensionsContent({
 
         // Only a list edit dismisses a hidden selection. A toggle keeps its own result in view.
         if (wide && selected) {
-            const stillVisible = row
-                ? matchesRow(row, nextQuery, nextFilter)
-                : themesFor(nextQuery, nextFilter).some((each) => each.name === selectedGallery);
+            const stillVisible = row ? matchesRow(row, nextQuery, nextFilter) : false;
 
             if (!stillVisible) {
                 delete position.from;
@@ -254,13 +220,7 @@ export function ExtensionsContent({
 
     const management =
         row?.module &&
-        html`<${ModuleInspector}
-        module=${row.module}
-        data=${data}
-        installed=${item ?? (galleryInstalled ? null : undefined)}
-        galleryManaged=${Boolean(item && renderGalleryDetail)}
-        onChanged=${changed}
-    />`;
+        html`<${ModuleInspector} module=${row.module} data=${data} onChanged=${changed} />`;
 
     const step = (event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) {
@@ -332,15 +292,7 @@ export function ExtensionsContent({
                     </section>`
                     );
                 })}
-                ${
-                    themes.length > 0 &&
-                    renderThemes(themes, theme, (name) => {
-                        remember(`[data-theme-name="${CSS.escape(name)}"]`);
-                        onSelectGallery(name);
-                    })
-                }
-                ${data && !visible.length && !themes.length && html`<p class="library-empty">No installed extensions match.</p>`}
-                ${galleryProblem}
+                ${data && !visible.length && html`<p class="library-empty">No installed extensions match.</p>`}
                 ${
                     owner &&
                     data?.dropIns &&
@@ -355,7 +307,7 @@ export function ExtensionsContent({
             class="library-detail"
             ref=${detail}
             tabindex="-1"
-            aria-label=${row?.title ?? item?.title ?? "Extension details"}
+            aria-label=${row?.title ?? "Extension details"}
         >
             ${
                 selected &&
@@ -373,12 +325,10 @@ export function ExtensionsContent({
                     </button>
                 </div>`
             }
-            ${row || item ? html`<div class="library-crumb">Installed <span>/</span> ${row?.group ?? "Themes"}</div>` : null}
+            ${row ? html`<div class="library-crumb">Installed <span>/</span> ${row.group}</div>` : null}
             ${
-                item && renderGalleryDetail
-                    ? renderGalleryDetail(item, row?.module, management)
-                    : management ||
-                      html`<p class="library-empty">${selected && data ? "This extension is no longer listed." : "Choose an extension to see its details."}</p>`
+                management ||
+                html`<p class="library-empty">${selected && data ? "This extension is no longer listed." : "Choose an extension to see its details."}</p>`
             }
         </section>
     </div>`;

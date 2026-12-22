@@ -9,7 +9,6 @@ import {
 import { useBack } from "../back.js";
 import { api, attempt, openSheet, store } from "../store.js";
 import { focusLost, html, Icon, Loader, shortPath, Switch } from "../ui.js";
-import { galleryAvailable } from "./gallery.js";
 import { iconOf, stateOf, summaryOf } from "./extension-library-model.js";
 
 /** What Lancet Guard does here, given the module's switch and Pi's own setting. */
@@ -417,7 +416,7 @@ export function ModuleInspector(props) {
     return html`<${Inspector} key=${props.module.file} ...${props} />`;
 }
 
-function Inspector({ module, data, onChanged, installed, galleryManaged = false }) {
+function Inspector({ module, data, onChanged }) {
     const owner = store.state.me != null;
     const [busy, setBusy] = useState(false);
     const [confirm, setConfirm] = useState(false);
@@ -430,25 +429,13 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
     const here = browserModuleState(slug);
     const customSettings = owner && module.enabled ? moduleSettingsSheet(slug) : null;
     const guardOff = guard && module.enabled;
-    const unknown = dropIn && galleryAvailable() && installed === undefined;
-    const restrictEnable = unknown || installed?.revoked != null;
     const state = stateOf(module);
-    const source = !dropIn
-        ? "Built in"
-        : installed
-          ? "Gallery"
-          : installed === null
-            ? "Local drop-in"
-            : "Drop-in";
+    const source = !dropIn ? "Built in" : "Local drop-in";
     const note = guard && data?.guard ? guardNote(module, data.guard) : null;
     const profileNote = !dropIn && NEW_PROFILE_NOTES[module.file];
     const settings = owner && module.enabled && (guard || pip || module.web?.settings);
     const showConfirm =
-        confirm &&
-        !galleryManaged &&
-        owner &&
-        !module.required &&
-        (guardOff || (!module.enabled && !restrictEnable && dropIn));
+        confirm && owner && !module.required && (guardOff || (!module.enabled && dropIn));
 
     useBack(showConfirm, () => setConfirm(false));
     useEffect(() => {
@@ -504,9 +491,7 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
         .map((point) => point.where);
 
     return html`<div class="ext-inspector">
-        ${
-            !galleryManaged &&
-            html`<header class="ext-inspector-hero">
+        <header class="ext-inspector-hero">
             <span class="ext-inspector-icon" aria-hidden="true">
                 ${icon ? html`<${Icon} name=${icon} size=${24} />` : module.title.charAt(0)}
             </span>
@@ -531,11 +516,8 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
                 <span class="muted small">${source}</span>
             </div>
             ${module.summary && html`<p>${description(module)}</p>`}
-        </header>`
-        }
-        ${
-            !galleryManaged &&
-            html`<div class="ext-inspector-toggle setting">
+        </header>
+        <div class="ext-inspector-toggle setting">
             <div class="grow">
                 <div>${module.required ? "Always enabled" : "Enable extension"}</div>
                 <div class="small muted">All sessions.${owner ? "" : " Only the owner can change this."}</div>
@@ -545,13 +527,12 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
                 !module.required &&
                 html`<${Switch}
                 on=${module.enabled}
-                disabled=${!owner || busy || (!module.enabled && restrictEnable)}
+                disabled=${!owner || busy}
                 label=${`${module.title}: ${module.enabled ? "on" : "off"}`}
                 onChange=${toggle}
             />`
             }
-        </div>`
-        }
+        </div>
         ${
             module.enabled &&
             (openable.length > 0 || locations.length > 0 || commands.length > 0) &&
@@ -575,19 +556,6 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
                     html`<span class="small muted">Slash commands: ${commands.join(", ")}</span>`
                 }
             </div>`
-        }
-        ${
-            unknown &&
-            !galleryManaged &&
-            html`<div class="setting wrap">
-            <p class="small muted grow">Gallery install information is unavailable. Refresh it before turning this extension on or sharing it.</p>
-            <button class="button small" onClick=${() => attempt(onChanged)}>Refresh</button>
-        </div>`
-        }
-        ${
-            !galleryManaged &&
-            installed?.revoked != null &&
-            html`<p class="error-box small">The gallery revoked this version: ${installed.revoked}</p>`
         }
         ${
             showConfirm &&
@@ -698,19 +666,6 @@ function Inspector({ module, data, onChanged, installed, galleryManaged = false 
                         onClick=${() => mutate(`${path}/reload`, {})}
                     >
                         <${Icon} name="reload" size=${14} /> Reload
-                    </button>`
-                }
-                ${
-                    owner &&
-                    !galleryManaged &&
-                    dropIn &&
-                    installed === null &&
-                    galleryAvailable() &&
-                    html`<button
-                        class="button small"
-                        onClick=${() => openSheet({ type: "gallery-share", id: module.file })}
-                    >
-                        Share…
                     </button>`
                 }
             </div>

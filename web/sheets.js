@@ -10,16 +10,9 @@ import { AppearanceSheet } from "./sheets/appearance.js";
 import { AllArtifactsSheet } from "./sheets/all-artifacts.js";
 import { BackgroundSheet } from "./sheets/background.js";
 import { BranchPicker } from "./sheets/branch.js";
-import { ExtensionsContent, ExtensionsSheet } from "./sheets/extensions.js";
+import { ExtensionsSheet } from "./sheets/extensions.js";
 import { FileSheet } from "./sheets/file.js";
 import { FindSheet } from "./sheets/find.js";
-import {
-    galleryAvailable,
-    GalleryShareSheet,
-    GallerySheet,
-    GallerySourceSheet,
-    GalleryUpdateSheet,
-} from "./sheets/gallery.js";
 import { CwdSheet } from "./sheets/folder.js";
 import { MemorySheet } from "./sheets/memory.js";
 import { MenuSheet, PlacesSheet } from "./sheets/menu.js";
@@ -50,12 +43,10 @@ import { Boundary, html, Icon, NAV_BESIDE, SheetBack, SheetInfo, usePresence } f
 
 // ─── Back ─────────────────────────────────────────────────────────────────────────
 
-// Identity must not change when Installed turns the gallery module on or off.
-const isHubDetail = (sheet) => ["gallery-entry", "extension-detail"].includes(sheet.type);
+const isHubDetail = (sheet) => sheet.type === "extension-detail";
 const isNavigation = (sheet) => ["menu", "activity", "tools", "account"].includes(sheet.type);
 const isRailDestination = (sheet) => ["activity", "tools", "account"].includes(sheet.type);
-const isExtensionHub = (sheet) =>
-    ["extensions", "gallery"].includes(sheet.type) || isHubDetail(sheet);
+const isExtensionHub = (sheet) => sheet.type === "extensions" || isHubDetail(sheet);
 
 /** True when `sheet` is a navigation view rooted in a left-rail destination (Activity, Tools, Account). */
 export function isRailNavigation(sheet) {
@@ -343,60 +334,23 @@ function sheetBody(sheet) {
             body = html`<${UsageSheet} />`;
             break;
         case "extensions":
-        case "gallery":
-        case "gallery-entry":
 
         case "extension-detail": {
-            const origin =
-                sheet.origin ??
-                (["gallery", "gallery-entry"].includes(sheet.type) ? "gallery" : "extensions");
-            const tab = sheet.tab ?? (origin === "gallery" ? "discover" : "installed");
             const selectedFile = sheet.type === "extension-detail" ? sheet.file : null;
-            // Source, review, and standalone management can remount the library. Its list step owns the return position.
             const list = trail.find((step) => step.key === "extension-hub:list");
             const bookmark = list && (list.library ??= {});
-            const onSelect = (file) => openSheet({ type: "extension-detail", file, tab, origin });
-            const onBack = () => openSheet({ type: origin, tab });
+            const onSelect = (file) => openSheet({ type: "extension-detail", file });
+            const onBack = () => openSheet({ type: "extensions" });
 
-            body = galleryAvailable()
-                ? html`<${GallerySheet}
-                      selected=${sheet.type === "gallery-entry" ? sheet.id : null}
-                      selectedFile=${selectedFile}
-                      bookmark=${bookmark}
-                      tab=${tab}
-                      origin=${origin}
-                      onSelect=${onSelect}
-                      onBack=${onBack}
-                      Management=${ExtensionsContent}
-                  />`
-                : html`<${ExtensionsSheet}
-                      selectedFile=${selectedFile}
-                      bookmark=${bookmark}
-                      onSelect=${onSelect}
-                      onBack=${onBack}
-                  />`;
+            body = html`<${ExtensionsSheet}
+                selectedFile=${selectedFile}
+                bookmark=${bookmark}
+                onSelect=${onSelect}
+                onBack=${onBack}
+            />`;
             break;
         }
 
-        case "gallery-source":
-            body = galleryAvailable()
-                ? html`<${GallerySourceSheet} key=${sheet.id} name=${sheet.id} />`
-                : null;
-            break;
-        case "gallery-update":
-            body = galleryAvailable()
-                ? html`<${GalleryUpdateSheet} key=${sheet.id} name=${sheet.id} />`
-                : null;
-            break;
-        case "gallery-share":
-            body = galleryAvailable()
-                ? html`<${GalleryShareSheet}
-                      key=${sheet.id}
-                      file=${sheet.id}
-                      theme=${sheet.theme === true}
-                  />`
-                : null;
-            break;
         // A sheet an extension's browser module added (`extension-ui.js`).
         case "ext":
             body = html`<${ExtensionSheet} sheet=${sheet} />`;

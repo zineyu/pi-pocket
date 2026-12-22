@@ -24,7 +24,6 @@ import { DraftLabel } from "./session-draft.js";
 import { markRead, sessionStatus, setArchived, toggleBoard } from "./sessions.js";
 import { branchAvailable, headLabel } from "./sheets/branch.js";
 import { recentLabels } from "./sheets/folder.js";
-import { galleryAvailable } from "./sheets/gallery.js";
 import { memoryAvailable } from "./sheets/memory.js";
 import { piSessionsAvailable } from "./sheets/pi-sessions.js";
 import {
@@ -523,12 +522,6 @@ function actionItems() {
             run: refreshModels,
         },
         { label: "Extensions", icon: "shield", run: () => openSheet({ type: "extensions" }) },
-        galleryAvailable() && {
-            label: "Find extensions",
-            keywords: "gallery browse install drop-ins",
-            icon: "search",
-            run: () => openSheet({ type: "gallery" }),
-        },
         { label: "Spend", icon: "pulse", run: () => openSheet({ type: "spend" }) },
         {
             label: "Sign in another device",

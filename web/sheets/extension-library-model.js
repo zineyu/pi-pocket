@@ -36,7 +36,6 @@ const GROUPS = {
         "tool-search": ["search", "Find tools when a task needs them."],
         prompt: ["chat", "Provide Pi’s system instructions."],
         "classifier-hub": ["pulse", "Inspect recent classifier activity."],
-        gallery: ["grid", "Find extensions and themes."],
         updates: ["download", "Check for new versions of Pi Pocket."],
     },
 };
@@ -69,31 +68,18 @@ export function summaryOf(module) {
     return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
-export function libraryRows(modules, installed = [], entries = []) {
-    const byFile = new Map(modules.map((module) => [module.file, { module }]));
-    const offers = new Map(entries.map((entry) => [entry.name, entry]));
-
-    for (const item of installed) {
-        if (item.kind !== "theme") {
-            const row = byFile.get(item.file) ?? {};
-
-            byFile.set(item.file, { ...row, installed: item, entry: offers.get(item.name) });
-        }
-    }
-
-    const rows = [...byFile].map(([file, { module, installed: item, entry }]) => ({
-        file,
+export function libraryRows(modules) {
+    const rows = modules.map((module) => ({
+        file: module.file,
         module,
-        installed: item,
         group: groupOf(module),
-        title: item?.title ?? module.title,
-        line: metadata(module)?.line || entry?.description || (module && summaryOf(module)) || file,
-        enabled: (module ?? item).enabled,
-        state: stateOf(module ?? item),
+        title: module.title,
+        line: metadata(module)?.line || summaryOf(module) || module.file,
+        enabled: module.enabled,
+        state: stateOf(module),
         keywords: [
-            module?.summary,
-            ...(module?.extensions ?? []).flatMap((extension) => extension.tools),
-            ...(entry?.tags ?? []),
+            module.summary,
+            ...(module.extensions ?? []).flatMap((extension) => extension.tools),
         ].join(" "),
     }));
 

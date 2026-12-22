@@ -13,7 +13,6 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { Browsers } from "./browser.ts";
 import type { ClassifyRequest } from "./classify.ts";
-import type { Gallery } from "./gallery.ts";
 import type { Goals } from "./goals.ts";
 import type { LancetGuard } from "./lancet.ts";
 import type { Memory } from "./memory.ts";
@@ -944,24 +943,6 @@ export interface PocketHost {
     readonly text: { quoted(text: string, max?: number): string; defang(text: string): string };
     /** The thinking levels, lowest first, as a model and a session name them. */
     readonly thinkingLevels: readonly ModelThinkingLevel[];
-    /** The extension gallery (`gallery.ts`): its extension's routes are the owner's way to it. */
-    readonly gallery: Pick<
-        Gallery,
-        | "settings"
-        | "setIndex"
-        | "listing"
-        | "installed"
-        | "check"
-        | "source"
-        | "install"
-        | "updatePreview"
-        | "update"
-        | "uninstall"
-        | "review"
-        | "share"
-        | "shareTheme"
-        | "reach"
-    >;
     /** Updates of Pi Pocket itself (`updates.ts`): its extension's routes are the owner's way to them. */
     readonly updates: Pick<
         Updates,

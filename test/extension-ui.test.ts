@@ -269,7 +269,6 @@ before(async () => {
     }
 
     app = await openApp(scriptedModel());
-    app.gallery.fetch = async () => Response.json({ format: 1, extensions: [] });
 
     // Broken is turned on in its own test: its notice would cover the top bar's buttons in the others.
     for (const file of ["meter.ts", "shared.ts"]) {
