@@ -8,12 +8,15 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { AssistantMessage, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     AgentDoc,
     type AgentState,
     AssistantEntry,
+    type Conversation,
     type ConversationId,
     type EntryId,
+    type Harness,
     InboxDoc,
     LiveDoc,
     type LiveRun,
@@ -21,8 +24,9 @@ import {
     type SubmissionId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
+import type { AppEventBus } from "./app-events.ts";
+import type { ConfigStore, User } from "./config.ts";
+import type { HiddenValues } from "./hidden.ts";
 import type {
     HumanLinkedSessions,
     LinkedActivity,
@@ -37,9 +41,10 @@ import {
     PlanDoc,
     RunFailureDoc,
     type RunStop,
+    type SessionMeta,
     SessionsDoc,
 } from "./docs.ts";
-import { ChooseModelError, describe, HttpError } from "./errors.ts";
+import { AppError, ChooseModelError, describe, HttpError } from "./errors.ts";
 import { UPLOAD_INPUT } from "./entry-format.ts";
 import { defang, INVISIBLE_CLASS, quoted } from "./fence.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "./models.ts";
@@ -47,7 +52,7 @@ import { snippet } from "./projection.ts";
 import { requestFor, requestPerson } from "./requests.ts";
 import { afterStops } from "./resend.ts";
 import { callTimeoutMs, progressOf, recentWork, waitingOn } from "./stall-facts.ts";
-import { worktreeReportFacts } from "./worktrees.ts";
+import { type Worktree, worktreeReportFacts } from "./worktrees.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -435,8 +440,109 @@ export function callKey(source: ConversationId, key: string): string {
     return createHash("sha256").update(`${source}:${key}`).digest("hex");
 }
 
+export interface LinkedSessionsDeps {
+    readonly harness: Pick<Harness, "snapshot" | "commit" | "observeCommits">;
+    readonly config: Pick<ConfigStore, "subagentModels">;
+    readonly models: ModelRuntime;
+    readonly signInNeeded: (provider: string) => boolean;
+    readonly closing: boolean;
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly spend: {
+        check(user: User, id: ConversationId): void;
+        heldBack(id: ConversationId, requestedBy?: string): string | undefined;
+        onLimitsChanged(listener: () => void): () => void;
+    };
+    readonly events: Pick<AppEventBus, "on">;
+    readonly hidden: Pick<HiddenValues, "replace">;
+    readonly approvals: { forConversation(id: ConversationId): readonly unknown[] };
+    readonly limits: { waits(): readonly { conversationId: number }[] };
+    readonly providers: { problem(ref: ModelRef, fresh?: boolean): Promise<string | undefined> };
+    readonly schedules: {
+        list(id: ConversationId): Promise<readonly { every?: unknown; paused?: unknown }[]>;
+    };
+    readonly background: {
+        list(id: ConversationId): Promise<readonly BackgroundTask[]>;
+        stop(id: ConversationId, jobId: string, by: "pi" | "person"): Promise<unknown>;
+    };
+    readonly commands: {
+        gate(tx: Tx, id: ConversationId): Promise<void>;
+        inPlace<T>(
+            cwd: string,
+            isolated: boolean,
+            label: string,
+            create: (place: { cwd: string; worktree?: Worktree }) => Promise<T>,
+        ): Promise<T>;
+        abort(
+            id: ConversationId,
+            user: User,
+            options?: { by?: "person" | "deadline" | "lead"; note?: string },
+        ): Promise<{ withdrawn: number }>;
+        submit(
+            id: ConversationId,
+            user: User,
+            request: { text: string; requestId: string; mode?: "steer" | "followUp" },
+            via?: string,
+            admission?: {
+                beforeSubmit(): Promise<{ user: User; context: Context }>;
+                afterSubmit(): void;
+                keep?: true;
+            },
+            checkCurrent?: () => void,
+            checkPolicy?: (tx: Tx) => Promise<void>,
+        ): Promise<unknown>;
+    };
+    now(): number;
+    log(line: string): void;
+    canSee(user: User, id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    cwdOf(id: ConversationId): string;
+    workspaceScheme(cwd: string): string | undefined;
+    resolveCwd(cwd: string, signal?: AbortSignal): Promise<string>;
+    isIsolatedWorkspace(cwd: string): boolean;
+    isIsolatedConversation(id: ConversationId): boolean;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    sessions(): readonly {
+        id: number;
+        title?: string;
+        cwd: string;
+        busy: boolean;
+        archived?: boolean;
+        updatedAt: number;
+        linkedFrom?: { id: number };
+        failure?: string;
+        waiting?: boolean;
+        background?: number;
+    }[];
+    linkedFamilyIds(source: ConversationId, user: User): number[];
+    isBusy(id: ConversationId): boolean;
+    runAt(id: ConversationId): number | undefined;
+    runFailure(id: ConversationId): string | undefined;
+    runStop(id: ConversationId): RunStop | undefined;
+    endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined;
+    inboxCount(id: ConversationId): number;
+    backgroundCount(id: ConversationId): number;
+    waitingForPerson(id: ConversationId): boolean;
+    setStep(id: ConversationId, step: SessionMeta["step"]): void;
+    scheduleRoom(id: ConversationId): void;
+    notice(
+        level: "info" | "warning" | "error",
+        message: string,
+        conversationId?: ConversationId,
+    ): void;
+    stopToolCall(id: ConversationId, callId: string): Promise<boolean>;
+    classifyRunOutcome(
+        id: ConversationId,
+        answerId: number,
+        answer: string,
+    ): Promise<string | undefined>;
+    isClosingError(error: unknown): boolean;
+    agentState(id: ConversationId): Promise<AgentState | undefined>;
+    conversation(id: ConversationId): Promise<Conversation>;
+}
+
 export class LinkedSessions implements LinkedSessionsApi {
-    readonly #app: PocketApp;
+    readonly #app: LinkedSessionsDeps;
     /** Run-end reports a lead could not take yet, by worker and report key: tried again (`watch`). */
     readonly #owed = new Map<string, { id: ConversationId; lead: ConversationId; end: RunEnd }>();
     #retrying = false;
@@ -446,7 +552,7 @@ export class LinkedSessions implements LinkedSessionsApi {
     /** The same-file notes given, one for each file and pair. */
     readonly #noted = new Map<string, { at: number }>();
 
-    constructor(app: PocketApp) {
+    constructor(app: LinkedSessionsDeps) {
         this.#app = app;
     }
 
@@ -1139,7 +1245,11 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         const what = outcome === "done" ? "finished" : outcome;
 
-        if ((error as { status?: unknown } | null)?.status !== 409 || end === undefined) {
+        const retryable =
+            (error instanceof AppError && error.code === "conflict") ||
+            (error as { status?: unknown } | null)?.status === 409;
+
+        if (!retryable || end === undefined) {
             this.#app.notice(
                 "warning",
                 `A linked session ${what}, but its report was not taken: ${describe(error)}`,
@@ -1596,7 +1706,7 @@ export class LinkedSessions implements LinkedSessionsApi {
 
     /**
      * Store the step that `source` says it is at, as one line of `MAX_STEP` characters at most, with `eta`, the minutes
-     * left when it knows them, as a time. Kept in volatile memory on `PocketApp` (cleared on run end) so `team step`
+     * left when it knows them, as a time. Kept in volatile memory on the app (cleared on run end) so `team step`
      * never bloats or rewrites `SessionsDoc`.
      */
     async step(source: ConversationId, request: { text: string; eta?: number }): Promise<void> {

@@ -1,11 +1,39 @@
 /** Request-lifetime document access and conversation authorization for extension routes. */
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
-import type { AgentState, ConversationId, DocumentReader, Tx } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
+import type {
+    AgentState,
+    ConversationId,
+    DocumentReader,
+    Harness,
+    Tx,
+} from "@earendil-works/pi-durable";
+import type { ConfigStore, User } from "./config.ts";
+import type { SessionMeta } from "./docs.ts";
 import { HttpError } from "./errors.ts";
 import type { WebRequest } from "./host.ts";
+
+export interface ExtensionRequestDeps {
+    readonly defaultCwd: string;
+    readonly harness: Pick<Harness, "snapshot" | "commit">;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly folderFavorites: { list(user: User): Promise<string[]> };
+    readonly commands: {
+        createSession(
+            user: User,
+            request: { cwd?: string; title?: string },
+        ): Promise<{ id: number }>;
+        updateSession(
+            id: ConversationId,
+            user: User,
+            patch: { archived?: boolean },
+        ): Promise<unknown>;
+    };
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    requireSee(user: User, id: ConversationId): void;
+    cwdOf(id: ConversationId): string;
+    refreshViews(): void;
+}
 
 /** Internal only: no extension can select an actor through the public host. */
 export interface RequestActor {
@@ -18,12 +46,12 @@ export interface RequestActor {
 export class ExtensionRequest implements RequestActor {
     readonly context: Context;
     readonly #stopped = new AbortController();
-    readonly #app: PocketApp;
+    readonly #app: ExtensionRequestDeps;
     readonly #by: string;
     readonly #source?: ConversationId;
     #settings: string | undefined;
 
-    constructor(app: PocketApp, by: string, source?: ConversationId) {
+    constructor(app: ExtensionRequestDeps, by: string, source?: ConversationId) {
         this.#app = app;
         this.#by = by;
         this.#source = source;

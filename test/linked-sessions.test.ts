@@ -2007,7 +2007,7 @@ test("with worktree, a linked session works in a git worktree of its own, and it
     mkdirSync(plain, { recursive: true });
     await assert.rejects(
         app.linkedSessions.start(id, { message: "a task", cwd: plain, worktree: true }, "plain"),
-        { status: 400 },
+        { code: "invalid" },
     );
     assert.equal(app.sessions().length, before);
 });
