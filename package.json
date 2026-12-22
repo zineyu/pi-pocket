@@ -30,6 +30,7 @@
         "lint": "eslint ."
     },
     "dependencies": {
+        "@csstools/css-tokenizer": "^4.0.3",
         "@earendil-works/chord": "1.10.0",
         "@earendil-works/pi-ai": "1.10.0",
         "@earendil-works/pi-codemode": "1.10.0",
