@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { XMLParser } from "fast-xml-parser";
 import {
     RelayError,
     type RelayConnector,
@@ -12,6 +13,18 @@ const MAX_ITEMS = 500;
 const MAX_BODY = 5_000_000;
 const SUMMARY_LIMIT = 1500;
 
+const XML = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: "@_",
+    textNodeName: "#text",
+    cdataPropName: "__cdata",
+    parseTagValue: false,
+    parseAttributeValue: false,
+    trimValues: false,
+    processEntities: { enabled: true, maxTotalExpansions: 50_000 },
+    isArray: (name) => name === "item" || name === "entry" || name === "link",
+});
+
 const ENTITIES: Record<string, string> = {
     amp: "&",
     lt: "<",
@@ -20,7 +33,7 @@ const ENTITIES: Record<string, string> = {
     apos: "'",
 };
 
-function decode(value: string): string {
+function decodeEntities(value: string): string {
     return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z]+));/g, (match, dec, hex, name) => {
         if (name !== undefined) {
             return ENTITIES[name as string] ?? match;
@@ -34,28 +47,6 @@ function decode(value: string): string {
             return match;
         }
     });
-}
-
-function plain(raw: string): string {
-    return raw.includes("<![CDATA[") ? unwrap(raw) : decode(raw);
-}
-
-// One pass, so no input can make it quadratic.
-function unwrap(raw: string): string {
-    let out = "";
-    let from = 0;
-
-    for (;;) {
-        const start = raw.indexOf("<![CDATA[", from);
-        const end = start === -1 ? -1 : raw.indexOf("]]>", start + 9);
-
-        if (end === -1) {
-            return out + raw.slice(from);
-        }
-
-        out += raw.slice(from, start) + raw.slice(start + 9, end);
-        from = end + 3;
-    }
 }
 
 const BREAKS = /(?:br|\/p|\/div|\/li|\/h[1-6]|\/tr)\b/iy;
@@ -79,97 +70,76 @@ function stripTags(value: string): string {
     return out + value.slice(from);
 }
 
-function heading(raw: string): string {
-    return (raw.includes("<![CDATA[") ? stripTags(plain(raw)) : plain(raw))
-        .replace(/\s+/g, " ")
-        .trim();
-}
+function readNode(node: unknown): { text: string; cdata: boolean } {
+    if (typeof node === "string") {
+        return { text: node, cdata: false };
+    }
 
-function html(raw: string): string {
-    const stripped = stripTags(plain(raw));
+    if (typeof node === "number" || typeof node === "boolean") {
+        return { text: String(node), cdata: false };
+    }
 
-    return decode(stripped)
-        .replace(/[ \t\u00a0]+/g, " ")
-        .replace(/ ?\n ?/g, "\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-}
+    if (Array.isArray(node)) {
+        return readNode(node[0]);
+    }
 
-const TAG = /<(\/?)([^\s<>/]*)([^<>]*)>/g;
+    if (node !== null && typeof node === "object") {
+        const record = node as Record<string, unknown>;
 
-interface Link {
-    attributes: string;
-    text: string;
-}
-
-function scan(block: string, wanted: ReadonlySet<string>) {
-    const tag = new RegExp(TAG.source, "g");
-    const starts = new Map<string, number>();
-    const found = new Map<string, string>();
-    const links: Link[] = [];
-    let inner: Link[] = [];
-    let pending: { attributes: string; start: number } | undefined;
-
-    for (let match = tag.exec(block); match !== null; match = tag.exec(block)) {
-        const name = (match[2] ?? "").toLowerCase();
-        const attributes = match[3] ?? "";
-
-        if (!wanted.has(name)) {
-            continue;
+        if (record.__cdata !== undefined) {
+            return { text: readNode(record.__cdata).text, cdata: true };
         }
 
-        if (match[1] === "/") {
-            if (attributes.trim() !== "") {
-                continue;
-            }
-
-            if (name === "link" && pending !== undefined) {
-                links.push({
-                    attributes: pending.attributes,
-                    text: block.slice(pending.start, match.index),
-                });
-                pending = undefined;
-                inner = [];
-            } else if (starts.has(name) && !found.has(name)) {
-                found.set(name, block.slice(starts.get(name), match.index));
-            }
-        } else if (name === "link") {
-            if (attributes.endsWith("/")) {
-                (pending === undefined ? links : inner).push({
-                    attributes: attributes.slice(0, -1),
-                    text: "",
-                });
-            } else if (pending === undefined) {
-                pending = { attributes, start: tag.lastIndex };
-            }
-        } else if (!starts.has(name) && (attributes === "" || /^\s/.test(attributes))) {
-            starts.set(name, tag.lastIndex);
+        if (record["#text"] !== undefined) {
+            return { text: String(record["#text"]), cdata: false };
         }
     }
 
-    return { found, links: pending === undefined ? links : [...links, ...inner] };
-}
-
-function element(block: string, name: string): string | undefined {
-    const lower = name.toLowerCase();
-
-    return scan(block, new Set([lower])).found.get(lower);
+    return { text: "", cdata: false };
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
     return value === undefined || value.trim() === "" ? undefined : value.trim();
 }
 
-function pickLink(links: Link[]): string | undefined {
+function heading(node: unknown): string {
+    const { text, cdata } = readNode(node);
+
+    return (cdata ? stripTags(text) : decodeEntities(text)).replace(/\s+/g, " ").trim();
+}
+
+function html(node: unknown): string {
+    const { text } = readNode(node);
+
+    return decodeEntities(stripTags(text))
+        .replace(/[ \t\u00a0]+/g, " ")
+        .replace(/ ?\n ?/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+function pickLink(raw: unknown): string | undefined {
+    const list = Array.isArray(raw) ? raw : raw === undefined ? [] : [raw];
     const found: { rel: string; value: string }[] = [];
 
-    for (const { attributes, text } of links) {
-        const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes);
-        const rel = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes);
-        const value = nonEmpty(href === null ? plain(text) : decode(href[1] ?? href[2] ?? ""));
+    for (const entry of list) {
+        if (typeof entry === "string") {
+            const value = nonEmpty(entry);
 
-        if (value !== undefined) {
-            found.push({ rel: rel === null ? "alternate" : (rel[1] ?? rel[2] ?? ""), value });
+            if (value !== undefined) {
+                found.push({ rel: "alternate", value });
+            }
+        } else if (entry !== null && typeof entry === "object") {
+            const record = entry as Record<string, unknown>;
+            const href = typeof record["@_href"] === "string" ? record["@_href"] : undefined;
+            const value = nonEmpty(href ?? readNode(record).text);
+
+            if (value !== undefined) {
+                found.push({
+                    rel: typeof record["@_rel"] === "string" ? record["@_rel"] : "alternate",
+                    value,
+                });
+            }
         }
     }
 
@@ -185,52 +155,32 @@ interface FeedItem {
     at: number | undefined;
 }
 
-const ITEM_NAMES = new Set([
-    "title",
-    "author",
-    "dc:creator",
-    "pubdate",
-    "published",
-    "updated",
-    "dc:date",
-    "description",
-    "summary",
-    "content:encoded",
-    "content",
-    "guid",
-    "id",
-    "link",
-]);
+function fieldOf(record: Record<string, unknown>, names: readonly string[]): unknown {
+    for (const name of names) {
+        if (record[name] !== undefined) {
+            return record[name];
+        }
+    }
 
-function parseItem(block: string): FeedItem {
-    const { found, links } = scan(block, ITEM_NAMES);
-    const title = heading(found.get("title") ?? "");
-    const authorBlock = found.get("author");
+    return undefined;
+}
+
+function parseItem(raw: Record<string, unknown>): FeedItem {
+    const title = heading(raw.title);
+    const authorRaw = raw.author;
     const author = nonEmpty(
-        authorBlock === undefined
-            ? plain(found.get("dc:creator") ?? "")
-            : plain(element(authorBlock, "name") ?? authorBlock),
+        authorRaw !== undefined && typeof authorRaw === "object" && authorRaw !== null
+            ? readNode((authorRaw as Record<string, unknown>).name ?? authorRaw).text
+            : readNode(authorRaw ?? raw["dc:creator"]).text,
     );
     const date = nonEmpty(
-        plain(
-            found.get("pubdate") ??
-                found.get("published") ??
-                found.get("updated") ??
-                found.get("dc:date") ??
-                "",
-        ),
+        readNode(fieldOf(raw, ["pubDate", "pubdate", "published", "updated", "dc:date"])).text,
     );
-    const summary = html(
-        found.get("description") ??
-            found.get("summary") ??
-            found.get("content:encoded") ??
-            found.get("content") ??
-            "",
-    );
-    const href = pickLink(links);
+    const summary = html(fieldOf(raw, ["description", "summary", "content:encoded", "content"]));
+    const href = pickLink(raw.link);
     const id =
-        nonEmpty(plain(found.get("guid") ?? "")) ??
-        nonEmpty(plain(found.get("id") ?? "")) ??
+        nonEmpty(readNode(raw.guid).text) ??
+        nonEmpty(readNode(raw.id).text) ??
         href ??
         createHash("sha1")
             .update(`${title}\n${date ?? ""}`)
@@ -248,45 +198,41 @@ function parseItem(block: string): FeedItem {
     };
 }
 
-const CLOSE_ITEM = /<\/item\s*>/gi;
-const CLOSE_ENTRY = /<\/entry\s*>/gi;
-
 export function parseFeed(xml: string): { title: string | undefined; items: FeedItem[] } {
-    // One pass: an item that never closes ends the scan, so the work stays linear.
-    const open = /<(item|entry)\b[^<>]*>/gi;
-    const bodies: string[] = [];
-    let head = "";
-    let from = 0;
-
-    for (let match = open.exec(xml); match !== null; match = open.exec(xml)) {
-        const close = match[1]!.toLowerCase() === "item" ? CLOSE_ITEM : CLOSE_ENTRY;
-
-        close.lastIndex = open.lastIndex;
-
-        const ended = close.exec(xml);
-
-        if (ended === null) {
-            break;
-        }
-
-        head += xml.slice(from, match.index);
-        from = close.lastIndex;
-        open.lastIndex = from;
-
-        if (bodies.length < MAX_ITEMS) {
-            bodies.push(xml.slice(match.index + match[0].length, ended.index));
-        }
-    }
-
-    head += xml.slice(from);
-
-    if (bodies.length === 0 && !/<(?:rss|feed|rdf:RDF)\b/i.test(xml)) {
+    if (!/<(?:rss|feed|rdf:RDF)\b/i.test(xml)) {
         throw new Error("The answer is not an RSS or Atom feed.");
     }
 
+    let doc: Record<string, unknown>;
+
+    try {
+        doc = XML.parse(xml) as Record<string, unknown>;
+    } catch {
+        return { title: undefined, items: [] };
+    }
+
+    const rss = (doc.rss ?? doc.RSS) as Record<string, unknown> | undefined;
+    const rdf = (doc["rdf:RDF"] ?? doc["rdf:rdf"]) as Record<string, unknown> | undefined;
+    const feed = (doc.feed ?? doc.FEED) as Record<string, unknown> | undefined;
+    const channel = (rss?.channel ?? rdf?.channel) as Record<string, unknown> | undefined;
+    const root = channel ?? rss ?? rdf ?? feed;
+
+    if (root === undefined || typeof root !== "object") {
+        return { title: undefined, items: [] };
+    }
+
+    const rawItems = (root.item ?? rdf?.item ?? root.entry ?? []) as unknown[];
+    const list = Array.isArray(rawItems) ? rawItems : [rawItems];
+
     return {
-        title: nonEmpty(heading(element(head, "title") ?? "")),
-        items: bodies.map(parseItem),
+        title: nonEmpty(heading(root.title)),
+        items: list
+            .slice(0, MAX_ITEMS)
+            .filter(
+                (item): item is Record<string, unknown> =>
+                    item !== null && typeof item === "object",
+            )
+            .map(parseItem),
     };
 }
 
