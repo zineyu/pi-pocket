@@ -5,7 +5,7 @@ import { type ConversationId, UsageDoc, type UsageState } from "@earendil-works/
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { SessionsDoc, SpendDoc } from "./docs.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { usageCost } from "./projection.ts";
 
 const context = BACKGROUND_CONTEXT;
@@ -300,8 +300,8 @@ export class Spend {
             ? "The session that started this one reached its"
             : "This session reached its";
 
-        throw new HttpError(
-            409,
+        throw new AppError(
+            "conflict",
             `${whose} ${dollars(reached.budget)} spend limit. The owner can raise it.`,
         );
     }
@@ -376,7 +376,7 @@ export class Spend {
             const meta = (await tx.doc(SessionsDoc)).items[String(id)];
 
             if (meta === undefined) {
-                throw new HttpError(404, "Not a session");
+                throw new AppError("not_found", "Not a session");
             }
 
             if (amount === undefined) {
@@ -478,7 +478,7 @@ function budgetOf(value: unknown): number | undefined {
     }
 
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1_000_000) {
-        throw new HttpError(400, "budget must be an amount in dollars, or null for none");
+        throw new AppError("invalid", "budget must be an amount in dollars, or null for none");
     }
 
     return Math.round(value * 100) / 100;

@@ -9,7 +9,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { ArtifactStateDoc, ArtifactsDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 
 /** The most one value may take, as JSON. */
 export const STATE_BYTES = 16 * 1024;
@@ -33,7 +33,7 @@ function schemaOf(schema: unknown): string | undefined {
     }
 
     if (typeof schema !== "string" || !SCHEMA.test(schema)) {
-        throw new HttpError(400, "A schema is up to 64 letters, digits, and . _ : -");
+        throw new AppError("invalid", "A schema is up to 64 letters, digits, and . _ : -");
     }
 
     return schema;
@@ -44,7 +44,7 @@ async function requireArtifact(app: PocketApp, id: ConversationId, artifact: str
     const index = await app.harness.snapshot(ArtifactsDoc, id, BACKGROUND_CONTEXT);
 
     if (index === undefined || !Object.hasOwn(index.items, artifact)) {
-        throw new HttpError(404, "No such artifact");
+        throw new AppError("not_found", "No such artifact");
     }
 }
 
@@ -88,7 +88,7 @@ export async function writeState(
     const value = (body.state ?? null) as JsonValue;
 
     if (Buffer.byteLength(JSON.stringify(value)) > STATE_BYTES) {
-        throw new HttpError(413, `A page may save up to ${STATE_BYTES / 1024} KB`);
+        throw new AppError("too_large", `A page may save up to ${STATE_BYTES / 1024} KB`);
     }
 
     await requireArtifact(app, id, artifact);
@@ -98,7 +98,7 @@ export async function writeState(
     const saves = (recent.get(key) ?? []).filter((at) => at > now - WINDOW_MS);
 
     if (saves.length >= SAVES) {
-        throw new HttpError(429, "The page saves too often: wait a moment");
+        throw new AppError("rate_limited", "The page saves too often: wait a moment");
     }
 
     recent.set(key, [...saves, now]);
@@ -115,7 +115,7 @@ export async function writeState(
     return app.harness.commit(async (tx) => {
         // Deleted since the check above (`artifacts.ts`): its state went with it, and must not come back.
         if (!Object.hasOwn((await tx.doc(ArtifactsDoc, id)).items, artifact)) {
-            throw new HttpError(404, "No such artifact");
+            throw new AppError("not_found", "No such artifact");
         }
 
         const doc = await tx.doc(ArtifactStateDoc, id);
@@ -137,7 +137,7 @@ export async function writeState(
         const fresh = !own || doc.items[artifact]![user.id] === undefined;
 
         if (fresh && count >= MAX_VALUES) {
-            throw new HttpError(409, "This session keeps no more saved pages");
+            throw new AppError("conflict", "This session keeps no more saved pages");
         }
 
         if (!own) {

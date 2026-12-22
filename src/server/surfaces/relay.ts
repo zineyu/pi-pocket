@@ -11,7 +11,7 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import { SurfacesDoc } from "../docs.ts";
-import { describe, HttpError } from "../errors.ts";
+import { AppError, describe, HttpError } from "../errors.ts";
 import { type Actor, actAs } from "./act.ts";
 import { controlsFor } from "./bindings.ts";
 import { cardAuthorized } from "./store.ts";
@@ -504,14 +504,21 @@ export async function fromRelay(
             return { handled: false };
         }
 
-        const status = error instanceof HttpError ? error.status : 500;
+        const forbidden =
+            error instanceof AppError
+                ? error.code === "forbidden"
+                : error instanceof HttpError && error.status === 403;
+        const conflict =
+            error instanceof AppError
+                ? error.code === "conflict"
+                : error instanceof HttpError && error.status === 409;
 
         return {
             handled: false,
             refusal: said(
-                status === 403
+                forbidden
                     ? `You may not use card ${surface.id} from here.`
-                    : status === 409
+                    : conflict
                       ? `Card ${surface.id}: ${describe(error)}.`
                       : `Card ${surface.id}: ${describe(error)}`,
             ),

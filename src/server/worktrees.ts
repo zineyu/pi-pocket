@@ -9,7 +9,7 @@ import { constants, existsSync, mkdirSync, readFileSync, realpathSync, statSync 
 import { copyFile, lstat, mkdir, readFile, symlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateSync } from "node:zlib";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { git as runGit, GitError } from "./git.ts";
 import { workspaceScheme } from "./paths.ts";
 
@@ -160,7 +160,7 @@ async function readSourceSnapshot(
             untracked: untrackedRaw.split("\0").filter((path) => path !== ""),
         };
     } catch (error) {
-        throw new HttpError(500, `The worktree could not be set up: ${describe(error)}`);
+        throw new AppError("internal", `The worktree could not be set up: ${describe(error)}`);
     }
 }
 
@@ -468,13 +468,16 @@ async function inspectRepo(
     const root = await repositoryOf(cwd);
 
     if (root === undefined) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             `${cwd} is not in a git repository, so it cannot have a worktree.`,
         );
     }
 
-    throw new HttpError(400, "The repository has no commits yet: commit once, then try again.");
+    throw new AppError(
+        "invalid",
+        "The repository has no commits yet: commit once, then try again.",
+    );
 }
 
 export type WorktreeDestProbe =
@@ -772,7 +775,7 @@ export async function createWorktree(
     },
 ): Promise<{ worktree: Worktree; cwd: string; skipped: string[] }> {
     if (workspaceScheme(cwd) !== undefined) {
-        throw new HttpError(400, "Remote workspaces do not support worktrees.");
+        throw new AppError("invalid", "Remote workspaces do not support worktrees.");
     }
 
     const { root, within, gitDir, head, changes, untracked } = await snapshotSource(cwd);
@@ -849,7 +852,7 @@ export async function createWorktree(
             guard?.log?.(`worktree ${worktree.path} left behind: ${describe(cleanup)}`),
         );
 
-        throw new HttpError(500, `The worktree could not be set up: ${describe(error)}`);
+        throw new AppError("internal", `The worktree could not be set up: ${describe(error)}`);
     }
 }
 
@@ -945,10 +948,10 @@ async function removeWorktreeLocked(
 
         // Git runs in English here (see git.ts), so its words can be matched.
         if (!force && error instanceof GitError && /modified or untracked files/.test(message)) {
-            throw new HttpError(409, "The worktree has uncommitted changes.");
+            throw new AppError("conflict", "The worktree has uncommitted changes.");
         }
 
-        throw new HttpError(500, `The worktree could not be removed: ${message}`);
+        throw new AppError("internal", `The worktree could not be removed: ${message}`);
     }
 }
 
@@ -985,7 +988,10 @@ export async function removeWorktree(
             const root = source === undefined ? undefined : await repositoryOf(source);
 
             if (root === undefined) {
-                throw new HttpError(409, `${worktree.source} is not in a git repository anymore.`);
+                throw new AppError(
+                    "conflict",
+                    `${worktree.source} is not in a git repository anymore.`,
+                );
             }
 
             if (beforeRemove !== undefined) {
@@ -1002,7 +1008,7 @@ export async function removeWorktree(
     const root = await repositoryOf(worktree.source);
 
     if (root === undefined) {
-        throw new HttpError(409, `${worktree.source} is not in a git repository anymore.`);
+        throw new AppError("conflict", `${worktree.source} is not in a git repository anymore.`);
     }
 
     check?.();
@@ -1042,8 +1048,8 @@ export async function discardWorktree(worktree: Worktree, check?: () => void): P
 
             if (existsSync(worktree.path)) {
                 if (root === undefined) {
-                    throw new HttpError(
-                        409,
+                    throw new AppError(
+                        "conflict",
                         `${worktree.source} is not in a git repository anymore.`,
                     );
                 }

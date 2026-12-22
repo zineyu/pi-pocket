@@ -20,6 +20,7 @@ import {
     send,
     SVG_CSP,
 } from "./io.ts";
+import { httpErrorOf } from "./errors.ts";
 
 /** A request to a module's route: `parts` is the path after `/api/x/`. */
 export async function extensionRoute(
@@ -331,7 +332,7 @@ async function sendResponse(
  * HTTP layer does not log it again.
  */
 function failed(response: ServerResponse, error: unknown, file: string, user: User): void {
-    const exposed = error instanceof HttpError ? error : exposedError(error);
+    const exposed = httpErrorOf(error) ?? exposedError(error);
 
     if (exposed !== undefined) {
         if (exposed.status >= 500) {

@@ -16,7 +16,7 @@ import {
     ArtifactsDoc,
     DesignCommentsDoc,
 } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -62,7 +62,7 @@ export async function retireArtifacts(
     const index = await tx.doc(ArtifactsDoc, conversation);
 
     if (only !== null && !Object.hasOwn(index.items, only)) {
-        throw new HttpError(404, "No such artifact");
+        throw new AppError("not_found", "No such artifact");
     }
 
     const hashes = new Set<string>();

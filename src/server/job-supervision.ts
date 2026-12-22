@@ -5,7 +5,7 @@ import type { PocketApp } from "./app.ts";
 import type { BackgroundJobView } from "./background.ts";
 import type { User } from "./config.ts";
 import { LinkedSessionPeersDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 
 const MAX_WORKERS = 3;
 const MAX_CURRENT = 20;
@@ -69,8 +69,8 @@ export async function readJobSupervision(
             !app.canSee(user, source) ||
             (human === undefined && app.attribution.requesterOf(source) !== by)
         ) {
-            throw new HttpError(
-                human === undefined ? 403 : 404,
+            throw new AppError(
+                human === undefined ? "forbidden" : "not_found",
                 "Job status is not available here.",
             );
         }
@@ -104,7 +104,7 @@ export async function readJobSupervision(
     person();
 
     if (after !== undefined && !/^session-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(after)) {
-        throw new HttpError(400, "Invalid job status cursor.");
+        throw new AppError("invalid", "Invalid job status cursor.");
     }
 
     const targets = new Map<ConversationId, string>();
@@ -180,7 +180,7 @@ export async function readJobSupervision(
     failures.sort(newest);
 
     if (overflow !== undefined && (!visible(overflow) || last === undefined)) {
-        throw new HttpError(409, "Worker access changed. Refresh job status.");
+        throw new AppError("conflict", "Worker access changed. Refresh job status.");
     }
 
     return {

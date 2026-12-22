@@ -19,6 +19,7 @@ import { prepareModelImage } from "../model-images.ts";
 import { reveal } from "../reveal.ts";
 import { actOnSurface } from "../surfaces/act.ts";
 import { serveImage, TYPES } from "./assets.ts";
+import { httpErrorOf } from "./errors.ts";
 import { type ApiRequest, readJson, send } from "./io.ts";
 import { ApiRouter } from "./router.ts";
 import { MAX_UPLOAD, withUploadBytes } from "../upload-content.ts";
@@ -710,7 +711,7 @@ const convRouter = new ApiRouter<ConversationContext>()
                 sha256,
             );
         } catch (error) {
-            if (error instanceof HttpError || request.complete) {
+            if (httpErrorOf(error) !== undefined || request.complete) {
                 throw error;
             }
 

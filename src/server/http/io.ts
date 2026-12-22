@@ -6,6 +6,7 @@ import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";
 import { accepted, compressed, compressible, MIN_COMPRESS_BYTES } from "./compress.ts";
+import { httpErrorOf } from "./errors.ts";
 
 const MAX_JSON = 1_000_000;
 
@@ -228,7 +229,7 @@ export function readChecked(
 
         return readFileSync(fd);
     } catch (error) {
-        throw error instanceof HttpError ? error : new HttpError(404, "Not found");
+        throw httpErrorOf(error) !== undefined ? error : new HttpError(404, "Not found");
     } finally {
         closeSync(fd);
     }

@@ -8,7 +8,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { type Goal, type GoalCheck, GoalDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -47,23 +47,26 @@ export class Goals {
         const check = command.trim();
 
         if (check === "") {
-            throw new HttpError(400, "Say which command has to pass, such as npm test.");
+            throw new AppError("invalid", "Say which command has to pass, such as npm test.");
         }
 
         if (check.length > MAX_COMMAND) {
-            throw new HttpError(413, `Check commands are limited to ${MAX_COMMAND} characters.`);
+            throw new AppError(
+                "too_large",
+                `Check commands are limited to ${MAX_COMMAND} characters.`,
+            );
         }
 
         if (!app.loader.extensionNames().includes(GOALS_EXTENSION)) {
-            throw new HttpError(409, "Goals are turned off in Extensions.");
+            throw new AppError("conflict", "Goals are turned off in Extensions.");
         }
 
         if (app.guardOn()) {
             const judged = await app.guard.judge("bash", { command: check }, app.cwdOf(id));
 
             if (judged !== undefined && judged.decision.action !== "allow") {
-                throw new HttpError(
-                    403,
+                throw new AppError(
+                    "forbidden",
                     `Lancet Guard does not allow this check to run unasked: ${judged.decision.reason}`,
                 );
             }

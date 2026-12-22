@@ -11,7 +11,7 @@ import {
     type WorktreeAutoCleanupConfig,
 } from "./config.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "./docs.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { git } from "./git.ts";
 import { workspaceScheme } from "./paths.ts";
 import {
@@ -317,14 +317,17 @@ export class WorktreeAutoCleanup {
 
     #requireOwner(userId: string): void {
         if (this.#app.config.userById(userId) === undefined) {
-            throw new HttpError(403, "Only the owner can manage automatic worktree cleanup.");
+            throw new AppError(
+                "forbidden",
+                "Only the owner can manage automatic worktree cleanup.",
+            );
         }
     }
 
     #validateIdleDays(value: unknown): number {
         if (!isValidWorktreeAutoCleanupDays(value)) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `Idle threshold must be a whole number of days from ${MIN_WORKTREE_AUTO_CLEANUP_DAYS} to ${MAX_WORKTREE_AUTO_CLEANUP_DAYS}.`,
             );
         }
@@ -452,7 +455,7 @@ export class WorktreeAutoCleanup {
                 : typeof patch.enabled === "boolean"
                   ? patch.enabled
                   : (() => {
-                        throw new HttpError(400, "enabled must be true or false.");
+                        throw new AppError("invalid", "enabled must be true or false.");
                     })();
         const idleDays =
             patch.idleDays === undefined

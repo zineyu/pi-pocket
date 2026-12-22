@@ -19,7 +19,7 @@ import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { CommandRequestsDoc } from "./docs.ts";
 import { COMMAND_ENTRY, type CommandData } from "./entry-format.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe, HttpError } from "./errors.ts";
 import { exposedError, type RegisteredCommand } from "./extension-web.ts";
 import type { CommandResult } from "./host.ts";
 
@@ -255,7 +255,7 @@ export class ExtensionCommands {
     #failed(command: RegisteredCommand, error: unknown): CommandOutcome {
         const shown =
             exposedError(error)?.message ??
-            (error instanceof HttpError ? error.message : undefined);
+            (error instanceof HttpError || error instanceof AppError ? error.message : undefined);
 
         if (shown === undefined) {
             this.#app.ownerNotice(

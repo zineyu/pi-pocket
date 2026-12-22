@@ -18,7 +18,7 @@ import {
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { UPLOAD_INPUT } from "./entry-format.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { type ClientBlock, type ClientEntry, projectEntry, projectLive } from "./projection.ts";
 import { ownRequest } from "./requests.ts";
 import { fingerprint } from "../../web/text-hash.js";
@@ -240,11 +240,11 @@ export class AssistantTurns {
     /** Send a person's words to their PiP as a turn, once for each request id; the turn's first snapshot. */
     async ask(user: User, text: unknown, requestId: unknown): Promise<TurnSnapshot> {
         if (typeof text !== "string" || text.trim() === "") {
-            throw new HttpError(400, "text is required");
+            throw new AppError("invalid", "text is required");
         }
 
         if (typeof requestId !== "string" || !REQUEST_ID.test(requestId)) {
-            throw new HttpError(400, "requestId must be 8 to 60 letters, digits, - or _");
+            throw new AppError("invalid", "requestId must be 8 to 60 letters, digits, - or _");
         }
 
         const pipId = await this.#app.pip.ensure(user);
@@ -274,7 +274,7 @@ export class AssistantTurns {
         );
 
         if (known !== undefined && known.type !== "input") {
-            throw new HttpError(409, "This request id belongs to something else.");
+            throw new AppError("conflict", "This request id belongs to something else.");
         }
 
         const turn =
@@ -295,7 +295,7 @@ export class AssistantTurns {
         const id = this.#app.pip.idOf(user.id);
 
         if (id === undefined) {
-            throw new HttpError(404, "No such turn");
+            throw new AppError("not_found", "No such turn");
         }
 
         return id;
@@ -306,7 +306,7 @@ export class AssistantTurns {
         const pipId = this.#pipOf(user);
 
         if (!Number.isSafeInteger(turn) || turn <= 0) {
-            throw new HttpError(404, "No such turn");
+            throw new AppError("not_found", "No such turn");
         }
 
         let read = await this.#read(user, pipId, turn);
@@ -318,7 +318,7 @@ export class AssistantTurns {
         }
 
         if (read === "stranded") {
-            throw new HttpError(409, "PiP's queue changed. Try again.");
+            throw new AppError("conflict", "PiP's queue changed. Try again.");
         }
 
         const { snapshot } = read;
@@ -403,7 +403,7 @@ export class AssistantTurns {
         }, context);
 
         if (found === undefined) {
-            throw new HttpError(404, "No such turn");
+            throw new AppError("not_found", "No such turn");
         }
 
         const { record, live, range } = found;

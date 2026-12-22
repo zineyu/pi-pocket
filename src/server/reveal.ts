@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 
 /** A command to run, and the arguments: never through a shell. */
 export type Command = [string, string[]];
@@ -92,11 +92,11 @@ export async function reveal(
     try {
         folder = statSync(path).isDirectory();
     } catch {
-        throw new HttpError(404, `${path} is not there`);
+        throw new AppError("not_found", `${path} is not there`);
     }
 
     if (!hasDesktop()) {
-        throw new HttpError(409, "The server has no desktop to show it on");
+        throw new AppError("conflict", "The server has no desktop to show it on");
     }
 
     for (const command of revealCommands(path, folder)) {
@@ -105,5 +105,5 @@ export async function reveal(
         }
     }
 
-    throw new HttpError(409, "No file manager could show it");
+    throw new AppError("conflict", "No file manager could show it");
 }

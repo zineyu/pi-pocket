@@ -1,5 +1,33 @@
 /** Errors the server reports to clients, and helpers for checking what clients send. */
 
+/** Semantic error codes shared by core domains and mapped to HTTP status codes in `src/server/http/errors.ts`. */
+export type AppErrorCode =
+    | "invalid"
+    | "unauthorized"
+    | "forbidden"
+    | "not_found"
+    | "method_not_allowed"
+    | "timeout"
+    | "conflict"
+    | "gone"
+    | "too_large"
+    | "unsupported_media"
+    | "rate_limited"
+    | "internal"
+    | "not_implemented"
+    | "bad_gateway"
+    | "unavailable";
+
+/** A transport-agnostic application error carrying a semantic code and client-safe message. */
+export class AppError extends Error {
+    readonly code: AppErrorCode;
+
+    constructor(code: AppErrorCode, message: string) {
+        super(message);
+        this.code = code;
+    }
+}
+
 /** An error with the HTTP status the client gets. Anything else becomes a 500. */
 export class HttpError extends Error {
     readonly status: number;

@@ -8,7 +8,7 @@ import {
     ProjectTrustStore,
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { isThinkingLevel } from "./models.ts";
 
 /** Fresh global defaults and trust policy for this creation only. Never reload or replace the shared app reader. */
@@ -16,8 +16,8 @@ export function globalModelSettings(cwd: string): SettingsManager {
     const settings = piGlobalSettings(cwd);
 
     if (settings.drainErrors().length > 0) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             "Pi global settings.json cannot be read. Check its JSON and file access. No session was created.",
         );
     }
@@ -59,7 +59,10 @@ export function projectModelDefault(cwd: string, settings: SettingsManager, mode
     }
 
     const fail = (detail: string): never => {
-        throw new HttpError(400, `Project .pi/settings.json: ${detail} No session was created.`);
+        throw new AppError(
+            "invalid",
+            `Project .pi/settings.json: ${detail} No session was created.`,
+        );
     };
 
     let text: string;

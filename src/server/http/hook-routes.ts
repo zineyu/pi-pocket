@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PocketApp } from "../app.ts";
 import { HttpError } from "../errors.ts";
 import { MAX_POST } from "../hooks.ts";
+import { httpErrorOf } from "./errors.ts";
 import { json, readBody } from "./io.ts";
 
 /**
@@ -66,7 +67,7 @@ export async function hookRoute(
         body = await readBody(request, MAX_POST);
     } catch (error) {
         // A sender that hung up is not the server's error: no stack in the log for it.
-        if (error instanceof HttpError) {
+        if (httpErrorOf(error) !== undefined) {
             throw error;
         }
 

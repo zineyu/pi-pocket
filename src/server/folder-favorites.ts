@@ -4,7 +4,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { FolderFavoritesDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 
 const MAX_FAVORITES = 100;
 
@@ -32,8 +32,8 @@ export class FolderFavorites {
             /[\u0000-\u001f\u007f]/.test(request.path) ||
             typeof request.starred !== "boolean"
         ) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "A favorite needs an absolute folder path and a starred boolean.",
             );
         }
@@ -50,7 +50,7 @@ export class FolderFavorites {
                 }
 
                 if (folders.length >= MAX_FAVORITES) {
-                    throw new HttpError(409, "You can keep up to 100 favorite folders.");
+                    throw new AppError("conflict", "You can keep up to 100 favorite folders.");
                 }
 
                 folders.push(path);

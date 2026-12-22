@@ -15,7 +15,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { type Hook, HooksDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError, HttpError } from "./errors.ts";
 import { attribute } from "./fence.ts";
 import { BRANCH_EVENTS, canWrite, MAY_WRITE, parseRepo } from "./github.ts";
 import { clientKey } from "./requests.ts";
@@ -698,7 +698,10 @@ export class Hooks {
             })
             .catch((error: unknown) => {
                 // A webhook's own words for its limit, as before the inbox: a sender may match them.
-                if (error instanceof HttpError && error.status === 429) {
+                if (
+                    (error instanceof AppError && error.code === "rate_limited") ||
+                    (error instanceof HttpError && error.status === 429)
+                ) {
                     throw new HttpError(
                         429,
                         `This webhook takes ${POSTS_PER_HOUR} posts an hour at most.`,

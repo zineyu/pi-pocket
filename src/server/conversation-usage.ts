@@ -2,7 +2,7 @@
 import { UsageDoc, type ConversationId, type Cursor } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import type { ExtensionRequest } from "./extension-request.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import type { ConversationUsage, UsageTotals } from "./host.ts";
 
 function emptyTotals(): UsageTotals {
@@ -175,7 +175,7 @@ export async function conversationUsage(
             meta === undefined ||
             meta.pip !== undefined
         ) {
-            throw new HttpError(404, "No such usage conversation.");
+            throw new AppError("not_found", "No such usage conversation.");
         }
 
         app.requireSee(user, source);
@@ -186,7 +186,7 @@ export async function conversationUsage(
     current();
 
     if ((await app.harness.conversation(source, scope.context)) === undefined) {
-        throw new HttpError(404, "No such usage conversation.");
+        throw new AppError("not_found", "No such usage conversation.");
     }
 
     const ids = descendantsOf(app, source);

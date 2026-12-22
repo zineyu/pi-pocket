@@ -10,6 +10,7 @@ import { Auth } from "./auth.ts";
 import { helloUser } from "./config.ts";
 import { describe, HttpError } from "./errors.ts";
 import { createApi } from "./http/api.ts";
+import { httpStatusFor } from "./http/errors.ts";
 import { artifact, artifactErrorPage } from "./http/artifacts.ts";
 import { appleTouchIcon, iconAddress, iconRoute, manifestFor } from "./http/icon-route.ts";
 import { extensionFile } from "./http/extension-routes.ts";
@@ -199,7 +200,7 @@ export function createHandler(options: HttpOptions) {
 
             return await serveFile(request, response, file);
         } catch (error) {
-            const status = error instanceof HttpError ? error.status : 500;
+            const status = httpStatusFor(error);
 
             if (status === 500) {
                 console.error(error);

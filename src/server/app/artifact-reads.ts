@@ -14,7 +14,7 @@ import {
     type ArtifactType,
     type SessionMeta,
 } from "../docs.ts";
-import { HttpError } from "../errors.ts";
+import { AppError } from "../errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -125,7 +125,7 @@ export async function artifactBody(
             : undefined;
 
     if (meta === undefined) {
-        throw new HttpError(404, "No such artifact");
+        throw new AppError("not_found", "No such artifact");
     }
 
     const chosen =
@@ -134,7 +134,7 @@ export async function artifactBody(
             : meta.versions.find((each) => each.version === version);
 
     if (chosen === undefined) {
-        throw new HttpError(404, "No such version");
+        throw new AppError("not_found", "No such version");
     }
 
     const body = await app.harness.snapshot(
@@ -145,7 +145,7 @@ export async function artifactBody(
     );
 
     if (body === undefined) {
-        throw new HttpError(404, "Artifact content is missing");
+        throw new AppError("not_found", "Artifact content is missing");
     }
 
     return { meta, version: chosen.version, content: body.content };
@@ -165,13 +165,13 @@ export async function artifactAsset(
         manifest !== undefined && Object.hasOwn(manifest, name) ? manifest[name] : undefined;
 
     if (asset === undefined) {
-        throw new HttpError(404, "No such asset");
+        throw new AppError("not_found", "No such asset");
     }
 
     const stored = await app.harness.snapshot(ArtifactAssetDoc, asset.hash, context);
 
     if (stored === undefined) {
-        throw new HttpError(404, "Artifact asset is missing");
+        throw new AppError("not_found", "Artifact asset is missing");
     }
 
     return {
@@ -196,7 +196,7 @@ export async function artifactBundle(
             const stored = await app.harness.snapshot(ArtifactAssetDoc, asset.hash, context);
 
             if (stored === undefined) {
-                throw new HttpError(404, "Artifact asset is missing");
+                throw new AppError("not_found", "Artifact asset is missing");
             }
 
             return { name, type: asset.type, bytes: Buffer.from(stored.base64, "base64") };

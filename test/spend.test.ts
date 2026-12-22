@@ -145,14 +145,14 @@ test("a session's limit refuses new messages and shows its total at once", async
 
     await recordCost(app, id, 3);
     await until(() => app.spend.sessionSpent(id) === 3, "the spend to be known");
-    await assert.rejects(app.spend.setSessionBudget(owner(app), id, -1), { status: 400 });
+    await assert.rejects(app.spend.setSessionBudget(owner(app), id, -1), { code: "invalid" });
     await app.spend.setSessionBudget(owner(app), id, 2.5);
     assert.throws(() => app.spend.check(owner(app), id), {
-        status: 409,
+        code: "conflict",
         message: "This session reached its $2.50 spend limit. The owner can raise it.",
     });
     await assert.rejects(app.commands.submit(id, owner(app), { text: "more", requestId: "r" }), {
-        status: 409,
+        code: "conflict",
     });
     await app.spend.setSessionBudget(owner(app), id, null);
     app.spend.check(owner(app), id);
@@ -169,7 +169,7 @@ test("compacting asks the model too, so a limit refuses it", async () => {
     await recordCost(app, id, 2);
     await app.spend.setSessionBudget(owner(app), id, 1);
     await assert.rejects(app.commands.compact(id, owner(app), undefined), {
-        status: 409,
+        code: "conflict",
         message: /spend limit/,
     });
 });

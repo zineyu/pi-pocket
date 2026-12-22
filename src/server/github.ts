@@ -6,7 +6,7 @@
  * would let them hand Pi work.
  */
 import { execFile } from "node:child_process";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { git } from "./git.ts";
 import { snippet } from "./projection.ts";
 
@@ -77,7 +77,7 @@ export function repoOfUrl(url: string): string {
     const repo = match === null ? undefined : joined(match[1], match[2]!, match[3]!);
 
     if (repo === undefined) {
-        throw new HttpError(400, `${snippet(url, 200)} is not a pull request's address.`);
+        throw new AppError("invalid", `${snippet(url, 200)} is not a pull request's address.`);
     }
 
     return repo;
@@ -198,8 +198,8 @@ export async function requireHost(gh: Gh, host: string | undefined): Promise<voi
     );
 
     if (user === "") {
-        throw new HttpError(
-            403,
+        throw new AppError(
+            "forbidden",
             `This machine's gh is not signed in to ${host}: Pi and PiP reach only GitHub hosts it is signed in to (gh auth login --hostname ${host}).`,
         );
     }
@@ -208,7 +208,7 @@ export async function requireHost(gh: Gh, host: string | undefined): Promise<voi
     signedIn.set(gh, known);
 }
 
-/** What GitHub says of a repository to `gh`'s account. Throws an HttpError a person can act on. */
+/** What GitHub says of a repository to `gh`'s account. Throws an AppError a person can act on. */
 export async function repoInfo(gh: Gh, repo: string): Promise<RepoInfo> {
     const { host } = repoArgs(repo);
 
@@ -225,8 +225,8 @@ export async function repoInfo(gh: Gh, repo: string): Promise<RepoInfo> {
     } catch (error) {
         const said = describe(error);
 
-        throw new HttpError(
-            /not found|404/i.test(said) ? 404 : 502,
+        throw new AppError(
+            /not found|404/i.test(said) ? "not_found" : "bad_gateway",
             /not found|404/i.test(said)
                 ? `GitHub has no repository ${repo} that this machine's gh account can see.`
                 : `GitHub could not be asked about ${repo}: ${said}`,
@@ -239,13 +239,13 @@ export async function repoInfo(gh: Gh, repo: string): Promise<RepoInfo> {
 
     // The name ends up in paths (`repos/<owner>/<name>`) and in what Pi reads: only one that reads as a repository.
     if (parseRepo(named) !== named) {
-        throw new HttpError(502, `GitHub named ${repo} oddly: ${snippet(name, 100)}.`);
+        throw new AppError("bad_gateway", `GitHub named ${repo} oddly: ${snippet(name, 100)}.`);
     }
 
     // So does the default branch: only one a person could have given.
     if (!BRANCH.test(defaultBranch)) {
-        throw new HttpError(
-            502,
+        throw new AppError(
+            "bad_gateway",
             `GitHub named ${repo}'s default branch oddly: ${snippet(defaultBranch, 100)}.`,
         );
     }
@@ -266,8 +266,8 @@ export async function requirePush(gh: Gh, repo: string): Promise<RepoInfo> {
     const info = await repoInfo(gh, repo);
 
     if (!info.push) {
-        throw new HttpError(
-            403,
+        throw new AppError(
+            "forbidden",
             `This machine's gh account cannot push to ${info.repo}: Pi and PiP work only in repositories it can push to.`,
         );
     }

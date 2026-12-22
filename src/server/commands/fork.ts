@@ -31,7 +31,7 @@ import {
     splitAttachments,
     UPLOAD_INPUT,
 } from "../entry-format.ts";
-import { HttpError, optionalText } from "../errors.ts";
+import { AppError, HttpError, optionalText } from "../errors.ts";
 import { type Resend, resendDraft, type resendTask, userContent } from "../resend.ts";
 import { sameContent, uploadContent, type UploadContent } from "../upload-content.ts";
 import { uploadRefs } from "../upload-references.ts";
@@ -587,6 +587,7 @@ export class Forks {
                       .catch(async (error: unknown) => {
                           if (
                               !(error instanceof HttpError) &&
+                              !(error instanceof AppError) &&
                               (await app.harness.snapshot(DeletedDoc, context))?.items[
                                   String(id)
                               ] !== undefined

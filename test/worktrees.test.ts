@@ -143,7 +143,7 @@ test("a session in its own worktree starts with the folder as it is, on a branch
     );
 
     // With uncommitted changes, removing asks for force; the branch stays either way.
-    await assert.rejects(app.commands.removeWorktree(id, owner(app), false), { status: 409 });
+    await assert.rejects(app.commands.removeWorktree(id, owner(app), false), { code: "conflict" });
     await app.commands.removeWorktree(id, owner(app), true);
     assert.equal(existsSync(worktree.path), false);
     assert.equal(app.sessionMeta(id)?.worktree, undefined);
@@ -1534,7 +1534,7 @@ test("worktree per-repo gate keeps setup git reads exclusive with discard mutati
         });
 
         await assert.rejects(createWorktree(subDir, outDir, "fail-stash"), {
-            status: 500,
+            code: "internal",
             message: /The worktree could not be set up:.*config\.lock/,
         });
         assert.equal(worktreeAddCalls, 1, "stash apply failure must not retry git worktree add");
@@ -1573,7 +1573,7 @@ test("worktree per-repo gate keeps setup git reads exclusive with discard mutati
         });
 
         await assert.rejects(createWorktree(subDir, outDir, "fail-after-retry"), {
-            status: 500,
+            code: "internal",
             message: /The worktree could not be set up:.*could not apply stash on retry/,
         });
         assert.equal(

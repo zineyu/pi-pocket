@@ -7,7 +7,7 @@ import { getAgentDir, type Skill } from "@earendil-works/pi-coding-agent";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
-import { HttpError } from "../errors.ts";
+import { AppError } from "../errors.ts";
 import { expandHome } from "../paths.ts";
 import { loadPromptTemplates, type PromptTemplate, type SkillCommand } from "../prompts.ts";
 import {
@@ -79,7 +79,7 @@ export class SkillsContext {
         const cwd = this.#app.cwdOf(id);
 
         if (this.#app.workspaceScheme(cwd) !== undefined) {
-            throw new HttpError(400, "Project trust is not available for remote workspaces.");
+            throw new AppError("invalid", "Project trust is not available for remote workspaces.");
         }
 
         return readProjectTrust(cwd, this.sources());
@@ -91,14 +91,14 @@ export class SkillsContext {
         const now = this.#app.projectTrust(id, user);
 
         if (now.unreadable) {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "Pi's trust store (~/.pi/agent/trust.json) cannot be read, so no answer can be saved. Mend or delete it first.",
             );
         }
 
         if (choice === "trust-parent" && now.parent === undefined) {
-            throw new HttpError(400, "This folder has no folder above it.");
+            throw new AppError("invalid", "This folder has no folder above it.");
         }
 
         saveProjectTrust(this.#app.cwdOf(id), getAgentDir(), choice);
