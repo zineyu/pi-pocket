@@ -28,11 +28,11 @@ import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import type { BackgroundView } from "../src/server/background.ts";
 import { ConfigStore } from "../src/server/config.ts";
 import { DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
-import { git as runGit } from "../src/server/git.ts";
+import { git as runGit } from "../src/server/workspace/git.ts";
 import { createHandler } from "../src/server/http.ts";
-import type { AutoCleanupStatus } from "../src/server/worktree-auto-cleanup.ts";
-import type { WorktreeInventory } from "../src/server/worktree-inventory.ts";
-import { setWorktreeGitForTest } from "../src/server/worktrees.ts";
+import type { AutoCleanupStatus } from "../src/server/workspace/worktree-auto-cleanup.ts";
+import type { WorktreeInventory } from "../src/server/workspace/worktree-inventory.ts";
+import { setWorktreeGitForTest } from "../src/server/workspace/worktrees.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dataDir = join(root, "data");

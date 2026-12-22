@@ -30,7 +30,7 @@ import {
     SessionsDoc,
 } from "./docs.ts";
 import { AppError, describe } from "./errors.ts";
-import { git } from "./git.ts";
+import { git } from "./workspace/git.ts";
 import type { ManagedFolderProof, ManagedStorage } from "./infra/managed-storage.ts";
 import { sessionKey } from "./memory.ts";
 import { isEnvFile } from "./secrets.ts";
@@ -51,13 +51,13 @@ import {
     type AutoCleanupStatus,
     WorktreeAutoCleanup,
     type WorktreeAutoCleanupDeps,
-} from "./worktree-auto-cleanup.ts";
+} from "./workspace/worktree-auto-cleanup.ts";
 import {
     scanWorktreeInventory,
     type WorktreeInventory,
     type WorktreeInventoryDeps,
-} from "./worktree-inventory.ts";
-import { inWorktree, removeWorktree, type Worktree } from "./worktrees.ts";
+} from "./workspace/worktree-inventory.ts";
+import { inWorktree, removeWorktree, type Worktree } from "./workspace/worktrees.ts";
 
 export type SessionCleanupDeps = WorktreeAutoCleanupDeps &
     WorktreeInventoryDeps & {

@@ -6,7 +6,7 @@ import {
     uploadContent,
     type ReadableFile,
     type UploadContent,
-} from "./upload-content.ts";
+} from "../upload-content.ts";
 
 function real(path: string): string | undefined {
     try {

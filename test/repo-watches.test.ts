@@ -33,7 +33,7 @@ import {
     parseRepo,
     repoOfUrl,
     requirePush,
-} from "../src/server/github.ts";
+} from "../src/server/workspace/github.ts";
 
 const tool = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
     fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" });

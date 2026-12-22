@@ -17,7 +17,7 @@ import {
     scriptedModel,
     work,
 } from "./helpers.ts";
-import { isolatedToolBlock } from "../src/server/isolated-workspace.ts";
+import { isolatedToolBlock } from "../src/server/workspace/isolated-workspace.ts";
 
 const { createHandler } = await import("../src/server/http.ts");
 

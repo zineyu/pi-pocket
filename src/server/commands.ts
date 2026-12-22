@@ -94,7 +94,7 @@ export type CommandsDeps = AutomationsDeps &
 import { ATTACHMENTS_HEADING, NOTE_ENTRY } from "./entry-format.ts";
 import { AppError, describe, optionalText } from "./errors.ts";
 import { type Attachment, checkedUploads, uploadInput } from "./upload-references.ts";
-import type { Worktree } from "./worktrees.ts";
+import type { Worktree } from "./workspace/worktrees.ts";
 import { forModel, issuedModelImage } from "./model-images.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "./models.ts";
 import { piGlobalSettings, rememberedLevel } from "./project-model.ts";

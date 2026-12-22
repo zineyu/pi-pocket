@@ -52,7 +52,7 @@ import { snippet } from "./projection.ts";
 import { requestFor, requestPerson } from "./requests.ts";
 import { afterStops } from "./resend.ts";
 import { callTimeoutMs, progressOf, recentWork, waitingOn } from "./stall-facts.ts";
-import { type Worktree, worktreeReportFacts } from "./worktrees.ts";
+import { type Worktree, worktreeReportFacts } from "./workspace/worktrees.ts";
 
 const context = BACKGROUND_CONTEXT;
 

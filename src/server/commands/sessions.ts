@@ -57,7 +57,7 @@ import {
     sourceFolders,
     type Worktree,
     worktreeLeftovers,
-} from "../worktrees.ts";
+} from "../workspace/worktrees.ts";
 
 const context = BACKGROUND_CONTEXT;
 

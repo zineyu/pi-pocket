@@ -55,7 +55,7 @@ import type { BrowserState } from "./browser/page.ts";
 import { Commands } from "./commands.ts";
 import { ExtensionCompaction } from "./extension-compaction.ts";
 import { ExtensionSessions } from "./extension-sessions.ts";
-import { isolatedToolBlock } from "./isolated-workspace.ts";
+import { isolatedToolBlock } from "./workspace/isolated-workspace.ts";
 import { LinkedSessions } from "./linked-sessions.ts";
 import { APP_ROOT, ConfigStore, helloUser, modulesWith, type User } from "./config.ts";
 import {
@@ -147,7 +147,7 @@ import {
     type SubagentModel,
     subagentView,
 } from "./room.ts";
-import { readGitHeadSync } from "./git.ts";
+import { readGitHeadSync } from "./workspace/git.ts";
 import {
     boardSubagents,
     countSubagents,
@@ -173,7 +173,7 @@ import { Spend } from "./spend.ts";
 import { Transcripts } from "./transcripts.ts";
 import { TranscriptRecall } from "./transcript-recall.ts";
 import { Watches } from "./watches.ts";
-import { Workspace } from "./workspace.ts";
+import { Workspace } from "./workspace/workspace.ts";
 import {
     artifactAsset,
     artifactBody,

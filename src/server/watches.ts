@@ -78,9 +78,9 @@ import {
     runGh,
     repoInfo,
     sameRepo,
-} from "./github.ts";
+} from "./workspace/github.ts";
 
-export { type Gh, runGh } from "./github.ts";
+export { type Gh, runGh } from "./workspace/github.ts";
 import { snippet } from "./projection.ts";
 import { clientKey, requestFor } from "./requests.ts";
 

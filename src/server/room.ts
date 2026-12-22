@@ -14,7 +14,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { ConfigStore, User } from "./config.ts";
-import type { Head } from "./branches.ts";
+import type { Head } from "./workspace/branches.ts";
 import type { LimitGate } from "./limit-gate.ts";
 import type { SignInNeeded } from "./models.ts";
 import type { EntryPresentations } from "./entry-presentation.ts";

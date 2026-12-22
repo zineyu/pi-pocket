@@ -22,8 +22,8 @@ import { DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 import { compactSqliteDatabase, readPendingPurge } from "../src/server/infra/sqlite-purge.ts";
 import { issueUpload } from "../src/server/upload-references.ts";
-import { git as runGit } from "../src/server/git.ts";
-import { inWorktree, setWorktreeGitForTest } from "../src/server/worktrees.ts";
+import { git as runGit } from "../src/server/workspace/git.ts";
+import { inWorktree, setWorktreeGitForTest } from "../src/server/workspace/worktrees.ts";
 
 const dataDir = join(root, "data");
 const repo = join(root, "repo");

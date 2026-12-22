@@ -31,7 +31,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { SubagentsDoc } from "../src/server/docs.ts";
-import { git as runGit, GitError } from "../src/server/git.ts";
+import { git as runGit, GitError } from "../src/server/workspace/git.ts";
 import {
     checkWorktreeDestination,
     createWorktree,
@@ -40,7 +40,7 @@ import {
     setWorktreeGitForTest,
     type WorktreeDestProbe,
     worktreeReportFacts,
-} from "../src/server/worktrees.ts";
+} from "../src/server/workspace/worktrees.ts";
 
 /** Asked to, the model writes a file in its folder. */
 const route: FauxResponseStep = (request) => {

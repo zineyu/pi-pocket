@@ -8,9 +8,9 @@ import { lstatSync, mkdirSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { Conversation, ConversationId } from "@earendil-works/pi-durable";
-import type { SessionMeta } from "./docs.ts";
-import type { ManagedStorage } from "./infra/managed-storage.ts";
-import type { Transcripts } from "./transcripts.ts";
+import type { SessionMeta } from "../docs.ts";
+import type { ManagedStorage } from "../infra/managed-storage.ts";
+import type { Transcripts } from "../transcripts.ts";
 
 export interface WorkspaceDeps {
     readonly canonicalDataDir: string;
@@ -40,14 +40,14 @@ import {
     validBranchName,
 } from "./branches.ts";
 import { type Changes, changesIn, diffOf, editFacts, revertFile } from "./changes.ts";
-import type { User } from "./config.ts";
-import { AppError, describe } from "./errors.ts";
-import type { ReadableFile, UploadContent } from "./upload-content.ts";
-import { uploadDirectory } from "./upload-references.ts";
+import type { User } from "../config.ts";
+import { AppError, describe } from "../errors.ts";
+import type { ReadableFile, UploadContent } from "../upload-content.ts";
+import { uploadDirectory } from "../upload-references.ts";
 import { filePolicy } from "./file-policy.ts";
 import { FileLists, type FileListing, type FileView, viewFile } from "./files.ts";
-import { displayPath, expandHome } from "./paths.ts";
-import type { ClientEntry } from "./projection.ts";
+import { displayPath, expandHome } from "../paths.ts";
+import type { ClientEntry } from "../projection.ts";
 
 /** How many sessions' Pi edits are kept between looks at Changes (`#edits`). */
 const EDITS_KEPT = 64;

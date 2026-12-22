@@ -9,9 +9,9 @@ import { constants, existsSync, mkdirSync, readFileSync, realpathSync, statSync 
 import { copyFile, lstat, mkdir, readFile, symlink } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inflateSync } from "node:zlib";
-import { AppError, describe } from "./errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { git as runGit, GitError } from "./git.ts";
-import { workspaceScheme } from "./paths.ts";
+import { workspaceScheme } from "../paths.ts";
 
 let git = runGit;
 

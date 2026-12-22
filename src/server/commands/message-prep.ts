@@ -47,7 +47,7 @@ import {
 } from "../entry-format.ts";
 import { AppError, describe } from "../errors.ts";
 import { attribute } from "../infra/fence.ts";
-import { mentionedPaths, viewFile } from "../files.ts";
+import { mentionedPaths, viewFile } from "../workspace/files.ts";
 import { forModel, MAX_INLINE_IMAGE, modelImage } from "../model-images.ts";
 import { snippet } from "../projection.ts";
 import { unwrapSkill } from "../prompts.ts";

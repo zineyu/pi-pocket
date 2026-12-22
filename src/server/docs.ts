@@ -16,7 +16,7 @@ import {
 import type { ManagedFolderProof } from "./infra/managed-storage.ts";
 import type { SurfacesState } from "./surfaces/types.ts";
 import type { Repeat } from "./when.ts";
-import type { Worktree } from "./worktrees.ts";
+import type { Worktree } from "./workspace/worktrees.ts";
 
 /**
  * Every document here keeps only its current value, so its stored history is one base and the deltas after it, and a

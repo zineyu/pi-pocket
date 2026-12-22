@@ -58,7 +58,7 @@ import {
     repoArgs,
     requirePush,
     sameRepo,
-} from "./github.ts";
+} from "./workspace/github.ts";
 import { snippet } from "./projection.ts";
 import { clientKey, requestFor } from "./requests.ts";
 import { TRIGGERS_EXTENSION } from "./watches.ts";

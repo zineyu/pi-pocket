@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { mentionedPaths } from "../src/server/files.ts";
+import { mentionedPaths } from "../src/server/workspace/files.ts";
 
 type Block = { start: number; end: number; text: string };
 type Step = {

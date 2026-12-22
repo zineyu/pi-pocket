@@ -769,7 +769,7 @@ test("createGondolin binds apply to reviewed patchHash and exposes sandboxByConv
                     patchHash: reviewed.patchHash,
                 },
             }),
-            { code: "conflict" },
+            { status: 409 },
         );
 
         // Refreshing diff and applying with the current patchHash succeeds.
@@ -1408,7 +1408,7 @@ test("deleting a sandbox locks its session read-only (409 on submit), auto-archi
             (error: unknown) =>
                 typeof error === "object" &&
                 error !== null &&
-                (error as { status?: number }).status === 409 &&
+                (error as { code?: string }).code === "conflict" &&
                 /sandbox was deleted/i.test(String((error as Error).message)),
         );
     } finally {
@@ -1518,7 +1518,7 @@ test("sandbox tool lets owner host sessions start/list/diff/stop sandboxes with 
         requesterRole = "owner";
 
         // 2. Isolated sandbox session is refused (both by core isolatedToolBlock and tool guard).
-        const { isolatedToolBlock } = await import("../src/server/isolated-workspace.ts");
+        const { isolatedToolBlock } = await import("../src/server/workspace/isolated-workspace.ts");
 
         assert.ok(isolatedToolBlock("sandbox", { action: "start" }) !== undefined);
         await assert.rejects(

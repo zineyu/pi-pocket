@@ -13,7 +13,7 @@ import {
     skipWalkDirectory,
     viewFile,
     type FileFilter,
-} from "../src/server/files.ts";
+} from "../src/server/workspace/files.ts";
 
 const root = mkdtempSync(join(tmpdir(), "pocket-list-"));
 

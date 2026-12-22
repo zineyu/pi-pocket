@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, test } from "vitest";
-import { filePolicy } from "../src/server/file-policy.ts";
+import { filePolicy } from "../src/server/workspace/file-policy.ts";
 
 afterAll(() => cleanUp());
 test("an unexpected data directory grants neither upload paths nor transferable references", async () => {

@@ -63,4 +63,30 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/workspace/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "../http/*",
+                                "../http.ts",
+                                "../app.ts",
+                                "../kernel/app.ts",
+                                "../extensions/*",
+                                "../extension-host/*",
+                                "../host.ts",
+                                "../reload.ts",
+                            ],
+                            message:
+                                "src/server/workspace/ must not import HTTP, PocketApp, or extension-host layers.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

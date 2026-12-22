@@ -30,7 +30,7 @@ export interface MemoryDeps {
 }
 import { AppError } from "./errors.ts";
 import { INVISIBLE_CLASS } from "./infra/fence.ts";
-import { git } from "./git.ts";
+import { git } from "./workspace/git.ts";
 import { workspaceScheme } from "./paths.ts";
 
 const context: Context = BACKGROUND_CONTEXT;
