@@ -36,13 +36,15 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
     type ConversationId,
     defineTask,
+    type Harness,
     LiveDoc,
     type Task,
     type TaskId,
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { AppEventBus } from "./app-events.ts";
+import type { ConfigStore, User } from "./config.ts";
 import { DEFAULT_QUIET_MINUTES, DEFAULT_TASK_QUIET_MINUTES } from "./deadline.ts";
 import {
     BackgroundCallDoc,
@@ -50,9 +52,12 @@ import {
     type BackgroundJobSummary,
     type BackgroundState,
     type BackgroundTask,
+    type SessionMeta,
 } from "./docs.ts";
 import { HttpError } from "./errors.ts";
 import { defang, quoted } from "./fence.ts";
+import type { CommandEnvs, HiddenValues } from "./hidden.ts";
+import type { ManagedStorage } from "./managed-storage.ts";
 import { BACKGROUND_MARKER, type TaskProcesses, type TaskRef, taskProcesses } from "./processes.ts";
 import { requestFor } from "./requests.ts";
 import { afterStops } from "./resend.ts";
@@ -445,8 +450,34 @@ function sizeOf(path: string): number {
 
 // ─── Tasks ──────────────────────────────────────────────────────────────────
 
+export interface BackgroundTasksDeps {
+    readonly dataDir: string;
+    readonly harness: Pick<Harness, "snapshot" | "commit" | "abortTask">;
+    readonly managedStorage: Pick<ManagedStorage, "root">;
+    readonly config: Pick<ConfigStore, "extensionSettings">;
+    readonly loader: { extensionNames(): readonly string[] };
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly spend: {
+        heldBack(id: ConversationId, requestedBy?: string): string | undefined;
+        onLimitsChanged(listener: () => void): () => void;
+    };
+    readonly events: Pick<AppEventBus, "on">;
+    readonly commands: { gate(tx: Tx, id: ConversationId): Promise<void> };
+    readonly hidden: Pick<HiddenValues, "replace" | "safe">;
+    readonly commandEnvs: Pick<CommandEnvs, "for">;
+    now(): number;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    backgroundFolder(id: ConversationId, create?: boolean): string | undefined;
+    hasRunningBackground(id: ConversationId): boolean;
+    conversationTitle(id: ConversationId): Promise<string>;
+    scheduleSessions(): void;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    cwdOf(id: ConversationId): string;
+    workspaceScheme(cwd: string): string | undefined;
+}
+
 export class BackgroundTasks {
-    readonly #app: PocketApp;
+    readonly #app: BackgroundTasksDeps;
     /** What the owner set in Extensions; the background extension writes it. */
     readonly limits: BackgroundLimits = { ...DEFAULT_BACKGROUND_LIMITS };
     /** How the watches and stops pace themselves, and how long logs grow; tests shorten them. */
@@ -488,7 +519,7 @@ export class BackgroundTasks {
     /** The durable task behind each background command; the background extension installs it. */
     readonly task: Task<WatchInput, WatchState, null, object>;
 
-    constructor(app: PocketApp) {
+    constructor(app: BackgroundTasksDeps) {
         this.#app = app;
         this.task = defineTask<WatchInput, WatchState, null>({
             name: "pocket.background",
