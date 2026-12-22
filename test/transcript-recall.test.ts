@@ -37,7 +37,7 @@ import {
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { CompactionAnchorsDoc, MemoryDoc, RecallIndexDoc } from "../src/server/docs.ts";
-import { COMMAND_ENTRY, FROM_PI_ENTRY } from "../src/server/entry-format.ts";
+import { COMMAND_ENTRY } from "../src/server/entry-format.ts";
 import {
     RECALL_MAX_CALLS_PER_TURN,
     TRANSCRIPT_RECALL_FILE,
@@ -383,7 +383,7 @@ test("descending entry.edits (omit and replace) are honored even when beforeEntr
 
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [
                 { target: omitEntry.id, action: "omit" },
@@ -860,7 +860,7 @@ test("with crossProviderRecall turned off, a provider switch withholds earlier-p
 
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [
                 {
@@ -919,7 +919,7 @@ test("with crossProviderRecall turned off, a provider switch withholds earlier-p
     assert.equal(tailBefore.details.hits[0]?.entryId, tailFactId);
     await appendTurns(app, tailId, [
         {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [
                 {

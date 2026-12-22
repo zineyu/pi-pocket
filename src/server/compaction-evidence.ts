@@ -1,7 +1,7 @@
 import type { Message } from "@earendil-works/pi-ai";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import type { CompactionEpochAnchor, CompactionPointAnchor } from "./docs.ts";
-import { COMMAND_ENTRY, FROM_PI_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
+import { COMMAND_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
 
 export type VerifiedSourceInfo = {
     readonly entryId: number;
@@ -38,7 +38,6 @@ const EXCLUDED_CITABLE_KINDS: ReadonlySet<string> = new Set([
     "pi.reset",
     "pi.compaction",
     COMMAND_ENTRY,
-    FROM_PI_ENTRY,
 ]);
 const EXCLUDED_STOP_REASONS: ReadonlySet<string> = new Set(["aborted", "error", "deferred"]);
 const CODE_FENCE_LINE = /^[ \t]*(`{3,}|~{3,})/;

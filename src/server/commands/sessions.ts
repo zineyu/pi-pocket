@@ -1,7 +1,6 @@
 /**
  * Sessions as people start and change them (`Commands` hands these on): a new session in a folder or a git worktree of
- * its own, one of Pi's terminal sessions continued here, a rename or an archive, and a session's worktree removed. Also
- * the model a new session starts with.
+ * its own, a rename or an archive, and a session's worktree removed. Also the model a new session starts with.
  */
 import {
     existsSync,
@@ -27,7 +26,6 @@ import { liveBackgroundTaskState } from "../background.ts";
 import type { User } from "../config.ts";
 import { DeletedDoc, SessionsDoc } from "../docs.ts";
 import { describe, HttpError, optionalText } from "../errors.ts";
-import { writePiSession } from "../pi-sessions.ts";
 import { globalModelSettings, projectModelDefault, rememberedLevel } from "../project-model.ts";
 import {
     createWorktree,
@@ -149,59 +147,6 @@ export class SessionCommands {
                 return { id: conversation.id };
             },
         );
-    }
-
-    /**
-     * Continue one of Pi's sessions from the terminal here: a new session with its history, in its folder, with its model
-     * when that one is signed in here (`pi-sessions.ts`). The owner's, as Pi's own files are.
-     */
-    async continuePiSession(user: User, path: string): Promise<{ id: ConversationId }> {
-        const app = this.#app;
-        const session = await app.piSessions.read(user, path);
-        let cwd: string;
-
-        try {
-            cwd = app.workspace.checkDirectory(session.cwd);
-        } catch {
-            throw new HttpError(
-                400,
-                `The folder this Pi session worked in is not there anymore: ${session.cwd}`,
-            );
-        }
-
-        const start = this.defaultModel(session);
-        const title = session.title.slice(0, MAX_TITLE);
-        const now = Date.now();
-        const conversation = await app.harness.createConversation(
-            {
-                ownership: { kind: "ownerless" },
-                agent: {
-                    cwd,
-                    ...(start.model === undefined ? {} : { model: start.model }),
-                    ...(start.thinkingLevel === undefined
-                        ? {}
-                        : { thinkingLevel: start.thinkingLevel }),
-                },
-                init: async (tx, id) => {
-                    (await tx.doc(SessionsDoc)).items[String(id)] = {
-                        cwd,
-                        title,
-                        createdAt: now,
-                        updatedAt: now,
-                        createdBy: user.id,
-                        fromPi: { session: session.id, count: session.count },
-                    };
-                    await writePiSession(tx, id, session, {
-                        session: session.id,
-                        title: session.title,
-                        file: path,
-                    });
-                },
-            },
-            context,
-        );
-
-        return { id: conversation.id };
     }
 
     #checkWorktree(worktree: Worktree): void {

@@ -456,14 +456,6 @@ function Divider({ entry }) {
         }
     }, [open, cited.text, cited.sources.length]);
 
-    // A session continued from Pi in the terminal: what is above is Pi's, from that session's file.
-    if (entry.kind === "fromPi") {
-        return html`<div class="divider" id=${`entry-${entry.id}`}>
-            <span>Continued from Pi in the terminal</span>
-            <div class="muted small mono">${entry.file}</div>
-        </div>`;
-    }
-
     if (entry.kind === "reset") {
         return html`<div class="divider" id=${`entry-${entry.id}`}>
             <span>New context</span>
@@ -719,7 +711,7 @@ export function EntryView({ entry }) {
         return html`<${UserEntry} entry=${entry} view=${view} />`;
     }
 
-    if (entry.kind === "compaction" || entry.kind === "reset" || entry.kind === "fromPi") {
+    if (entry.kind === "compaction" || entry.kind === "reset") {
         return html`<${Divider} entry=${entry} />`;
     }
 

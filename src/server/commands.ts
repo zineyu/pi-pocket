@@ -163,11 +163,6 @@ export class Commands {
         return this.#sessions.inPlace(cwd, isolated, label, create);
     }
 
-    /** Continue one of Pi's sessions from the terminal here (`pi-sessions.ts`). */
-    continuePiSession(user: User, path: string): Promise<{ id: ConversationId }> {
-        return this.#sessions.continuePiSession(user, path);
-    }
-
     isWorktreeInFlight(
         worktree: Worktree,
         options?: { ignoreSelfRemoving?: string },

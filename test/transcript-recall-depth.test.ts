@@ -40,7 +40,7 @@ import {
 import type { ConversationId, EntryId, EntryRecord } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
 import { CompactionAnchorsDoc, RecallIndexDoc, SubagentsDoc } from "../src/server/docs.ts";
-import { FROM_PI_ENTRY } from "../src/server/entry-format.ts";
+import { COMMAND_ENTRY } from "../src/server/entry-format.ts";
 import { serializeSessionEntriesWithSources } from "../src/server/session-compact.ts";
 import {
     RECALL_INDEX_STEP_ENTRIES,
@@ -209,7 +209,7 @@ test("later omit/replace edit, pi.reset, and fork isolation hold across >11,000-
 
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [
                 { target: omitId as unknown as EntryId, action: "omit" },
@@ -396,7 +396,7 @@ test("cold unindexed legacy gap returns explicit bounded continuation (never fal
     await appendSyntheticFiller(app, id, RECALL_INDEX_STEP_ENTRIES * 2 + 400, { prefix: "leg" });
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [{ target: omittedId as unknown as EntryId, action: "omit" }],
         });
@@ -724,7 +724,7 @@ test("compaction carry blocks legacy ID-syntax resurrection, enforces sent-and-v
 
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [{ target: omitBetweenId as unknown as EntryId, action: "omit" }],
         });
@@ -829,7 +829,7 @@ test("a profile where the owner turned Total Recall off writes zero recall docs 
 
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [
                 {
@@ -1011,7 +1011,7 @@ test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing 
     await appendSyntheticFiller(app, id, RECALL_INDEX_STEP_ENTRIES + 300, { prefix: "offgap" });
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [
                 { target: omitId as unknown as EntryId, action: "omit" },
@@ -1926,7 +1926,7 @@ test("a reset committed while search persists the index keeps that call's omit e
 
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [{ target: omitId as unknown as EntryId, action: "omit" }],
         });

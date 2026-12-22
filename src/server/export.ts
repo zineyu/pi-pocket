@@ -200,8 +200,6 @@ export function transcriptMarkdown(input: ExportInput): string {
             );
         } else if (entry.kind === "note") {
             sections.push(`_${entry.name} ${entry.text}._`);
-        } else if (entry.kind === "fromPi") {
-            sections.push(`---\n\n_Continued from Pi in the terminal (${entry.file})._`);
         } else if (entry.kind === "command") {
             sections.push(
                 `**${entry.name}** ran \`/${entry.command}\` (not shown to Pi):\n\n${fence(entry.output)}`,

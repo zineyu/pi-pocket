@@ -45,7 +45,7 @@ import {
     type VerifiedSourceInfo,
 } from "../src/server/compaction-evidence.ts";
 import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "../src/server/docs.ts";
-import { FROM_PI_ENTRY } from "../src/server/entry-format.ts";
+import { COMMAND_ENTRY } from "../src/server/entry-format.ts";
 import { TRANSCRIPT_RECALL_MODULE } from "../src/server/transcript-recall.ts";
 
 const openApps: App[] = [];
@@ -1011,7 +1011,7 @@ test("with citations off, a summary keeps no [src: e#id] the model writes, also 
 
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
-            kind: FROM_PI_ENTRY,
+            kind: COMMAND_ENTRY,
             data: {},
             edits: [{ target: citedId as never, action: "omit" }],
         });

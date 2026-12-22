@@ -39,14 +39,6 @@ export function splitAttachments(text: string): [written: string, files: string 
 /** The entry kind of a command someone ran. */
 export const SHELL_ENTRY = "pocket.shell";
 
-/**
- * The entry kind that ends a session continued from Pi in the terminal: what comes before it is Pi's. It gives the model
- * nothing; it carries the context edits Pi had made to that history.
- */
-export const FROM_PI_ENTRY = "pocket.from-pi";
-
-/** What that entry holds: the Pi session's id, its title, and its file. */
-export type FromPiData = { session: string; title: string; file: string };
 /** The entry kind of an extension command's card: text for the people here, never in Pi's context. */
 export const COMMAND_ENTRY = "pocket.extension-command";
 

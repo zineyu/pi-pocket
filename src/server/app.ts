@@ -106,7 +106,6 @@ import { presentedBuild } from "./entry-presentation.ts";
 import { compactionReader, type ReserveModel } from "./compaction.ts";
 import { configureHttp } from "./net.ts";
 import { workspaceScheme } from "./paths.ts";
-import { PiSessions } from "./pi-sessions.ts";
 import { Hooks } from "./hooks.ts";
 import { Inbox } from "./inbox.ts";
 import { Pip, PIP_EXTENSION } from "./pip.ts";
@@ -514,8 +513,6 @@ export class PocketApp {
     readonly transcripts = new Transcripts(this);
     /** Authorized current-session pre-compaction recall and compaction source verification (`transcript-recall.ts`). */
     readonly transcriptRecall = new TranscriptRecall(this);
-    /** Pi's sessions from the terminal, which the owner can continue here. */
-    readonly piSessions = new PiSessions(this);
     /** PiP, the owner's assistant: its conversation, what its tools do, and the follows that report to it. */
     readonly pip = new Pip(this);
     /** Assistant mode's turns: a request to PiP and its answer, as the server knows them. */
@@ -3637,8 +3634,7 @@ export class PocketApp {
                 const stopped = this.runStop(Number(id) as unknown as ConversationId);
                 const queued = this.#inbox.get(Number(id) as unknown as ConversationId);
                 const step = this.#steps.get(Number(id) as unknown as ConversationId);
-                // Which of Pi's sessions it continues is the owner's to know (the Pi sessions sheet), not the list's.
-                const { fromPi: _fromPi, linkedFrom, step: _step, ...shown } = meta;
+                const { linkedFrom, step: _step, ...shown } = meta;
                 // Linking does not share the origin: do not leak its id to someone who only sees the new chat.
                 const origin =
                     linkedFrom === undefined ? undefined : this.#sessions[String(linkedFrom.id)];

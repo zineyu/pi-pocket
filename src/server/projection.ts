@@ -9,9 +9,7 @@ import {
     type CommandData,
     CONTEXT_BLOCK,
     FILE_BLOCK,
-    FROM_PI_ENTRY,
     FROM_PREFIX,
-    type FromPiData,
     NOTE_ENTRY,
     TURN_NOTE_ENTRY,
     UPLOAD_INPUT,
@@ -90,7 +88,6 @@ export type ClientEntry =
     | ({ id: number; kind: "command"; truncated?: number } & CommandData)
     | { id: number; kind: "note"; text: string; name: string }
     | { id: number; kind: "turnNote"; text: string; source: string }
-    | { id: number; kind: "fromPi"; title: string; file: string }
     | { id: number; kind: "other"; entryKind: string };
 
 /** Entry kinds that show as transcript rows: a tool's result shows in its call's card. As `isRow` in `web/actions.js`. */
@@ -103,7 +100,6 @@ const ROW_KINDS = new Set([
     "command",
     "note",
     "turnNote",
-    "fromPi",
 ]);
 
 /** Rows a tab gets the entries of when it opens a session: those it draws (`TRANSCRIPT_ROWS`), and PiP's. */
@@ -675,20 +671,6 @@ export function projectEntry(
         case "pi.system":
             return undefined;
 
-        case FROM_PI_ENTRY: {
-            const data = entry.data as Partial<FromPiData> | undefined;
-
-            // The file's name only: its folder is in the owner's home, which others need not see.
-            return {
-                id,
-                kind: "fromPi",
-                title: String(data?.title ?? ""),
-                file: String(data?.file ?? "")
-                    .split("/")
-                    .pop()!,
-            };
-        }
-
         case NOTE_ENTRY: {
             const data = entry.data as { text?: unknown; name?: unknown } | undefined;
 
@@ -1209,9 +1191,6 @@ export function peekLines(
                 break;
             case "reset":
                 lines.push({ kind: "event", text: "Context cleared" });
-                break;
-            case "fromPi":
-                lines.push({ kind: "event", text: "Continued from Pi in the terminal" });
                 break;
             default:
                 break;

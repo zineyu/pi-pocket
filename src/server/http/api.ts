@@ -424,21 +424,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
             return { ok: true, repeating };
         })
         .get("/artifacts", ({ user }) => app.artifactOverview(user))
-        .get("/pi-sessions", ({ url, user }) =>
-            app.piSessions.list(user, url.searchParams.get("q") ?? ""),
-        )
-        .get("/pi-sessions/preview", ({ url, user }) =>
-            app.piSessions.preview(user, url.searchParams.get("path") ?? ""),
-        )
-        .post("/pi-sessions/continue", async ({ request, user }) => {
-            const body = await readJson<{ path?: unknown }>(request);
-
-            if (typeof body.path !== "string") {
-                throw new HttpError(400, "path is required");
-            }
-
-            return app.commands.continuePiSession(user, body.path);
-        })
         .all("/c/:id/browser", (ctx) => {
             const id = conversationId(ctx.params.id!);
 
