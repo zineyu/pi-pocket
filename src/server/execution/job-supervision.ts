@@ -2,8 +2,8 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { BackgroundJobView } from "./background.ts";
-import type { ConfigStore, User } from "./config.ts";
-import { type SessionMeta, LinkedSessionPeersDoc } from "./docs.ts";
+import type { ConfigStore, User } from "../config.ts";
+import { type SessionMeta, LinkedSessionPeersDoc } from "../docs.ts";
 
 export interface JobSupervisionDeps {
     readonly harness: Pick<Harness, "snapshot">;
@@ -21,7 +21,7 @@ export interface JobSupervisionDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     now(): number;
 }
-import { AppError } from "./errors.ts";
+import { AppError } from "../errors.ts";
 
 const MAX_WORKERS = 3;
 const MAX_CURRENT = 20;

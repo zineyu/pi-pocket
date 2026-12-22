@@ -449,7 +449,7 @@ test("the server's source still holds the words these envelopes rely on", () => 
     assert.ok(inboxSource.includes("is one the owner marked as trusted."));
     assert.ok(read("commands/queue.ts").includes('" Held report, delivered late (held at "'));
     assert.ok(
-        read("background.ts").includes(
+        read("execution/background.ts").includes(
             "${BACKGROUND_PREFIX}Task ${item.id} ${outcome(item)} after ${took}.",
         ),
     );
@@ -460,5 +460,5 @@ test("the server's source still holds the words these envelopes rely on", () => 
     );
     assert.ok(read("pip.ts").includes("\\nReported outcome: ${label}."));
     assert.ok(read("pip.ts").includes('SESSION_OPEN = "<session-output>"'));
-    assert.ok(read("schedules.ts").includes('SCHEDULED_PREFIX = "[scheduled] "'));
+    assert.ok(read("execution/schedules.ts").includes('SCHEDULED_PREFIX = "[scheduled] "'));
 });

@@ -14,7 +14,7 @@ import {
     DEFAULT_BACKGROUND_LIMITS,
     duration,
     outcome,
-} from "../background.ts";
+} from "../execution/background.ts";
 import { quoted } from "../infra/fence.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { literal } from "../tool-schema.ts";

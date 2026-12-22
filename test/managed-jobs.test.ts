@@ -27,7 +27,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { mock } from "./mocks.ts";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import { StartCutOff } from "../src/server/background.ts";
+import { StartCutOff } from "../src/server/execution/background.ts";
 import { BackgroundDoc, DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
 import {
     BACKGROUND_MARKER,
@@ -36,7 +36,7 @@ import {
     type TaskProcesses,
     type TaskRef,
     WindowsProcesses,
-} from "../src/server/processes.ts";
+} from "../src/server/execution/processes.ts";
 
 const skip = !existsSync("/proc/self/stat");
 const model = scriptedModel();

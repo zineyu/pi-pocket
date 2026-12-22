@@ -2,7 +2,10 @@ import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "
 import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import { liveBackgroundTaskState, type LiveBackgroundTaskStateDeps } from "../background.ts";
+import {
+    liveBackgroundTaskState,
+    type LiveBackgroundTaskStateDeps,
+} from "../execution/background.ts";
 import {
     type ConfigStore,
     isValidWorktreeAutoCleanupDays,

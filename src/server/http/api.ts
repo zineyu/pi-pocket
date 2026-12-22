@@ -12,7 +12,7 @@ import { MAX_SEEN_ITEMS } from "../seen.ts";
 import { type Auth, COOKIE, clearAuthCookie, parseCookies, SIGN_IN_LINK_MS } from "../auth.ts";
 import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";
-import { runningBoard, runningNow } from "../running.ts";
+import { runningBoard, runningNow } from "../execution/running.ts";
 import { browserRoutes } from "./browser-routes.ts";
 import { conversationRoutes } from "./conversation-routes.ts";
 import { createEventStreams, keptPart } from "./events.ts";

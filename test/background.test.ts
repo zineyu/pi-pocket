@@ -33,11 +33,11 @@ import {
     outcome,
     StartCutOff,
     wait,
-} from "../src/server/background.ts";
+} from "../src/server/execution/background.ts";
 import { BackgroundDoc, SubagentsDoc } from "../src/server/docs.ts";
 import { blockedInPlanMode } from "../src/server/extensions/plan.ts";
-import { taskProcesses, type TaskProcesses } from "../src/server/processes.ts";
-import { runningNow } from "../src/server/running.ts";
+import { taskProcesses, type TaskProcesses } from "../src/server/execution/processes.ts";
+import { runningNow } from "../src/server/execution/running.ts";
 
 const skip = !existsSync("/proc/self/stat");
 /** Heavy tasks take turns with util-linux's flock only (`takesTurns`). */

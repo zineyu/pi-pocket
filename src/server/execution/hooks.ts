@@ -12,9 +12,9 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "./config.ts";
-import { type Hook, HooksDoc, type SessionMeta } from "./docs.ts";
-import type { InboxDelivery } from "./inbox.ts";
+import type { ConfigStore, User } from "../config.ts";
+import { type Hook, HooksDoc, type SessionMeta } from "../docs.ts";
+import type { InboxDelivery } from "../inbox.ts";
 
 export interface HooksDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
@@ -31,10 +31,10 @@ export interface HooksDeps {
     now(): number;
     log(line: string): void;
 }
-import { AppError } from "./errors.ts";
-import { attribute } from "./infra/fence.ts";
-import { BRANCH_EVENTS, canWrite, MAY_WRITE, parseRepo } from "./workspace/github.ts";
-import { clientKey } from "./requests.ts";
+import { AppError } from "../errors.ts";
+import { attribute } from "../infra/fence.ts";
+import { BRANCH_EVENTS, canWrite, MAY_WRITE, parseRepo } from "../workspace/github.ts";
+import { clientKey } from "../requests.ts";
 import { TRIGGERS_EXTENSION } from "./watches.ts";
 
 const context = BACKGROUND_CONTEXT;

@@ -23,7 +23,10 @@ import {
     type ModelRef,
     type Tx,
 } from "@earendil-works/pi-durable";
-import { liveBackgroundTaskState, type LiveBackgroundTaskStateDeps } from "../background.ts";
+import {
+    liveBackgroundTaskState,
+    type LiveBackgroundTaskStateDeps,
+} from "../execution/background.ts";
 import type { ConfigStore, User } from "../config.ts";
 import { DeletedDoc, type Schedule, type SessionMeta, SessionsDoc } from "../docs.ts";
 import type { ManagedStorage } from "../infra/managed-storage.ts";

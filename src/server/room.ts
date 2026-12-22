@@ -98,7 +98,7 @@ import {
     projectStats,
     turnStart,
 } from "./projection.ts";
-import { describeRepeat } from "./when.ts";
+import { describeRepeat } from "./execution/when.ts";
 import type { Surface } from "./surfaces/types.ts";
 import { viewOf } from "./surfaces/view.ts";
 import { fingerprint } from "../../web/text-hash.js";

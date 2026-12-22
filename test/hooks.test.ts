@@ -19,7 +19,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { defang } from "../src/server/infra/fence.ts";
-import { askedMode, LEFT_OUT, screen } from "../src/server/hooks.ts";
+import { askedMode, LEFT_OUT, screen } from "../src/server/execution/hooks.ts";
 import { createHandler } from "../src/server/http.ts";
 import { hookReads, readingNow } from "../src/server/http/hook-routes.ts";
 

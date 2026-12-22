@@ -5,7 +5,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PocketApp } from "../app.ts";
 import { HttpError } from "../errors.ts";
-import { MAX_POST } from "../hooks.ts";
+import { MAX_POST } from "../execution/hooks.ts";
 import { httpErrorOf } from "./errors.ts";
 import { json, readBody } from "./io.ts";
 

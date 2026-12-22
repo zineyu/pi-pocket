@@ -82,7 +82,7 @@ import { AppError, describe } from "./errors.ts";
 import { ExtensionCommands } from "./extension-commands.ts";
 import { ExtensionWebs } from "./extension-web.ts";
 import { FolderFavorites } from "./folder-favorites.ts";
-import { Goals } from "./goals.ts";
+import { Goals } from "./execution/goals.ts";
 import {
     type ApprovalRequest,
     Approvals,
@@ -105,7 +105,7 @@ import { presentedBuild } from "./entry-presentation.ts";
 import { compactionReader, type ReserveModel } from "./compaction.ts";
 import { configureHttp } from "./infra/net.ts";
 import { workspaceScheme } from "./paths.ts";
-import { Hooks } from "./hooks.ts";
+import { Hooks } from "./execution/hooks.ts";
 import { Inbox } from "./inbox.ts";
 import { Pip, PIP_EXTENSION } from "./pip.ts";
 import { setComponentSource } from "./surfaces/components.ts";
@@ -113,7 +113,7 @@ import { PendingActions } from "./surfaces/pending.ts";
 import type { Surface } from "./surfaces/types.ts";
 import { PipCompaction } from "./pip-compact.ts";
 import { SessionCompaction } from "./session-compact.ts";
-import { RepoWatches } from "./repo-watches.ts";
+import { RepoWatches } from "./execution/repo-watches.ts";
 import type { PromptTemplate, SkillCommand } from "./models/prompts.ts";
 import { Themes } from "./themes.ts";
 import { LimitGate, type LimitTuning } from "./models/limit-gate.ts";
@@ -156,23 +156,23 @@ import {
     type SubagentState,
     whyUnanswered,
 } from "./subagent-runs.ts";
-import { Schedules } from "./schedules.ts";
+import { Schedules } from "./execution/schedules.ts";
 import { CoreSecrets } from "./secrets.ts";
 import { SeenLooks } from "./seen.ts";
-import { BackgroundTasks } from "./background.ts";
+import { BackgroundTasks } from "./execution/background.ts";
 import { SessionCleanup } from "./session-cleanup.ts";
 import { runStartupPurgeIfScheduled } from "./infra/sqlite-purge.ts";
 import { CommandEnvs, HiddenValues, wrapEnv } from "./hidden.ts";
 import { TurnNotes } from "./turn-notes.ts";
-import { withQuietLimit } from "./deadline.ts";
+import { withQuietLimit } from "./execution/deadline.ts";
 import { AppEventBus } from "./app-events.ts";
 import { checkValues } from "./extension-points.ts";
-import { Shell } from "./shell.ts";
+import { Shell } from "./execution/shell.ts";
 import type { ProjectTrust, TrustChoice } from "./models/skills.ts";
 import { Spend } from "./models/spend.ts";
 import { Transcripts } from "./transcripts.ts";
 import { TranscriptRecall } from "./transcript-recall.ts";
-import { Watches } from "./watches.ts";
+import { Watches } from "./execution/watches.ts";
 import { Workspace } from "./workspace/workspace.ts";
 import {
     artifactAsset,

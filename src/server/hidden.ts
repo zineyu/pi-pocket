@@ -20,7 +20,7 @@ import type {
     ShellExecOptions,
     ShellOutputInfo,
 } from "@earendil-works/pi-durable/env";
-import { wrapEnvExec } from "./deadline.ts";
+import { wrapEnvExec } from "./execution/deadline.ts";
 
 /** The shortest value core hides: shorter ones would turn up by chance in ordinary output. */
 export const MIN_HIDDEN = 4;

@@ -43,8 +43,8 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { AppEventBus } from "./app-events.ts";
-import type { ConfigStore, User } from "./config.ts";
+import type { AppEventBus } from "../app-events.ts";
+import type { ConfigStore, User } from "../config.ts";
 import { DEFAULT_QUIET_MINUTES, DEFAULT_TASK_QUIET_MINUTES } from "./deadline.ts";
 import {
     BackgroundCallDoc,
@@ -53,16 +53,16 @@ import {
     type BackgroundState,
     type BackgroundTask,
     type SessionMeta,
-} from "./docs.ts";
-import { AppError } from "./errors.ts";
-import { defang, quoted } from "./infra/fence.ts";
-import type { CommandEnvs, HiddenValues } from "./hidden.ts";
-import type { ManagedStorage } from "./infra/managed-storage.ts";
+} from "../docs.ts";
+import { AppError } from "../errors.ts";
+import { defang, quoted } from "../infra/fence.ts";
+import type { CommandEnvs, HiddenValues } from "../hidden.ts";
+import type { ManagedStorage } from "../infra/managed-storage.ts";
 import { BACKGROUND_MARKER, type TaskProcesses, type TaskRef, taskProcesses } from "./processes.ts";
-import { requestFor } from "./requests.ts";
-import { afterStops } from "./resend.ts";
+import { requestFor } from "../requests.ts";
+import { afterStops } from "../resend.ts";
 
-export type { BackgroundJobSummary, BackgroundTask } from "./docs.ts";
+export type { BackgroundJobSummary, BackgroundTask } from "../docs.ts";
 
 const context = BACKGROUND_CONTEXT;
 

@@ -20,14 +20,14 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { AuthorsDoc, ScheduleDoc } from "../src/server/docs.ts";
-import { DEFAULT_SCHEDULE_LIMITS } from "../src/server/schedules.ts";
+import { DEFAULT_SCHEDULE_LIMITS } from "../src/server/execution/schedules.ts";
 import {
     checkRepeat,
     describeRepeat,
     nextClockTime,
     parseWhen,
     zonedMoment,
-} from "../src/server/when.ts";
+} from "../src/server/execution/when.ts";
 
 const iso = (moment: number) => new Date(moment).toISOString();
 /** Sunday, October 4, 2026, 10:00 in Chicago (15:00 UTC). */

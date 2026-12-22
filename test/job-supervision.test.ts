@@ -12,11 +12,14 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, test, type TestContext } from "vitest";
 import { mock } from "./mocks.ts";
-import { taskProcesses, type TaskProcesses } from "../src/server/processes.ts";
+import { taskProcesses, type TaskProcesses } from "../src/server/execution/processes.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { BackgroundDoc, LinkedSessionPeersDoc, SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
-import { type JobSupervision, readJobSupervision } from "../src/server/job-supervision.ts";
+import {
+    type JobSupervision,
+    readJobSupervision,
+} from "../src/server/execution/job-supervision.ts";
 
 const model = scriptedModel();
 const secret = "never-share-this-command-or-directory";

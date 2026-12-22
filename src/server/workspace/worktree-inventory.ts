@@ -4,7 +4,10 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { ConfigStore } from "../config.ts";
-import { liveBackgroundTaskState, type LiveBackgroundTaskStateDeps } from "../background.ts";
+import {
+    liveBackgroundTaskState,
+    type LiveBackgroundTaskStateDeps,
+} from "../execution/background.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "../docs.ts";
 import { describe } from "../errors.ts";
 import { git } from "./git.ts";

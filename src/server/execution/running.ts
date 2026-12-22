@@ -9,9 +9,9 @@ import {
     LiveDoc,
     type TaskGraphNode,
 } from "@earendil-works/pi-durable";
-import type { Approvals } from "./host.ts";
+import type { Approvals } from "../host.ts";
 import type { BackgroundTasks } from "./background.ts";
-import type { User } from "./config.ts";
+import type { User } from "../config.ts";
 import {
     FollowsDoc,
     RepoWatchesDoc,
@@ -20,10 +20,10 @@ import {
     type SessionMeta,
     SubagentsDoc,
     WatchDoc,
-} from "./docs.ts";
-import type { ExtensionCommands } from "./extension-commands.ts";
+} from "../docs.ts";
+import type { ExtensionCommands } from "../extension-commands.ts";
 import type { Shell } from "./shell.ts";
-import type { Spend } from "./models/spend.ts";
+import type { Spend } from "../models/spend.ts";
 
 export interface RunningDeps {
     readonly approvals: Pick<Approvals, "all">;
@@ -54,9 +54,9 @@ export interface RunningDeps {
         conversationId: ConversationId,
     ): { name: string; stall?: { since: number; told?: boolean } } | undefined;
 }
-import { UPLOAD_INPUT } from "./entry-format.ts";
-import { projectEntry } from "./projection.ts";
-import { COMMAND_TASK } from "./extension-commands.ts";
+import { UPLOAD_INPUT } from "../entry-format.ts";
+import { projectEntry } from "../projection.ts";
+import { COMMAND_TASK } from "../extension-commands.ts";
 import { describeMoment, describeRepeat, nextRepeat, type Repeat } from "./when.ts";
 
 const context = BACKGROUND_CONTEXT;

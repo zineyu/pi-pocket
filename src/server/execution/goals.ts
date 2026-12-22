@@ -7,7 +7,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { LancetGuard } from "./models/lancet.ts";
+import type { LancetGuard } from "../models/lancet.ts";
 
 export interface GoalsDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
@@ -24,8 +24,8 @@ export interface GoalsDeps {
     ): void;
     now(): number;
 }
-import { type Goal, type GoalCheck, GoalDoc } from "./docs.ts";
-import { AppError } from "./errors.ts";
+import { type Goal, type GoalCheck, GoalDoc } from "../docs.ts";
+import { AppError } from "../errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 

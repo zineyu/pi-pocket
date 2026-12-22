@@ -25,7 +25,7 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import type { BackgroundView } from "../src/server/background.ts";
+import type { BackgroundView } from "../src/server/execution/background.ts";
 import { ConfigStore } from "../src/server/config.ts";
 import { DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
 import { git as runGit } from "../src/server/workspace/git.ts";

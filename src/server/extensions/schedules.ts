@@ -9,8 +9,12 @@ import { defineExtension, defineTool, section } from "@earendil-works/pi-durable
 import type { Schedule } from "../docs.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import type { Pip } from "../pip.ts";
-import { DEFAULT_SCHEDULE_LIMITS, SCHEDULED_PREFIX, SCHEDULES_EXTENSION } from "../schedules.ts";
-import { describeMoment, describeRepeat, WHEN_HELP } from "../when.ts";
+import {
+    DEFAULT_SCHEDULE_LIMITS,
+    SCHEDULED_PREFIX,
+    SCHEDULES_EXTENSION,
+} from "../execution/schedules.ts";
+import { describeMoment, describeRepeat, WHEN_HELP } from "../execution/when.ts";
 
 const GUIDE = `A message that starts with "${SCHEDULED_PREFIX.trim()}" was set up earlier. Nobody may be watching: do the work, then end with a short summary that stands on its own.`;
 

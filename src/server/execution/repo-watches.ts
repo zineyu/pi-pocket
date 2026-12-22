@@ -23,8 +23,8 @@ import {
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
-import { type RepoEvent, type RepoWatch, RepoWatchesDoc, type SessionMeta } from "./docs.ts";
+import type { User } from "../config.ts";
+import { type RepoEvent, type RepoWatch, RepoWatchesDoc, type SessionMeta } from "../docs.ts";
 
 export interface RepoWatchesDeps {
     readonly harness: Pick<Harness, "abortTask" | "commit" | "snapshot">;
@@ -43,8 +43,8 @@ export interface RepoWatchesDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     now(): number;
 }
-import { AppError, describe } from "./errors.ts";
-import { attribute, clip, defang, quoted } from "./infra/fence.ts";
+import { AppError, describe } from "../errors.ts";
+import { attribute, clip, defang, quoted } from "../infra/fence.ts";
 import {
     apiArgs,
     fromWriter,
@@ -58,9 +58,9 @@ import {
     repoArgs,
     requirePush,
     sameRepo,
-} from "./workspace/github.ts";
-import { snippet } from "./projection.ts";
-import { clientKey, requestFor } from "./requests.ts";
+} from "../workspace/github.ts";
+import { snippet } from "../projection.ts";
+import { clientKey, requestFor } from "../requests.ts";
 import { TRIGGERS_EXTENSION } from "./watches.ts";
 
 const context = BACKGROUND_CONTEXT;

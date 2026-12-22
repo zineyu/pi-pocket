@@ -29,9 +29,13 @@ import { mock } from "./mocks.ts";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { context } from "./helpers.ts";
-import { type BackgroundTask, wait } from "../src/server/background.ts";
+import { type BackgroundTask, wait } from "../src/server/execution/background.ts";
 import { BackgroundDoc } from "../src/server/docs.ts";
-import { taskProcesses, type TaskRef, WindowsProcesses } from "../src/server/processes.ts";
+import {
+    taskProcesses,
+    type TaskRef,
+    WindowsProcesses,
+} from "../src/server/execution/processes.ts";
 
 const model = scriptedModel(() => fauxAssistantMessage([fauxText("noted")]));
 const dataDir = join(root, "platforms");

@@ -20,7 +20,7 @@ import {
     PosixProcesses,
     taskProcesses,
     type TaskRef,
-} from "../src/server/processes.ts";
+} from "../src/server/execution/processes.ts";
 
 afterAll(cleanUp);
 

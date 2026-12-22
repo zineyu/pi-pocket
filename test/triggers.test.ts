@@ -28,7 +28,7 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { WatchDoc } from "../src/server/docs.ts";
-import { trimPayload } from "../src/server/hooks.ts";
+import { trimPayload } from "../src/server/execution/hooks.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const route: FauxResponseStep = (request) => {

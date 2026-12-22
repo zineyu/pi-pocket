@@ -18,10 +18,10 @@ import {
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
-import { type PrWatch, type SessionMeta, type WatchStatus, WatchDoc } from "./docs.ts";
-import type { PushMessage, PushPrefs } from "./infra/push.ts";
-import type { SubmitRequest } from "./commands/message-prep.ts";
+import type { User } from "../config.ts";
+import { type PrWatch, type SessionMeta, type WatchStatus, WatchDoc } from "../docs.ts";
+import type { PushMessage, PushPrefs } from "../infra/push.ts";
+import type { SubmitRequest } from "../commands/message-prep.ts";
 
 export interface WatchesDeps {
     readonly alerts: {
@@ -60,8 +60,8 @@ export interface WatchesDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     workspaceScheme(cwd: string): string | undefined;
 }
-import { AppError, describe } from "./errors.ts";
-import { attribute, clip, defang, quoted } from "./infra/fence.ts";
+import { AppError, describe } from "../errors.ts";
+import { attribute, clip, defang, quoted } from "../infra/fence.ts";
 import {
     fromWriter,
     type Gh,
@@ -78,11 +78,11 @@ import {
     runGh,
     repoInfo,
     sameRepo,
-} from "./workspace/github.ts";
+} from "../workspace/github.ts";
 
-export { type Gh, runGh } from "./workspace/github.ts";
-import { snippet } from "./projection.ts";
-import { clientKey, requestFor } from "./requests.ts";
+export { type Gh, runGh } from "../workspace/github.ts";
+import { snippet } from "../projection.ts";
+import { clientKey, requestFor } from "../requests.ts";
 
 const context = BACKGROUND_CONTEXT;
 

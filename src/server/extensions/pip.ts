@@ -34,9 +34,9 @@ import {
     SESSION_OPEN,
 } from "../pip.ts";
 import { snippet } from "../projection.ts";
-import type { RepoWatchView } from "../repo-watches.ts";
-import { endedText } from "../watches.ts";
-import { describeMoment, describeRepeat, WHEN_HELP } from "../when.ts";
+import type { RepoWatchView } from "../execution/repo-watches.ts";
+import { endedText } from "../execution/watches.ts";
+import { describeMoment, describeRepeat, WHEN_HELP } from "../execution/when.ts";
 import { literal } from "../tool-schema.ts";
 
 const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });

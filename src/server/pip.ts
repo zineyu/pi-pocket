@@ -43,11 +43,11 @@ import { normalCompactionReserve } from "./compaction.ts";
 import type { ConfigStore, User } from "./config.ts";
 import { AuthorsDoc, FollowsDoc, PipAskedDoc, type SessionMeta, SessionsDoc } from "./docs.ts";
 import type { EntryPresentations } from "./entry-presentation.ts";
-import type { HookView } from "./hooks.ts";
+import type { HookView } from "./execution/hooks.ts";
 import type { Providers } from "./models/providers.ts";
-import type { Schedules } from "./schedules.ts";
+import type { Schedules } from "./execution/schedules.ts";
 import type { Spend } from "./models/spend.ts";
-import type { Watches } from "./watches.ts";
+import type { Watches } from "./execution/watches.ts";
 
 interface PipApproval {
     readonly id: string;
@@ -144,10 +144,10 @@ import { indexed, modelsNamed, personNamed, sharePhrase, words } from "./models/
 import { findModel } from "./models/models.ts";
 import { homePath } from "./paths.ts";
 import { type ClientEntry, projectEntry, snippet } from "./projection.ts";
-import type { RepoWatchRequest, RepoWatchView } from "./repo-watches.ts";
+import type { RepoWatchRequest, RepoWatchView } from "./execution/repo-watches.ts";
 import { clientKey, requestFor, waitOrWithdrawWhenIdle } from "./requests.ts";
 import { afterStops } from "./resend.ts";
-import { describeMoment, describeRepeat } from "./when.ts";
+import { describeMoment, describeRepeat } from "./execution/when.ts";
 
 const context = BACKGROUND_CONTEXT;
 

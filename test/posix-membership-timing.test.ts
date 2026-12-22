@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterAll, test, type TestContext } from "vitest";
 import { mock } from "./mocks.ts";
 import { BackgroundDoc } from "../src/server/docs.ts";
-import { PosixProcesses, taskProcesses } from "../src/server/processes.ts";
+import { PosixProcesses, taskProcesses } from "../src/server/execution/processes.ts";
 
 const task = { pid: 101, startTicks: 11, files: "", startedAt: 1, marker: "synthetic" };
 const child = { pid: 102, start: 12, pgid: task.pid, state: "S" };
@@ -158,7 +158,7 @@ test(
                 jobId: row.jobId!,
                 expectedAttempt: row.id,
             }),
-            { status: 409 },
+            { code: "conflict" },
         );
     },
 );

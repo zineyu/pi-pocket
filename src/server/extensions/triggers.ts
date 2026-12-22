@@ -8,7 +8,7 @@ import { bool, obj, opt, str, union } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import type { PrWatch } from "../docs.ts";
 import type { PocketHost } from "../host.ts";
-import { endedText, MAX_SENT, TRIGGERS_EXTENSION, WATCH_VIA } from "../watches.ts";
+import { endedText, MAX_SENT, TRIGGERS_EXTENSION, WATCH_VIA } from "../execution/watches.ts";
 import { literal } from "../tool-schema.ts";
 
 const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });

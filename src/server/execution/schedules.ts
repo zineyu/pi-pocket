@@ -27,9 +27,9 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "./config.ts";
-import { type Schedule, ScheduleDoc, type SessionMeta } from "./docs.ts";
-import type { Spend } from "./models/spend.ts";
+import type { ConfigStore, User } from "../config.ts";
+import { type Schedule, ScheduleDoc, type SessionMeta } from "../docs.ts";
+import type { Spend } from "../models/spend.ts";
 
 export interface SchedulesDeps {
     readonly commands: { gate(tx: Tx, id: ConversationId): Promise<void> };
@@ -48,10 +48,10 @@ export interface SchedulesDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
-import { AppError, describe } from "./errors.ts";
-import { FROM_PREFIX } from "./entry-format.ts";
-import { ownRequest, requestFor } from "./requests.ts";
-import { afterStops } from "./resend.ts";
+import { AppError, describe } from "../errors.ts";
+import { FROM_PREFIX } from "../entry-format.ts";
+import { ownRequest, requestFor } from "../requests.ts";
+import { afterStops } from "../resend.ts";
 import { checkMoment, nextRepeat, outsideWindow, parseWhen, type Repeat } from "./when.ts";
 
 const context = BACKGROUND_CONTEXT;
