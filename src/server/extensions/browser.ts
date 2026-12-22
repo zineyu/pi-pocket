@@ -17,8 +17,8 @@ import { AgentDoc, defineExtension, defineTool, section } from "@earendil-works/
 import type { BrowserPage, LogEntry, Target } from "../browser/page.ts";
 import { displayUrl, normalizeUrl, REMOTE_FILES } from "../browser/urls.ts";
 import { presetOf, viewportFrom, VIEWPORTS, type ViewportPreset } from "../browser/viewport.ts";
-import { classifierFor, type ClassifyRequest } from "../classify.ts";
-import { classifyFor } from "../classifier-activity.ts";
+import { classifierFor, type ClassifyRequest } from "../models/classify.ts";
+import { classifyFor } from "../models/classifier-activity.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { workspaceScheme } from "../paths.ts";
 

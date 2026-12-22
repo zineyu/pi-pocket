@@ -13,7 +13,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { CONFIG_DIR_NAME, parseFrontmatter } from "@earendil-works/pi-coding-agent";
-import { expandHome } from "./paths.ts";
+import { expandHome } from "../paths.ts";
 
 export type PromptTemplate = {
     name: string;

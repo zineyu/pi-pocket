@@ -9,7 +9,7 @@ import type {
     ClassifierModel,
     ClassifierResult,
 } from "@earendil-works/pi-ai";
-import { classifyFor, trackClassifier } from "../src/server/classifier-activity.ts";
+import { classifyFor, trackClassifier } from "../src/server/models/classifier-activity.ts";
 import {
     capText,
     classifierFor,
@@ -17,7 +17,7 @@ import {
     type ClassifyRequest,
     type ClassifyRuntime,
     classifyThrough,
-} from "../src/server/classify.ts";
+} from "../src/server/models/classify.ts";
 
 const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 

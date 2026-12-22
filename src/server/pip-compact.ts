@@ -61,7 +61,7 @@ export interface PipCompactionDeps {
 import { PipCompactionDoc } from "./docs.ts";
 import { CONTEXT_BLOCK } from "./entry-format.ts";
 import { describe } from "./errors.ts";
-import { noWait } from "./limit-gate.ts";
+import { noWait } from "./models/limit-gate.ts";
 import { clip, defang } from "./infra/fence.ts";
 
 const context = BACKGROUND_CONTEXT;

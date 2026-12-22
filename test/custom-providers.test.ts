@@ -27,7 +27,7 @@ import {
     priceOfEntry,
     tiersOf,
     tiersOfEntry,
-} from "../src/server/custom-providers.ts";
+} from "../src/server/models/custom-providers.ts";
 
 const agentDir = process.env.PI_CODING_AGENT_DIR!;
 const modelsFile = join(agentDir, "models.json");

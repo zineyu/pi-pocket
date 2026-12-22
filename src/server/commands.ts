@@ -34,7 +34,7 @@ import {
 import type { AppEventBus } from "./app-events.ts";
 import type { ConfigStore, User } from "./config.ts";
 import { PlanDoc, type Schedule, SessionsDoc, SubagentsDoc } from "./docs.ts";
-import type { LimitGate } from "./limit-gate.ts";
+import type { LimitGate } from "./models/limit-gate.ts";
 import { Automations, type AutomationsDeps } from "./commands/automations.ts";
 import { checkModel, Forks, type ForksDeps } from "./commands/fork.ts";
 import {
@@ -53,7 +53,7 @@ import {
     SubagentFailures,
     type SubagentFailuresDeps,
 } from "./commands/subagent-failures.ts";
-import type { PromptTemplate, SkillCommand } from "./prompts.ts";
+import type { PromptTemplate, SkillCommand } from "./models/prompts.ts";
 import type { TurnNotes } from "./turn-notes.ts";
 
 export type CommandsDeps = AutomationsDeps &
@@ -95,10 +95,10 @@ import { ATTACHMENTS_HEADING, NOTE_ENTRY } from "./entry-format.ts";
 import { AppError, describe, optionalText } from "./errors.ts";
 import { type Attachment, checkedUploads, uploadInput } from "./artifacts/upload-references.ts";
 import type { Worktree } from "./workspace/worktrees.ts";
-import { forModel, issuedModelImage } from "./model-images.ts";
-import { isThinkingLevel, THINKING_LEVELS } from "./models.ts";
+import { forModel, issuedModelImage } from "./models/model-images.ts";
+import { isThinkingLevel, THINKING_LEVELS } from "./models/models.ts";
 import { piGlobalSettings, rememberedLevel } from "./project-model.ts";
-import { expandPromptTemplate, expandSkillCommand } from "./prompts.ts";
+import { expandPromptTemplate, expandSkillCommand } from "./models/prompts.ts";
 import { clientKey, ownRequest, requestFor } from "./requests.ts";
 import { afterStops, type CanSteer, type Interrupt, interruptTask, resendTask } from "./resend.ts";
 

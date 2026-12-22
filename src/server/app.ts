@@ -89,16 +89,16 @@ import {
     type ModelRequestShaper,
     type WorkspaceProvider,
 } from "./host.ts";
-import { type GuardStatus, LancetGuard } from "./lancet.ts";
+import { type GuardStatus, LancetGuard } from "./models/lancet.ts";
 import {
     LOCAL_CLASSIFIER_SPEC,
     LocalClassifier,
     type LocalClassifierStatus,
-} from "./local-classifier.ts";
+} from "./models/local-classifier.ts";
 import { takeLock } from "./infra/lock.ts";
 import { Memory } from "./memory.ts";
 import type { RunOutcomes } from "./extensions/run-outcomes.ts";
-import { modelList } from "./models.ts";
+import { modelList } from "./models/models.ts";
 import { pocketPackage, pocketVersion } from "./versions.ts";
 import { serverBuild } from "./build.ts";
 import { presentedBuild } from "./entry-presentation.ts";
@@ -114,9 +114,9 @@ import type { Surface } from "./surfaces/types.ts";
 import { PipCompaction } from "./pip-compact.ts";
 import { SessionCompaction } from "./session-compact.ts";
 import { RepoWatches } from "./repo-watches.ts";
-import type { PromptTemplate, SkillCommand } from "./prompts.ts";
+import type { PromptTemplate, SkillCommand } from "./models/prompts.ts";
 import { Themes } from "./themes.ts";
-import { LimitGate, type LimitTuning } from "./limit-gate.ts";
+import { LimitGate, type LimitTuning } from "./models/limit-gate.ts";
 import {
     canRefreshUsage,
     UsageRefresher,
@@ -124,12 +124,12 @@ import {
     type UsageProvider,
     type UsageRefreshResult,
     type UsageSnapshot,
-} from "./usage.ts";
-import { CacheKeeper } from "./cache-keeper.ts";
+} from "./models/usage.ts";
+import { CacheKeeper } from "./models/cache-keeper.ts";
 import { measureModelStreams } from "./timing.ts";
-import { createModelRuntime } from "./pi-only-providers.ts";
-import { Providers } from "./providers.ts";
-import { CustomProviders } from "./custom-providers.ts";
+import { createModelRuntime } from "./models/pi-only-providers.ts";
+import { Providers } from "./models/providers.ts";
+import { CustomProviders } from "./models/custom-providers.ts";
 import { type EmbedderMessage, PushStore } from "./infra/push.ts";
 import { writeDropInConfig } from "./dropin-config.ts";
 import {
@@ -168,8 +168,8 @@ import { withQuietLimit } from "./deadline.ts";
 import { AppEventBus } from "./app-events.ts";
 import { checkValues } from "./extension-points.ts";
 import { Shell } from "./shell.ts";
-import type { ProjectTrust, TrustChoice } from "./skills.ts";
-import { Spend } from "./spend.ts";
+import type { ProjectTrust, TrustChoice } from "./models/skills.ts";
+import { Spend } from "./models/spend.ts";
 import { Transcripts } from "./transcripts.ts";
 import { TranscriptRecall } from "./transcript-recall.ts";
 import { Watches } from "./watches.ts";
@@ -206,7 +206,7 @@ import {
     setupLocalClassifier,
     themeDefaultStillHere,
 } from "./app/owner-settings.ts";
-import { SkillsContext } from "./app/skills-context.ts";
+import { SkillsContext } from "./models/skills-context.ts";
 
 const context = BACKGROUND_CONTEXT;
 

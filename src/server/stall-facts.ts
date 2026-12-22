@@ -3,7 +3,7 @@
  * changes while a conversation at work makes progress, what it waits on, and times in words. No model calls, no I/O.
  */
 import type { LiveState } from "@earendil-works/pi-durable";
-import type { ClassifyRequest } from "./classify.ts";
+import type { ClassifyRequest } from "./models/classify.ts";
 
 /** How often the stall watches look at what is at work; tests make it quick. Here, as extension modules reload. */
 export const STALL_LOOK = { ms: 60_000 };

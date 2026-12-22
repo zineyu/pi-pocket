@@ -9,7 +9,7 @@ import {
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { AppError } from "./errors.ts";
-import { isThinkingLevel } from "./models.ts";
+import { isThinkingLevel } from "./models/models.ts";
 
 /** Fresh global defaults and trust policy for this creation only. Never reload or replace the shared app reader. */
 export function globalModelSettings(cwd: string): SettingsManager {

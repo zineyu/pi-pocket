@@ -21,7 +21,7 @@ import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { RunFailureDoc } from "../src/server/docs.ts";
 import type { AppEvents } from "../src/server/host.ts";
-import type { LimitTuning } from "../src/server/limit-gate.ts";
+import type { LimitTuning } from "../src/server/models/limit-gate.ts";
 
 let dirs = 0;
 

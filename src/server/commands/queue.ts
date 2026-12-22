@@ -31,7 +31,7 @@ import {
     type SessionMeta,
     SubagentsDoc,
 } from "../docs.ts";
-import type { Spend } from "../spend.ts";
+import type { Spend } from "../models/spend.ts";
 import type { EditableInputDeps } from "./message-prep.ts";
 
 export interface RunQueueDeps extends EditableInputDeps {

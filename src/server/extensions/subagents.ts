@@ -55,8 +55,8 @@ import {
 import { describe } from "../errors.ts";
 import { defang } from "../infra/fence.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
-import { levelFor, sameModel } from "../models.ts";
-import { modelLine } from "../model-facts.ts";
+import { levelFor, sameModel } from "../models/models.ts";
+import { modelLine } from "../models/model-facts.ts";
 import { requestFor, requestPerson, waitOrWithdrawWhenIdle } from "../requests.ts";
 import {
     ACTIVE_LOOP_QUESTIONS,

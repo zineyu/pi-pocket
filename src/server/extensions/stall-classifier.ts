@@ -1,5 +1,5 @@
-import { classifierFor } from "../classify.ts";
-import { classifyFor } from "../classifier-activity.ts";
+import { classifierFor } from "../models/classify.ts";
+import { classifyFor } from "../models/classifier-activity.ts";
 import type { SettingField } from "../extension-settings.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { STALL_VERDICT_QUESTIONS, type StallVerdictResult } from "../stall-facts.ts";

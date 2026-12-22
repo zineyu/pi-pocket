@@ -8,8 +8,8 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
-import { capText, classifierFor, type ClassifyRequest } from "../classify.ts";
-import { classifyFor } from "../classifier-activity.ts";
+import { capText, classifierFor, type ClassifyRequest } from "../models/classify.ts";
+import { classifyFor } from "../models/classifier-activity.ts";
 import type { Lesson } from "../docs.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 import { flat, MAX_LESSON, MEMORY_EXTENSION, type Project, scopeOf } from "../memory.ts";

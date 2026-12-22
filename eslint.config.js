@@ -116,4 +116,46 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/models/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "../http/*",
+                                "../../http/*",
+                                "../http.ts",
+                                "../../http.ts",
+                                "../app.ts",
+                                "../../app.ts",
+                                "../kernel/app.ts",
+                                "../../kernel/app.ts",
+                                "../extensions/*",
+                                "../../extensions/*",
+                                "../extension-host/*",
+                                "../../extension-host/*",
+                                "../host.ts",
+                                "../../host.ts",
+                                "../reload.ts",
+                                "../../reload.ts",
+                                "../workspace/*",
+                                "../../workspace/*",
+                                "../execution/*",
+                                "../../execution/*",
+                                "../assistant/*",
+                                "../../assistant/*",
+                                "../orchestration/*",
+                                "../../orchestration/*",
+                            ],
+                            message:
+                                "src/server/models/ must not import HTTP, PocketApp, extension-host, workspace, execution, assistant, or orchestration layers.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

@@ -15,7 +15,7 @@ import type { Attachment, SubmitRequest } from "../commands.ts";
 import { HttpError } from "../errors.ts";
 import type { CommandRequest } from "../extension-commands.ts";
 import { createUpload } from "../artifacts/upload-references.ts";
-import { prepareModelImage } from "../model-images.ts";
+import { prepareModelImage } from "../models/model-images.ts";
 import { reveal } from "../reveal.ts";
 import { actOnSurface } from "../surfaces/act.ts";
 import { serveImage, TYPES } from "./assets.ts";

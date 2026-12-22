@@ -21,7 +21,7 @@ import {
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { indexed, modelsNamed, personNamed } from "../src/server/model-names.ts";
+import { indexed, modelsNamed, personNamed } from "../src/server/models/model-names.ts";
 
 /** When set, PiP's next request that carries "hold on" waits for it: PiP stays at work until then. */
 let holding: Promise<void> | undefined;

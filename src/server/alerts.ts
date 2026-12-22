@@ -37,7 +37,7 @@ export interface AlertsDeps {
 }
 import { describe } from "./errors.ts";
 import { entryText, projectEntry, snippet } from "./projection.ts";
-import { span, type WaitView } from "./limit-gate.ts";
+import { span, type WaitView } from "./models/limit-gate.ts";
 import { controlsFor } from "./surfaces/bindings.ts";
 import type { Surface } from "./surfaces/types.ts";
 import {

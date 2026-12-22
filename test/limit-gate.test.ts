@@ -10,7 +10,7 @@ import {
     type Model,
     type SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
-import { LimitGate, type LimitTuning } from "../src/server/limit-gate.ts";
+import { LimitGate, type LimitTuning } from "../src/server/models/limit-gate.ts";
 
 const TUNING: Partial<LimitTuning> = {
     ...{ minWaitMs: 5, resetJitterMs: [0, 0], backoffMs: [30], spacingMs: [30, 30] },

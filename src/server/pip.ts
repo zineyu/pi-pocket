@@ -44,9 +44,9 @@ import type { ConfigStore, User } from "./config.ts";
 import { AuthorsDoc, FollowsDoc, PipAskedDoc, type SessionMeta, SessionsDoc } from "./docs.ts";
 import type { EntryPresentations } from "./entry-presentation.ts";
 import type { HookView } from "./hooks.ts";
-import type { Providers } from "./providers.ts";
+import type { Providers } from "./models/providers.ts";
 import type { Schedules } from "./schedules.ts";
-import type { Spend } from "./spend.ts";
+import type { Spend } from "./models/spend.ts";
 import type { Watches } from "./watches.ts";
 
 interface PipApproval {
@@ -140,8 +140,8 @@ import { AppError, describe } from "./errors.ts";
 import { clip, defang, quoted } from "./infra/fence.ts";
 import { git } from "./workspace/git.ts";
 import { originRepo, parseRepo, requirePush, sameRepo } from "./workspace/github.ts";
-import { indexed, modelsNamed, personNamed, sharePhrase, words } from "./model-names.ts";
-import { findModel } from "./models.ts";
+import { indexed, modelsNamed, personNamed, sharePhrase, words } from "./models/model-names.ts";
+import { findModel } from "./models/models.ts";
 import { homePath } from "./paths.ts";
 import { type ClientEntry, projectEntry, snippet } from "./projection.ts";
 import type { RepoWatchRequest, RepoWatchView } from "./repo-watches.ts";

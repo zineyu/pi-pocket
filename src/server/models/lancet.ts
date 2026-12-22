@@ -14,12 +14,12 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
-import { describe } from "./errors.ts";
+import { describe } from "../errors.ts";
 import {
     installStagedNpmPackages,
     loadSharedOnnxRuntime,
     onnxPlatformUnsupportedReason,
-} from "./infra/onnx-runtime.ts";
+} from "../infra/onnx-runtime.ts";
 
 /** Pinned `specpi-lancet-guard` npm version installed on demand by Menu → Extensions → LANCET Guard. */
 export const LANCET_GUARD_VERSION = "0.7.0";

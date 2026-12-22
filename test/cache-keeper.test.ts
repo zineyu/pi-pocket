@@ -7,7 +7,12 @@ import {
     type Model,
     type SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
-import { CacheKeeper, decide, MAX_AGE_MS, refreshDelayMs } from "../src/server/cache-keeper.ts";
+import {
+    CacheKeeper,
+    decide,
+    MAX_AGE_MS,
+    refreshDelayMs,
+} from "../src/server/models/cache-keeper.ts";
 
 // Claude Sonnet prices per million tokens, with a 5 minute cache.
 const COST = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };

@@ -12,8 +12,8 @@ import {
     type SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
-import { LimitGate, noWait } from "../src/server/limit-gate.ts";
-import { responseFacts } from "../src/server/limits.ts";
+import { LimitGate, noWait } from "../src/server/models/limit-gate.ts";
+import { responseFacts } from "../src/server/models/limits.ts";
 import {
     canRefreshUsage,
     extractJwtAccountId,
@@ -23,7 +23,7 @@ import {
     UsageRefresher,
     UsageStore,
     windowName,
-} from "../src/server/usage.ts";
+} from "../src/server/models/usage.ts";
 import { type App, cleanUp, openApp, scriptedModel } from "./helpers.ts";
 
 const AT = 1_800_000_000_000;

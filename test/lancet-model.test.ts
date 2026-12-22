@@ -27,7 +27,7 @@ export async function installModel({ onProgress }) {
     );
     process.env.PI_POCKET_LANCET_DIR = pkg;
 
-    const { LancetGuard } = await import("../src/server/lancet.ts");
+    const { LancetGuard } = await import("../src/server/models/lancet.ts");
     const guard = new LancetGuard();
 
     assert.equal((await guard.model())?.state, "missing");
@@ -55,7 +55,7 @@ test("the guard installs specpi-lancet-guard and its model on demand in one clic
         let installed = 0;
 
         const { LancetGuard, lancetPlatformUnsupportedReason } =
-            await import("../src/server/lancet.ts");
+            await import("../src/server/models/lancet.ts");
         const guard = new LancetGuard(dataDir, {
             settingsFile,
             platform: "linux",
@@ -187,7 +187,7 @@ test("LancetGuard status reports unavailable when enabled but its classifier fai
     delete process.env.PI_POCKET_GUARD;
 
     try {
-        const { LancetGuard } = await import("../src/server/lancet.ts");
+        const { LancetGuard } = await import("../src/server/models/lancet.ts");
         const guard = new LancetGuard(undefined, { settingsFile });
 
         // With verifyClassifier: false (when guard extension is off in Pi Pocket), status does not load the classifier.

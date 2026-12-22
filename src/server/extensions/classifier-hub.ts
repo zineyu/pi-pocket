@@ -1,5 +1,5 @@
 /** Classifier Hub shows the owner recent classifier verdicts, counts, and deadlines without keeping inputs. */
-import { trackClassifier } from "../classifier-activity.ts";
+import { trackClassifier } from "../models/classifier-activity.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
 
 export default function createClassifierHub(host: PocketHost, web?: ExtensionWeb): void {

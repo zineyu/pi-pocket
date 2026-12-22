@@ -14,7 +14,7 @@ import type { Alerts } from "../alerts.ts";
 import type { AppEventBus } from "../app-events.ts";
 import type { BackgroundTasks } from "../background.ts";
 import type { Browsers } from "../browser.ts";
-import { classifyThrough } from "../classify.ts";
+import { classifyThrough } from "../models/classify.ts";
 import type { ConfigStore } from "../config.ts";
 import type { ExtensionCompaction } from "../extension-compaction.ts";
 import { ask, type AskDeps, browserFor } from "../extension-points.ts";
@@ -25,21 +25,21 @@ import type { CommandEnvs, HiddenValues } from "../hidden.ts";
 import type { Approvals, ModelRequestShaper, PocketHost, WorkspaceProvider } from "../host.ts";
 import type { Inbox, InboxDelivery } from "../inbox.ts";
 import { type JobSupervisionDeps, readJobSupervision } from "../job-supervision.ts";
-import type { LancetGuard } from "../lancet.ts";
-import type { LimitGate } from "../limit-gate.ts";
+import type { LancetGuard } from "../models/lancet.ts";
+import type { LimitGate } from "../models/limit-gate.ts";
 import type { LinkedSessions } from "../linked-sessions.ts";
-import type { LocalClassifier } from "../local-classifier.ts";
+import type { LocalClassifier } from "../models/local-classifier.ts";
 import type { Memory } from "../memory.ts";
-import { modelInfo, resolveModel, type SignInNeeded, THINKING_LEVELS } from "../models.ts";
+import { modelInfo, resolveModel, type SignInNeeded, THINKING_LEVELS } from "../models/models.ts";
 import { type PendingApprovalsDeps, pendingApprovalsFor } from "../pending-approvals.ts";
 import type { Pip } from "../pip.ts";
 import type { PipCompaction } from "../pip-compact.ts";
-import type { Providers } from "../providers.ts";
+import type { Providers } from "../models/providers.ts";
 import { createPublicFetch } from "../infra/public-fetch.ts";
 import type { RepoWatches } from "../repo-watches.ts";
 import type { Schedules } from "../schedules.ts";
 import type { SessionCleanup } from "../session-cleanup.ts";
-import type { Spend } from "../spend.ts";
+import type { Spend } from "../models/spend.ts";
 import {
     fromRelay,
     prepareRelay,

@@ -47,7 +47,7 @@ import {
 import { AppError, ChooseModelError, describe } from "./errors.ts";
 import { UPLOAD_INPUT } from "./entry-format.ts";
 import { defang, INVISIBLE_CLASS, quoted } from "./infra/fence.ts";
-import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "./models.ts";
+import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "./models/models.ts";
 import { snippet } from "./projection.ts";
 import { requestFor, requestPerson } from "./requests.ts";
 import { afterStops } from "./resend.ts";

@@ -22,7 +22,10 @@ import { findBrowser } from "../src/server/browser/discovery.ts";
 import { VIEWPORTS } from "../src/server/browser/viewport.ts";
 import { AppError } from "../src/server/errors.ts";
 import { createHandler } from "../src/server/http.ts";
-import { PI_ONLY_PROVIDERS, withoutPiOnlyProviders } from "../src/server/pi-only-providers.ts";
+import {
+    PI_ONLY_PROVIDERS,
+    withoutPiOnlyProviders,
+} from "../src/server/models/pi-only-providers.ts";
 
 const chromium = findBrowser();
 const real = {

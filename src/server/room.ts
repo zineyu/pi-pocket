@@ -15,8 +15,8 @@ import type {
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { ConfigStore, User } from "./config.ts";
 import type { Head } from "./workspace/branches.ts";
-import type { LimitGate } from "./limit-gate.ts";
-import type { SignInNeeded } from "./models.ts";
+import type { LimitGate } from "./models/limit-gate.ts";
+import type { SignInNeeded } from "./models/models.ts";
 import type { EntryPresentations } from "./entry-presentation.ts";
 
 interface RoomApproval {
@@ -80,7 +80,7 @@ import {
 import { COMMAND_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
 import { describe } from "./errors.ts";
 import { presentationOptions, queuePresentation } from "./entry-presentation.ts";
-import { agentInfo } from "./models.ts";
+import { agentInfo } from "./models/models.ts";
 import {
     type ClientBlock,
     type ClientEntry,

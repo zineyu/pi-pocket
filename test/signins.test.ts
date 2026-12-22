@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep, OAuthCredential } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
-import { agentInfo, modelList } from "../src/server/models.ts";
+import { agentInfo, modelList } from "../src/server/models/models.ts";
 
 const { PocketApp } = await import("../src/server/app.ts");
 

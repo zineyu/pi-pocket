@@ -31,7 +31,7 @@ import {
 } from "../docs.ts";
 import type { HiddenValues } from "../hidden.ts";
 import type { Memory } from "../memory.ts";
-import type { Spend } from "../spend.ts";
+import type { Spend } from "../models/spend.ts";
 import type { Transcripts } from "../transcripts.ts";
 import type { UploadContent } from "../artifacts/upload-content.ts";
 

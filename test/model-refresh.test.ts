@@ -61,7 +61,7 @@ test("refresh reloads model edits and sign-ins, but keeps working models on inva
 });
 
 test("refresh isolates failed and slow providers without blocking sessions", async () => {
-    const { ModelRefresh } = await import("../src/server/model-refresh.ts");
+    const { ModelRefresh } = await import("../src/server/models/model-refresh.ts");
     const base = app.models.getProvider("faux")!;
     const providers = ["healthy", "broken", "slow"].map((id) => {
         const provider: Provider = {

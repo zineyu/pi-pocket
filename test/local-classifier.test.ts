@@ -11,13 +11,13 @@ import {
     type ClassifyRequest,
     type ClassifyRuntime,
     classifyThrough,
-} from "../src/server/classify.ts";
+} from "../src/server/models/classify.ts";
 import { teamLoopChecksFor } from "../src/server/extensions/agent-teams.ts";
 import { subagentLoopChecksFor, subagentVerdictsFor } from "../src/server/extensions/subagents.ts";
 import {
     evaluateLocalHead,
     validateLocalHeadsIndex,
-} from "../src/server/local-classifier/heads.ts";
+} from "../src/server/models/local-classifier/heads.ts";
 import {
     cpLen,
     cpSlice,
@@ -28,7 +28,7 @@ import {
     serializeStallVerdict,
     splitMemoryChunks,
     splitRelayChunks,
-} from "../src/server/local-classifier/serialize.ts";
+} from "../src/server/models/local-classifier/serialize.ts";
 import {
     buildTokenWindows,
     DEFAULT_PULSE_NANO_URL,
@@ -37,7 +37,7 @@ import {
     pulseNanoPlatformUnsupportedReason,
     truncateTokenIds,
     verifyLocalBundle,
-} from "../src/server/local-classifier.ts";
+} from "../src/server/models/local-classifier.ts";
 import { findLikelySecret } from "../src/server/infra/secret-scan.ts";
 import { resetSharedOnnxRuntimeForTest } from "../src/server/infra/onnx-runtime.ts";
 import { advanceLoopWatch, LOOP_CHECK, recentWork } from "../src/server/stall-facts.ts";

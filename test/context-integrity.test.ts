@@ -43,7 +43,7 @@ import {
     scriptedModel,
     until,
 } from "./helpers.ts";
-import { compactSystemReplays } from "../src/server/prompt-replay.ts";
+import { compactSystemReplays } from "../src/server/models/prompt-replay.ts";
 import {
     serializeSessionConversation,
     sessionSummaryPrompt,

@@ -26,7 +26,7 @@ import {
     type ProjectOptions,
     type RegisteredPresentation,
 } from "./entry-presentation.ts";
-import type { WaitView } from "./limit-gate.ts";
+import type { WaitView } from "./models/limit-gate.ts";
 import type { StreamTiming } from "./timing.ts";
 
 /** Shortest first-to-last-token window, in ms, that reads as a genuine stream rather than one buffered flush. */

@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { SpendDoc } from "../src/server/docs.ts";
 import { usageCost } from "../src/server/projection.ts";
-import { Spend } from "../src/server/spend.ts";
+import { Spend } from "../src/server/models/spend.ts";
 
 /** Usage worth `dollars`, split between a model and a tool. */
 const costing = (dollars: number) =>

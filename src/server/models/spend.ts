@@ -8,8 +8,8 @@ import {
     UsageDoc,
     type UsageState,
 } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "./config.ts";
-import { type SessionMeta, SessionsDoc, SpendDoc } from "./docs.ts";
+import type { ConfigStore, User } from "../config.ts";
+import { type SessionMeta, SessionsDoc, SpendDoc } from "../docs.ts";
 
 export interface SpendDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
@@ -34,8 +34,8 @@ export interface SpendDeps {
         linkedFrom?: { id: number };
     }[];
 }
-import { AppError, describe } from "./errors.ts";
-import { usageCost } from "./projection.ts";
+import { AppError, describe } from "../errors.ts";
+import { usageCost } from "../projection.ts";
 
 const context = BACKGROUND_CONTEXT;
 

@@ -11,14 +11,14 @@ import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../compaction.
 import type { ConfigStore, User } from "../config.ts";
 import { AppError, describe } from "../errors.ts";
 import { changeSettings, type SettingField, shownSettings } from "../extension-settings.ts";
-import type { GuardStatus, LancetGuard } from "../lancet.ts";
-import type { LimitGate } from "../limit-gate.ts";
+import type { GuardStatus, LancetGuard } from "../models/lancet.ts";
+import type { LimitGate } from "../models/limit-gate.ts";
 import {
     LOCAL_CLASSIFIER_SPEC,
     type LocalClassifier,
     type LocalClassifierStatus,
-} from "../local-classifier.ts";
-import { isThinkingLevel, THINKING_LEVELS } from "../models.ts";
+} from "../models/local-classifier.ts";
+import { isThinkingLevel, THINKING_LEVELS } from "../models/models.ts";
 import { PIP_COMPACT_CHOICES, type PipCompaction } from "../pip-compact.ts";
 import type { ExtensionInfo } from "../reload.ts";
 import type { CoreSecrets } from "../secrets.ts";

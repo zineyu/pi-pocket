@@ -23,7 +23,7 @@ import {
 import { dirname, join } from "node:path";
 import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { AppError, describe } from "./errors.ts";
+import { AppError, describe } from "../errors.ts";
 
 export interface CustomProvidersDeps {
     readonly models: ModelRuntime;

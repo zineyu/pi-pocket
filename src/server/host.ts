@@ -12,9 +12,9 @@ import type {
     Tx,
 } from "@earendil-works/pi-durable";
 import type { Browsers } from "./browser.ts";
-import type { ClassifyRequest } from "./classify.ts";
+import type { ClassifyRequest } from "./models/classify.ts";
 import type { Goals } from "./goals.ts";
-import type { LancetGuard } from "./lancet.ts";
+import type { LancetGuard } from "./models/lancet.ts";
 import type { Memory } from "./memory.ts";
 import type { TranscriptRecall } from "./transcript-recall.ts";
 import type { Pip } from "./pip.ts";

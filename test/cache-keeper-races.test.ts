@@ -15,7 +15,7 @@ import {
     type KeeperDeps,
     MAX_AGE_MS,
     refreshDelayMs,
-} from "../src/server/cache-keeper.ts";
+} from "../src/server/models/cache-keeper.ts";
 
 const model = {
     id: "cache-keeper-races",

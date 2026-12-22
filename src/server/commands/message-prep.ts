@@ -48,9 +48,9 @@ import {
 import { AppError, describe } from "../errors.ts";
 import { attribute } from "../infra/fence.ts";
 import { mentionedPaths, viewFile } from "../workspace/files.ts";
-import { forModel, MAX_INLINE_IMAGE, modelImage } from "../model-images.ts";
+import { forModel, MAX_INLINE_IMAGE, modelImage } from "../models/model-images.ts";
 import { snippet } from "../projection.ts";
-import { unwrapSkill } from "../prompts.ts";
+import { unwrapSkill } from "../models/prompts.ts";
 import { userContent } from "../resend.ts";
 import { wantsTitle, writeTitle } from "../titles.ts";
 import { type ReadableFile, withUploadBytes } from "../artifacts/upload-content.ts";
