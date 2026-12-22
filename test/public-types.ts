@@ -26,7 +26,7 @@ import type {
     BrowserControl as RealBrowserControl,
     BrowserTarget as RealBrowserTarget,
     WebRequest as RealWebRequest,
-} from "../src/server/host.ts";
+} from "../src/server/extension-host/host.ts";
 import type { ToolOptions as RealToolOptions } from "../src/server/extensions/subagents.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type {

@@ -14,7 +14,7 @@ import {
 } from "../src/server/docs.ts";
 import * as artifacts from "../src/server/artifacts/artifacts.ts";
 import createArtifacts from "../src/server/extensions/artifacts.ts";
-import type { PocketHost } from "../src/server/host.ts";
+import type { PocketHost } from "../src/server/extension-host/host.ts";
 import { root } from "./helpers.ts";
 
 const dataDir = join(root, "data");

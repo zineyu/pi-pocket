@@ -13,7 +13,7 @@ import {
 import { CodemodeStoreDoc } from "../src/server/docs.ts";
 import createCodemode from "../src/server/extensions/codemode.ts";
 import createGuard from "../src/server/extensions/guard.ts";
-import { Approvals, type PocketHost } from "../src/server/host.ts";
+import { Approvals, type PocketHost } from "../src/server/extension-host/host.ts";
 
 const context = BACKGROUND_CONTEXT;
 

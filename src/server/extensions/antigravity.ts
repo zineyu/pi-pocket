@@ -34,8 +34,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { type BackgroundTask, type ByteRange, duration, outcome } from "../execution/background.ts";
 import { defang, quoted } from "../infra/fence.ts";
-import type { ApprovalAnswer, ExtensionWeb, PocketHost } from "../host.ts";
-import { literal } from "../tool-schema.ts";
+import type { ApprovalAnswer, ExtensionWeb, PocketHost } from "../extension-host/host.ts";
+import { literal } from "../extension-host/tool-schema.ts";
 import {
     ANSI,
     CONVERSATION_ID,

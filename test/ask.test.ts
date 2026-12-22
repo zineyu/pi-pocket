@@ -2,7 +2,7 @@ import { cleanUp, lastText, newSession, openApp, owner, scriptedModel, until } f
 import assert from "node:assert/strict";
 import { afterAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { checkValues } from "../src/server/extension-points.ts";
+import { checkValues } from "../src/server/extension-host/extension-points.ts";
 
 const options = [
     { label: "Postgres", description: "One server" },

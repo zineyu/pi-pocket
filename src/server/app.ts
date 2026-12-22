@@ -79,8 +79,8 @@ import {
     SurfacesDoc,
 } from "./docs.ts";
 import { AppError, describe } from "./errors.ts";
-import { ExtensionCommands } from "./extension-commands.ts";
-import { ExtensionWebs } from "./extension-web.ts";
+import { ExtensionCommands } from "./extension-host/extension-commands.ts";
+import { ExtensionWebs } from "./extension-host/extension-web.ts";
 import { FolderFavorites } from "./folder-favorites.ts";
 import { Goals } from "./execution/goals.ts";
 import {
@@ -88,7 +88,7 @@ import {
     Approvals,
     type ModelRequestShaper,
     type WorkspaceProvider,
-} from "./host.ts";
+} from "./extension-host/host.ts";
 import { type GuardStatus, LancetGuard } from "./models/lancet.ts";
 import {
     LOCAL_CLASSIFIER_SPEC,
@@ -131,14 +131,14 @@ import { createModelRuntime } from "./models/pi-only-providers.ts";
 import { Providers } from "./models/providers.ts";
 import { CustomProviders } from "./models/custom-providers.ts";
 import { type EmbedderMessage, PushStore } from "./infra/push.ts";
-import { writeDropInConfig } from "./dropin-config.ts";
+import { writeDropInConfig } from "./extension-host/dropin-config.ts";
 import {
     type ExtensionInfo,
     ExtensionLoader,
     linkTypes,
     prepareDropInFolder,
     watchTree,
-} from "./reload.ts";
+} from "./extension-host/reload.ts";
 import {
     type Client,
     reportingOf,
@@ -166,7 +166,7 @@ import { CommandEnvs, HiddenValues, wrapEnv } from "./conversation/hidden.ts";
 import { TurnNotes } from "./conversation/turn-notes.ts";
 import { withQuietLimit } from "./execution/deadline.ts";
 import { AppEventBus } from "./app-events.ts";
-import { checkValues } from "./extension-points.ts";
+import { checkValues } from "./extension-host/extension-points.ts";
 import { Shell } from "./execution/shell.ts";
 import type { ProjectTrust, TrustChoice } from "./models/skills.ts";
 import { Spend } from "./models/spend.ts";
@@ -181,7 +181,7 @@ import {
     artifactOverview,
     type ArtifactOverviewEntry,
 } from "./artifacts/artifact-reads.ts";
-import { createPocketHost } from "./app/host-factory.ts";
+import { createPocketHost } from "./extension-host/host-factory.ts";
 import {
     allowSubagentModel,
     classifierModels,

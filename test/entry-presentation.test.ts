@@ -6,7 +6,7 @@ import {
     presentedBuild,
     queuePresentation,
 } from "../src/server/conversation/entry-presentation.ts";
-import { ExtensionWebs } from "../src/server/extension-web.ts";
+import { ExtensionWebs } from "../src/server/extension-host/extension-web.ts";
 
 test("presentEntry is on only while the module is", () => {
     let changes = 0;

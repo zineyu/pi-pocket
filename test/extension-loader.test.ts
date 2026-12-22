@@ -20,9 +20,9 @@ import { join } from "node:path";
 import { afterAll, test } from "vitest";
 import { createRegistry, UsageDoc } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { ExtensionWebs } from "../src/server/extension-web.ts";
-import type { PocketHost } from "../src/server/host.ts";
-import { ExtensionLoader } from "../src/server/reload.ts";
+import { ExtensionWebs } from "../src/server/extension-host/extension-web.ts";
+import type { PocketHost } from "../src/server/extension-host/host.ts";
+import { ExtensionLoader } from "../src/server/extension-host/reload.ts";
 
 afterAll(cleanUp);
 

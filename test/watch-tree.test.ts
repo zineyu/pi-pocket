@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterAll, test } from "vitest";
-import { watchTree } from "../src/server/reload.ts";
+import { watchTree } from "../src/server/extension-host/reload.ts";
 
 afterAll(cleanUp);
 

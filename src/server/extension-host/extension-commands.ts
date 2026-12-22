@@ -17,10 +17,10 @@ import {
     type TaskId,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
-import { CommandRequestsDoc } from "./docs.ts";
-import { COMMAND_ENTRY, type CommandData } from "./conversation/entry-format.ts";
-import { AppError, describe } from "./errors.ts";
+import type { User } from "../config.ts";
+import { CommandRequestsDoc } from "../docs.ts";
+import { COMMAND_ENTRY, type CommandData } from "../conversation/entry-format.ts";
+import { AppError, describe } from "../errors.ts";
 import { exposedError, type RegisteredCommand } from "./extension-web.ts";
 import type { CommandResult } from "./host.ts";
 

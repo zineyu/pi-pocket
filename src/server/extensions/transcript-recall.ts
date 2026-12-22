@@ -2,7 +2,7 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool, LiveDoc, section } from "@earendil-works/pi-durable";
-import type { ExtensionWeb, PocketHost } from "../host.ts";
+import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import {
     RECALL_DEFAULT_READ_CHARS,
     RECALL_DEFAULT_SEARCH_LIMIT,

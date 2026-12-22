@@ -8,7 +8,7 @@ import createMemory from "../src/server/extensions/memory.ts";
 import createPip from "../src/server/extensions/pip.ts";
 import createSchedules from "../src/server/extensions/schedules.ts";
 import createTriggers from "../src/server/extensions/triggers.ts";
-import type { PocketHost } from "../src/server/host.ts";
+import type { PocketHost } from "../src/server/extension-host/host.ts";
 import { cleanUp, newSession, openApp, owner, root, scriptedModel } from "./helpers.ts";
 
 const stopped = withAbortSignal(AbortSignal.abort(), BACKGROUND_CONTEXT);

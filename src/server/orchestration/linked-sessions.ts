@@ -32,8 +32,8 @@ import type {
     LinkedActivity,
     LinkedSession,
     LinkedSessionsApi,
-} from "../host.ts";
-import type { RequestActor } from "../extension-request.ts";
+} from "../extension-host/host.ts";
+import type { RequestActor } from "../extension-host/extension-request.ts";
 import {
     type BackgroundTask,
     LinkedSessionCallsDoc,

@@ -6,7 +6,7 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import createArtifacts from "../src/server/extensions/artifacts.ts";
-import type { PocketHost } from "../src/server/host.ts";
+import type { PocketHost } from "../src/server/extension-host/host.ts";
 
 let app: App;
 let server: Server;

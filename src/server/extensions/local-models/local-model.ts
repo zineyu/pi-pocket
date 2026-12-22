@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import type { ExtensionWeb } from "../../host.ts";
+import type { ExtensionWeb } from "../../extension-host/host.ts";
 import { installStagedNpmPackages, ONNX_RUNTIME_NODE_VERSION } from "../../infra/onnx-runtime.ts";
 
 const MAX_MANIFEST_BYTES = 64 * 1024;

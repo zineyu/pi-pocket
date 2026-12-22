@@ -86,7 +86,7 @@ afterAll(async () => {
 const module = (file: string) => app.loader.list().filter((each) => each.file === file);
 
 test("_pocket.d.ts: a link the owner pointed elsewhere stays, and only Pi Pocket's own copy is refreshed", async () => {
-    const { linkTypes } = await import("../src/server/reload.ts");
+    const { linkTypes } = await import("../src/server/extension-host/reload.ts");
     const types = realpathSync(new URL("../types/pocket.d.ts", import.meta.url));
     const folder = join(root, "types-link");
     const elsewhere = join(root, "their-pocket.d.ts");

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import createSessionTags from "../src/server/extensions/session-tags.ts";
-import type { ExtensionWeb, PocketHost } from "../src/server/host.ts";
+import type { ExtensionWeb, PocketHost } from "../src/server/extension-host/host.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const dataDir = join(root, "data");

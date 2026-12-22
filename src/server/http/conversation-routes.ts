@@ -13,7 +13,7 @@ import { readJobSupervision } from "../execution/job-supervision.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
 import type { Attachment, SubmitRequest } from "../conversation/commands.ts";
 import { HttpError } from "../errors.ts";
-import type { CommandRequest } from "../extension-commands.ts";
+import type { CommandRequest } from "../extension-host/extension-commands.ts";
 import { createUpload } from "../artifacts/upload-references.ts";
 import { prepareModelImage } from "../models/model-images.ts";
 import { reveal } from "../conversation/reveal.ts";

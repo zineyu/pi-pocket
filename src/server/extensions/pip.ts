@@ -22,7 +22,7 @@ import { classifierFor, type ClassifyRequest } from "../models/classify.ts";
 import { classifyFor } from "../models/classifier-activity.ts";
 import type { ClassifierScoreAnswer } from "@earendil-works/pi-ai";
 import { quoted } from "../infra/fence.ts";
-import type { ExtensionWeb, PocketHost } from "../host.ts";
+import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import { withoutInline } from "./artifacts.ts";
 import {
     ago,
@@ -37,7 +37,7 @@ import { snippet } from "../conversation/projection.ts";
 import type { RepoWatchView } from "../execution/repo-watches.ts";
 import { endedText } from "../execution/watches.ts";
 import { describeMoment, describeRepeat, WHEN_HELP } from "../execution/when.ts";
-import { literal } from "../tool-schema.ts";
+import { literal } from "../extension-host/tool-schema.ts";
 
 const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });
 

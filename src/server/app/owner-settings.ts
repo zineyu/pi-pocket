@@ -10,7 +10,11 @@ import type { Browsers } from "../browser.ts";
 import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../conversation/compaction.ts";
 import type { ConfigStore, User } from "../config.ts";
 import { AppError, describe } from "../errors.ts";
-import { changeSettings, type SettingField, shownSettings } from "../extension-settings.ts";
+import {
+    changeSettings,
+    type SettingField,
+    shownSettings,
+} from "../extension-host/extension-settings.ts";
 import type { GuardStatus, LancetGuard } from "../models/lancet.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import {
@@ -20,7 +24,7 @@ import {
 } from "../models/local-classifier.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "../models/models.ts";
 import { PIP_COMPACT_CHOICES, type PipCompaction } from "../assistant/pip-compact.ts";
-import type { ExtensionInfo } from "../reload.ts";
+import type { ExtensionInfo } from "../extension-host/reload.ts";
 import type { CoreSecrets } from "../secrets.ts";
 import { BASE_THEME, DEFAULT_COLORS, type Themes } from "../themes.ts";
 import { THEME_ID } from "../themes/format.ts";

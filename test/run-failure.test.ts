@@ -20,7 +20,7 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { RunFailureDoc } from "../src/server/docs.ts";
-import type { AppEvents } from "../src/server/host.ts";
+import type { AppEvents } from "../src/server/extension-host/host.ts";
 import type { LimitTuning } from "../src/server/models/limit-gate.ts";
 
 let dirs = 0;

@@ -4,7 +4,7 @@
 import type { JsonValue } from "@earendil-works/chord/json";
 import { arr, bool, num, obj, oneOf, opt, str, union } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool, section, type TaskId } from "@earendil-works/pi-durable";
-import type { PocketHost } from "../host.ts";
+import type { PocketHost } from "../extension-host/host.ts";
 import { keepFallbacks } from "../surfaces/components.ts";
 import { SurfacesDoc } from "../docs.ts";
 import { SurfaceActed } from "../surfaces/signal.ts";

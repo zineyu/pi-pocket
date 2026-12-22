@@ -25,7 +25,7 @@ import createArtifacts, {
     MAX_ASSET_BYTES,
     MAX_ASSETS_BYTES,
 } from "../src/server/extensions/artifacts.ts";
-import type { PocketHost } from "../src/server/host.ts";
+import type { PocketHost } from "../src/server/extension-host/host.ts";
 import { assetName, assetType, assetRoot, assetUser } from "../src/server/http/artifact-assets.ts";
 import { createHandler } from "../src/server/http.ts";
 

@@ -44,7 +44,7 @@ export interface ExtensionSessionsDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { AppError } from "../errors.ts";
-import type { SessionsApi } from "../host.ts";
+import type { SessionsApi } from "../extension-host/host.ts";
 import { recordOf } from "./linked-sessions.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";
 import { clientKey, ownRequest } from "../conversation/requests.ts";

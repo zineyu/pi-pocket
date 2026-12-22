@@ -1,7 +1,7 @@
 /** Run outcomes labels parent reports, completion notifications, and PiP follow reports from Pi's final answer. */
 import { classifierFor, type ClassifyRequest } from "../models/classify.ts";
 import { classifyFor } from "../models/classifier-activity.ts";
-import type { ExtensionWeb, PocketHost } from "../host.ts";
+import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 
 const TIMEOUT_MS = 1_500;
 const MAX_ANSWERS = 128;

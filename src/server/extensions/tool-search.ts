@@ -15,7 +15,7 @@ import {
     wrapSection,
     wrapTool,
 } from "@earendil-works/pi-durable";
-import type { ExtensionWeb, PocketHost } from "../host.ts";
+import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 
 const SEARCH_LIMIT = 2;
 

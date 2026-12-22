@@ -18,7 +18,7 @@ import {
 // At run time this module uses nothing of Pi Pocket's but the host and web, and pure helpers: model facts, stall facts,
 // defang, and the classifier helpers (`classify.ts`, `classifier-activity.ts`).
 import { defang } from "../infra/fence.ts";
-import type { ExtensionWeb, LinkedSession, PocketHost } from "../host.ts";
+import type { ExtensionWeb, LinkedSession, PocketHost } from "../extension-host/host.ts";
 import { modelLine } from "../models/model-facts.ts";
 import { requestFor } from "../conversation/requests.ts";
 import { afterStops } from "../conversation/resend.ts";
@@ -35,7 +35,7 @@ import {
     type StallVerdict,
     type StallVerdictResult,
 } from "../orchestration/stall-facts.ts";
-import { literal } from "../tool-schema.ts";
+import { literal } from "../extension-host/tool-schema.ts";
 import {
     activeLoopChecksSetting,
     classifierChosen,

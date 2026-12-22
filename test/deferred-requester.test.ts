@@ -5,8 +5,8 @@ import { ScheduleDoc } from "../src/server/docs.ts";
 import createSubagents from "../src/server/extensions/subagents.ts";
 import { Schedules } from "../src/server/execution/schedules.ts";
 import { Shell } from "../src/server/execution/shell.ts";
-import { Approvals } from "../src/server/host.ts";
-import { ask } from "../src/server/extension-points.ts";
+import { Approvals } from "../src/server/extension-host/host.ts";
+import { ask } from "../src/server/extension-host/extension-points.ts";
 
 const context = BACKGROUND_CONTEXT;
 

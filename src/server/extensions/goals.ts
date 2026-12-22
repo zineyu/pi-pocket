@@ -6,7 +6,7 @@
 import { defineExtension, GenerationTask, hook, section } from "@earendil-works/pi-durable";
 import { GoalDoc, PlanDoc } from "../docs.ts";
 import { GOAL_PREFIX, GOALS_EXTENSION } from "../execution/goals.ts";
-import type { PocketHost } from "../host.ts";
+import type { PocketHost } from "../extension-host/host.ts";
 
 /** The check of one answer, kept in its generation task: a restart runs the hook again, but not the check. */
 const CHECK_MEMO = "pocket.goal-check";

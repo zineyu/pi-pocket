@@ -9,8 +9,8 @@ import {
     watch,
 } from "node:fs";
 import { extname, join } from "node:path";
-import type { User } from "./config.ts";
-import { describe } from "./errors.ts";
+import type { User } from "../config.ts";
+import { describe } from "../errors.ts";
 import type {
     CommandInfo,
     ConversationWebRequest,
@@ -27,14 +27,14 @@ import {
     prefixesOverlap,
     type RegisteredPresentation,
     samePresentations,
-} from "./conversation/entry-presentation.ts";
+} from "../conversation/entry-presentation.ts";
 import {
     checkSettings,
     type SettingField,
     type SettingValue,
     settingValue,
 } from "./extension-settings.ts";
-import { checkComponentSpec, type RegisteredComponent } from "./surfaces/components.ts";
+import { checkComponentSpec, type RegisteredComponent } from "../surfaces/components.ts";
 
 /**
  * The version of the extension API: the server's `web` and the app's `pocket`. It goes up only when something modules

@@ -5,7 +5,7 @@
  * call in the app. The answer is stored in the call's memo, so a restart after the answer never asks twice.
  */
 import { AgentDoc, defineExtension, hook, ToolTask } from "@earendil-works/pi-durable";
-import type { ApprovalAnswer, PocketHost } from "../host.ts";
+import type { ApprovalAnswer, PocketHost } from "../extension-host/host.ts";
 
 function oneLine(text: string, max = 200): string {
     const flat = text.trim().replace(/[\r\n]+/g, " ");

@@ -6,11 +6,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import { describe, HttpError } from "../errors.ts";
-import { exposedError, MAX_FILE_BYTES } from "../extension-web.ts";
-import { ExtensionRequest } from "../extension-request.ts";
+import { exposedError, MAX_FILE_BYTES } from "../extension-host/extension-web.ts";
+import { ExtensionRequest } from "../extension-host/extension-request.ts";
 import { conversationUsage } from "../conversation/conversation-usage.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { ConversationWebRequest, WebSession } from "../host.ts";
+import type { ConversationWebRequest, WebSession } from "../extension-host/host.ts";
 import {
     type ApiRequest,
     json,

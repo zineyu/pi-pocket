@@ -18,9 +18,9 @@ export interface ConversationUsageDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     sessionCatalogue(): Readonly<Record<string, SessionMeta>>;
 }
-import type { ExtensionRequest } from "../extension-request.ts";
+import type { ExtensionRequest } from "../extension-host/extension-request.ts";
 import { AppError } from "../errors.ts";
-import type { ConversationUsage, UsageTotals } from "../host.ts";
+import type { ConversationUsage, UsageTotals } from "../extension-host/host.ts";
 
 function emptyTotals(): UsageTotals {
     return {

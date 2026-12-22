@@ -54,7 +54,7 @@ import {
 } from "../docs.ts";
 import { describe } from "../errors.ts";
 import { defang } from "../infra/fence.ts";
-import type { ExtensionWeb, PocketHost } from "../host.ts";
+import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import { levelFor, sameModel } from "../models/models.ts";
 import { modelLine } from "../models/model-facts.ts";
 import { requestFor, requestPerson, waitOrWithdrawWhenIdle } from "../conversation/requests.ts";

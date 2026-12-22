@@ -26,7 +26,7 @@ import createArtifacts, {
     slugify,
     withoutInline,
 } from "../src/server/extensions/artifacts.ts";
-import type { PocketHost } from "../src/server/host.ts";
+import type { PocketHost } from "../src/server/extension-host/host.ts";
 import { createHandler } from "../src/server/http.ts";
 import { withBridge } from "../src/server/http/artifacts.ts";
 

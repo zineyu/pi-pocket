@@ -19,7 +19,7 @@ import { displayUrl, normalizeUrl, REMOTE_FILES } from "../browser/urls.ts";
 import { presetOf, viewportFrom, VIEWPORTS, type ViewportPreset } from "../browser/viewport.ts";
 import { classifierFor, type ClassifyRequest } from "../models/classify.ts";
 import { classifyFor } from "../models/classifier-activity.ts";
-import type { ExtensionWeb, PocketHost } from "../host.ts";
+import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import { workspaceScheme } from "../paths.ts";
 
 const ACTIONS = [

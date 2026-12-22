@@ -4,7 +4,7 @@ import { cleanUp } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { afterAll, test } from "vitest";
 import createAgentTeams from "../src/server/extensions/agent-teams.ts";
-import type { PocketHost } from "../src/server/host.ts";
+import type { PocketHost } from "../src/server/extension-host/host.ts";
 
 afterAll(cleanUp);
 

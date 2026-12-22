@@ -24,7 +24,7 @@ import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
 import { createHandler } from "../src/server/http.ts";
-import type { ApprovalAnswer } from "../src/server/host.ts";
+import type { ApprovalAnswer } from "../src/server/extension-host/host.ts";
 
 const chromium = findBrowser();
 const real = {

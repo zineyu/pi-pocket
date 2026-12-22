@@ -1,6 +1,6 @@
 /** Session cleanup: the owner removes the worktrees of archived sessions, or takes archived sessions out of the app with Pocket's own files. */
 // Types only: what it does is core's (`session-cleanup.ts`), through the host's internal `sessionCleanup`.
-import type { ExtensionWeb, PocketHost, WebRequest } from "../host.ts";
+import type { ExtensionWeb, PocketHost, WebRequest } from "../extension-host/host.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** As many sessions as one request to core may name (`MAX_SESSIONS` in `session-cleanup.ts`). */

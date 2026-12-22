@@ -17,7 +17,7 @@ import {
     type ToolExecutionApi,
 } from "@earendil-works/pi-durable";
 import { APP_ROOT } from "../config.ts";
-import type { PocketHost } from "../host.ts";
+import type { PocketHost } from "../extension-host/host.ts";
 import { workspaceScheme } from "../paths.ts";
 import { compactSystemReplays } from "../models/prompt-replay.ts";
 

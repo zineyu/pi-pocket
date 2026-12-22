@@ -267,4 +267,27 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/extension-host/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "../http/*",
+                                "../http.ts",
+                                "../app.ts",
+                                "../kernel/app.ts",
+                                "../extensions/*",
+                            ],
+                            message:
+                                "src/server/extension-host/ must not import HTTP, PocketApp, or extensions layers.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

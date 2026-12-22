@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { APP_ROOT } from "../src/server/config.ts";
 import { createHandler } from "../src/server/http.ts";
-import { watchTree } from "../src/server/reload.ts";
+import { watchTree } from "../src/server/extension-host/reload.ts";
 
 const port = Number(process.argv[2] ?? 8899);
 const host = process.argv[3] ?? "127.0.0.2";

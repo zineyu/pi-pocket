@@ -7,7 +7,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { bool, obj, opt, str } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
 import type { Schedule } from "../docs.ts";
-import type { ExtensionWeb, PocketHost } from "../host.ts";
+import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import type { Pip } from "../assistant/pip.ts";
 import {
     DEFAULT_SCHEDULE_LIMITS,

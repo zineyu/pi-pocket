@@ -10,8 +10,8 @@ import { mock } from "./mocks.ts";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { modulesWith } from "../src/server/config.ts";
-import { writeDropInConfig } from "../src/server/dropin-config.ts";
-import { linkTypes, prepareDropInFolder } from "../src/server/reload.ts";
+import { writeDropInConfig } from "../src/server/extension-host/dropin-config.ts";
+import { linkTypes, prepareDropInFolder } from "../src/server/extension-host/reload.ts";
 
 afterAll(cleanUp);
 

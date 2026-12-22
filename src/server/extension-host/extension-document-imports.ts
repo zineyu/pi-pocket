@@ -3,7 +3,7 @@ import { sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** Pi Pocket's own package root: a package resolved from here is the very one the server runs. */
-const appUrl = new URL("../../package.json", import.meta.url).href;
+const appUrl = new URL("../../../package.json", import.meta.url).href;
 const appRequire = createRequire(appUrl);
 
 const NOT_FOUND = new Set(["ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND"]);

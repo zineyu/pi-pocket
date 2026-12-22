@@ -24,10 +24,10 @@ import type {
     ExtensionWeb,
     PocketHost,
     WebRequest,
-} from "../src/server/host.ts";
+} from "../src/server/extension-host/host.ts";
 import { AgentDoc, defineDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { pocketVersion } from "../src/server/versions.ts";
-import { ExtensionWebs } from "../src/server/extension-web.ts";
+import { ExtensionWebs } from "../src/server/extension-host/extension-web.ts";
 import { PlanDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 

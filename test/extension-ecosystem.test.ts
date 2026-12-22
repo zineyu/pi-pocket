@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
-import { checkSettings } from "../src/server/extension-settings.ts";
+import { checkSettings } from "../src/server/extension-host/extension-settings.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const dataDir = join(root, "data");

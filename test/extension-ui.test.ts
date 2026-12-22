@@ -21,7 +21,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
-import type { ExtensionWeb } from "../src/server/host.ts";
+import type { ExtensionWeb } from "../src/server/extension-host/host.ts";
 import { createHandler } from "../src/server/http.ts";
 import type { Pocket } from "../types/pocket.d.ts";
 import { pocketVersion } from "../src/server/versions.ts";
