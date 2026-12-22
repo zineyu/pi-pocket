@@ -1,6 +1,7 @@
 /** Pi Pocket's versions, compared: the gallery's entries and theme folders both name the oldest they work with. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import semver from "semver";
 import { APP_ROOT } from "./config.ts";
 
 /** Pi Pocket's own package: its version, and the packages a drop-in can import by name. */
@@ -33,75 +34,17 @@ export function atLeast(version: string, minimum: string): boolean {
     const have = versionParts(version);
     const need = versionParts(minimum);
 
-    if (have === undefined || need === undefined) {
-        return false;
-    }
-
-    for (let at = 0; at < 3; at++) {
-        if (have[at] !== need[at]) {
-            return have[at]! > need[at]!;
-        }
-    }
-
-    return true;
-}
-
-const RELEASE_VERSION =
-    /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
-
-function releaseParts(
-    version: string,
-): { numbers: [number, number, number]; pre: string[] } | undefined {
-    const match = RELEASE_VERSION.exec(version.replace(/\+.*$/, ""));
-
-    return match === null
-        ? undefined
-        : {
-              numbers: [Number(match[1]), Number(match[2]), Number(match[3])],
-              pre: match[4] === undefined ? [] : match[4].split("."),
-          };
+    return have !== undefined && need !== undefined && semver.gte(have.join("."), need.join("."));
 }
 
 /** `versionParts` and `atLeast` treat a pre-release as its release, which API versions need. */
 export function compareReleases(a: string, b: string): number | undefined {
-    const left = releaseParts(a);
-    const right = releaseParts(b);
-
-    if (left === undefined || right === undefined) {
+    if (versionParts(a) === undefined || versionParts(b) === undefined) {
         return undefined;
     }
 
-    for (let at = 0; at < 3; at++) {
-        if (left.numbers[at] !== right.numbers[at]) {
-            return left.numbers[at]! - right.numbers[at]!;
-        }
-    }
+    const left = semver.parse(a);
+    const right = semver.parse(b);
 
-    if (left.pre.length === 0 || right.pre.length === 0) {
-        return right.pre.length - left.pre.length;
-    }
-
-    for (let at = 0; at < Math.min(left.pre.length, right.pre.length); at++) {
-        const one = left.pre[at]!;
-        const other = right.pre[at]!;
-
-        if (one === other) {
-            continue;
-        }
-
-        const oneNumber = /^\d+$/.test(one);
-        const otherNumber = /^\d+$/.test(other);
-
-        if (oneNumber && otherNumber) {
-            return Number(one) - Number(other);
-        }
-
-        if (oneNumber !== otherNumber) {
-            return oneNumber ? -1 : 1;
-        }
-
-        return one < other ? -1 : 1;
-    }
-
-    return left.pre.length - right.pre.length;
+    return left === null || right === null ? undefined : semver.compare(left, right);
 }

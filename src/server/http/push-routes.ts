@@ -1,42 +1,30 @@
 /** `/api/push`: phone notifications. */
 import { pushDevice, setPushCookie } from "../auth.ts";
 import { describe, HttpError } from "../errors.ts";
-import { DEFAULT_PREFS } from "../push.ts";
-import { type ApiRequest, json, readJson } from "./io.ts";
+import { DEFAULT_PREFS, type PushStore } from "../push.ts";
+import { type ApiRequest, readJson } from "./io.ts";
+import { ApiRouter } from "./router.ts";
 
-/** Phone notifications: this device's subscription, what to notify about, and a test. */
-export async function pushRoutes(api: ApiRequest, action: string | undefined): Promise<void> {
-    const { app, request, response, user } = api;
-    const store = app.pushStore;
+type PushContext = ApiRequest & { store: PushStore; device: string | undefined };
 
-    if (store === undefined) {
-        throw new HttpError(503, "Push notifications are not available on this server.");
-    }
-
-    const method = request.method ?? "GET";
-    const device = pushDevice(request);
-
-    if ((action === undefined || action === "device") && method === "GET") {
+const pushRouter = new ApiRouter<PushContext>()
+    .get("/", ({ store, user, device }) => {
         const devices = store.subscriptions(user.id);
         const current = devices.find((sub) => sub.device === device);
 
-        if (action === "device") {
-            return json(response, 200, { device: current?.device ?? null });
-        }
-
-        return json(response, 200, {
+        return {
             publicKey: store.publicKey,
             prefs: store.prefs(user.id),
             devices: devices.length,
             endpoint: current?.endpoint ?? null,
-        });
-    }
+        };
+    })
+    .get("/device", ({ store, user, device }) => {
+        const current = store.subscriptions(user.id).find((sub) => sub.device === device);
 
-    if (method !== "POST") {
-        throw new HttpError(404, "Unknown push route");
-    }
-
-    if (action === "subscribe") {
+        return { device: current?.device ?? null };
+    })
+    .post("/subscribe", async ({ app, request, response, user, store, device }) => {
         const credential = app.config.pushCredential(user.id);
         const revision = store.revision;
         const body = await readJson<{
@@ -71,18 +59,16 @@ export async function pushRoutes(api: ApiRequest, action: string | undefined): P
             throw new HttpError(400, describe(error));
         }
 
-        return json(response, 200, { ok: true, devices: store.subscriptions(user.id).length });
-    }
-
-    if (action === "unsubscribe") {
+        return { ok: true, devices: store.subscriptions(user.id).length };
+    })
+    .post("/unsubscribe", async ({ request, user, store }) => {
         const body = await readJson<{ endpoint?: unknown }>(request);
 
         store.unsubscribe(String(body.endpoint ?? ""), user.id);
 
-        return json(response, 200, { ok: true, devices: store.subscriptions(user.id).length });
-    }
-
-    if (action === "prefs") {
+        return { ok: true, devices: store.subscriptions(user.id).length };
+    })
+    .post("/prefs", async ({ request, user, store }) => {
         const body = await readJson<Record<string, unknown>>(request);
         const patch: Record<string, boolean> = {};
 
@@ -93,10 +79,9 @@ export async function pushRoutes(api: ApiRequest, action: string | undefined): P
             }
         }
 
-        return json(response, 200, { prefs: store.setPrefs(user.id, patch) });
-    }
-
-    if (action === "test") {
+        return { prefs: store.setPrefs(user.id, patch) };
+    })
+    .post("/test", async ({ app, user, store }) => {
         const test = {
             title: "Pi Pocket",
             body: `Notifications work on this device, ${user.name}.`,
@@ -114,8 +99,23 @@ export async function pushRoutes(api: ApiRequest, action: string | undefined): P
             );
         }
 
-        return json(response, 200, { sent });
+        return { sent };
+    });
+
+/** Phone notifications: this device's subscription, what to notify about, and a test. */
+export async function pushRoutes(api: ApiRequest, action: string | undefined): Promise<void> {
+    const store = api.app.pushStore;
+
+    if (store === undefined) {
+        throw new HttpError(503, "Push notifications are not available on this server.");
     }
 
-    throw new HttpError(404, "Unknown push route");
+    const path = action === undefined ? "/" : `/${action}`;
+
+    await pushRouter.dispatch(
+        { ...api, store, device: pushDevice(api.request) },
+        api.request.method ?? "GET",
+        path,
+        "Unknown push route",
+    );
 }

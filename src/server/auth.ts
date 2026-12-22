@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { parse as parseCookieHeader, serialize as serializeCookie } from "hono/utils/cookie";
 import type { ConfigStore, StoredInvite, User } from "./config.ts";
 import { HttpError } from "./errors.ts";
 import type { PushStore } from "./push.ts";
@@ -15,26 +16,7 @@ export const SIGN_IN_LINK_MS = 60_000;
 const SIGN_IN_LINKS = 8;
 
 export function parseCookies(header: string | undefined): Record<string, string> {
-    const out: Record<string, string> = {};
-
-    for (const part of (header ?? "").split(";")) {
-        const index = part.indexOf("=");
-
-        if (index <= 0) {
-            continue;
-        }
-
-        const key = part.slice(0, index).trim();
-        const value = part.slice(index + 1).trim();
-
-        try {
-            out[key] = decodeURIComponent(value);
-        } catch {
-            out[key] = value;
-        }
-    }
-
-    return out;
+    return header ? parseCookieHeader(header) : {};
 }
 
 /** https when the request came through TLS or a TLS-terminating tunnel such as ngrok or Tailscale Funnel. */
@@ -73,30 +55,33 @@ export function setAuthCookie(
     const cookies = [cookie(request, COOKIE, token)];
 
     if (clearPush) {
-        cookies.push(`${PUSH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+        cookies.push(expireCookie(PUSH_COOKIE));
     }
 
     response.setHeader("set-cookie", cookies.length === 1 ? cookies[0]! : cookies);
 }
 
 function cookie(request: IncomingMessage, name: string, value: string): string {
-    const parts = [
-        `${name}=${encodeURIComponent(value)}`,
-        "Path=/",
-        "HttpOnly",
-        "SameSite=Lax",
-        `Max-Age=${60 * 60 * 24 * 365}`,
-        ...(isHttps(request) ? ["Secure"] : []),
-    ];
+    return serializeCookie(name, value, {
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+        maxAge: 60 * 60 * 24 * 365,
+        secure: isHttps(request),
+    });
+}
 
-    return parts.join("; ");
+function expireCookie(name: string): string {
+    return serializeCookie(name, "", {
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+        maxAge: 0,
+    });
 }
 
 export function clearAuthCookie(response: ServerResponse): void {
-    response.setHeader(
-        "set-cookie",
-        [COOKIE, PUSH_COOKIE].map((name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`),
-    );
+    response.setHeader("set-cookie", [COOKIE, PUSH_COOKIE].map(expireCookie));
 }
 
 /** Invites live in `config.json` (by their codes' hashes), so one that lasts a day or a week outlives a restart. */
