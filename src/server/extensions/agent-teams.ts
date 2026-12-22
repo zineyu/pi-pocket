@@ -34,7 +34,7 @@ import {
     STALL_VERDICT_QUESTIONS,
     type StallVerdict,
     type StallVerdictResult,
-} from "../stall-facts.ts";
+} from "../orchestration/stall-facts.ts";
 import { literal } from "../tool-schema.ts";
 import {
     activeLoopChecksSetting,

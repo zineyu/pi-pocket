@@ -2,7 +2,7 @@ import { classifierFor } from "../models/classify.ts";
 import { classifyFor } from "../models/classifier-activity.ts";
 import type { SettingField } from "../extension-settings.ts";
 import type { ExtensionWeb, PocketHost } from "../host.ts";
-import { STALL_VERDICT_QUESTIONS, type StallVerdictResult } from "../stall-facts.ts";
+import { STALL_VERDICT_QUESTIONS, type StallVerdictResult } from "../orchestration/stall-facts.ts";
 
 export const STALLED_MINUTES = 30;
 export const STOP_MINUTES = 60;

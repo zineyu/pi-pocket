@@ -40,7 +40,11 @@ import {
 } from "../src/server/models/local-classifier.ts";
 import { findLikelySecret } from "../src/server/infra/secret-scan.ts";
 import { resetSharedOnnxRuntimeForTest } from "../src/server/infra/onnx-runtime.ts";
-import { advanceLoopWatch, LOOP_CHECK, recentWork } from "../src/server/stall-facts.ts";
+import {
+    advanceLoopWatch,
+    LOOP_CHECK,
+    recentWork,
+} from "../src/server/orchestration/stall-facts.ts";
 
 const sha256 = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
 

@@ -7,7 +7,7 @@ import {
     failedSubagents,
     subagentState,
     type SubagentSummaryEntry,
-} from "../src/server/subagent-runs.ts";
+} from "../src/server/orchestration/subagent-runs.ts";
 
 function entry(overrides: Partial<SubagentSummaryEntry> = {}): SubagentSummaryEntry {
     return {

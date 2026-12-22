@@ -211,4 +211,30 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/orchestration/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "../http/*",
+                                "../http.ts",
+                                "../app.ts",
+                                "../kernel/app.ts",
+                                "../extensions/*",
+                                "../reload.ts",
+                                "../execution/*",
+                                "../assistant/*",
+                            ],
+                            message:
+                                "src/server/orchestration/ must not import HTTP, PocketApp, extensions, reload, execution, or assistant layers.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

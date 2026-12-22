@@ -9,7 +9,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
 import { type Held, verdictsFor } from "../src/server/extensions/agent-teams.ts";
-import { STALL_LOOK } from "../src/server/stall-facts.ts";
+import { STALL_LOOK } from "../src/server/orchestration/stall-facts.ts";
 import {
     cleanUp,
     context,

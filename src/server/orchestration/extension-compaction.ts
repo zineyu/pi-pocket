@@ -12,7 +12,7 @@ import {
     type TaskId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
+import type { User } from "../config.ts";
 
 export interface ExtensionCompactionDeps {
     readonly harness: Pick<Harness, "snapshot">;
@@ -24,9 +24,9 @@ export interface ExtensionCompactionDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     conversation(id: ConversationId): Promise<Conversation>;
 }
-import { LinkedSessionCallsDoc } from "./docs.ts";
-import { AppError } from "./errors.ts";
-import type { CompactionApi } from "./host.ts";
+import { LinkedSessionCallsDoc } from "../docs.ts";
+import { AppError } from "../errors.ts";
+import type { CompactionApi } from "../host.ts";
 import { recordOf } from "./linked-sessions.ts";
 
 const context = BACKGROUND_CONTEXT;

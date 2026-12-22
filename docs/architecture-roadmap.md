@@ -32,8 +32,9 @@
 | **Phase 2.4**   | 已完成 | 迁移 23 个模型/供应商/配额/分类器模块至 `src/server/models/`（含 `local-classifier/*` 与 `app/skills-context.ts`），新增 `eslint.config.js` `models/` 边界规则                                                                                          | `serverRootFiles`: `92` → `72`；`serverCycles`: `0`；`serverSccCount`: `0`                                             |
 | **Phase 2.5**   | 已完成 | 迁移 12 个执行与后台任务模块至 `src/server/execution/`（`background`、`processes`、`shell`、`deadline`、`job-supervision`、`schedules`、`goals`、`watches`、`repo-watches`、`hooks`、`when`、`running`），新增 `eslint.config.js` `execution/` 边界规则 | `serverRootFiles`: `72` → `60`；`serverCycles`: `0`；`serverSccCount`: `0`                                             |
 | **Phase 2.6**   | 已完成 | 迁移 5 个个人助手与记忆召回模块至 `src/server/assistant/`（`pip`、`pip-compact`、`assistant-turns`、`memory`、`transcript-recall`），新增 `eslint.config.js` `assistant/` 边界规则                                                                      | `serverRootFiles`: `60` → `55`；`serverCycles`: `0`；`serverSccCount`: `0`                                             |
+| **Phase 2.7**   | 已完成 | 迁移 5 个多 Agent 协作模块至 `src/server/orchestration/`（`linked-sessions`、`subagent-runs`、`stall-facts`、`extension-sessions`、`extension-compaction`），新增 `eslint.config.js` `orchestration/` 边界规则                                          | `serverRootFiles`: `55` → `50`；`serverCycles`: `0`；`serverSccCount`: `0`                                             |
 
-**下一接手点**：继续执行 **Phase 2.7（`orchestration/` 迁移）**（当前 `npm run check:arch` 棘轮基线：`55` 顶层 / **`0` cycles** / **`0` SCCs** / `4,467`L `app.ts` / **`9` `PocketApp` refs（仅 `main.ts` 与 `http/*`）** / **`0` `HttpError` refs**）。
+**下一接手点**：继续执行 **Phase 2.8（`conversation/` 迁移）**（当前 `npm run check:arch` 棘轮基线：`50` 顶层 / **`0` cycles** / **`0` SCCs** / `4,467`L `app.ts` / **`9` `PocketApp` refs（仅 `main.ts` 与 `http/*`）** / **`0` `HttpError` refs**）。
 
 **已知基线测试提示**：在当前环境全量并发 `npm test` 下存在 3 个单跑仍复现的既有失败（`test/watch-tree.test.ts:73`、`test/mobile-ui.test.ts:207`、`test/transcript-reading-ui.test.ts:175`）及 2 个高负载并发抖动（`test/limit-gate.test.ts`、`test/composer-ui.test.ts`，单跑通过）。验证变更时请对受影响测试做定向或单跑确认。
 

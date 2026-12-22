@@ -27,7 +27,7 @@ import { STOPPED, type SubagentRecord, SubagentsDoc } from "../docs.ts";
 import { AppError, describe } from "../errors.ts";
 import { snippet } from "../projection.ts";
 import { newestOf } from "../room.ts";
-import { whyUnanswered } from "../subagent-runs.ts";
+import { whyUnanswered } from "../orchestration/subagent-runs.ts";
 
 const context = BACKGROUND_CONTEXT;
 

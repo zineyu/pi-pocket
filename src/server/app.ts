@@ -53,10 +53,10 @@ import { Attribution, type Missing } from "./attribution.ts";
 import { Browsers } from "./browser.ts";
 import type { BrowserState } from "./browser/page.ts";
 import { Commands } from "./commands.ts";
-import { ExtensionCompaction } from "./extension-compaction.ts";
-import { ExtensionSessions } from "./extension-sessions.ts";
+import { ExtensionCompaction } from "./orchestration/extension-compaction.ts";
+import { ExtensionSessions } from "./orchestration/extension-sessions.ts";
 import { isolatedToolBlock } from "./workspace/isolated-workspace.ts";
-import { LinkedSessions } from "./linked-sessions.ts";
+import { LinkedSessions } from "./orchestration/linked-sessions.ts";
 import { APP_ROOT, ConfigStore, helloUser, modulesWith, type User } from "./config.ts";
 import {
     ArtifactsDoc,
@@ -155,7 +155,7 @@ import {
     subagentState,
     type SubagentState,
     whyUnanswered,
-} from "./subagent-runs.ts";
+} from "./orchestration/subagent-runs.ts";
 import { Schedules } from "./execution/schedules.ts";
 import { CoreSecrets } from "./secrets.ts";
 import { SeenLooks } from "./seen.ts";

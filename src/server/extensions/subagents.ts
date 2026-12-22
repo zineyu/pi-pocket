@@ -74,8 +74,8 @@ import {
     STALL_VERDICT_QUESTIONS,
     type StallVerdictResult,
     waitingOn,
-} from "../stall-facts.ts";
-import { whyUnanswered } from "../subagent-runs.ts";
+} from "../orchestration/stall-facts.ts";
+import { whyUnanswered } from "../orchestration/subagent-runs.ts";
 import {
     activeLoopChecksSetting,
     classifierChosen,

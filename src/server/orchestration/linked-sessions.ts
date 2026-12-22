@@ -24,16 +24,16 @@ import {
     type SubmissionId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { AppEventBus } from "./app-events.ts";
-import type { ConfigStore, User } from "./config.ts";
-import type { HiddenValues } from "./hidden.ts";
+import type { AppEventBus } from "../app-events.ts";
+import type { ConfigStore, User } from "../config.ts";
+import type { HiddenValues } from "../hidden.ts";
 import type {
     HumanLinkedSessions,
     LinkedActivity,
     LinkedSession,
     LinkedSessionsApi,
-} from "./host.ts";
-import type { RequestActor } from "./extension-request.ts";
+} from "../host.ts";
+import type { RequestActor } from "../extension-request.ts";
 import {
     type BackgroundTask,
     LinkedSessionCallsDoc,
@@ -43,16 +43,16 @@ import {
     type RunStop,
     type SessionMeta,
     SessionsDoc,
-} from "./docs.ts";
-import { AppError, ChooseModelError, describe } from "./errors.ts";
-import { UPLOAD_INPUT } from "./entry-format.ts";
-import { defang, INVISIBLE_CLASS, quoted } from "./infra/fence.ts";
-import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "./models/models.ts";
-import { snippet } from "./projection.ts";
-import { requestFor, requestPerson } from "./requests.ts";
-import { afterStops } from "./resend.ts";
+} from "../docs.ts";
+import { AppError, ChooseModelError, describe } from "../errors.ts";
+import { UPLOAD_INPUT } from "../entry-format.ts";
+import { defang, INVISIBLE_CLASS, quoted } from "../infra/fence.ts";
+import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";
+import { snippet } from "../projection.ts";
+import { requestFor, requestPerson } from "../requests.ts";
+import { afterStops } from "../resend.ts";
 import { callTimeoutMs, progressOf, recentWork, waitingOn } from "./stall-facts.ts";
-import { type Worktree, worktreeReportFacts } from "./workspace/worktrees.ts";
+import { type Worktree, worktreeReportFacts } from "../workspace/worktrees.ts";
 
 const context = BACKGROUND_CONTEXT;
 

@@ -22,7 +22,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
 import { SubagentsDoc } from "../src/server/docs.ts";
 import { runningNow } from "../src/server/execution/running.ts";
-import { STALL_LOOK } from "../src/server/stall-facts.ts";
+import { STALL_LOOK } from "../src/server/orchestration/stall-facts.ts";
 
 /** A command that prints nothing and never ends by itself. */
 const HANG = "exec tail -f /dev/null";

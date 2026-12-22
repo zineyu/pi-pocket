@@ -51,7 +51,10 @@ import {
 import { blockedInPlanMode } from "../src/server/extensions/plan.ts";
 import { formatSubagentAnswer } from "../src/server/extensions/subagents.ts";
 import { supportsNativeToolAdditions } from "../src/server/extensions/tool-search.ts";
-import { ACTIVE_LOOP_QUESTIONS, STALL_VERDICT_QUESTIONS } from "../src/server/stall-facts.ts";
+import {
+    ACTIVE_LOOP_QUESTIONS,
+    STALL_VERDICT_QUESTIONS,
+} from "../src/server/orchestration/stall-facts.ts";
 import createAgentTeams from "../src/server/extensions/agent-teams.ts";
 import createBrowser from "../src/server/extensions/browser.ts";
 import type { PocketHost } from "../src/server/host.ts";

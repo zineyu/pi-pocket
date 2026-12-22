@@ -4,8 +4,8 @@ import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
 import { Commands } from "../src/server/commands.ts";
 import { LinkedSessionCallsDoc, LinkedSessionPeersDoc, PlanDoc } from "../src/server/docs.ts";
-import { ExtensionSessions } from "../src/server/extension-sessions.ts";
-import { LinkedSessions } from "../src/server/linked-sessions.ts";
+import { ExtensionSessions } from "../src/server/orchestration/extension-sessions.ts";
+import { LinkedSessions } from "../src/server/orchestration/linked-sessions.ts";
 import { TurnNotes } from "../src/server/turn-notes.ts";
 
 type Delivery = "send" | "report" | "extension first message";

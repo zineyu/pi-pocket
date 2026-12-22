@@ -10,8 +10,8 @@ import {
     type ModelRef,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
-import { LinkedSessionCallsDoc, type SessionMeta } from "./docs.ts";
+import type { User } from "../config.ts";
+import { LinkedSessionCallsDoc, type SessionMeta } from "../docs.ts";
 
 export interface ExtensionSessionsDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
@@ -43,11 +43,11 @@ export interface ExtensionSessionsDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
-import { AppError } from "./errors.ts";
-import type { SessionsApi } from "./host.ts";
+import { AppError } from "../errors.ts";
+import type { SessionsApi } from "../host.ts";
 import { recordOf } from "./linked-sessions.ts";
-import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "./models/models.ts";
-import { clientKey, ownRequest } from "./requests.ts";
+import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";
+import { clientKey, ownRequest } from "../requests.ts";
 
 const context = BACKGROUND_CONTEXT;
 

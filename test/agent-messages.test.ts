@@ -419,7 +419,7 @@ test("a person who types what looks like an envelope gets their own message", ()
 
 test("the server's source still holds the words these envelopes rely on", () => {
     const read = (file: string) => readFileSync(join(APP_ROOT, "src", "server", file), "utf8");
-    const linked = read("linked-sessions.ts");
+    const linked = read("orchestration/linked-sessions.ts");
     const subagents = read("extensions/subagents.ts");
     const inboxSource = read("inbox.ts");
 

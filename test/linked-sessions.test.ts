@@ -30,7 +30,7 @@ import {
     RunFailureDoc,
     type SessionMeta,
 } from "../src/server/docs.ts";
-import { LinkedSessions } from "../src/server/linked-sessions.ts";
+import { LinkedSessions } from "../src/server/orchestration/linked-sessions.ts";
 
 let app: App;
 
@@ -2445,7 +2445,7 @@ test("watch decides at the run's end, with nothing in flight: a lead with its an
 });
 
 test("recordOf mutates items in place until full and prunes expired or oldest entries", async () => {
-    const { recordOf } = await import("../src/server/linked-sessions.ts");
+    const { recordOf } = await import("../src/server/orchestration/linked-sessions.ts");
     const items: Record<string, { at: number }> = { a: { at: 100 } };
     const calls = { items };
 

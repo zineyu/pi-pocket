@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
-import { STALL_LOOK } from "../src/server/stall-facts.ts";
+import { STALL_LOOK } from "../src/server/orchestration/stall-facts.ts";
 
 let app: App;
 let offset = 0;
