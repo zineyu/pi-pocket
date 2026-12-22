@@ -27,8 +27,27 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import { type Schedule, ScheduleDoc } from "./docs.ts";
+import type { ConfigStore, User } from "./config.ts";
+import { type Schedule, ScheduleDoc, type SessionMeta } from "./docs.ts";
+import type { Spend } from "./spend.ts";
+
+export interface SchedulesDeps {
+    readonly commands: { gate(tx: Tx, id: ConversationId): Promise<void> };
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly harness: Pick<
+        import("@earendil-works/pi-durable").Harness,
+        "abortTask" | "commit" | "snapshot" | "submission"
+    >;
+    readonly loader: { extensionNames(): readonly string[] };
+    readonly pip: { available(user?: User): boolean };
+    readonly spend: Pick<Spend, "heldBack">;
+    conversation(id: ConversationId): Promise<import("@earendil-works/pi-durable").Conversation>;
+    isBusy(id: ConversationId): boolean;
+    log(line: string): void;
+    now(): number;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+}
 import { AppError, describe } from "./errors.ts";
 import { FROM_PREFIX } from "./entry-format.ts";
 import { ownRequest, requestFor } from "./requests.ts";
@@ -148,7 +167,7 @@ export type ScheduleRequest = {
 };
 
 export class Schedules {
-    readonly #app: PocketApp;
+    readonly #app: SchedulesDeps;
     /** How long a schedule of PiP's waits before it looks again whether PiP is back. */
     holdMs = 60_000;
     /** The limits in force; the schedules extension changes them when the owner does. */
@@ -156,7 +175,7 @@ export class Schedules {
     /** The durable task behind each schedule; the schedules extension installs it. */
     readonly task: Task<ScheduleInput, ScheduleState, null, object>;
 
-    constructor(app: PocketApp) {
+    constructor(app: SchedulesDeps) {
         this.#app = app;
         this.task = defineTask<ScheduleInput, ScheduleState, null>({
             name: "pocket.schedule",

@@ -344,17 +344,17 @@ export class PocketApp {
     loader!: ExtensionLoader;
     /** Whether a change of the modules that send their extensions to PiP tunes each PiP now: once the harness opened. */
     #pipTuned = false;
-    readonly commands = new Commands(this);
-    readonly extensionCommands = new ExtensionCommands(this);
-    readonly linkedSessions = new LinkedSessions(this);
-    readonly extensionSessions = new ExtensionSessions(this);
-    readonly extensionCompaction = new ExtensionCompaction(this);
-    readonly alerts = new Alerts(this);
+    readonly commands: Commands = new Commands(this);
+    readonly extensionCommands: ExtensionCommands = new ExtensionCommands(this);
+    readonly linkedSessions: LinkedSessions = new LinkedSessions(this);
+    readonly extensionSessions: ExtensionSessions = new ExtensionSessions(this);
+    readonly extensionCompaction: ExtensionCompaction = new ExtensionCompaction(this);
+    readonly alerts: Alerts = new Alerts(this);
     /** Surface actions recorded but not yet delivered to their session (`surfaces/pending.ts`). */
-    readonly surfacePending = new PendingActions(this);
-    readonly providers = new Providers(this);
+    readonly surfacePending: PendingActions = new PendingActions(this);
+    readonly providers: Providers = new Providers(this);
     /** OpenAI-compatible endpoints the owner adds in the Providers sheet, kept in Pi's `models.json`. */
-    readonly customProviders = new CustomProviders(this);
+    readonly customProviders: CustomProviders = new CustomProviders(this);
     /** Model requests that hit a limit wait for it to clear, then go on (`limit-gate.ts`). */
     readonly limits: LimitGate;
     /** What each provider's last response said about its limits (`usage.ts`); only the owner sees it. */
@@ -363,43 +363,43 @@ export class PocketApp {
     readonly usageRefresher: UsageRefresher;
     /** Keeps the prompt cache warm while a run waits on a tool call (`cache-keeper.ts`). */
     readonly cacheKeeper: CacheKeeper;
-    readonly schedules = new Schedules(this);
+    readonly schedules: Schedules = new Schedules(this);
     /** Commands Pi runs in the background, watched until they end (`background.ts`). */
     readonly background: BackgroundTasks = new BackgroundTasks(this);
-    readonly goals = new Goals(this);
-    readonly shell = new Shell(this);
+    readonly goals: Goals = new Goals(this);
+    readonly shell: Shell = new Shell(this);
     readonly spend: Spend = new Spend(this);
     /** Who Pi works for in each conversation, and who wrote and queued each message. */
-    readonly attribution = new Attribution(this);
+    readonly attribution: Attribution = new Attribution(this);
     /** The conversation's folder: files, the viewer, changes, and uploads. */
-    readonly workspace = new Workspace(this);
+    readonly workspace: Workspace = new Workspace(this);
     /** The conversation's stored history, as people read it. */
-    readonly transcripts = new Transcripts(this);
+    readonly transcripts: Transcripts = new Transcripts(this);
     /** Authorized current-session pre-compaction recall and compaction source verification (`transcript-recall.ts`). */
-    readonly transcriptRecall = new TranscriptRecall(this);
+    readonly transcriptRecall: TranscriptRecall = new TranscriptRecall(this);
     /** PiP, the owner's assistant: its conversation, what its tools do, and the follows that report to it. */
-    readonly pip = new Pip(this);
+    readonly pip: Pip = new Pip(this);
     /** Assistant mode's turns: a request to PiP and its answer, as the server knows them. */
-    readonly assistantTurns = new AssistantTurns(this);
+    readonly assistantTurns: AssistantTurns = new AssistantTurns(this);
     /** PiP's context kept small: compacted sooner than a session's, with summaries of its own (`pip-compact.ts`). */
-    readonly pipCompaction = new PipCompaction(this);
+    readonly pipCompaction: PipCompaction = new PipCompaction(this);
     /** Ordinary sessions' compactions: bounded, tail-preserving, tool-labeled serialization (`session-compact.ts`). */
-    readonly sessionCompaction = new SessionCompaction(this);
+    readonly sessionCompaction: SessionCompaction = new SessionCompaction(this);
     /** Sessions' watches of their pull requests (`watches.ts`). */
-    readonly watches = new Watches(this);
+    readonly watches: Watches = new Watches(this);
     /** PiP's standing orders on GitHub repositories: what happens there goes to PiP or a session (`repo-watches.ts`). */
-    readonly repoWatches = new RepoWatches(this);
+    readonly repoWatches: RepoWatches = new RepoWatches(this);
     /** Webhooks: addresses other services post to, each a message to a session or PiP (`hooks.ts`). */
-    readonly hooks = new Hooks(this);
+    readonly hooks: Hooks = new Hooks(this);
     /** Outside data delivered to a session as a person's message: webhooks, and extensions (`inbox.ts`). */
-    readonly inbox = new Inbox(this);
+    readonly inbox: Inbox = new Inbox(this);
     /** Lessons Pi keeps across sessions, for a project or everywhere. */
-    readonly memory = new Memory(this);
+    readonly memory: Memory = new Memory(this);
     /** Each person's favorite working folders, shared by their devices. */
-    readonly folderFavorites = new FolderFavorites(this);
+    readonly folderFavorites: FolderFavorites = new FolderFavorites(this);
     /** When each person last looked at each session, shared by their devices, in memory (`seen.ts`). */
-    readonly seen = new SeenLooks(this);
-    readonly sessionCleanup = new SessionCleanup(this);
+    readonly seen: SeenLooks = new SeenLooks(this);
+    readonly sessionCleanup: SessionCleanup = new SessionCleanup(this);
     /** What happens in the app, for extensions (`app-events.ts`, `host.on`). */
     readonly events = new AppEventBus((line) => this.#log(line));
     /** Values extensions hide from what commands and tools give back (`hidden.ts`, `host.hide`). */
@@ -408,7 +408,7 @@ export class PocketApp {
     );
     /** What extensions add to the environment of each command (`hidden.ts`, `host.commandEnv`). */
     readonly commandEnvs = new CommandEnvs((line) => this.#log(line));
-    readonly turnNotes = new TurnNotes(this);
+    readonly turnNotes: TurnNotes = new TurnNotes(this);
     /** Theme folders: the app's look and layout, built in and the owner's (`themes.ts`). */
     readonly themes: Themes;
     /** Each conversation's browser page, which Pi and the people in the conversation share. */

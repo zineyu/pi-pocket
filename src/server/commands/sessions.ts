@@ -14,17 +14,38 @@ import {
 import { basename, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import {
     AgentDoc,
     configure,
     type ConversationId,
+    type Harness,
     type ModelRef,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
-import { liveBackgroundTaskState } from "../background.ts";
-import type { User } from "../config.ts";
-import { DeletedDoc, SessionsDoc } from "../docs.ts";
+import { liveBackgroundTaskState, type LiveBackgroundTaskStateDeps } from "../background.ts";
+import type { ConfigStore, User } from "../config.ts";
+import { DeletedDoc, type Schedule, type SessionMeta, SessionsDoc } from "../docs.ts";
+import type { ManagedStorage } from "../managed-storage.ts";
+
+export interface SessionCommandsDeps extends LiveBackgroundTaskStateDeps {
+    readonly config: Pick<ConfigStore, "defaultModel" | "lastModel">;
+    readonly dataDir: string;
+    readonly defaultCwd: string;
+    readonly harness: Pick<Harness, "commit" | "createConversation" | "snapshot">;
+    readonly managedStorage: ManagedStorage;
+    readonly models: ModelRuntime;
+    readonly schedules: { list(id: ConversationId): Promise<readonly Schedule[]> };
+    readonly settings: SettingsManager;
+    busyConversations(): ConversationId[];
+    cwdOf(id: ConversationId): string;
+    log(line: string): void;
+    requireSee(user: User, id: ConversationId): void;
+    resolveCwd(cwd: string, signal?: AbortSignal): Promise<string>;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    sessions(): readonly { id: number; title?: string }[];
+    workspaceScheme(cwd: string): string | undefined;
+}
 import { AppError, describe, optionalText } from "../errors.ts";
 import { globalModelSettings, projectModelDefault, rememberedLevel } from "../project-model.ts";
 import {
@@ -49,7 +70,7 @@ export const oneLine = (title: string): string =>
 export type Place = { cwd: string; worktree?: Worktree; skipped: string[] };
 
 export class SessionCommands {
-    readonly #app: PocketApp;
+    readonly #app: SessionCommandsDeps;
     /** Worktrees that Remove worktree takes away now. */
     readonly #removing: Worktree[] = [];
     /** Who waits for a removal in `#removing` to end (`whileRemoving` with `again`). */
@@ -64,7 +85,7 @@ export class SessionCommands {
     /** Who waits for a move in `#moving` to end (`whileRemoving`). */
     readonly #moveEnded: (() => void)[] = [];
 
-    constructor(app: PocketApp) {
+    constructor(app: SessionCommandsDeps) {
         this.#app = app;
     }
 

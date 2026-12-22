@@ -12,12 +12,32 @@
  */
 import { randomUUID } from "node:crypto";
 import type { AuthPrompt } from "@earendil-works/pi-ai";
+import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { ModelRef } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
+import type { CustomProviders } from "./custom-providers.ts";
 import { AppError, describe } from "./errors.ts";
-import { ModelRefresh } from "./model-refresh.ts";
+import type { LimitGate } from "./limit-gate.ts";
+import { ModelRefresh, type ModelRefreshDeps } from "./model-refresh.ts";
 import { PI_ONLY_PROVIDERS } from "./pi-only-providers.ts";
+import type { UsageRefresher, UsageStore } from "./usage.ts";
+
+export interface ProvidersDeps extends ModelRefreshDeps {
+    readonly clients: ReadonlySet<{
+        readonly user: { readonly id: string };
+        send(event: string, data: unknown): void;
+    }>;
+    readonly customProviders: Pick<CustomProviders, "list">;
+    readonly limits: Pick<LimitGate, "reset">;
+    readonly settings: Pick<SettingsManager, "getOrCreateDeviceId" | "reload">;
+    readonly usage: Pick<UsageStore, "forget">;
+    readonly usageRefresher: Pick<UsageRefresher, "forget">;
+    log(line: string): void;
+    modelList(): Promise<unknown>;
+    ownerNotice(level: "info" | "warning" | "error", message: string): void;
+    providersChanged(): void;
+    refreshViews(): void;
+}
 
 /** How long asking a provider's sign-in afresh may take: a renewal's own limit is 15 seconds. */
 const CHECK_MS = 20_000;
@@ -91,7 +111,7 @@ interface AuthFlow {
 }
 
 export class Providers {
-    readonly #app: PocketApp;
+    readonly #app: ProvidersDeps;
     readonly #flows = new Map<string, AuthFlow>();
     readonly modelRefresh: ModelRefresh;
     /** Providers whose sign-in could not be renewed, and what they said. In memory: asked again after a restart. */
@@ -104,7 +124,7 @@ export class Providers {
      */
     readonly #signIns = new Map<string, number>();
 
-    constructor(app: PocketApp) {
+    constructor(app: ProvidersDeps) {
         this.#app = app;
         this.modelRefresh = new ModelRefresh(app);
     }
@@ -491,7 +511,7 @@ export class Providers {
     async #signIn(
         providerId: string,
         type: "api_key" | "oauth",
-        interaction: Parameters<PocketApp["models"]["login"]>[2],
+        interaction: Parameters<ModelRuntime["login"]>[2],
     ): Promise<void> {
         // Sign-ins that identify the installation (ChatGPT) get the ID Pi keeps for it, the same as Pi's own login.
         await this.#app.models.login(providerId, type, interaction, {

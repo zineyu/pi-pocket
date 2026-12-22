@@ -18,8 +18,48 @@ import {
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import { type PrWatch, type WatchStatus, WatchDoc } from "./docs.ts";
+import type { User } from "./config.ts";
+import { type PrWatch, type SessionMeta, type WatchStatus, WatchDoc } from "./docs.ts";
+import type { PushMessage, PushPrefs } from "./push.ts";
+import type { SubmitRequest } from "./commands/message-prep.ts";
+
+export interface WatchesDeps {
+    readonly alerts: {
+        push(
+            userId: string,
+            id: ConversationId,
+            kind: keyof PushPrefs,
+            message: PushMessage,
+            urgency?: "normal" | "high",
+        ): Promise<void>;
+    };
+    readonly commands: {
+        submit(
+            id: ConversationId,
+            user: User,
+            request: SubmitRequest,
+            via?: string,
+        ): Promise<unknown>;
+    };
+    readonly harness: Pick<
+        import("@earendil-works/pi-durable").Harness,
+        "abortTask" | "commit" | "snapshot"
+    >;
+    readonly loader: { extensionNames(): readonly string[] };
+    cwdOf(id: ConversationId): string;
+    isBusy(id: ConversationId): boolean;
+    log(line: string): void;
+    notice(
+        level: "info" | "warning" | "error",
+        message: string,
+        conversationId?: ConversationId,
+    ): void;
+    now(): number;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    workspaceScheme(cwd: string): string | undefined;
+}
 import { AppError, describe } from "./errors.ts";
 import { attribute, clip, defang, quoted } from "./fence.ts";
 import {
@@ -253,7 +293,7 @@ export type WatchRequest = {
 };
 
 export class Watches {
-    readonly #app: PocketApp;
+    readonly #app: WatchesDeps;
     /** How the watch reaches GitHub, and how long it waits between looks; tests put a fake and short waits here. */
     gh: Gh = runGh;
     timing = { soon: LOOK_SOON_MS, quiet: LOOK_MS, retry: RETRY_MS };
@@ -261,7 +301,7 @@ export class Watches {
     readonly #viewers = new GhViewers();
     readonly task: Task<WatchInput, WatchState, null, object>;
 
-    constructor(app: PocketApp) {
+    constructor(app: WatchesDeps) {
         this.#app = app;
         this.task = defineTask<WatchInput, WatchState, null>({
             name: "pocket.pr-watch",

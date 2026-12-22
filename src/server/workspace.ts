@@ -7,8 +7,27 @@
 import { lstatSync, mkdirSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { Conversation, ConversationId } from "@earendil-works/pi-durable";
+import type { SessionMeta } from "./docs.ts";
+import type { ManagedStorage } from "./managed-storage.ts";
+import type { Transcripts } from "./transcripts.ts";
+
+export interface WorkspaceDeps {
+    readonly canonicalDataDir: string;
+    readonly commands: { note(id: ConversationId, user: User, text: string): Promise<void> };
+    readonly dataDir: string;
+    readonly managedStorage: ManagedStorage;
+    readonly transcripts: Pick<Transcripts, "entriesAfter">;
+    conversation(id: ConversationId): Promise<Conversation>;
+    cwdOf(id: ConversationId): string;
+    forkedFrom(id: ConversationId): SessionMeta["forkedFrom"];
+    isBusy(id: ConversationId): boolean;
+    knownForkParent(id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    workspaceScheme(cwd: string): string | undefined;
+}
 import {
     type Branches,
     branchesIn,
@@ -34,9 +53,9 @@ import type { ClientEntry } from "./projection.ts";
 const EDITS_KEPT = 64;
 
 export class Workspace {
-    readonly #app: PocketApp;
+    readonly #app: WorkspaceDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: WorkspaceDeps) {
         this.#app = app;
     }
 

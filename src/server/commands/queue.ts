@@ -8,7 +8,9 @@ import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
+    type Conversation,
     type ConversationId,
+    type Harness,
     type InputEntry,
     InboxDoc,
     LiveDoc,
@@ -18,9 +20,43 @@ import {
     type Tx,
     type UserInput,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
-import type { User } from "../config.ts";
-import { HeldDoc, type HeldMessage, InterruptsDoc, RunFailureDoc, SubagentsDoc } from "../docs.ts";
+import type { Attribution } from "../attribution.ts";
+import type { ConfigStore, User } from "../config.ts";
+import {
+    HeldDoc,
+    type HeldMessage,
+    InterruptsDoc,
+    RunFailureDoc,
+    type RunStop,
+    type SessionMeta,
+    SubagentsDoc,
+} from "../docs.ts";
+import type { Spend } from "../spend.ts";
+import type { EditableInputDeps } from "./message-prep.ts";
+
+export interface RunQueueDeps extends EditableInputDeps {
+    readonly attribution: Pick<Attribution, "submitter">;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly harness: Pick<Harness, "abortSubmission" | "commit" | "snapshot" | "waitForTask">;
+    readonly pip: {
+        available(user: User): boolean;
+        ownerOf(id: ConversationId): string | undefined;
+    };
+    readonly spend: Pick<Spend, "check">;
+    conversation(id: ConversationId): Promise<Conversation>;
+    isBusy(id: ConversationId): boolean;
+    noteStop(id: ConversationId, stop: Omit<RunStop, "at">): Promise<void>;
+    notice(
+        level: "info" | "warning" | "error",
+        message: string,
+        conversationId?: ConversationId,
+    ): void;
+    now(): number;
+    parentOf(id: ConversationId): ConversationId | undefined;
+    requireSee(user: User, id: ConversationId): void;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+}
 import { AppError, describe } from "../errors.ts";
 import { ownRequest, requestPerson } from "../requests.ts";
 import {
@@ -37,14 +73,14 @@ import { editableInput } from "./message-prep.ts";
 const context = BACKGROUND_CONTEXT;
 
 export class RunQueue {
-    readonly #app: PocketApp;
+    readonly #app: RunQueueDeps;
     readonly #canSteer: CanSteer;
     readonly #interruptTask: Task<Interrupt, { phase: "send" }, null, object>;
     /** The Stops of each session that have not ended its run yet. */
     readonly #stopping = new Map<ConversationId, Set<Promise<void>>>();
 
     constructor(
-        app: PocketApp,
+        app: RunQueueDeps,
         canSteer: CanSteer,
         interruptTask: Task<Interrupt, { phase: "send" }, null, object>,
     ) {

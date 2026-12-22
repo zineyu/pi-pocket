@@ -7,14 +7,17 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type {
     AgentChange,
+    AgentState,
+    Conversation,
     ConversationCreateOptions,
     ConversationId,
     Cursor,
     EntryId,
+    Harness,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import {
     AuthorsDoc,
@@ -23,8 +26,35 @@ import {
     IssuedUploadsDoc,
     PlanDoc,
     RecallIndexDoc,
+    type SessionMeta,
     SessionsDoc,
 } from "../docs.ts";
+import type { HiddenValues } from "../hidden.ts";
+import type { Memory } from "../memory.ts";
+import type { Spend } from "../spend.ts";
+import type { Transcripts } from "../transcripts.ts";
+import type { UploadContent } from "../upload-content.ts";
+
+export interface ForksDeps {
+    readonly dataDir: string;
+    readonly harness: Pick<Harness, "commit" | "createConversation" | "snapshot" | "submission">;
+    readonly hidden: Pick<HiddenValues, "replace">;
+    readonly memory: Pick<Memory, "forked">;
+    readonly models: Pick<ModelRuntime, "getModel">;
+    readonly spend: Pick<Spend, "check">;
+    readonly transcriptRecall: { enabled(): boolean };
+    readonly transcripts: Pick<Transcripts, "visibleEntry">;
+    readonly workspace: {
+        uploadGrant(
+            id: ConversationId,
+        ): (ref: string, issued?: UploadContent) => Promise<UploadContent | undefined>;
+    };
+    agentState(id: ConversationId): Promise<AgentState | undefined>;
+    conversation(id: ConversationId): Promise<Conversation>;
+    requireSee(user: User, id: ConversationId): void;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    workspaceScheme(cwd: string): string | undefined;
+}
 import {
     ATTACHMENTS_HEADING,
     FROM_PREFIX,
@@ -33,7 +63,7 @@ import {
 } from "../entry-format.ts";
 import { AppError, optionalText } from "../errors.ts";
 import { type Resend, resendDraft, type resendTask, userContent } from "../resend.ts";
-import { sameContent, uploadContent, type UploadContent } from "../upload-content.ts";
+import { sameContent, uploadContent } from "../upload-content.ts";
 import { uploadRefs } from "../upload-references.ts";
 import type { MessagePrep } from "./message-prep.ts";
 import type { RunQueue } from "./queue.ts";
@@ -68,14 +98,14 @@ export function checkModel(asked: { provider?: unknown; modelId?: unknown } | un
 }
 
 export class Forks {
-    readonly #app: PocketApp;
+    readonly #app: ForksDeps;
     readonly #sessions: SessionCommands;
     readonly #prep: MessagePrep;
     readonly #queue: RunQueue;
     readonly #resendTask: ResendTask;
 
     constructor(
-        app: PocketApp,
+        app: ForksDeps,
         sessions: SessionCommands,
         prep: MessagePrep,
         queue: RunQueue,

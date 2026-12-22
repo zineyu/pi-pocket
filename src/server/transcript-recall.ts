@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import type {
+    AgentState,
     CommitPublication,
     ContextEdit,
     Conversation,
@@ -8,9 +9,31 @@ import type {
     Cursor,
     EntryId,
     EntryRecord,
+    Harness,
     Storage,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { Attribution } from "./attribution.ts";
+import type { ConfigStore, User } from "./config.ts";
+import type { SessionMeta } from "./docs.ts";
+import type { HiddenValues } from "./hidden.ts";
+import type { CoreSecrets } from "./secrets.ts";
+
+export interface TranscriptRecallDeps {
+    readonly attribution: Pick<Attribution, "requesterOf">;
+    readonly config: Pick<ConfigStore, "extensionChoice" | "extensionSettings">;
+    readonly harness: Pick<Harness, "commit" | "conversation" | "snapshot">;
+    readonly hidden: Pick<HiddenValues, "replace">;
+    readonly loader: { extensionNames(): readonly string[] } | undefined;
+    readonly pip: { ownerOf(id: ConversationId): string | undefined };
+    readonly secrets: Pick<CoreSecrets, "sync">;
+    agentState(id: ConversationId): Promise<AgentState | undefined>;
+    conversation(id: ConversationId): Promise<Conversation>;
+    durableStorage(): Storage | undefined;
+    parentOf(id: ConversationId): ConversationId | undefined;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+}
 import {
     type CompactionEpochMarker,
     detectClippedSource,
@@ -911,13 +934,13 @@ function isWithheld(
 }
 
 export class TranscriptRecall {
-    readonly #app: PocketApp;
+    readonly #app: TranscriptRecallDeps;
     readonly #budgets = new Map<string, TurnBudget>();
     readonly #controls = new Map<ConversationId, Control>();
     readonly #busy = new Map<ConversationId, Promise<void>>();
     #epoch = 0;
 
-    constructor(app: PocketApp) {
+    constructor(app: TranscriptRecallDeps) {
         this.#app = app;
     }
 

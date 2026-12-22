@@ -15,7 +15,12 @@ import type { HiddenValues } from "../hidden.ts";
 import type { TitlesDeps } from "../titles.ts";
 import type { UploadReferencesDeps } from "../upload-references.ts";
 
-export interface MessagePrepDeps extends TitlesDeps, UploadReferencesDeps {
+export interface EditableInputDeps extends UploadReferencesDeps {
+    readonly models: Pick<ModelRuntime, "getModel">;
+    agentState(id: ConversationId): Promise<AgentState | undefined>;
+}
+
+export interface MessagePrepDeps extends EditableInputDeps, TitlesDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
     readonly models: Pick<ModelRuntime, "completeSimple" | "getModel">;
     readonly hidden: Pick<HiddenValues, "replace">;
@@ -24,7 +29,6 @@ export interface MessagePrepDeps extends TitlesDeps, UploadReferencesDeps {
         requireLocal(id: ConversationId): void;
         readableFile(user: User, id: ConversationId, path: string): ReadableFile;
     };
-    agentState(id: ConversationId): Promise<AgentState | undefined>;
     isClosingError(error: unknown): boolean;
     notice(
         level: "info" | "warning" | "error",
@@ -79,7 +83,7 @@ export function attachmentLine(file: Attachment): string {
 
 /** Do not withdraw what the composer cannot represent, including images with no uploaded original. */
 export async function editableInput(
-    app: MessagePrepDeps,
+    app: EditableInputDeps,
     id: ConversationId,
     content: UserInput,
     entry: unknown,
