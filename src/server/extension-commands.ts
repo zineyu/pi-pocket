@@ -19,7 +19,7 @@ import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { CommandRequestsDoc } from "./docs.ts";
 import { COMMAND_ENTRY, type CommandData } from "./entry-format.ts";
-import { AppError, describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { exposedError, type RegisteredCommand } from "./extension-web.ts";
 import type { CommandResult } from "./host.ts";
 
@@ -208,7 +208,10 @@ export class ExtensionCommands {
             const user = this.#app.steeringUser(runtime.conversationId, input.by);
 
             if (user === undefined) {
-                throw new HttpError(403, "The person who ran this command no longer has access.");
+                throw new AppError(
+                    "forbidden",
+                    "The person who ran this command no longer has access.",
+                );
             }
 
             return user;
@@ -250,12 +253,11 @@ export class ExtensionCommands {
 
     /**
      * A handler that failed. Its words reach the person only from an error made for them (`web.error`, or the app's own
-     * `HttpError`); the owner reads any other in a notice.
+     * `AppError`); the owner reads any other in a notice.
      */
     #failed(command: RegisteredCommand, error: unknown): CommandOutcome {
         const shown =
-            exposedError(error)?.message ??
-            (error instanceof HttpError || error instanceof AppError ? error.message : undefined);
+            exposedError(error)?.message ?? (error instanceof AppError ? error.message : undefined);
 
         if (shown === undefined) {
             this.#app.ownerNotice(
@@ -314,8 +316,8 @@ export class ExtensionCommands {
             typeof request.requestId !== "string" ||
             !/^[a-zA-Z0-9_-]{1,64}$/.test(request.requestId)
         ) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "commandId, args, and a requestId of 1–64 letters, digits, hyphens, or underscores are required.",
             );
         }
@@ -323,7 +325,10 @@ export class ExtensionCommands {
         const { commandId, args, requestId } = request;
 
         if (args.length > MAX_ARGS) {
-            throw new HttpError(413, `Command arguments are limited to ${MAX_ARGS} characters.`);
+            throw new AppError(
+                "too_large",
+                `Command arguments are limited to ${MAX_ARGS} characters.`,
+            );
         }
 
         // A request sent before: check that it is the same, and that its person may still run it, then wait for it.
@@ -372,7 +377,10 @@ export class ExtensionCommands {
         const input = previous?.input as CommandInput | undefined;
 
         if (previous?.kind !== TASK || input?.commandId !== commandId || input.args !== args) {
-            throw new HttpError(409, "This requestId was already used for another command run.");
+            throw new AppError(
+                "conflict",
+                "This requestId was already used for another command run.",
+            );
         }
 
         return taskId as unknown as TaskId<CommandOutcome>;
@@ -390,8 +398,8 @@ export class ExtensionCommands {
         const command = app.webs.command(commandId);
 
         if (command === undefined) {
-            throw new HttpError(
-                404,
+            throw new AppError(
+                "not_found",
                 "This extension command is no longer available. Refresh the command list.",
             );
         }
@@ -399,8 +407,8 @@ export class ExtensionCommands {
         await this.#authorize(id, user, command.scope);
 
         if (this.#runningFor(user.id) >= MAX_RUNNING) {
-            throw new HttpError(
-                429,
+            throw new AppError(
+                "rate_limited",
                 `You have ${MAX_RUNNING} extension commands running: wait for one to finish, or stop one in Running now.`,
             );
         }
@@ -479,7 +487,7 @@ export class ExtensionCommands {
             : undefined;
 
         if (task === undefined || task.kind !== TASK || task.conversationId !== id) {
-            throw new HttpError(404, "No such extension command here.");
+            throw new AppError("not_found", "No such extension command here.");
         }
 
         if (task.state.status !== "terminal") {

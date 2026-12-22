@@ -15,7 +15,7 @@ import type { AuthPrompt } from "@earendil-works/pi-ai";
 import type { ModelRef } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { ModelRefresh } from "./model-refresh.ts";
 import { PI_ONLY_PROVIDERS } from "./pi-only-providers.ts";
 
@@ -331,13 +331,13 @@ export class Providers {
             piOnly !== undefined &&
             (type === "oauth" || app.models.getProvider(providerId) === undefined)
         ) {
-            throw new HttpError(400, piOnly.reason);
+            throw new AppError("invalid", piOnly.reason);
         }
 
         // An endpoint's key goes in its form, which keeps it to its address. A sign-in open here would
         // also hold Pi's queue of the endpoint's sign-ins, and with it every endpoint save.
         if (app.customProviders.list().some((each) => each.id === providerId)) {
-            throw new HttpError(400, "Change an endpoint's key with its Edit button.");
+            throw new AppError("invalid", "Change an endpoint's key with its Edit button.");
         }
 
         const flow: AuthFlow = {
@@ -410,17 +410,17 @@ export class Providers {
         const flow = this.#flows.get(flowId);
 
         if (flow === undefined || flow.userId !== user.id) {
-            throw new HttpError(404, "No such login");
+            throw new AppError("not_found", "No such login");
         }
 
         const prompt = flow.prompts.get(promptId);
 
         if (prompt === undefined) {
-            throw new HttpError(404, "No such prompt");
+            throw new AppError("not_found", "No such prompt");
         }
 
         if (prompt.requiresKey && value !== undefined && value.trim() === "") {
-            throw new HttpError(400, "Enter an API key.");
+            throw new AppError("invalid", "Enter an API key.");
         }
 
         flow.prompts.delete(promptId);
@@ -508,7 +508,10 @@ export class Providers {
             PI_ONLY_PROVIDERS[providerId] !== undefined &&
             this.#app.models.getProvider(providerId) === undefined
         ) {
-            throw new HttpError(400, `${PI_ONLY_PROVIDERS[providerId]!.reason} Sign out in Pi.`);
+            throw new AppError(
+                "invalid",
+                `${PI_ONLY_PROVIDERS[providerId]!.reason} Sign out in Pi.`,
+            );
         }
 
         await this.#app.models.logout(providerId);

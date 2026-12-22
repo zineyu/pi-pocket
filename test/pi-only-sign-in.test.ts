@@ -20,7 +20,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import { VIEWPORTS } from "../src/server/browser/viewport.ts";
-import { HttpError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/errors.ts";
 import { createHandler } from "../src/server/http.ts";
 import { PI_ONLY_PROVIDERS, withoutPiOnlyProviders } from "../src/server/pi-only-providers.ts";
 
@@ -35,7 +35,7 @@ const authFile = join(process.env.PI_CODING_AGENT_DIR!, "auth.json");
 afterAll(cleanUp);
 
 const refused = (error: unknown) =>
-    error instanceof HttpError && error.status === 400 && error.message.includes(REASON);
+    error instanceof AppError && error.code === "invalid" && error.message.includes(REASON);
 
 test("Pi's runtime has the Google AI Ultra plan, and Pi Pocket's has not, also after a refresh", async () => {
     assert.equal(PI_ONLY_PROVIDERS[ULTRA]?.reason, REASON);

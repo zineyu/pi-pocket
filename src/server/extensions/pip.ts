@@ -775,7 +775,10 @@ export default function createPip(host: PocketHost, web?: ExtensionWeb) {
 
                     return reply(`Stopped watching ${gone.repo} (${gone.id}).`);
                 } catch (error) {
-                    if ((error as { status?: number }).status === 404) {
+                    if (
+                        (error as { code?: unknown }).code === "not_found" ||
+                        (error as { status?: number }).status === 404
+                    ) {
                         return reply(`There is no repository watch ${args.id} (anymore).`);
                     }
 

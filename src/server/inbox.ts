@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { attribute, clip, defang } from "./fence.ts";
 import type { InboxDelivery } from "./host.ts";
 import { requestFor } from "./requests.ts";
@@ -70,7 +70,7 @@ function inboxText(delivery: InboxDelivery): string {
 
 function check(delivery: InboxDelivery): void {
     const fail = (message: string): never => {
-        throw new HttpError(400, `inbox.deliver: ${message}`);
+        throw new AppError("invalid", `inbox.deliver: ${message}`);
     };
 
     if (typeof delivery.by !== "string" || delivery.by === "") {
@@ -165,12 +165,12 @@ export class Inbox {
         const meta = app.sessionMeta(target);
 
         if (person === undefined || meta === undefined) {
-            throw new HttpError(410, "This session is gone, or its person cannot reach it.");
+            throw new AppError("gone", "This session is gone, or its person cannot reach it.");
         }
 
         // PiP turned off keeps what points at it: it works again when PiP is on.
         if (meta.pip !== undefined && !app.pip.available(person)) {
-            throw new HttpError(503, "PiP is turned off on this server.");
+            throw new AppError("unavailable", "PiP is turned off on this server.");
         }
 
         const key = requestKey(delivery.key);
@@ -196,7 +196,10 @@ export class Inbox {
 
         if (bucket !== undefined) {
             if (recent.length >= perHour) {
-                throw new HttpError(429, `This source sends ${perHour} messages an hour at most.`);
+                throw new AppError(
+                    "rate_limited",
+                    `This source sends ${perHour} messages an hour at most.`,
+                );
             }
 
             this.#sent.set(bucket, [...recent, now]);
@@ -229,7 +232,10 @@ export class Inbox {
                 `inbox: ${viaLabel(delivery.via)} not delivered: ${error instanceof Error ? error.message : String(error)}`,
             );
 
-            throw new HttpError(409, "The session does not take messages now. Try again later.");
+            throw new AppError(
+                "conflict",
+                "The session does not take messages now. Try again later.",
+            );
         }
 
         return { sent: true };

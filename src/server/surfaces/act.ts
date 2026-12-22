@@ -12,7 +12,7 @@ import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import { SurfacesDoc } from "../docs.ts";
-import { describe, HttpError } from "../errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { evaluate, evaluateComputed, pointer, readPath } from "../../../web/surfaces-expr.js";
 import { bindingFor, InputError, mayAct, whoOf } from "./bindings.ts";
 import { keepFallbacks } from "./components.ts";
@@ -42,25 +42,25 @@ const MAX_SEEN = 50;
 
 function readBody(raw: unknown): ActBody {
     if (!isObject(raw) || JSON.stringify(raw).length > BODY_BYTES) {
-        throw new HttpError(400, "An action is { pv, set?, event? }, up to 16 KB");
+        throw new AppError("invalid", "An action is { pv, set?, event? }, up to 16 KB");
     }
 
     if (typeof raw.pv !== "number" || !Number.isInteger(raw.pv)) {
-        throw new HttpError(400, "pv is the number of the card you saw");
+        throw new AppError("invalid", "pv is the number of the card you saw");
     }
 
     // Anything else a browser sends (a context, a copy of the data) is ignored: only the server's own values count.
 
     if (raw.set !== undefined && (!isObject(raw.set) || Object.keys(raw.set).length > 20)) {
-        throw new HttpError(400, "set is an object of up to 20 paths");
+        throw new AppError("invalid", "set is an object of up to 20 paths");
     }
 
     if (raw.event !== undefined && typeof raw.event !== "string") {
-        throw new HttpError(400, "event is the id of a button");
+        throw new AppError("invalid", "event is the id of a button");
     }
 
     if (raw.set === undefined && raw.event === undefined) {
-        throw new HttpError(400, "An action sets a value or presses a button");
+        throw new AppError("invalid", "An action sets a value or presses a button");
     }
 
     return raw as unknown as ActBody;
@@ -113,7 +113,7 @@ function answeredBy(app: PocketApp, surface: Surface): string {
 /** Who acts: the app owner, or a person of a chat the relay brings (`relay.ts`), marked as viewer. */
 export type Actor = { id: string; name: string; role?: string };
 
-/** The action of a surface for a person: see the file's comment. Throws `HttpError` for each refusal. */
+/** The action of a surface for a person: see the file's comment. Throws `AppError` for each refusal. */
 export async function actOnSurface(
     app: PocketApp,
     id: ConversationId,
@@ -128,7 +128,7 @@ export async function actOnSurface(
             const current = app.config.userById(user.id);
 
             if (current === undefined || !app.canSee(current, id)) {
-                throw new HttpError(403, "You may not act on this card");
+                throw new AppError("forbidden", "You may not act on this card");
             }
 
             return current;
@@ -163,7 +163,7 @@ export async function actAs(
     const acts = (recent.get(key) ?? []).filter((at) => at > now - WINDOW_MS);
 
     if (acts.length >= ACTS) {
-        throw new HttpError(429, "Too many actions at once: wait a moment");
+        throw new AppError("rate_limited", "Too many actions at once: wait a moment");
     }
 
     recent.set(key, [...acts, now]);
@@ -182,14 +182,14 @@ export async function actAs(
         const surface = doc.items[sid];
 
         if (surface === undefined) {
-            throw new HttpError(404, "No such card");
+            throw new AppError("not_found", "No such card");
         }
 
         const checkedActor = () => {
             checkRoute?.(doc.items);
 
             if (!cardAuthorized(surface, (by) => app.steeringUser(id, by) !== undefined)) {
-                throw new HttpError(403, ACCESS_ENDED);
+                throw new AppError("forbidden", ACCESS_ENDED);
             }
 
             return resolveActor === undefined ? user : resolveActor();
@@ -205,11 +205,14 @@ export async function actAs(
         }
 
         if (surface.status !== "open") {
-            throw new HttpError(409, `This card is ${surface.status}${answeredBy(app, surface)}`);
+            throw new AppError(
+                "conflict",
+                `This card is ${surface.status}${answeredBy(app, surface)}`,
+            );
         }
 
         if (body.pv !== surface.pv) {
-            throw new HttpError(409, "The card changed: look again");
+            throw new AppError("conflict", "The card changed: look again");
         }
 
         const sets: { path: string; value: JsonValue }[] = [];
@@ -226,11 +229,11 @@ export async function actAs(
             const binding = bindingFor(surface as Surface, path);
 
             if (binding === undefined) {
-                throw new HttpError(400, "That cannot be changed");
+                throw new AppError("invalid", "That cannot be changed");
             }
 
             if (!mayAct(actor, whoOf(surface as Surface, binding.control), surface.by)) {
-                throw new HttpError(403, "You may not change this card");
+                throw new AppError("forbidden", "You may not change this card");
             }
 
             // A control the card shows as locked takes no value, from the app or a chat.
@@ -243,14 +246,14 @@ export async function actAs(
                     computed: evaluateComputed(surface.computed, surface.data),
                 })
             ) {
-                throw new HttpError(409, "That field is off now");
+                throw new AppError("conflict", "That field is off now");
             }
 
             try {
                 sets.push({ path, value: binding.check(value) });
             } catch (error) {
                 if (error instanceof InputError) {
-                    throw new HttpError(400, error.message);
+                    throw new AppError("invalid", error.message);
                 }
 
                 throw error;
@@ -269,11 +272,11 @@ export async function actAs(
 
         if (body.event !== undefined) {
             if (button === undefined || event === undefined) {
-                throw new HttpError(400, "That is not a button that acts");
+                throw new AppError("invalid", "That is not a button that acts");
             }
 
             if (!mayAct(actor, whoOf(surface as Surface, body.event), surface.by)) {
-                throw new HttpError(403, "You may not press this button");
+                throw new AppError("forbidden", "You may not press this button");
             }
         }
 
@@ -282,7 +285,7 @@ export async function actAs(
 
         for (const { path, value } of sets) {
             if (!setAt(next, path, value)) {
-                throw new HttpError(400, "That cannot be changed");
+                throw new AppError("invalid", "That cannot be changed");
             }
         }
 
@@ -296,7 +299,10 @@ export async function actAs(
                 ...(surface.a2uiRaw === undefined ? {} : { a2uiRaw: surface.a2uiRaw }),
             }).length > LIMITS.bytes
         ) {
-            throw new HttpError(413, "That would make the card too large: shorten the values");
+            throw new AppError(
+                "too_large",
+                "That would make the card too large: shorten the values",
+            );
         }
 
         let acted: Acted | undefined;
@@ -305,7 +311,7 @@ export async function actAs(
             const scope = { data: next, computed: evaluateComputed(surface.computed, next) };
 
             if (button?.disabled !== undefined && evaluate(button.disabled, scope)) {
-                throw new HttpError(409, "That button is off now");
+                throw new AppError("conflict", "That button is off now");
             }
 
             const values: JsonObject = {};
@@ -315,7 +321,7 @@ export async function actAs(
             }
 
             if (JSON.stringify(values).length > LIMITS.context) {
-                throw new HttpError(413, "The values of this action are too large");
+                throw new AppError("too_large", "The values of this action are too large");
             }
 
             acted = {
@@ -340,7 +346,7 @@ export async function actAs(
             const current = checkedActor();
 
             if (current.id !== actor.id || current.role !== actor.role) {
-                throw new HttpError(403, "Access changed before this action was recorded");
+                throw new AppError("forbidden", "Access changed before this action was recorded");
             }
 
             if (wake === "delivered") {
@@ -348,7 +354,7 @@ export async function actAs(
             }
 
             if (wake === "invalid") {
-                throw new HttpError(500, "The action could not be delivered");
+                throw new AppError("internal", "The action could not be delivered");
             }
         }
 
@@ -358,8 +364,8 @@ export async function actAs(
 
         if (acted !== undefined && wake !== "delivered") {
             if ((surface.pending?.length ?? 0) >= MAX_PENDING) {
-                throw new HttpError(
-                    429,
+                throw new AppError(
+                    "rate_limited",
                     "Too many answers on this card wait to reach Pi: try again in a moment",
                 );
             }
@@ -367,8 +373,8 @@ export async function actAs(
             said = `${actedLine(surface as Surface, acted)}\n${JSON.stringify(acted.values)}`;
 
             if (said.trim().length > MAX_PAYLOAD) {
-                throw new HttpError(
-                    413,
+                throw new AppError(
+                    "too_large",
                     `The values of this action are too long to send to Pi (${MAX_PAYLOAD} characters at most)`,
                 );
             }

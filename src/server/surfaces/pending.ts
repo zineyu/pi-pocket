@@ -8,7 +8,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import { SurfacesDoc } from "../docs.ts";
-import { AppError, describe, HttpError } from "../errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { ACCESS_ENDED, endSurface, waiterOf } from "./store.ts";
 import type { Surface } from "./types.ts";
 
@@ -22,8 +22,7 @@ const MAX_MS = 5 * 60_000;
 
 /** Whether a failure can never pass: the session is gone, or the delivery is wrong. The mark goes. */
 const permanent = (error: unknown): boolean =>
-    (error instanceof AppError && (error.code === "gone" || error.code === "invalid")) ||
-    (error instanceof HttpError && (error.status === 410 || error.status === 400));
+    error instanceof AppError && (error.code === "gone" || error.code === "invalid");
 
 /** Deliver each mark of one surface, oldest first; a mark goes once it is delivered. True when none is left. */
 export async function deliverPending(
@@ -37,7 +36,7 @@ export async function deliverPending(
     for (const mark of marks) {
         try {
             if (card?.relay !== undefined && mark.actorChecked !== true) {
-                throw new HttpError(410, "A relay action has no verified sender record.");
+                throw new AppError("gone", "A relay action has no verified sender record.");
             }
 
             await app.inbox.deliver(id, {

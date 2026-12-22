@@ -439,7 +439,7 @@ test("the owner's pending queue includes all projects and everywhere, and review
     for (const action of ["approve", "discard", "remove"] as const) {
         await assert.rejects(
             app.memory.edit(id, person, remote.id, action, { text: remote.text }),
-            { status: 404 },
+            { code: "not_found" },
         );
     }
 
@@ -484,13 +484,13 @@ test("the owner cannot review the all-project queue from a shared conversation o
         memory: await app.harness.snapshot(MemoryDoc, context),
     });
 
-    await assert.rejects(app.memory.view(shared, person, true), { status: 403 });
+    await assert.rejects(app.memory.view(shared, person, true), { code: "forbidden" });
 
     for (const lesson of [project, global, proposed]) {
         for (const action of ["approve", "discard"] as const) {
             await assert.rejects(
                 app.memory.edit(shared, person, lesson.id, action, await shown(lesson.id), true),
-                { status: 403 },
+                { code: "forbidden" },
             );
             await assert.rejects(
                 app.memory.change(
@@ -502,14 +502,14 @@ test("the owner cannot review the all-project queue from a shared conversation o
                     await shown(lesson.id),
                     true,
                 ),
-                { status: 403 },
+                { code: "forbidden" },
             );
         }
     }
 
     for (const action of ["approve", "discard", "remove", { text: "Never written." }] as const) {
         await assert.rejects(app.memory.edit(shared, person, "missing", action, undefined, true), {
-            status: 403,
+            code: "forbidden",
         });
     }
 
@@ -565,7 +565,7 @@ test("a session's own lessons reach it and its subagents, no other session, and 
         !(await app.memory.view(other, owner(app))).lessons.some((each) => each.id === lesson!.id),
     );
     await assert.rejects(app.memory.edit(other, owner(app), lesson!.id, "remove"), {
-        status: 404,
+        code: "not_found",
     });
 
     await loadTools(app, id, "subagent");

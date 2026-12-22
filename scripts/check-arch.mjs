@@ -20,7 +20,7 @@ export const ARCH_BASELINE = {
     serverSccCount: 2,
     appLines: 4467,
     pocketAppRefs: 65,
-    httpErrorOutsideHttp: 24,
+    httpErrorOutsideHttp: 12,
     largeServerFileCount: 14,
     webRootFiles: 121,
     webCycleCount: 2,

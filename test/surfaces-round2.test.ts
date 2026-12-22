@@ -19,7 +19,7 @@ import { mock } from "./mocks.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { SurfacesDoc } from "../src/server/docs.ts";
 import createSurfaces from "../src/server/extensions/surfaces.ts";
-import { HttpError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/errors.ts";
 import { actAs } from "../src/server/surfaces/act.ts";
 import { fromRelay, prepareRelay, recordEcho, recordSent } from "../src/server/surfaces/relay.ts";
 import { addSurface } from "../src/server/surfaces/store.ts";
@@ -342,7 +342,7 @@ test("a chat message that is tried again acts once", async () => {
 test("a full queue refuses a new action and keeps the card as it was", async () => {
     const { id, card } = await made(form);
     const down = mock.method(app.inbox, "deliver", async () => {
-        throw new HttpError(409, "The session does not take messages now.");
+        throw new AppError("conflict", "The session does not take messages now.");
     });
 
     try {
@@ -367,7 +367,7 @@ test("a full queue refuses a new action and keeps the card as it was", async () 
                 event: "go",
             }),
             (error: unknown) =>
-                error instanceof HttpError && /too many|not yet delivered/i.test(error.message),
+                error instanceof AppError && /too many|not yet delivered/i.test(error.message),
         );
 
         const after = (await surfaces(id))[card.id]!;
@@ -447,7 +447,7 @@ test("an action whose message the inbox would clip is refused, and a message sta
 
     await assert.rejects(
         actAs(app, id, actor(), card.id, { pv: card.pv, set: { "/name": "x" }, event: "go" }),
-        (error: unknown) => error instanceof HttpError && error.status === 413,
+        (error: unknown) => error instanceof AppError && error.code === "too_large",
     );
     assert.equal((await surfaces(id))[card.id]!.status, "open");
     assert.equal((await surfaces(id))[card.id]!.pending, undefined);
@@ -467,22 +467,22 @@ test("filled fields cannot push a card past its size, which would block every pa
         data: Object.fromEntries(fields.map((each) => [each.id, ""])),
         components: [{ type: "Column", children: fields }],
     });
-    const statuses: number[] = [];
+    const codes: string[] = [];
 
     for (let batch = 0; batch < 5; batch += 1) {
         const set = Object.fromEntries(
             fields.slice(batch * 6, batch * 6 + 6).map((each) => [`/${each.id}`, "x".repeat(1900)]),
         );
 
-        statuses.push(
+        codes.push(
             await actAs(app, id, actor(), card.id, { pv: card.pv, set }).then(
-                () => 200,
-                (error: unknown) => (error as HttpError).status,
+                () => "ok",
+                (error: unknown) => (error as AppError).code,
             ),
         );
     }
 
-    assert.ok(statuses.includes(413), `an input was refused: ${statuses.join(" ")}`);
+    assert.ok(codes.includes("too_large"), `an input was refused: ${codes.join(" ")}`);
 
     const stored = (await surfaces(id))[card.id]!;
 

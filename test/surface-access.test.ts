@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
 import { Attribution } from "../src/server/attribution.ts";
-import { HttpError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/errors.ts";
 import createSurfaces from "../src/server/extensions/surfaces.ts";
 import { actAs } from "../src/server/surfaces/act.ts";
 import { deliverPending, PendingActions } from "../src/server/surfaces/pending.ts";
@@ -158,7 +158,7 @@ test("an action cannot wake a wait after either requester's access ends", async 
             pv: 1,
             event: "go",
         }),
-        (error) => error instanceof HttpError && error.status === 403,
+        (error) => error instanceof AppError && error.code === "forbidden",
     );
     assert.equal(surface.rev, 1);
     assert.equal(surface.pending, undefined);

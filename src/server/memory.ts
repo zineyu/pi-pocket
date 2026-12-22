@@ -17,7 +17,7 @@ import type { ConversationId, Tx } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { type Lesson, MemoryDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { INVISIBLE_CLASS } from "./fence.ts";
 import { git } from "./git.ts";
 import { workspaceScheme } from "./paths.ts";
@@ -337,8 +337,8 @@ export class Memory {
                       ? "This session's lessons"
                       : `${lesson.projectName ?? "This project"}'s lessons`;
 
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 `${whose} are full (${String(max)}): forget one first, or fold two into one.`,
             );
         }
@@ -351,11 +351,11 @@ export class Memory {
     /** Cross-project review is for the human owner in their private PiP, before reading any lesson or writing activity. */
     #requirePendingOwner(writer: Writer, conversationId: ConversationId): void {
         if (writer.byPi || !this.#isOwner(writer.userId)) {
-            throw new HttpError(403, "Only the owner can review all pending lessons.");
+            throw new AppError("forbidden", "Only the owner can review all pending lessons.");
         }
 
         if (this.#app.sessionMeta(this.#app.rootOf(conversationId))?.pip !== writer.userId) {
-            throw new HttpError(403, "Review all pending lessons from your private PiP.");
+            throw new AppError("forbidden", "Review all pending lessons from your private PiP.");
         }
     }
 
@@ -374,7 +374,7 @@ export class Memory {
             lesson === undefined ||
             (!allProjects && (here === undefined || !this.#applies(lesson, here)))
         ) {
-            throw new HttpError(404, `There is no lesson ${id} here.`);
+            throw new AppError("not_found", `There is no lesson ${id} here.`);
         }
 
         return lesson;
@@ -382,14 +382,14 @@ export class Memory {
 
     #text(text: unknown): string {
         if (typeof text !== "string" || flat(text) === "") {
-            throw new HttpError(400, "Say what to remember.");
+            throw new AppError("invalid", "Say what to remember.");
         }
 
         const lesson = flat(text);
 
         if (lesson.length > MAX_LESSON) {
-            throw new HttpError(
-                413,
+            throw new AppError(
+                "too_large",
                 `A lesson is ${String(MAX_LESSON)} characters at most (this one is ${String(lesson.length)}): make it shorter.`,
             );
         }
@@ -398,7 +398,7 @@ export class Memory {
     }
 
     /**
-     * Save a lesson. The same `key` saves it once: a tool call run again finds the one it made. Throws an HttpError a
+     * Save a lesson. The same `key` saves it once: a tool call run again finds the one it made. Throws an AppError a
      * person (or Pi) can act on when it will not do.
      */
     async add(
@@ -443,8 +443,8 @@ export class Memory {
                         (session ? item.project === project?.key : sessionOf(item) === undefined),
                 ).length >= MAX_PENDING
             ) {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     `${String(MAX_PENDING)} lessons ${session ? "for this session " : ""}wait for the owner's approval already: wait for them first.`,
                 );
             }
@@ -457,8 +457,8 @@ export class Memory {
                         item.pending === true && item.by === by && sessionOf(item) !== undefined,
                 ).length >= MAX_PENDING_SESSIONS
             ) {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     `${String(MAX_PENDING_SESSIONS)} session lessons wait for the owner's approval already: wait for them first.`,
                 );
             }
@@ -526,7 +526,10 @@ export class Memory {
             this.#requirePendingOwner(writer, conversationId);
 
             if (change !== "approve" && change !== "discard") {
-                throw new HttpError(400, "The pending queue only approves or discards lessons.");
+                throw new AppError(
+                    "invalid",
+                    "The pending queue only approves or discards lessons.",
+                );
             }
         }
 
@@ -544,7 +547,10 @@ export class Memory {
             const lesson = this.#find(doc, here, id, pendingOnly);
 
             if (pendingOnly && lesson.pending !== true && lesson.proposal === undefined) {
-                throw new HttpError(409, "This lesson changed since you looked: check it again.");
+                throw new AppError(
+                    "conflict",
+                    "This lesson changed since you looked: check it again.",
+                );
             }
 
             const before = copy(lesson);
@@ -552,7 +558,7 @@ export class Memory {
 
             if (change === "approve") {
                 if (!owner) {
-                    throw new HttpError(403, "Only the owner approves lessons.");
+                    throw new AppError("forbidden", "Only the owner approves lessons.");
                 }
 
                 // What approving makes true; with nothing waiting, the text in force, so a second tap does nothing.
@@ -571,8 +577,8 @@ export class Memory {
                     (expected.forget === true) !== (waiting.forget === true) ||
                     (waiting.forget !== true && expected.text !== waiting.text)
                 ) {
-                    throw new HttpError(
-                        409,
+                    throw new AppError(
+                        "conflict",
                         "This lesson changed since you looked: check it again.",
                     );
                 }
@@ -610,12 +616,15 @@ export class Memory {
                     return copy(lesson);
                 }
 
-                throw new HttpError(403, "Only the owner, or whoever asked, can discard this.");
+                throw new AppError(
+                    "forbidden",
+                    "Only the owner, or whoever asked, can discard this.",
+                );
             }
 
             if (!this.#mayChange(lesson, writer.userId)) {
-                throw new HttpError(
-                    403,
+                throw new AppError(
+                    "forbidden",
                     "Only the owner, or whoever saved it, can change or forget this lesson.",
                 );
             }

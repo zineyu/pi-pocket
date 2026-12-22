@@ -356,14 +356,14 @@ test("the limits in force bound what a session can schedule", async () => {
         await assert.rejects(
             app.schedules.add(id, { requestedBy: owner(app).id, when: "in 1h", text: "third" }),
             {
-                status: 409,
+                code: "conflict",
                 message: /2 scheduled messages at most/,
             },
         );
         await assert.rejects(
             app.schedules.add(id, { requestedBy: owner(app).id, when: "in 3d", text: "far" }),
             {
-                status: 400,
+                code: "invalid",
                 message: /up to 2 days ahead/,
             },
         );
@@ -374,7 +374,7 @@ test("the limits in force bound what a session can schedule", async () => {
                 text: "x".repeat(101),
             }),
             {
-                status: 413,
+                code: "too_large",
                 message: /limited to 100 characters/,
             },
         );
@@ -382,7 +382,7 @@ test("the limits in force bound what a session can schedule", async () => {
         await assert.rejects(
             app.schedules.add(id, { requestedBy: owner(app).id, when: "every 30m", text: "often" }),
             {
-                status: 400,
+                code: "invalid",
                 message: /at most every 60 minutes/,
             },
         );
@@ -455,7 +455,7 @@ test("a schedule id is only ever one of the session's own", async () => {
                 text: "x",
                 next: app.now() + 60_000,
             }),
-            { status: 404 },
+            { code: "not_found" },
         );
         assert.equal(await app.schedules.cancel(id, name), undefined);
     }

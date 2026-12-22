@@ -29,7 +29,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { type Schedule, ScheduleDoc } from "./docs.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { FROM_PREFIX } from "./entry-format.ts";
 import { ownRequest, requestFor } from "./requests.ts";
 import { afterStops } from "./resend.ts";
@@ -651,7 +651,7 @@ export class Schedules {
         return this.#app.loader.extensionNames().includes(SCHEDULES_EXTENSION);
     }
 
-    /** Set up a message to Pi. Throws an HttpError a person can act on when the time or the message will not do. */
+    /** Set up a message to Pi. Throws an AppError a person can act on when the time or the message will not do. */
     async add(
         conversationId: ConversationId,
         request: ScheduleRequest,
@@ -661,12 +661,12 @@ export class Schedules {
         const app = this.#app;
 
         if (!this.running) {
-            throw new HttpError(409, "Schedules are turned off in Extensions.");
+            throw new AppError("conflict", "Schedules are turned off in Extensions.");
         }
 
         // A subagent's would show in no session's list.
         if (app.sessionMeta(conversationId) === undefined) {
-            throw new HttpError(400, "Only sessions can have scheduled messages.");
+            throw new AppError("invalid", "Only sessions can have scheduled messages.");
         }
 
         const limits = this.limits;
@@ -682,12 +682,12 @@ export class Schedules {
                       })
                     : { ...this.#timeOf(request.at, zone), rest: "" };
         } catch (error) {
-            throw new HttpError(400, describe(error));
+            throw new AppError("invalid", describe(error));
         }
 
         if (request.text !== undefined && parsed.rest !== "") {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `“${parsed.rest}” is not part of a time. ${request.when.trim()}?`,
             );
         }
@@ -695,12 +695,12 @@ export class Schedules {
         const text = (request.text ?? parsed.rest).trim();
 
         if (text === "") {
-            throw new HttpError(400, "Say what Pi should get, after when.");
+            throw new AppError("invalid", "Say what Pi should get, after when.");
         }
 
         if (text.length > limits.chars) {
-            throw new HttpError(
-                413,
+            throw new AppError(
+                "too_large",
                 `Scheduled messages are limited to ${limits.chars} characters.`,
             );
         }
@@ -712,7 +712,7 @@ export class Schedules {
             const doc = await tx.doc(ScheduleDoc, conversationId);
 
             if (app.steeringUser(conversationId, by?.id ?? request.requestedBy) === undefined) {
-                throw new HttpError(403, "A schedule needs someone who can steer here.");
+                throw new AppError("forbidden", "A schedule needs someone who can steer here.");
             }
 
             const same =
@@ -725,8 +725,8 @@ export class Schedules {
             }
 
             if (Object.keys(doc.items).length >= limits.perSession) {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     `A session can have ${limits.perSession} scheduled messages at most.`,
                 );
             }
@@ -769,7 +769,7 @@ export class Schedules {
     /**
      * Change a schedule: what Pi gets, and when (a moment for one that goes out once, a repeat, or a repeat with its first
      * time). It goes out as the work of `by`, who changed it last. Its task sleeps until the old time, so a new task takes
-     * it over, and the old one, aborted, finds the schedule no longer its own. Throws an HttpError a person can act on.
+     * it over, and the old one, aborted, finds the schedule no longer its own. Throws an AppError a person can act on.
      */
     async update(
         conversationId: ConversationId,
@@ -788,19 +788,19 @@ export class Schedules {
         const app = this.#app;
 
         if (!this.running) {
-            throw new HttpError(409, "Schedules are turned off in Extensions.");
+            throw new AppError("conflict", "Schedules are turned off in Extensions.");
         }
 
         const limits = this.limits;
         const text = change.text.trim();
 
         if (text === "") {
-            throw new HttpError(400, "Say what Pi should get.");
+            throw new AppError("invalid", "Say what Pi should get.");
         }
 
         if (text.length > limits.chars) {
-            throw new HttpError(
-                413,
+            throw new AppError(
+                "too_large",
                 `Scheduled messages are limited to ${limits.chars} characters.`,
             );
         }
@@ -813,11 +813,14 @@ export class Schedules {
             const item = own(doc.items, scheduleId);
 
             if (item === undefined) {
-                throw new HttpError(404, "No such scheduled message");
+                throw new AppError("not_found", "No such scheduled message");
             }
 
             if (change.version !== undefined && change.version !== String(item.revision ?? 0)) {
-                throw new HttpError(409, "Someone changed this schedule while you edited it.");
+                throw new AppError(
+                    "conflict",
+                    "Someone changed this schedule while you edited it.",
+                );
             }
 
             const zone = change.zone ?? item.zone;
@@ -826,7 +829,7 @@ export class Schedules {
             try {
                 next = this.#timeOf(change, zone).next;
             } catch (error) {
-                throw new HttpError(400, describe(error));
+                throw new AppError("invalid", describe(error));
             }
 
             replaced = item.taskId;
@@ -921,7 +924,7 @@ export class Schedules {
         const app = this.#app;
 
         if (!this.running) {
-            throw new HttpError(409, "Schedules are turned off in Extensions.");
+            throw new AppError("conflict", "Schedules are turned off in Extensions.");
         }
 
         let replaced: Schedule["taskId"] | undefined;
@@ -931,7 +934,7 @@ export class Schedules {
             const item = own(doc.items, scheduleId);
 
             if (item === undefined) {
-                throw new HttpError(404, "No such scheduled message");
+                throw new AppError("not_found", "No such scheduled message");
             }
 
             if ((item.paused !== undefined) === paused) {

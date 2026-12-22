@@ -2,7 +2,7 @@
 import { cleanUp, fakeTab, openApp, owner, scriptedModel, until } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { afterAll, test } from "vitest";
-import { HttpError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/errors.ts";
 
 afterAll(cleanUp);
 
@@ -21,7 +21,7 @@ test("an empty API key is refused without consuming the prompt or storing a cred
 
         assert.throws(
             () => app.providers.answerLogin(user, flowId, promptId, " \t "),
-            (error: unknown) => error instanceof HttpError && error.status === 400,
+            (error: unknown) => error instanceof AppError && error.code === "invalid",
         );
         assert.equal(app.models.getProviderAuthStatus("ant-ling").source, undefined);
         app.providers.answerLogin(user, flowId, promptId, "test-key");

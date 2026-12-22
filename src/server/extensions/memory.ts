@@ -275,7 +275,10 @@ export default function createMemory(host: PocketHost, web?: ExtensionWeb) {
                         : reply(`Forgot [${gone.id}].`);
                 } catch (error) {
                     // Run again after a restart, the first run's removal is what left nothing to remove.
-                    if ((error as { status?: number }).status === 404) {
+                    if (
+                        (error as { code?: unknown }).code === "not_found" ||
+                        (error as { status?: number }).status === 404
+                    ) {
                         return reply(`There is no lesson ${args.id} (anymore).`);
                     }
 

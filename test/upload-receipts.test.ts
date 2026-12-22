@@ -89,10 +89,12 @@ test("the upload directory verifies the pinned store and each parent", () => {
 
     assert.equal(uploadDirectory(store, id), join(dataDir, "uploads", "1"));
     assert.throws(() => uploadDirectory({ ...store, canonicalDataDir: other }, id), {
-        status: 400,
+        code: "invalid",
     });
     symlinkSync(other, join(dataDir, "uploads", "2"), "junction");
-    assert.throws(() => uploadDirectory(store, 2 as unknown as ConversationId), { status: 400 });
+    assert.throws(() => uploadDirectory(store, 2 as unknown as ConversationId), {
+        code: "invalid",
+    });
     assert.deepEqual(readdirSync(other), []);
 });
 test("a pending upload stays private and never replaces an existing file", async () => {
@@ -112,7 +114,7 @@ test("a pending upload stays private and never replaces an existing file", async
                 { name, mime: "text/plain", size: bytes.length },
                 createHash("sha256").update(bytes).digest("hex"),
             ),
-            { status: 409 },
+            { code: "conflict" },
         );
     } finally {
         await pending.close();
@@ -215,10 +217,10 @@ test("submitting a file requires its issued descriptor, including name and MIME"
             attachments: [attachment],
         });
 
-    await assert.rejects(submit(file), { status: 400 });
+    await assert.rejects(submit(file), { code: "invalid" });
     await issueUpload(app, id, file);
-    await assert.rejects(submit({ ...file, name: "other.txt" }), { status: 400 });
-    await assert.rejects(submit({ ...file, mime: "text/markdown" }), { status: 400 });
+    await assert.rejects(submit({ ...file, name: "other.txt" }), { code: "invalid" });
+    await assert.rejects(submit({ ...file, mime: "text/markdown" }), { code: "invalid" });
     assert.ok((await submit(file)).submissionId);
 });
 

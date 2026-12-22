@@ -11,7 +11,7 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../app.ts";
 import { SurfacesDoc } from "../docs.ts";
-import { AppError, describe, HttpError } from "../errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { type Actor, actAs } from "./act.ts";
 import { controlsFor } from "./bindings.ts";
 import { cardAuthorized } from "./store.ts";
@@ -98,8 +98,8 @@ export async function prepareRelay(
     where: SurfaceWhere,
 ): Promise<PreparedRelay> {
     if (!present(where.connector) || !present(where.routeRevision)) {
-        throw new HttpError(
-            409,
+        throw new AppError(
+            "conflict",
             "Cannot verify this connector: send the card again after a restart",
         );
     }
@@ -108,11 +108,11 @@ export async function prepareRelay(
         const surface = (await tx.doc(SurfacesDoc, id)).items[sid];
 
         if (surface === undefined) {
-            throw new HttpError(404, `No surface ${sid} here`);
+            throw new AppError("not_found", `No surface ${sid} here`);
         }
 
         if (surface.status !== "open") {
-            throw new HttpError(409, `Surface ${sid} has ended (${surface.status})`);
+            throw new AppError("conflict", `Surface ${sid} has ended (${surface.status})`);
         }
 
         const out = render(surface as Surface, "relay");
@@ -440,14 +440,14 @@ export async function fromRelay(
                     still?.surface.relay?.generation !== generation ||
                     still.messageId !== matched.messageId
                 ) {
-                    throw new HttpError(409, "This chat route changed");
+                    throw new AppError("conflict", "This chat route changed");
                 }
             },
             resolveActor: () => {
                 const current = resolveActor();
 
                 if (current === undefined) {
-                    throw new HttpError(403, "This connector can no longer steer here.");
+                    throw new AppError("forbidden", "This connector can no longer steer here.");
                 }
 
                 return current;
@@ -504,14 +504,8 @@ export async function fromRelay(
             return { handled: false };
         }
 
-        const forbidden =
-            error instanceof AppError
-                ? error.code === "forbidden"
-                : error instanceof HttpError && error.status === 403;
-        const conflict =
-            error instanceof AppError
-                ? error.code === "conflict"
-                : error instanceof HttpError && error.status === 409;
+        const forbidden = error instanceof AppError && error.code === "forbidden";
+        const conflict = error instanceof AppError && error.code === "conflict";
 
         return {
             handled: false,

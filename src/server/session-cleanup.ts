@@ -25,7 +25,7 @@ import {
     type SessionMeta,
     SessionsDoc,
 } from "./docs.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { git } from "./git.ts";
 import type { ManagedFolderProof } from "./managed-storage.ts";
 import { sessionKey } from "./memory.ts";
@@ -427,18 +427,18 @@ export class SessionCleanup {
 
     #requireOwner(userId: string): void {
         if (this.#app.config.userById(userId) === undefined) {
-            throw new HttpError(403, "Only the owner can clean up sessions.");
+            throw new AppError("forbidden", "Only the owner can clean up sessions.");
         }
     }
 
     #ids(ids: readonly unknown[]): ConversationId[] {
         if (!Array.isArray(ids) || ids.length > MAX_SESSIONS) {
-            throw new HttpError(400, `Name 1 to ${MAX_SESSIONS} sessions.`);
+            throw new AppError("invalid", `Name 1 to ${MAX_SESSIONS} sessions.`);
         }
 
         return [...new Set(ids)].map((id) => {
             if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) {
-                throw new HttpError(400, "A session id is a number.");
+                throw new AppError("invalid", "A session id is a number.");
             }
 
             return id as unknown as ConversationId;
@@ -894,7 +894,7 @@ export class SessionCleanup {
         this.#requireOwner(userId);
 
         if (this.#isJobRunning()) {
-            throw new HttpError(409, "A session cleanup job is already running.");
+            throw new AppError("conflict", "A session cleanup job is already running.");
         }
 
         const validated = this.#ids(ids);
@@ -1134,20 +1134,20 @@ export class SessionCleanup {
         const sessions = Object.keys(eligible).length;
 
         if (sessions === 0 && !compact) {
-            throw new HttpError(400, "There are no removed sessions waiting to be purged.");
+            throw new AppError("invalid", "There are no removed sessions waiting to be purged.");
         }
 
         const sqlite = this.#app.sqliteDatabase();
 
         if (sqlite === undefined) {
-            throw new HttpError(409, "The database is not open.");
+            throw new AppError("conflict", "The database is not open.");
         }
 
         if (compact) {
             try {
                 await checkCompactSpace(sqlite.db, sqlite.path);
             } catch (error) {
-                throw new HttpError(409, describe(error));
+                throw new AppError("conflict", describe(error));
             }
         }
 
@@ -1216,7 +1216,7 @@ export class SessionCleanup {
             const meta = sessions.items[String(id)];
 
             if (meta?.archived !== true || meta.pip !== undefined) {
-                throw new HttpError(409, "It is not archived.");
+                throw new AppError("conflict", "It is not archived.");
             }
 
             const deleted = await tx.doc(DeletedDoc);
@@ -1226,7 +1226,7 @@ export class SessionCleanup {
             const keepUploads = tree.filter((each) => retention(each) !== undefined);
 
             if (meta.worktree?.path !== seen) {
-                throw new HttpError(409, "The session worktree changed during cleanup.");
+                throw new AppError("conflict", "The session worktree changed during cleanup.");
             }
 
             const clean = plan.worktree?.state === "clean" ? meta.worktree : undefined;
@@ -1235,7 +1235,7 @@ export class SessionCleanup {
                 clean !== undefined &&
                 (clean.path !== plan.worktree?.path || clean.branch !== plan.worktree.branch)
             ) {
-                throw new HttpError(409, "The session worktree changed during cleanup.");
+                throw new AppError("conflict", "The session worktree changed during cleanup.");
             }
 
             // Sessions that work in its worktree (a fork without one of its own), made before the plan or while it ran:
@@ -1256,7 +1256,7 @@ export class SessionCleanup {
             // The plan kept the worktree for sessions that work in it, and none is left now (removed meanwhile): the plan
             // skipped the checks a removal of the worktree needs. It is planned again.
             if (plan.worktree?.state === "shared" && sharers.length === 0) {
-                throw new HttpError(409, "The session worktree changed during cleanup.");
+                throw new AppError("conflict", "The session worktree changed during cleanup.");
             }
 
             const worktree = sharers.length > 0 ? undefined : clean;

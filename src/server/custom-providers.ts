@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { PocketApp } from "./app.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { MODELS_JSON_REFUSED } from "./model-refresh.ts";
 import { PI_ONLY_PROVIDERS } from "./pi-only-providers.ts";
 
@@ -129,11 +129,11 @@ function modelsPath(): string {
 
 function text(value: unknown, name: string, max: number): string {
     if (typeof value !== "string" || value.trim() === "") {
-        throw new HttpError(400, `Enter ${name}.`);
+        throw new AppError("invalid", `Enter ${name}.`);
     }
 
     if (value.length > max) {
-        throw new HttpError(400, `${name} is too long.`);
+        throw new AppError("invalid", `${name} is too long.`);
     }
 
     return value.trim();
@@ -147,15 +147,18 @@ function baseUrlOf(value: unknown): string {
     try {
         url = new URL(raw);
     } catch {
-        throw new HttpError(400, "The base URL must be a full address, such as https://host/v1.");
+        throw new AppError(
+            "invalid",
+            "The base URL must be a full address, such as https://host/v1.",
+        );
     }
 
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-        throw new HttpError(400, "The base URL must start with http:// or https://.");
+        throw new AppError("invalid", "The base URL must start with http:// or https://.");
     }
 
     if (url.username !== "" || url.password !== "") {
-        throw new HttpError(400, "Put the key in the API key field, not in the URL.");
+        throw new AppError("invalid", "Put the key in the API key field, not in the URL.");
     }
 
     return raw.replace(/\/+$/, "");
@@ -164,11 +167,11 @@ function baseUrlOf(value: unknown): string {
 /** The models asked for: ids, each once, with what the form says of each. */
 function modelsOf(value: unknown): CustomModel[] {
     if (!Array.isArray(value)) {
-        throw new HttpError(400, "models must be a list.");
+        throw new AppError("invalid", "models must be a list.");
     }
 
     if (value.length > MAX_MODELS) {
-        throw new HttpError(400, `At most ${String(MAX_MODELS)} models.`);
+        throw new AppError("invalid", `At most ${String(MAX_MODELS)} models.`);
     }
 
     const seen = new Map<string, CustomModel>();
@@ -178,8 +181,8 @@ function modelsOf(value: unknown): CustomModel[] {
         const id = typeof entry?.id === "string" ? entry.id.trim() : "";
 
         if (id === "" || id.length > MAX_ID) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `Each model needs an id of 1 to ${String(MAX_ID)} characters.`,
             );
         }
@@ -187,7 +190,7 @@ function modelsOf(value: unknown): CustomModel[] {
         const images = entry?.images;
 
         if (images !== undefined && typeof images !== "boolean") {
-            throw new HttpError(400, `${id}: images must be true or false.`);
+            throw new AppError("invalid", `${id}: images must be true or false.`);
         }
 
         const window = tokensOf(id, entry?.contextWindow, "context window");
@@ -223,8 +226,8 @@ function tokensOf(id: string, value: unknown, name: string): number | null | und
         value < 1 ||
         value > MAX_TOKENS
     ) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             `${id}: the ${name} must be a whole number of tokens, from 1 to ${MAX_TOKENS.toLocaleString("en-US")}.`,
         );
     }
@@ -241,15 +244,15 @@ export function priceOf(id: string, value: unknown): ModelPrice | null {
     const given = (typeof value === "object" ? value : {}) as Json;
 
     if (given.input === undefined || given.output === undefined) {
-        throw new HttpError(400, `${id}: a price needs its input and output dollars.`);
+        throw new AppError("invalid", `${id}: a price needs its input and output dollars.`);
     }
 
     const rate = (field: keyof ModelPrice): number => {
         const each = given[field] ?? 0;
 
         if (typeof each !== "number" || !Number.isFinite(each) || each < 0 || each > MAX_PRICE) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `${id}: a price is dollars per million tokens, from 0 to ${MAX_PRICE.toLocaleString("en-US")}.`,
             );
         }
@@ -290,7 +293,7 @@ export function tiersOf(id: string, value: unknown): ThinkingTier[] | null {
     }
 
     if (!Array.isArray(value) || value.length === 0) {
-        throw new HttpError(400, `${id}: give its thinking levels, or turn thinking off.`);
+        throw new AppError("invalid", `${id}: give its thinking levels, or turn thinking off.`);
     }
 
     const tiers = new Map<ThinkingLevel, string>();
@@ -300,14 +303,14 @@ export function tiersOf(id: string, value: unknown): ThinkingTier[] | null {
         const sent = typeof each?.value === "string" ? each.value.trim() : undefined;
 
         if (!THINKING_LEVELS.includes(level as ThinkingLevel)) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `${id}: a thinking level is one of ${THINKING_LEVELS.join(", ")}.`,
             );
         }
 
         if (tiers.has(level as ThinkingLevel)) {
-            throw new HttpError(400, `${id}: the level ${String(level)} is there twice.`);
+            throw new AppError("invalid", `${id}: the level ${String(level)} is there twice.`);
         }
 
         if (
@@ -315,8 +318,8 @@ export function tiersOf(id: string, value: unknown): ThinkingTier[] | null {
             sent.length > MAX_TIER_VALUE ||
             (sent === "" && level !== "off")
         ) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `${id}: the level ${String(level)} needs a value of 1 to ${String(MAX_TIER_VALUE)} characters.`,
             );
         }
@@ -563,7 +566,7 @@ export class CustomProviders {
             const entry = providers[id];
 
             if (entry === undefined || !this.#manages(id, entry)) {
-                throw new HttpError(404, "No such endpoint.");
+                throw new AppError("not_found", "No such endpoint.");
             }
 
             if (input.name !== undefined) {
@@ -584,8 +587,8 @@ export class CustomProviders {
                     moved &&
                     (entry.apiKey !== NO_KEY || (await this.#stored(id)))
                 ) {
-                    throw new HttpError(
-                        400,
+                    throw new AppError(
+                        "invalid",
                         "The URL changed. Enter the API key again, or choose No key.",
                     );
                 }
@@ -653,7 +656,7 @@ export class CustomProviders {
             const entry = providers[id];
 
             if (entry === undefined || !this.#manages(id, entry)) {
-                throw new HttpError(404, "No such endpoint.");
+                throw new AppError("not_found", "No such endpoint.");
             }
 
             delete providers[id];
@@ -692,7 +695,10 @@ export class CustomProviders {
         if (saved !== undefined && saved.key !== "none") {
             // The saved key goes only where it was saved for: a new address needs the key typed again.
             if (new URL(saved.baseUrl).origin !== new URL(baseUrl).origin) {
-                throw new HttpError(400, "The URL changed. Enter the API key again to ask it.");
+                throw new AppError(
+                    "invalid",
+                    "The URL changed. Enter the API key again to ask it.",
+                );
             }
 
             const auth = await this.#app.models.getAuth(saved.id).catch(() => undefined);
@@ -720,8 +726,8 @@ export class CustomProviders {
             });
         } catch (error) {
             // Not the error itself: some carry the request, and with it the key.
-            throw new HttpError(
-                502,
+            throw new AppError(
+                "bad_gateway",
                 (error as Error)?.name === "TimeoutError"
                     ? "The endpoint did not answer in 10 seconds."
                     : "Could not reach the endpoint. Check the URL.",
@@ -731,8 +737,8 @@ export class CustomProviders {
         if (!response.ok) {
             await response.body?.cancel().catch(() => {});
 
-            throw new HttpError(
-                502,
+            throw new AppError(
+                "bad_gateway",
                 response.status === 401 || response.status === 403
                     ? `The endpoint refused the key (${String(response.status)}).`
                     : `The endpoint answered ${String(response.status)} for ${baseUrl}/models. ` +
@@ -743,8 +749,8 @@ export class CustomProviders {
         try {
             return parseModelList(JSON.parse(await limitedText(response, DISCOVER_BYTES)));
         } catch {
-            throw new HttpError(
-                502,
+            throw new AppError(
+                "bad_gateway",
                 "The endpoint's model list could not be read. Add model IDs by hand.",
             );
         }
@@ -790,7 +796,7 @@ export class CustomProviders {
 
         if (input.apiKey === undefined || input.apiKey === null || input.apiKey === "") {
             if (creating) {
-                throw new HttpError(400, "Enter an API key, or choose No key.");
+                throw new AppError("invalid", "Enter an API key, or choose No key.");
             }
 
             return undefined;
@@ -813,11 +819,17 @@ export class CustomProviders {
             config.providers === null ||
             Array.isArray(config.providers)
         ) {
-            throw new HttpError(409, "models.json has no providers object. Fix it by hand first.");
+            throw new AppError(
+                "conflict",
+                "models.json has no providers object. Fix it by hand first.",
+            );
         }
 
         if ((await refusal(modelsPath())) !== undefined) {
-            throw new HttpError(409, "Pi cannot read models.json as it is. Fix it by hand first.");
+            throw new AppError(
+                "conflict",
+                "Pi cannot read models.json as it is. Fix it by hand first.",
+            );
         }
 
         return config;
@@ -834,7 +846,7 @@ export class CustomProviders {
                 return undefined;
             }
 
-            throw new HttpError(500, `Could not read models.json: ${describe(error)}`);
+            throw new AppError("internal", `Could not read models.json: ${describe(error)}`);
         }
 
         if (raw.trim() === "") {
@@ -850,8 +862,8 @@ export class CustomProviders {
 
             return value as Json;
         } catch {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 "models.json is not plain JSON (it may have comments or trailing commas), " +
                     "so Pi Pocket leaves it alone. Edit it by hand.",
             );
@@ -877,14 +889,14 @@ export class CustomProviders {
         if (refused !== undefined) {
             rmSync(temp, { force: true });
 
-            throw new HttpError(400, `Pi did not accept the endpoint: ${refused}`);
+            throw new AppError("invalid", `Pi did not accept the endpoint: ${refused}`);
         }
 
         // Another server or Pi changed the file since it was read: writing now would undo that change.
         if (rawModels() !== this.#seen) {
             rmSync(temp, { force: true });
 
-            throw new HttpError(409, "models.json changed meanwhile. Try again.");
+            throw new AppError("conflict", "models.json changed meanwhile. Try again.");
         }
 
         renameSync(temp, path);
@@ -901,12 +913,12 @@ export class CustomProviders {
         this.#app.providers.modelsChanged();
 
         if (problem !== undefined) {
-            throw new HttpError(400, `Pi did not accept the endpoint: ${problem}`);
+            throw new AppError("invalid", `Pi did not accept the endpoint: ${problem}`);
         }
 
         // Not the error itself, which can come from the sign-in store.
         if (errors.has(id)) {
-            throw new HttpError(500, "Pi could not load the endpoint. Try Refresh models.");
+            throw new AppError("internal", "Pi could not load the endpoint. Try Refresh models.");
         }
     }
 
@@ -943,7 +955,7 @@ export class CustomProviders {
         const found = this.list().find((each) => each.id === id);
 
         if (found === undefined) {
-            throw new HttpError(500, "The endpoint was saved, but is not in models.json.");
+            throw new AppError("internal", "The endpoint was saved, but is not in models.json.");
         }
 
         return found;

@@ -17,7 +17,7 @@ import {
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
-import { HttpError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/errors.ts";
 import {
     DEFAULT_TIERS,
     THINKING_LEVELS,
@@ -96,11 +96,11 @@ test("discovery asks GET /models with the key", async () => {
     assert.equal(seenAuth, "Bearer sk-1");
     await assert.rejects(
         app.customProviders.discover({ baseUrl: "http://127.0.0.1:1/v1" }),
-        (error: unknown) => error instanceof HttpError && error.status === 502,
+        (error: unknown) => error instanceof AppError && error.code === "bad_gateway",
     );
     await assert.rejects(
         app.customProviders.discover({ baseUrl: "file:///etc" }),
-        (error: unknown) => error instanceof HttpError && error.status === 400,
+        (error: unknown) => error instanceof AppError && error.code === "invalid",
     );
 });
 
@@ -139,11 +139,11 @@ test("adding one makes Pi's folder and models.json, keeps the key in auth.json, 
     // Not to another address: there the key must be typed again.
     await assert.rejects(
         app.customProviders.discover({ baseUrl: "http://127.0.0.1:1/v1", id: "home-llm" }),
-        (error: unknown) => error instanceof HttpError && error.status === 400,
+        (error: unknown) => error instanceof AppError && error.code === "invalid",
     );
     await assert.rejects(
         app.customProviders.update("home-llm", { baseUrl: "http://127.0.0.1:1/v1" }),
-        (error: unknown) => error instanceof HttpError && error.status === 400,
+        (error: unknown) => error instanceof AppError && error.code === "invalid",
     );
 
     // A move with a new key: a discovery asked meanwhile waits for it, and never gets the old key.
@@ -261,7 +261,7 @@ test("a hand-made file with comments, or one Pi refuses, is left alone", async (
     writeFileSync(modelsFile, commented);
     await assert.rejects(
         app.customProviders.create({ name: "X", baseUrl, noKey: true, models: [] }),
-        (error: unknown) => error instanceof HttpError && error.status === 409,
+        (error: unknown) => error instanceof AppError && error.code === "conflict",
     );
     assert.equal(readFileSync(modelsFile, "utf8"), commented);
     assert.deepEqual(app.customProviders.list(), [], "the sheet still opens");
@@ -271,7 +271,7 @@ test("a hand-made file with comments, or one Pi refuses, is left alone", async (
     writeFileSync(modelsFile, refused);
     await assert.rejects(
         app.customProviders.create({ name: "X", baseUrl, noKey: true, models: [] }),
-        (error: unknown) => error instanceof HttpError && error.status === 409,
+        (error: unknown) => error instanceof AppError && error.code === "conflict",
     );
     assert.equal(readFileSync(modelsFile, "utf8"), refused);
 
@@ -407,7 +407,7 @@ test("an endpoint takes its key in its form, not in a sign-in that holds Pi's qu
     await app.customProviders.create({ name: "Form", baseUrl, noKey: true, models: [] });
     assert.throws(
         () => app.providers.startLogin(owner(app), "form", "api_key"),
-        (error: unknown) => error instanceof HttpError && error.status === 400,
+        (error: unknown) => error instanceof AppError && error.code === "invalid",
     );
 });
 

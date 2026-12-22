@@ -8,7 +8,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { IssuedUploadsDoc } from "./docs.ts";
 import { UPLOAD_INPUT } from "./entry-format.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { openNoFollow } from "./no-follow.ts";
 import type { BoundUpload } from "./upload-content.ts";
 
@@ -37,8 +37,8 @@ export function uploadRefs(entry: unknown): string[] {
     return Array.isArray(refs) ? refs.filter(validRef) : [];
 }
 
-function notIssued(): HttpError {
-    return new HttpError(400, "Not a file uploaded to this session. Attach the file again.");
+function notIssued(): AppError {
+    return new AppError("invalid", "Not a file uploaded to this session. Attach the file again.");
 }
 
 type UploadStore = Pick<PocketApp, "dataDir" | "canonicalDataDir" | "managedStorage">;
@@ -113,7 +113,10 @@ export async function createUpload(app: PocketApp, id: ConversationId, name: str
 
                 const authorize = () => {
                     if (!app.steeringUser(id, by)) {
-                        throw new HttpError(403, "You can no longer upload to this session.");
+                        throw new AppError(
+                            "forbidden",
+                            "You can no longer upload to this session.",
+                        );
                     }
 
                     app.workspace.requireLocal(id);
@@ -127,7 +130,7 @@ export async function createUpload(app: PocketApp, id: ConversationId, name: str
                     }
 
                     if (lstatSync(target, { throwIfNoEntry: false })) {
-                        throw new HttpError(409, "An upload with this name already exists.");
+                        throw new AppError("conflict", "An upload with this name already exists.");
                     }
                 };
 
@@ -310,7 +313,7 @@ async function recordUpload(
         const issued = await tx.doc(IssuedUploadsDoc, id);
 
         if (Object.hasOwn(issued.files, key)) {
-            throw new HttpError(409, "Upload already issued.");
+            throw new AppError("conflict", "Upload already issued.");
         }
 
         admit?.();

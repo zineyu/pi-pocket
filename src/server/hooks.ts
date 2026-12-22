@@ -15,7 +15,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { type Hook, HooksDoc } from "./docs.ts";
-import { AppError, HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { attribute } from "./fence.ts";
 import { BRANCH_EVENTS, canWrite, MAY_WRITE, parseRepo } from "./github.ts";
 import { clientKey } from "./requests.ts";
@@ -426,13 +426,13 @@ export class Hooks {
         const app = this.#app;
 
         if (!this.running) {
-            throw new HttpError(409, "Triggers are turned off in Extensions.");
+            throw new AppError("conflict", "Triggers are turned off in Extensions.");
         }
 
         app.requireSee(user, target);
 
         if (app.sessionMeta(target) === undefined) {
-            throw new HttpError(400, "Webhooks message sessions, or PiP.");
+            throw new AppError("invalid", "Webhooks message sessions, or PiP.");
         }
 
         // One line, without brackets: it is the label of every message the hook sends (`[via webhook <name>]`).
@@ -441,11 +441,14 @@ export class Hooks {
             typeof request.instructions === "string" ? request.instructions.trim() : "";
 
         if (name === "" || name.length > MAX_NAME) {
-            throw new HttpError(400, `Give the webhook a name, up to ${MAX_NAME} characters.`);
+            throw new AppError("invalid", `Give the webhook a name, up to ${MAX_NAME} characters.`);
         }
 
         if (instructions.length > MAX_INSTRUCTIONS) {
-            throw new HttpError(413, `Instructions are limited to ${MAX_INSTRUCTIONS} characters.`);
+            throw new AppError(
+                "too_large",
+                `Instructions are limited to ${MAX_INSTRUCTIONS} characters.`,
+            );
         }
 
         const hook: Hook = {
@@ -467,7 +470,7 @@ export class Hooks {
             if (
                 Object.values(doc.items).filter((each) => each.by === user.id).length >= MAX_HOOKS
             ) {
-                throw new HttpError(409, `A person can have ${MAX_HOOKS} webhooks at most.`);
+                throw new AppError("conflict", `A person can have ${MAX_HOOKS} webhooks at most.`);
             }
 
             doc.items[hook.id] = hook;
@@ -478,13 +481,16 @@ export class Hooks {
 
     async update(user: User, id: string, instructions: unknown): Promise<HookView> {
         if (typeof instructions !== "string") {
-            throw new HttpError(400, "instructions must be a string.");
+            throw new AppError("invalid", "instructions must be a string.");
         }
 
         const text = instructions.trim();
 
         if (text.length > MAX_INSTRUCTIONS) {
-            throw new HttpError(413, `Instructions are limited to ${MAX_INSTRUCTIONS} characters.`);
+            throw new AppError(
+                "too_large",
+                `Instructions are limited to ${MAX_INSTRUCTIONS} characters.`,
+            );
         }
 
         const hook = await this.#app.harness.commit(async (tx) => {
@@ -492,7 +498,7 @@ export class Hooks {
             const item = Object.hasOwn(items, id) ? items[id] : undefined;
 
             if (item === undefined) {
-                throw new HttpError(404, "No such webhook");
+                throw new AppError("not_found", "No such webhook");
             }
 
             item.instructions = text;
@@ -511,7 +517,7 @@ export class Hooks {
             const item = Object.hasOwn(items, id) ? items[id] : undefined;
 
             if (item === undefined) {
-                throw new HttpError(404, "No such webhook");
+                throw new AppError("not_found", "No such webhook");
             }
 
             item.secret = randomBytes(24).toString("base64url");
@@ -529,7 +535,7 @@ export class Hooks {
             const hook = Object.hasOwn(doc.items, id) ? doc.items[id] : undefined;
 
             if (hook === undefined) {
-                throw new HttpError(404, "No such webhook");
+                throw new AppError("not_found", "No such webhook");
             }
 
             delete doc.items[id];
@@ -557,7 +563,7 @@ export class Hooks {
                 ? !/^sha256=[0-9a-f]{64}$/.test(signature ?? "")
                 : hook.signed === true || !same(secret, hook.secret))
         ) {
-            throw new HttpError(404, "Not found");
+            throw new AppError("not_found", "Not found");
         }
     }
 
@@ -609,18 +615,18 @@ export class Hooks {
 
     /**
      * A post to hook `id`: let in, it becomes a message to the hook's target for its person. Returns the status and
-     * what to answer; throws an HttpError for a post that cannot go.
+     * what to answer; throws an AppError for a post that cannot go.
      */
     async deliver(id: string, post: Post): Promise<{ status: number; message: string }> {
         const app = this.#app;
         const hook = (await this.#all()).find((each) => each.id === id);
 
         if (hook === undefined || !this.#lets(hook, post)) {
-            throw new HttpError(404, "Not found");
+            throw new AppError("not_found", "Not found");
         }
 
         if (!this.running) {
-            throw new HttpError(503, "Webhooks are turned off on this server.");
+            throw new AppError("unavailable", "Webhooks are turned off on this server.");
         }
 
         const event = header(post, "x-github-event");
@@ -637,15 +643,15 @@ export class Hooks {
         const meta = app.sessionMeta(target);
 
         if (person === undefined || meta === undefined || !app.canSee(person, target)) {
-            throw new HttpError(
-                410,
+            throw new AppError(
+                "gone",
                 "This webhook's session is gone, or its person cannot reach it.",
             );
         }
 
         // PiP turned off keeps its hooks: they come back when it is on again.
         if (meta.pip !== undefined && !app.pip.available(person)) {
-            throw new HttpError(503, "PiP is turned off on this server.");
+            throw new AppError("unavailable", "PiP is turned off on this server.");
         }
 
         const content = contentOf(post);
@@ -653,7 +659,7 @@ export class Hooks {
         const asked = hook.signed === true || event !== undefined ? {} : askedMode(content);
 
         if (asked.error !== undefined) {
-            throw new HttpError(400, asked.error);
+            throw new AppError("invalid", asked.error);
         }
 
         // What a stranger wrote in an issue, a comment, or a fork's PR is not for Pi, unless the hook's person said
@@ -698,12 +704,9 @@ export class Hooks {
             })
             .catch((error: unknown) => {
                 // A webhook's own words for its limit, as before the inbox: a sender may match them.
-                if (
-                    (error instanceof AppError && error.code === "rate_limited") ||
-                    (error instanceof HttpError && error.status === 429)
-                ) {
-                    throw new HttpError(
-                        429,
+                if (error instanceof AppError && error.code === "rate_limited") {
+                    throw new AppError(
+                        "rate_limited",
                         `This webhook takes ${POSTS_PER_HOUR} posts an hour at most.`,
                     );
                 }

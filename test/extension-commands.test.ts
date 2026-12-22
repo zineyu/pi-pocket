@@ -153,6 +153,6 @@ test("a failed reload keeps the commands, and turning the module off takes them 
 
     await assert.rejects(
         app.extensionCommands.run(id, owner(app), { ...request("count-here"), commandId: before }),
-        { status: 404 },
+        { code: "not_found" },
     );
 });

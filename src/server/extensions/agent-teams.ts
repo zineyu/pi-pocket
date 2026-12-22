@@ -1173,9 +1173,10 @@ export default function createAgentTeams(host: PocketHost, web?: ExtensionWeb) {
                     // long started nothing: Pi can send a shorter one.
                     const why = error instanceof Error ? error.message : String(error);
                     const status = (error as { status?: unknown } | null)?.status;
+                    const code = (error as { code?: unknown } | null)?.code;
 
                     throw new Error(
-                        status === 413
+                        code === "too_large" || status === 413
                             ? `${why} Send a shorter one.`
                             : // The fix is the agent's: a model from the owner's list.
                               (error as { choose?: unknown } | null)?.choose === true
@@ -1227,15 +1228,16 @@ export default function createAgentTeams(host: PocketHost, web?: ExtensionWeb) {
                 );
             } catch (error) {
                 const status = (error as { status?: unknown } | null)?.status;
+                const code = (error as { code?: unknown } | null)?.code;
                 const detail = error instanceof Error ? error.message : String(error);
 
                 // A message too long names no session: Pi can send a shorter one.
-                if (status === 413) {
+                if (code === "too_large" || status === 413) {
                     throw new Error(`${detail} Send a shorter one.`);
                 }
 
                 // Safe, distinct refusal categories without leaking another session's private title or folder.
-                if (status === 404) {
+                if (code === "not_found" || status === 404) {
                     throw new Error(
                         "The message was not taken: unknown address here. Run team list to see the addresses you can reach.",
                     );
