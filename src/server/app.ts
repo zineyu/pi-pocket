@@ -1,8 +1,7 @@
 import { type ManagedFolderProof, ManagedStorage } from "./managed-storage.ts";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { cpus, homedir, loadavg } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
     getAgentDir,
@@ -148,7 +147,15 @@ import {
     type SubagentModel,
     subagentView,
 } from "./room.ts";
-import { whyUnanswered } from "./subagent-runs.ts";
+import { readGitHeadSync } from "./git.ts";
+import {
+    boardSubagents,
+    countSubagents,
+    failedSubagents,
+    subagentState,
+    type SubagentState,
+    whyUnanswered,
+} from "./subagent-runs.ts";
 import { Schedules } from "./schedules.ts";
 import { CoreSecrets } from "./secrets.ts";
 import { SeenLooks } from "./seen.ts";
@@ -245,7 +252,6 @@ function failureText(
 
 const ASK_SUBJECT = 200;
 const ASK_REASON = 200;
-const FAILED_AGENTS = 5;
 
 type SessionAsk = {
     id: string;
@@ -268,70 +274,8 @@ type SubagentsValue = {
 
 type SubagentsOf = { agents: Record<string, SubagentRecord>; reporting: Set<string> };
 
-/** Read the short 7-character git HEAD SHA of `dir` without spawning git (returns undefined outside a git checkout). */
-function readGitHeadSync(dir: string): string | undefined {
-    try {
-        const dotGitPath = join(dir, ".git");
-        let gitDir = dotGitPath;
-        let commonDir = dotGitPath;
-
-        try {
-            const pointer = readFileSync(dotGitPath, "utf8").trim();
-            const match = /^gitdir:\s*(.+)$/.exec(pointer);
-
-            if (match !== null) {
-                gitDir = resolve(dir, match[1]!.trim());
-
-                try {
-                    const common = readFileSync(join(gitDir, "commondir"), "utf8").trim();
-
-                    commonDir = resolve(gitDir, common);
-                } catch {
-                    commonDir = gitDir;
-                }
-            }
-        } catch {
-            // `.git` is a directory, not a file.
-        }
-
-        const head = readFileSync(join(gitDir, "HEAD"), "utf8").trim();
-
-        if (head.startsWith("ref:")) {
-            const ref = head.slice(4).trim();
-
-            if (!ref.startsWith("refs/") || ref.includes("..")) {
-                return undefined;
-            }
-
-            const refPath = join(commonDir, ...ref.split("/"));
-
-            try {
-                const sha = readFileSync(refPath, "utf8").trim();
-
-                return /^[0-9a-f]{7,64}$/i.test(sha) ? sha.slice(0, 7) : undefined;
-            } catch {
-                // Packed ref fallback.
-                const packed = readFileSync(join(commonDir, "packed-refs"), "utf8");
-
-                for (const line of packed.split(/\r?\n/)) {
-                    if (line.endsWith(` ${ref}`)) {
-                        const sha = line.split(" ")[0] ?? "";
-
-                        return /^[0-9a-f]{7,64}$/i.test(sha) ? sha.slice(0, 7) : undefined;
-                    }
-                }
-
-                return undefined;
-            }
-        }
-
-        return /^[0-9a-f]{7,64}$/i.test(head) ? head.slice(0, 7) : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
 export type { ArtifactOverviewEntry } from "./app/artifact-reads.ts";
+export { subagentState, type SubagentState };
 
 /** One subagent on the subagents board: the subagents bar's view, the session it works in, and the call it waits on. */
 export type SubagentEntry = ReturnType<typeof subagentView> & {
@@ -339,86 +283,6 @@ export type SubagentEntry = ReturnType<typeof subagentView> & {
     waiting?: true;
     approval?: { tool: string; subject: string };
 };
-
-/** Where a subagent is. Waiting for an approval comes before working: it is working, held up. */
-export type SubagentState = "waiting" | "working" | "failed" | "stopped" | "done";
-
-export function subagentState(entry: SubagentEntry): SubagentState {
-    if (entry.waiting === true) {
-        return "waiting";
-    }
-
-    if (entry.busy) {
-        return "working";
-    }
-
-    return entry.stopped === true ? "stopped" : entry.failed === true ? "failed" : "done";
-}
-
-/**
- * On the subagents board, a session's finished subagents (done, stopped, or failed and dealt with) past this many, the
- * oldest, are left out: the session list counts them, and the board says how many more there are. Those that work,
- * wait, failed with nobody dealing with it yet, or have a report on its way always show.
- */
-const BOARD_FINISHED = 24;
-
-/** A session's subagents as the board gets them: all but its oldest finished ones past `BOARD_FINISHED`. */
-function forBoard(entries: readonly SubagentEntry[]): SubagentEntry[] {
-    const finished = (entry: SubagentEntry) =>
-        entry.reporting !== true &&
-        (["done", "stopped"].includes(subagentState(entry)) ||
-            (subagentState(entry) === "failed" && entry.dealt === true));
-    const done = entries.filter(finished);
-
-    if (done.length <= BOARD_FINISHED) {
-        return [...entries];
-    }
-
-    const when = (entry: SubagentEntry) => entry.answeredAt ?? entry.askedAt ?? 0;
-    const kept = new Set(done.sort((a, b) => when(b) - when(a)).slice(0, BOARD_FINISHED));
-
-    return entries.filter((entry) => !finished(entry) || kept.has(entry));
-}
-
-/**
- * How many of a session's subagents are in each state, without the empty ones, and how many of those that failed a
- * person dealt with (`dealt`): the rest need someone. Undefined for none at all.
- */
-function countSubagents(
-    entries: readonly SubagentEntry[],
-): (Partial<Record<SubagentState, number>> & { dealt?: number }) | undefined {
-    if (entries.length === 0) {
-        return undefined;
-    }
-
-    const counts: Partial<Record<SubagentState, number>> & { dealt?: number } = {};
-
-    for (const entry of entries) {
-        const state = subagentState(entry);
-
-        counts[state] = (counts[state] ?? 0) + 1;
-
-        if (state === "failed" && entry.dealt === true) {
-            counts.dealt = (counts.dealt ?? 0) + 1;
-        }
-    }
-
-    return counts;
-}
-
-function failedSubagents(
-    entries: readonly SubagentEntry[],
-): { name: string; conversationId: number; at: number }[] {
-    return entries
-        .filter((entry) => subagentState(entry) === "failed" && entry.dealt !== true)
-        .sort((a, b) => (b.answeredAt ?? 0) - (a.answeredAt ?? 0))
-        .slice(0, FAILED_AGENTS)
-        .map((entry) => ({
-            name: entry.name,
-            conversationId: Number(entry.conversationId),
-            at: entry.answeredAt ?? 0,
-        }));
-}
 
 export interface OpenOptions {
     dataDir: string;
@@ -3283,7 +3147,7 @@ export class PocketApp {
                 continue;
             }
 
-            all.push(...forBoard(list));
+            all.push(...boardSubagents(list));
         }
 
         return all;

@@ -5,6 +5,8 @@
  * repository configures, such as clean and smudge filters, still run, as they do for any git command there.
  */
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 export type GitOptions = {
     /** Exit codes besides 0 that still mean success. */
@@ -24,6 +26,69 @@ export class GitError extends Error {
     constructor(message: string, exitCode: number | undefined) {
         super(message);
         this.exitCode = exitCode;
+    }
+}
+
+/** Read the short 7-character git HEAD SHA of `dir` without spawning git (returns undefined outside a git checkout). */
+export function readGitHeadSync(dir: string): string | undefined {
+    try {
+        const dotGitPath = join(dir, ".git");
+        let gitDir = dotGitPath;
+        let commonDir = dotGitPath;
+
+        try {
+            const pointer = readFileSync(dotGitPath, "utf8").trim();
+            const match = /^gitdir:\s*(.+)$/.exec(pointer);
+
+            if (match !== null) {
+                gitDir = resolve(dir, match[1]!.trim());
+
+                try {
+                    const common = readFileSync(join(gitDir, "commondir"), "utf8").trim();
+
+                    commonDir = resolve(gitDir, common);
+                } catch {
+                    commonDir = gitDir;
+                }
+            }
+        } catch {
+            // `.git` is a directory, not a file.
+        }
+
+        const head = readFileSync(join(gitDir, "HEAD"), "utf8").trim();
+
+        if (head.startsWith("ref:")) {
+            const ref = head.slice(4).trim();
+
+            if (!ref.startsWith("refs/") || ref.includes("..")) {
+                return undefined;
+            }
+
+            const refPath = join(commonDir, ...ref.split("/"));
+
+            try {
+                const sha = readFileSync(refPath, "utf8").trim();
+
+                return /^[0-9a-f]{7,64}$/i.test(sha) ? sha.slice(0, 7) : undefined;
+            } catch {
+                // Packed ref fallback.
+                const packed = readFileSync(join(commonDir, "packed-refs"), "utf8");
+
+                for (const line of packed.split(/\r?\n/)) {
+                    if (line.endsWith(` ${ref}`)) {
+                        const sha = line.split(" ")[0] ?? "";
+
+                        return /^[0-9a-f]{7,64}$/i.test(sha) ? sha.slice(0, 7) : undefined;
+                    }
+                }
+
+                return undefined;
+            }
+        }
+
+        return /^[0-9a-f]{7,64}$/i.test(head) ? head.slice(0, 7) : undefined;
+    } catch {
+        return undefined;
     }
 }
 

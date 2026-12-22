@@ -10,12 +10,12 @@
 
 每次完成一个独立切片并提交到 `jj` 后更新本表，便于其他 Agent 接手时快速定位当前状态与下一步入口。
 
-| 批次         | 状态   | 内容摘要                                                                                                             | 关键指标变化（基线 → 当前）                                                                                       |
-| :----------- | :----- | :------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
-| **Phase 0**  | 已完成 | 新增 `scripts/check-arch.mjs`（`npm run check:arch`）与 `test/docs-contract.test.ts`（锁定 41 个文档定义）           | 基线建立：`126` 顶层 / `60` cycles / `2` SCCs / `4,603`L `app.ts` / `70` `PocketApp` refs / `51` `HttpError` refs |
-| **Phase 1A** | 已完成 | 新增 `AppError` 与 `src/server/http/errors.ts` 映射，首批迁移 15 个核心文件至 `AppError`，补齐 `test/errors.test.ts` | `httpErrorOutsideHttp`: `51` → `36`                                                                               |
-| **Phase 1B** | 进行中 | 下沉 `app.ts` 中的 `readGitHeadSync` 与 subagent 状态统计/裁剪助手                                                   | 待更新                                                                                                            |
-| **Phase 1C** | 待开始 | 窄 `Deps` 接口试点：`worktree-inventory.ts` 与 `worktree-auto-cleanup.ts` 脱离 `PocketApp`                           | 待更新                                                                                                            |
+| 批次         | 状态   | 内容摘要                                                                                                                                     | 关键指标变化（基线 → 当前）                                                                                       |
+| :----------- | :----- | :------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| **Phase 0**  | 已完成 | 新增 `scripts/check-arch.mjs`（`npm run check:arch`）与 `test/docs-contract.test.ts`（锁定 41 个文档定义）                                   | 基线建立：`126` 顶层 / `60` cycles / `2` SCCs / `4,603`L `app.ts` / `70` `PocketApp` refs / `51` `HttpError` refs |
+| **Phase 1A** | 已完成 | 新增 `AppError` 与 `src/server/http/errors.ts` 映射，首批迁移 15 个核心文件至 `AppError`，补齐 `test/errors.test.ts`                         | `httpErrorOutsideHttp`: `51` → `36`                                                                               |
+| **Phase 1B** | 已完成 | 下沉 `app.ts` 中的 `readGitHeadSync`（至 `git.ts`）与 subagent 状态统计/裁剪助手（至 `subagent-runs.ts`），补齐 `test/subagent-runs.test.ts` | `appLines`: `4,603` → `4,467`                                                                                     |
+| **Phase 1C** | 进行中 | 窄 `Deps` 接口试点：`worktree-inventory.ts` 与 `worktree-auto-cleanup.ts` 脱离 `PocketApp`                                                   | 待更新                                                                                                            |
 
 **下一接手点**：完成 Phase 1B / 1C 后，继续推进 Phase 1D（`background.ts` 与 `linked-sessions.ts` 的窄 `Deps` 解耦 + 剩余 36 个非 `http/` 文件的 `HttpError` → `AppError` 迁移）。
 
