@@ -21,7 +21,7 @@ import type { ConversationId } from "@earendil-works/pi-durable";
 import { DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 import { compactSqliteDatabase, readPendingPurge } from "../src/server/infra/sqlite-purge.ts";
-import { issueUpload } from "../src/server/upload-references.ts";
+import { issueUpload } from "../src/server/artifacts/upload-references.ts";
 import { git as runGit } from "../src/server/workspace/git.ts";
 import { inWorktree, setWorktreeGitForTest } from "../src/server/workspace/worktrees.ts";
 

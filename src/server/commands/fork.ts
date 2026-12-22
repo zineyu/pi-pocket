@@ -33,7 +33,7 @@ import type { HiddenValues } from "../hidden.ts";
 import type { Memory } from "../memory.ts";
 import type { Spend } from "../spend.ts";
 import type { Transcripts } from "../transcripts.ts";
-import type { UploadContent } from "../upload-content.ts";
+import type { UploadContent } from "../artifacts/upload-content.ts";
 
 export interface ForksDeps {
     readonly dataDir: string;
@@ -63,8 +63,8 @@ import {
 } from "../entry-format.ts";
 import { AppError, optionalText } from "../errors.ts";
 import { type Resend, resendDraft, type resendTask, userContent } from "../resend.ts";
-import { sameContent, uploadContent } from "../upload-content.ts";
-import { uploadRefs } from "../upload-references.ts";
+import { sameContent, uploadContent } from "../artifacts/upload-content.ts";
+import { uploadRefs } from "../artifacts/upload-references.ts";
 import type { MessagePrep } from "./message-prep.ts";
 import type { RunQueue } from "./queue.ts";
 import { MAX_TITLE, type Place, type SessionCommands } from "./sessions.ts";

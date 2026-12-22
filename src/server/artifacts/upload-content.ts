@@ -1,7 +1,7 @@
 /** A fork can read the bytes of an attachment, not the current occupant of its name. */
 import { createHash } from "node:crypto";
-import { AppError } from "./errors.ts";
-import { openNoFollow } from "./infra/no-follow.ts";
+import { AppError } from "../errors.ts";
+import { openNoFollow } from "../infra/no-follow.ts";
 
 export const MAX_UPLOAD = 50 * 1024 * 1024;
 export type UploadContent = { size: number; sha256: string };

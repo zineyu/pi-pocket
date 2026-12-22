@@ -35,7 +35,7 @@ import { HeldDoc, InterruptsDoc } from "../src/server/docs.ts";
 import type { Interrupt } from "../src/server/resend.ts";
 import createArtifacts from "../src/server/extensions/artifacts.ts";
 import type { PocketHost } from "../src/server/host.ts";
-import { issueUpload } from "../src/server/upload-references.ts";
+import { issueUpload } from "../src/server/artifacts/upload-references.ts";
 
 /** The provider session id each request carried, with the message it answered. */
 const requests: { sessionId: string | undefined; text: string }[] = [];

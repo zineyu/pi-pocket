@@ -23,7 +23,7 @@ import {
     type ArtifactType,
     type ArtifactVersion,
 } from "../docs.ts";
-import { keepAssets, nextVersion } from "../artifacts.ts";
+import { keepAssets, nextVersion } from "../artifacts/artifacts.ts";
 import { APP_ROOT } from "../config.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
 import type { PocketHost } from "../host.ts";
@@ -145,7 +145,14 @@ function applyEdits(
 const INLINE_GUIDE = `- inline: true shows the page as a card in your reply, for a small piece the person uses right there (a calculator, a chart, a form). Write it for a narrow column with no fixed height: the card grows up to 900 px, then scrolls. Without inline, the person opens it: for a whole page, a game, Markdown, or SVG. Only a call you make directly shows a card, not one inside codemode. An inline id stays HTML: use a new id for Markdown or SVG. Its result says which version it made: after an update, say what changed and do not repeat the page.
 `;
 
-export const BRIDGE_GUIDE = join(APP_ROOT, "src", "server", "guides", "artifact-bridge.md");
+export const BRIDGE_GUIDE = join(
+    APP_ROOT,
+    "src",
+    "server",
+    "artifacts",
+    "guides",
+    "artifact-bridge.md",
+);
 
 const guide = (inline: boolean) =>
     `Use the artifact tool for results to see rendered, not read: demos, games, charts, diagrams, reports; not for plain answers or project files.

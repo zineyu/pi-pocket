@@ -5,8 +5,8 @@ import { open, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
-import type { ManagedStorage } from "./infra/managed-storage.ts";
+import type { User } from "../config.ts";
+import type { ManagedStorage } from "../infra/managed-storage.ts";
 
 export interface UploadReferencesDeps {
     readonly dataDir: string;
@@ -17,10 +17,10 @@ export interface UploadReferencesDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     log(line: string): void;
 }
-import { IssuedUploadsDoc } from "./docs.ts";
-import { UPLOAD_INPUT } from "./entry-format.ts";
-import { AppError } from "./errors.ts";
-import { openNoFollow } from "./infra/no-follow.ts";
+import { IssuedUploadsDoc } from "../docs.ts";
+import { UPLOAD_INPUT } from "../entry-format.ts";
+import { AppError } from "../errors.ts";
+import { openNoFollow } from "../infra/no-follow.ts";
 import type { BoundUpload } from "./upload-content.ts";
 
 export type Attachment = { path: string; name: string; mime: string; size: number };

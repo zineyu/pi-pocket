@@ -12,7 +12,7 @@ import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Conversation, ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { retireArtifacts, startAssetSweep } from "./artifacts.ts";
+import { retireArtifacts, startAssetSweep } from "./artifacts/artifacts.ts";
 import { type BackgroundTasks, isLiveBackgroundTask } from "./background.ts";
 import type { Browsers } from "./browser.ts";
 import type { ConfigStore } from "./config.ts";

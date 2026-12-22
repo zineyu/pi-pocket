@@ -1,7 +1,7 @@
 /** Local downloads for one artifact version: raw native file, or ZIP with bundled local assets. */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { ArtifactType } from "./docs.ts";
-import { zip } from "./infra/zip.ts";
+import type { ArtifactType } from "../docs.ts";
+import { zip } from "../infra/zip.ts";
 
 export interface ArtifactDownloadDeps {
     artifactBundle(

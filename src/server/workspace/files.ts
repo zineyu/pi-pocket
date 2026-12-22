@@ -15,7 +15,7 @@ import { setImmediate } from "node:timers/promises";
 import { promisify } from "node:util";
 import { gzip as gzipCallback } from "node:zlib";
 import { git } from "./git.ts";
-import { type ReadableFile, withUploadBytes } from "../upload-content.ts";
+import { type ReadableFile, withUploadBytes } from "../artifacts/upload-content.ts";
 
 const gzip = promisify(gzipCallback);
 const exec = promisify(execFile);

@@ -12,7 +12,7 @@ import {
     ArtifactsDoc,
     SubagentsDoc,
 } from "../src/server/docs.ts";
-import * as artifacts from "../src/server/artifacts.ts";
+import * as artifacts from "../src/server/artifacts/artifacts.ts";
 import createArtifacts from "../src/server/extensions/artifacts.ts";
 import type { PocketHost } from "../src/server/host.ts";
 import { root } from "./helpers.ts";

@@ -13,7 +13,7 @@ import type { User } from "../config.ts";
 import { type SessionMeta, SessionsDoc } from "../docs.ts";
 import type { HiddenValues } from "../hidden.ts";
 import type { TitlesDeps } from "../titles.ts";
-import type { UploadReferencesDeps } from "../upload-references.ts";
+import type { UploadReferencesDeps } from "../artifacts/upload-references.ts";
 
 export interface EditableInputDeps extends UploadReferencesDeps {
     readonly models: Pick<ModelRuntime, "getModel">;
@@ -53,7 +53,7 @@ import { snippet } from "../projection.ts";
 import { unwrapSkill } from "../prompts.ts";
 import { userContent } from "../resend.ts";
 import { wantsTitle, writeTitle } from "../titles.ts";
-import { type ReadableFile, withUploadBytes } from "../upload-content.ts";
+import { type ReadableFile, withUploadBytes } from "../artifacts/upload-content.ts";
 
 export interface SubmitRequest {
     text: string;
@@ -73,7 +73,12 @@ export interface SubmitRequest {
      */
     about?: { session: number };
 }
-import { type Attachment, checkedUploads, uploadData, uploadRefs } from "../upload-references.ts";
+import {
+    type Attachment,
+    checkedUploads,
+    uploadData,
+    uploadRefs,
+} from "../artifacts/upload-references.ts";
 
 const context = BACKGROUND_CONTEXT;
 

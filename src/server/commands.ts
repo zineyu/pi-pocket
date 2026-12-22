@@ -93,7 +93,7 @@ export type CommandsDeps = AutomationsDeps &
     };
 import { ATTACHMENTS_HEADING, NOTE_ENTRY } from "./entry-format.ts";
 import { AppError, describe, optionalText } from "./errors.ts";
-import { type Attachment, checkedUploads, uploadInput } from "./upload-references.ts";
+import { type Attachment, checkedUploads, uploadInput } from "./artifacts/upload-references.ts";
 import type { Worktree } from "./workspace/worktrees.ts";
 import { forModel, issuedModelImage } from "./model-images.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "./models.ts";
@@ -104,7 +104,7 @@ import { afterStops, type CanSteer, type Interrupt, interruptTask, resendTask } 
 
 const context = BACKGROUND_CONTEXT;
 
-export type { Attachment } from "./upload-references.ts";
+export type { Attachment } from "./artifacts/upload-references.ts";
 export { dealtWith } from "./commands/subagent-failures.ts";
 export type { SubmitRequest };
 

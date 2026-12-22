@@ -48,7 +48,7 @@ import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { CodingTools, createCodingTools } from "@earendil-works/pi-durable/tools";
 import { Alerts } from "./alerts.ts";
 import { AssistantTurns } from "./assistant-turns.ts";
-import { sweepAssets } from "./artifacts.ts";
+import { sweepAssets } from "./artifacts/artifacts.ts";
 import { Attribution, type Missing } from "./attribution.ts";
 import { Browsers } from "./browser.ts";
 import type { BrowserState } from "./browser/page.ts";
@@ -180,7 +180,7 @@ import {
     artifactBundle,
     artifactOverview,
     type ArtifactOverviewEntry,
-} from "./app/artifact-reads.ts";
+} from "./artifacts/artifact-reads.ts";
 import { createPocketHost } from "./app/host-factory.ts";
 import {
     allowSubagentModel,
@@ -274,7 +274,7 @@ type SubagentsValue = {
 
 type SubagentsOf = { agents: Record<string, SubagentRecord>; reporting: Set<string> };
 
-export type { ArtifactOverviewEntry } from "./app/artifact-reads.ts";
+export type { ArtifactOverviewEntry } from "./artifacts/artifact-reads.ts";
 export { subagentState, type SubagentState };
 
 /** One subagent on the subagents board: the subagents bar's view, the session it works in, and the call it waits on. */

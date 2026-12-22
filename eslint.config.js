@@ -89,4 +89,31 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/artifacts/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "../http/*",
+                                "../http.ts",
+                                "../app.ts",
+                                "../kernel/app.ts",
+                                "../extensions/*",
+                                "../extension-host/*",
+                                "../host.ts",
+                                "../reload.ts",
+                                "../workspace/*",
+                            ],
+                            message:
+                                "src/server/artifacts/ must not import HTTP, PocketApp, extension-host, or workspace layers.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

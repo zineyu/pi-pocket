@@ -67,7 +67,7 @@ import {
     type Requeue,
     StopUnderway,
 } from "../resend.ts";
-import type { Attachment } from "../upload-references.ts";
+import type { Attachment } from "../artifacts/upload-references.ts";
 import { editableInput } from "./message-prep.ts";
 
 const context = BACKGROUND_CONTEXT;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, test } from "vitest";
 import { inflateRawSync } from "node:zlib";
-import { buildArtifactDownload } from "../src/server/artifact-download.ts";
+import { buildArtifactDownload } from "../src/server/artifacts/artifact-download.ts";
 import type { ArtifactType } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 import * as h from "./helpers.ts";

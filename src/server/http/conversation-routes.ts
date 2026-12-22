@@ -5,16 +5,16 @@ import { basename, extname } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { artifactDownload } from "../artifact-download.ts";
-import { readState, writeState } from "../artifact-state.ts";
-import { deleteArtifact } from "../artifacts.ts";
+import { artifactDownload } from "../artifacts/artifact-download.ts";
+import { readState, writeState } from "../artifacts/artifact-state.ts";
+import { deleteArtifact } from "../artifacts/artifacts.ts";
 import { outcome } from "../background.ts";
 import { readJobSupervision } from "../job-supervision.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
 import type { Attachment, SubmitRequest } from "../commands.ts";
 import { HttpError } from "../errors.ts";
 import type { CommandRequest } from "../extension-commands.ts";
-import { createUpload } from "../upload-references.ts";
+import { createUpload } from "../artifacts/upload-references.ts";
 import { prepareModelImage } from "../model-images.ts";
 import { reveal } from "../reveal.ts";
 import { actOnSurface } from "../surfaces/act.ts";
@@ -22,7 +22,7 @@ import { serveImage, TYPES } from "./assets.ts";
 import { httpErrorOf } from "./errors.ts";
 import { type ApiRequest, readJson, send } from "./io.ts";
 import { ApiRouter } from "./router.ts";
-import { MAX_UPLOAD, withUploadBytes } from "../upload-content.ts";
+import { MAX_UPLOAD, withUploadBytes } from "../artifacts/upload-content.ts";
 
 const ENTRY_IMAGE_TYPES = new Set([
     "image/png",

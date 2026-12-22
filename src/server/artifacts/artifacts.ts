@@ -5,7 +5,7 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Cursor, Harness, Tx } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
+import type { User } from "../config.ts";
 
 export type ArtifactsDeps = { readonly harness: Pick<Harness, "snapshot" | "commit"> };
 import {
@@ -16,8 +16,8 @@ import {
     ArtifactSweepDoc,
     ArtifactsDoc,
     DesignCommentsDoc,
-} from "./docs.ts";
-import { AppError } from "./errors.ts";
+} from "../docs.ts";
+import { AppError } from "../errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 

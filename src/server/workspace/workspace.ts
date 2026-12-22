@@ -42,8 +42,8 @@ import {
 import { type Changes, changesIn, diffOf, editFacts, revertFile } from "./changes.ts";
 import type { User } from "../config.ts";
 import { AppError, describe } from "../errors.ts";
-import type { ReadableFile, UploadContent } from "../upload-content.ts";
-import { uploadDirectory } from "../upload-references.ts";
+import type { ReadableFile, UploadContent } from "../artifacts/upload-content.ts";
+import { uploadDirectory } from "../artifacts/upload-references.ts";
 import { filePolicy } from "./file-policy.ts";
 import { FileLists, type FileListing, type FileView, viewFile } from "./files.ts";
 import { displayPath, expandHome } from "../paths.ts";
