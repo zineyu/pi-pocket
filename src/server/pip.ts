@@ -41,7 +41,7 @@ import type { User } from "./config.ts";
 import { AuthorsDoc, FollowsDoc, PipAskedDoc, SessionsDoc } from "./docs.ts";
 import { presentationOptions, presentationPip } from "./entry-presentation.ts";
 import { NOTE_ENTRY } from "./entry-format.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { clip, defang, quoted } from "./fence.ts";
 import { git } from "./git.ts";
 import { originRepo, parseRepo, requirePush, sameRepo } from "./github.ts";
@@ -329,7 +329,7 @@ export class Pip {
     /** This person's PiP, made the first time they open it. Its agent is set to what PiP runs with each time. */
     async ensure(user: User): Promise<ConversationId> {
         if (!this.available(user)) {
-            throw new HttpError(409, "PiP is turned off in Extensions.");
+            throw new AppError("conflict", "PiP is turned off in Extensions.");
         }
 
         const existing = this.idOf(user.id);

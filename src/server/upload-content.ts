@@ -1,6 +1,6 @@
 /** A fork can read the bytes of an attachment, not the current occupant of its name. */
 import { createHash } from "node:crypto";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import { openNoFollow } from "./no-follow.ts";
 
 export const MAX_UPLOAD = 50 * 1024 * 1024;
@@ -83,11 +83,11 @@ export async function withUploadBytes<T>(
     const content = uploadContent(file.content);
 
     if (!content) {
-        throw new HttpError(404, "File not found");
+        throw new AppError("not_found", "File not found");
     }
 
     if (retained + content.size > 2 * MAX_UPLOAD) {
-        throw new HttpError(503, "Other attachment reads are in progress. Try again.");
+        throw new AppError("unavailable", "Other attachment reads are in progress. Try again.");
     }
 
     retained += content.size;
@@ -96,7 +96,7 @@ export async function withUploadBytes<T>(
         const bytes = await readMatching(file, true).catch(() => undefined);
 
         if (bytes === undefined) {
-            throw new HttpError(404, "File not found");
+            throw new AppError("not_found", "File not found");
         }
 
         return await use(bytes);

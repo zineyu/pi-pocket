@@ -24,7 +24,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { APP_ROOT } from "./config.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { opened } from "./http/io.ts";
 import { openNoFollowSync } from "./no-follow.ts";
 import { watchTree } from "./reload.ts";
@@ -230,8 +230,8 @@ function plainFile(file: string): boolean {
     }
 
     if (!stats.isFile()) {
-        throw new HttpError(
-            409,
+        throw new AppError(
+            "conflict",
             `${file} is not a plain file (a link or a folder): change the theme's fonts by hand`,
         );
     }
@@ -491,7 +491,7 @@ export class Themes {
             try {
                 return plainLine(name, "The name", 60);
             } catch (error) {
-                throw new HttpError(400, describe(error));
+                throw new AppError("invalid", describe(error));
             }
         })();
         const [base, half] = from.split("@") as [string, string | undefined];
@@ -503,7 +503,7 @@ export class Themes {
 
         if (!colorsOnly) {
             if (source === undefined || half !== undefined) {
-                throw new HttpError(404, "No such theme to copy");
+                throw new AppError("not_found", "No such theme to copy");
             }
 
             copy = walk(source.dir);
@@ -521,7 +521,7 @@ export class Themes {
             const light = half === "dark" ? undefined : source.colorsLight;
 
             if (dark === undefined && light === undefined) {
-                throw new HttpError(404, "That theme has no such colors");
+                throw new AppError("not_found", "That theme has no such colors");
             }
 
             if (dark !== undefined) {
@@ -540,7 +540,7 @@ export class Themes {
                 : undefined;
 
             if (colors === undefined) {
-                throw new HttpError(404, "No such colors to copy");
+                throw new AppError("not_found", "No such colors to copy");
             }
 
             write.set("colors.toml", colorsToml(colors));
@@ -566,7 +566,7 @@ export class Themes {
         } catch (error) {
             this.#options.log(`Theme ${id} was not copied whole: ${describe(error)}`);
 
-            throw new HttpError(500, `The copy failed: ${describe(error)}`);
+            throw new AppError("internal", `The copy failed: ${describe(error)}`);
         }
 
         this.#scan(true);
@@ -583,8 +583,8 @@ export class Themes {
         const good = this.#good.get(id);
 
         if (!this.#owned(id) || good === undefined) {
-            throw new HttpError(
-                404,
+            throw new AppError(
+                "not_found",
                 "Only your own themes can be changed: duplicate this one first",
             );
         }
@@ -605,8 +605,8 @@ export class Themes {
             }
 
             if (typeof value !== "string" || !THEME_FONTS[which].includes(value)) {
-                throw new HttpError(
-                    400,
+                throw new AppError(
+                    "invalid",
                     `Not one of the app's fonts for ${which === "sans" ? "words" : "code"}`,
                 );
             }
@@ -615,7 +615,7 @@ export class Themes {
         };
 
         if (![undefined, null, true, false].includes(fonts.ligatures as never)) {
-            throw new HttpError(400, "Ligatures are on (true) or off (false)");
+            throw new AppError("invalid", "Ligatures are on (true) or off (false)");
         }
 
         const sans = family(fonts.sans, "sans");
@@ -636,7 +636,7 @@ export class Themes {
 
         // Only into the theme's own folder: none of its files that are written may be a link out of it.
         if (!lstatSync(dir).isDirectory()) {
-            throw new HttpError(409, `${dir} is not a folder (a link to one is not changed)`);
+            throw new AppError("conflict", `${dir} is not a folder (a link to one is not changed)`);
         }
 
         const hasCss = plainFile(main);
@@ -681,7 +681,7 @@ export class Themes {
     /** Take one of the owner's themes away: into `themes/.removed/`, which is not listed, so nothing is lost. */
     remove(id: string): void {
         if (!this.#owned(id)) {
-            throw new HttpError(404, "No such theme of yours");
+            throw new AppError("not_found", "No such theme of yours");
         }
 
         const removed = join(this.dir, ".removed");
@@ -695,8 +695,8 @@ export class Themes {
     /** Where a session that edits one of the owner's themes works, and what its message box starts with. */
     edit(id: string): { cwd: string; draft: string } {
         if (!this.#owned(id)) {
-            throw new HttpError(
-                404,
+            throw new AppError(
+                "not_found",
                 "Only your own themes can be edited here: duplicate this one first",
             );
         }

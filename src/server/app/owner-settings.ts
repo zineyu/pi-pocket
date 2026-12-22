@@ -8,7 +8,7 @@ import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-
 import type { PocketApp } from "../app.ts";
 import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../compaction.ts";
 import type { User } from "../config.ts";
-import { describe, HttpError } from "../errors.ts";
+import { AppError, describe } from "../errors.ts";
 import { changeSettings, shownSettings } from "../extension-settings.ts";
 import type { GuardStatus } from "../lancet.ts";
 import { LOCAL_CLASSIFIER_SPEC, type LocalClassifierStatus } from "../local-classifier.ts";
@@ -88,11 +88,11 @@ export async function setExtensionEnabled(
     const module = app.loader.list().find((each) => each.file === file);
 
     if (module === undefined) {
-        throw new HttpError(404, `There is no extension module ${file}`);
+        throw new AppError("not_found", `There is no extension module ${file}`);
     }
 
     if (module.required && !enabled) {
-        throw new HttpError(400, `${module.title} is required and cannot be turned off`);
+        throw new AppError("invalid", `${module.title} is required and cannot be turned off`);
     }
 
     if (module.enabled === enabled) {
@@ -112,7 +112,10 @@ export async function setExtensionEnabled(
     try {
         await app.loader.apply(file);
     } catch (error) {
-        throw new HttpError(500, `${module.title} is on but failed to load: ${describe(error)}`);
+        throw new AppError(
+            "internal",
+            `${module.title} is on but failed to load: ${describe(error)}`,
+        );
     } finally {
         // A module that came or went changes which of its stored values are secret.
         app.secrets.sync();
@@ -149,17 +152,17 @@ export async function reloadExtension(
     const module = app.loader.list().find((each) => each.file === file);
 
     if (module === undefined) {
-        throw new HttpError(404, `There is no extension module ${file}`);
+        throw new AppError("not_found", `There is no extension module ${file}`);
     }
 
     if (!module.enabled) {
-        throw new HttpError(409, `${module.title} is off`);
+        throw new AppError("conflict", `${module.title} is off`);
     }
 
     try {
         await app.loader.reload(file);
     } catch (error) {
-        throw new HttpError(500, `${module.title} failed to load: ${describe(error)}`);
+        throw new AppError("internal", `${module.title} failed to load: ${describe(error)}`);
     } finally {
         await internal.refreshClients();
     }
@@ -177,7 +180,7 @@ export async function setupGuardModel(
     const current = await app.guard.model();
 
     if (current === undefined || current.state === "unavailable") {
-        throw new HttpError(400, current?.detail ?? "specpi-lancet-guard is not available");
+        throw new AppError("invalid", current?.detail ?? "specpi-lancet-guard is not available");
     }
 
     if (current.state === "ready" || current.state === "downloading") {
@@ -218,7 +221,10 @@ export async function setLimitWaitHours(
     hours: unknown,
 ): Promise<void> {
     if (typeof hours !== "number" || !LIMIT_WAIT_CHOICES.includes(hours)) {
-        throw new HttpError(400, `limitWaitHours must be one of ${LIMIT_WAIT_CHOICES.join(", ")}`);
+        throw new AppError(
+            "invalid",
+            `limitWaitHours must be one of ${LIMIT_WAIT_CHOICES.join(", ")}`,
+        );
     }
 
     if (hours === app.config.limitWaitHours) {
@@ -245,7 +251,7 @@ export function extensionSettings(app: PocketApp, _user: User, module: string) {
     const fields = app.webs.settingsOf(module);
 
     if (fields === undefined) {
-        throw new HttpError(404, "That module has no settings here.");
+        throw new AppError("not_found", "That module has no settings here.");
     }
 
     return shownSettings(fields, app.config.extensionSettings(module), false);
@@ -256,7 +262,7 @@ export function setExtensionSettings(app: PocketApp, user: User, module: string,
     const fields = app.webs.settingsOf(module);
 
     if (fields === undefined) {
-        throw new HttpError(404, "That module has no settings here.");
+        throw new AppError("not_found", "That module has no settings here.");
     }
 
     let next: Record<string, string | number | boolean>;
@@ -264,7 +270,7 @@ export function setExtensionSettings(app: PocketApp, user: User, module: string,
     try {
         next = changeSettings(fields, app.config.extensionSettings(module), change);
     } catch (error) {
-        throw new HttpError(400, describe(error));
+        throw new AppError("invalid", describe(error));
     }
 
     app.config.setExtensionSettings(module, next);
@@ -283,7 +289,10 @@ export async function setPipCompactAt(
     tokens: unknown,
 ): Promise<void> {
     if (typeof tokens !== "number" || !PIP_COMPACT_CHOICES.includes(tokens)) {
-        throw new HttpError(400, `pipCompactAt must be one of ${PIP_COMPACT_CHOICES.join(", ")}`);
+        throw new AppError(
+            "invalid",
+            `pipCompactAt must be one of ${PIP_COMPACT_CHOICES.join(", ")}`,
+        );
     }
 
     if (tokens === app.pipCompaction.compactAt) {
@@ -315,19 +324,19 @@ export async function setThemeDefault(
             !THEME_ID.test(look) ||
             !THEME_ID.test(colors.replace(/@(dark|light)$/, ""))
         ) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "The default is { look, colors }: a theme's id and colors' id, or null",
             );
         }
 
         if (!app.themes.list().some((each) => each.id === look && each.usable)) {
-            throw new HttpError(404, "No such theme");
+            throw new AppError("not_found", "No such theme");
         }
 
         // Colors that are not here (the desktop's, on a machine without Omarchy) would leave new browsers on none.
         if (!(await app.themes.hasColors(colors))) {
-            throw new HttpError(404, "No such colors here");
+            throw new AppError("not_found", "No such colors here");
         }
 
         app.config.themeDefault = { look, colors };
@@ -407,8 +416,8 @@ export async function setDefaultModel(
         typeof asked.modelId !== "string" ||
         (asked.thinkingLevel !== undefined && !isThinkingLevel(asked.thinkingLevel))
     ) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             `defaultModel must be null, or { provider, modelId, thinkingLevel? } with thinkingLevel one of ${THINKING_LEVELS.join(", ")}`,
         );
     }
@@ -418,8 +427,8 @@ export async function setDefaultModel(
         .find((each) => each.provider === asked.provider && each.id === asked.modelId);
 
     if (model === undefined) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             `Model ${asked.provider}/${asked.modelId} is not available: sign in to its provider first.`,
         );
     }
@@ -459,8 +468,8 @@ export async function setSubagentModels(
         models.length > MAX_SUBAGENT_MODELS ||
         models.some((each) => typeof each !== "string")
     ) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             `subagentModels must be a list of at most ${String(MAX_SUBAGENT_MODELS)} models, each provider/modelId`,
         );
     }
@@ -475,7 +484,7 @@ export async function setSubagentModels(
                 : undefined;
 
         if (model === undefined) {
-            throw new HttpError(400, `${spec} is not a model Pi knows (provider/modelId).`);
+            throw new AppError("invalid", `${spec} is not a model Pi knows (provider/modelId).`);
         }
 
         const key = `${model.provider}/${model.id}`;
@@ -505,7 +514,7 @@ export async function setupLocalClassifier(
     const current = app.localClassifier.status();
 
     if (!current.runtimeAvailable) {
-        throw new HttpError(400, current.detail);
+        throw new AppError("invalid", current.detail);
     }
 
     if (
@@ -616,8 +625,8 @@ export async function setClassifierModel(
 
     if (spec === LOCAL_CLASSIFIER_SPEC) {
         if (!app.localClassifier.isReady()) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `Download Pulse Nano first: ${app.localClassifier.status().detail}`,
             );
         }
@@ -639,15 +648,15 @@ export async function setClassifierModel(
             : undefined;
 
     if (model === undefined) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             "classifierModel must be null, or a classifier model as provider/modelId.",
         );
     }
 
     if (!app.models.hasConfiguredAuth(model.provider)) {
-        throw new HttpError(
-            400,
+        throw new AppError(
+            "invalid",
             `Sign in to ${model.provider} first: ${model.provider}/${model.id} is not available.`,
         );
     }
@@ -674,7 +683,7 @@ export async function allowSubagentModel(
     allowed: unknown,
 ): Promise<readonly string[]> {
     if (typeof model !== "string" || typeof allowed !== "boolean") {
-        throw new HttpError(400, "Send model (provider/modelId) and allowed (true or false).");
+        throw new AppError("invalid", "Send model (provider/modelId) and allowed (true or false).");
     }
 
     const current = app.config.subagentModels;
@@ -688,7 +697,7 @@ export async function allowSubagentModel(
                 : undefined;
 
         if (found === undefined) {
-            throw new HttpError(400, `${model} is not a model Pi knows (provider/modelId).`);
+            throw new AppError("invalid", `${model} is not a model Pi knows (provider/modelId).`);
         }
 
         const key = `${found.provider}/${found.id}`;
@@ -696,8 +705,8 @@ export async function allowSubagentModel(
         chosen = current.includes(key) ? [...current] : [...current, key];
 
         if (chosen.length > MAX_SUBAGENT_MODELS) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `At most ${String(MAX_SUBAGENT_MODELS)} models can be allowed for subagents.`,
             );
         }
@@ -761,35 +770,35 @@ export async function setModelAutoCompactAt(
     const slash = spec.indexOf("/");
 
     if (slash <= 0 || slash >= spec.length - 1) {
-        throw new HttpError(400, "model must be provider/modelId.");
+        throw new AppError("invalid", "model must be provider/modelId.");
     }
 
     if (tokens === null) {
         app.config.setModelAutoCompactAt(spec, undefined);
     } else {
         if (typeof tokens !== "number" || !Number.isSafeInteger(tokens) || tokens <= 0) {
-            throw new HttpError(400, "tokens must be null or a positive whole number.");
+            throw new AppError("invalid", "tokens must be null or a positive whole number.");
         }
 
         const found = app.models.getModel(spec.slice(0, slash), spec.slice(slash + 1));
 
         if (found === undefined) {
-            throw new HttpError(400, `${spec} is not a model Pi knows (provider/modelId).`);
+            throw new AppError("invalid", `${spec} is not a model Pi knows (provider/modelId).`);
         }
 
         const min = minAutoCompactThreshold(app.settings, found);
         const max = maxAutoCompactThreshold(app.settings, found);
 
         if (found.contextWindow <= 0 || max < min) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `${found.provider}/${found.id} (${found.contextWindow.toLocaleString("en-US")} token window) leaves no room for an earlier auto-compact threshold (minimum ${min.toLocaleString("en-US")}).`,
             );
         }
 
         if (tokens < min || tokens > max) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `Auto-compact threshold for ${found.provider}/${found.id} must be between ${min.toLocaleString("en-US")} and ${max.toLocaleString("en-US")} tokens.`,
             );
         }

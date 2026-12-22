@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { LinkedSessionCallsDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import type { CompactionApi } from "./host.ts";
 import { recordOf } from "./linked-sessions.ts";
 
@@ -63,15 +63,15 @@ export class ExtensionCompaction implements CompactionApi {
         const reason: unknown = request.reason === undefined ? "manual" : request.reason;
 
         if (typeof key !== "string" || key.trim() === "") {
-            throw new HttpError(400, "A compaction needs a key.");
+            throw new AppError("invalid", "A compaction needs a key.");
         }
 
         if (asked !== undefined && typeof asked !== "string") {
-            throw new HttpError(400, "instructions must be text");
+            throw new AppError("invalid", "instructions must be text");
         }
 
         if (reason !== "manual" && reason !== "threshold") {
-            throw new HttpError(400, 'reason must be "manual" or "threshold"');
+            throw new AppError("invalid", 'reason must be "manual" or "threshold"');
         }
 
         const token = callToken(source, key);
@@ -88,7 +88,7 @@ export class ExtensionCompaction implements CompactionApi {
         const user = app.steeringUser(source, app.attribution.requesterOf(source));
 
         if (user === undefined) {
-            throw new HttpError(403, "A compaction starts only where Pi works for someone.");
+            throw new AppError("forbidden", "A compaction starts only where Pi works for someone.");
         }
 
         const instructions = asked?.trim() || undefined;
@@ -111,7 +111,10 @@ export class ExtensionCompaction implements CompactionApi {
 
             // The checks in the commit that admits the task: access, the turn, or PiP that changed meanwhile count.
             if (app.steeringUser(source, user.id) === undefined) {
-                throw new HttpError(403, "The person Pi works for can no longer steer here.");
+                throw new AppError(
+                    "forbidden",
+                    "The person Pi works for can no longer steer here.",
+                );
             }
 
             await app.commands.mayCompact(source, user, tx);

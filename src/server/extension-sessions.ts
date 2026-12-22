@@ -6,7 +6,7 @@ import { AgentDoc, type ConversationId, type ModelRef, type Tx } from "@earendil
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { LinkedSessionCallsDoc } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import type { SessionsApi } from "./host.ts";
 import { recordOf } from "./linked-sessions.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "./models.ts";
@@ -59,7 +59,7 @@ export class ExtensionSessions implements SessionsApi {
 
         // `Commands.submit` sends no blank message: it is refused before anything is made.
         if (request.message !== undefined && request.message.trim() === "") {
-            throw new HttpError(400, "The first message is empty.");
+            throw new AppError("invalid", "The first message is empty.");
         }
 
         const token = callToken(source, key);
@@ -73,7 +73,7 @@ export class ExtensionSessions implements SessionsApi {
         const user = app.steeringUser(source, requester);
 
         if (meta === undefined || meta.pip !== undefined || user === undefined) {
-            throw new HttpError(403, "A session starts only where Pi works for someone.");
+            throw new AppError("forbidden", "A session starts only where Pi works for someone.");
         }
 
         app.requireSee(user, source);
@@ -100,8 +100,8 @@ export class ExtensionSessions implements SessionsApi {
                     const person = app.steeringUser(source, winner?.by);
 
                     if (person === undefined) {
-                        throw new HttpError(
-                            403,
+                        throw new AppError(
+                            "forbidden",
                             "The original requester can no longer steer here.",
                         );
                     }
@@ -114,7 +114,10 @@ export class ExtensionSessions implements SessionsApi {
         }
 
         if (!app.steeringUser(source, sender.id) || !app.steeringUser(session, sender.id)) {
-            throw new HttpError(403, "The original requester can no longer steer these sessions.");
+            throw new AppError(
+                "forbidden",
+                "The original requester can no longer steer these sessions.",
+            );
         }
 
         if (request.message !== undefined) {
@@ -137,7 +140,10 @@ export class ExtensionSessions implements SessionsApi {
         const asked = level?.trim() || undefined;
 
         if (asked !== undefined && !isThinkingLevel(asked)) {
-            throw new HttpError(400, `Thinking must be one of: ${THINKING_LEVELS.join(", ")}.`);
+            throw new AppError(
+                "invalid",
+                `Thinking must be one of: ${THINKING_LEVELS.join(", ")}.`,
+            );
         }
 
         if (named === undefined) {
@@ -149,14 +155,14 @@ export class ExtensionSessions implements SessionsApi {
         try {
             model = resolveModel(app.models, named, app.signInNeeded);
         } catch (error) {
-            throw new HttpError(400, error instanceof Error ? error.message : String(error));
+            throw new AppError("invalid", error instanceof Error ? error.message : String(error));
         }
 
         const problem = await app.providers.problem(model, true);
 
         if (problem !== undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `The model ${model.provider}/${model.modelId} cannot be used now: ${problem}.`,
             );
         }
@@ -193,8 +199,8 @@ export class ExtensionSessions implements SessionsApi {
                     // `Commands.submit` refuses a first message on a session with no model. Refused here, in the
                     // commit that makes the session, it leaves no session.
                     if (request.message !== undefined && model === undefined) {
-                        throw new HttpError(
-                            409,
+                        throw new AppError(
+                            "conflict",
                             "Pick a model first: name one in `model`, or choose a default model.",
                         );
                     }
@@ -232,7 +238,7 @@ export class ExtensionSessions implements SessionsApi {
         const current = this.#app.steeringUser(source, user.id);
 
         if (current === undefined) {
-            throw new HttpError(403, "This person can no longer start sessions.");
+            throw new AppError("forbidden", "This person can no longer start sessions.");
         }
 
         Object.assign(receipt, { conversationId: Number(made), by: user.id });
@@ -265,8 +271,8 @@ export class ExtensionSessions implements SessionsApi {
             undefined,
             () => {
                 if (app.steeringUser(source, user.id) === undefined) {
-                    throw new HttpError(
-                        403,
+                    throw new AppError(
+                        "forbidden",
                         "The original requester can no longer steer the source session.",
                     );
                 }

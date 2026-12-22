@@ -10,7 +10,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ConfigStore, User } from "./config.ts";
 import type { SessionMeta } from "./docs.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import type { WebRequest } from "./host.ts";
 
 export interface ExtensionRequestDeps {
@@ -64,7 +64,7 @@ export class ExtensionRequest implements RequestActor {
 
     async createSession(request: { cwd: string; title?: string }): Promise<{ id: number }> {
         if (typeof request?.cwd !== "string" || request.cwd.trim() === "") {
-            throw new HttpError(400, "A workspace URI or folder path is required.");
+            throw new AppError("invalid", "A workspace URI or folder path is required.");
         }
 
         return this.#app.commands.createSession(this.current(), {
@@ -75,7 +75,7 @@ export class ExtensionRequest implements RequestActor {
 
     async archiveSession(id: number, archived = true): Promise<void> {
         if (!Number.isSafeInteger(id) || id <= 0) {
-            throw new HttpError(400, "Invalid session id.");
+            throw new AppError("invalid", "Invalid session id.");
         }
 
         await this.#app.commands.updateSession(id as unknown as ConversationId, this.current(), {
@@ -91,7 +91,7 @@ export class ExtensionRequest implements RequestActor {
     }
 
     close = (): void => {
-        this.#stopped.abort(new HttpError(409, "This extension request has ended."));
+        this.#stopped.abort(new AppError("conflict", "This extension request has ended."));
     };
 
     current(): User {
@@ -100,14 +100,14 @@ export class ExtensionRequest implements RequestActor {
         const user = this.#app.config.userById(this.#by);
 
         if (user === undefined) {
-            throw new HttpError(403, "You no longer have access to this extension route.");
+            throw new AppError("forbidden", "You no longer have access to this extension route.");
         }
 
         if (this.#source !== undefined) {
             const meta = this.#app.sessionMeta(this.#source);
 
             if (meta === undefined || meta.pip !== undefined) {
-                throw new HttpError(404, "No such source conversation.");
+                throw new AppError("not_found", "No such source conversation.");
             }
 
             this.#app.requireSee(user, this.#source);
@@ -132,7 +132,10 @@ export class ExtensionRequest implements RequestActor {
         this.current();
 
         if (this.#settings !== this.#sourceSettings(agent)) {
-            throw new HttpError(409, "The source settings changed. Review them and try again.");
+            throw new AppError(
+                "conflict",
+                "The source settings changed. Review them and try again.",
+            );
         }
     }
 

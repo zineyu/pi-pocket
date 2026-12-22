@@ -20,7 +20,7 @@ import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { ShellRequestsDoc } from "./docs.ts";
 import { SHELL_ENTRY, type ShellData } from "./entry-format.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { ownRequest } from "./requests.ts";
 
 const TASK = "pocket.shell";
@@ -256,18 +256,18 @@ export class Shell {
         const command = typeof request.command === "string" ? request.command.trim() : "";
 
         if (command === "") {
-            throw new HttpError(400, "Say which command to run, such as !git status.");
+            throw new AppError("invalid", "Say which command to run, such as !git status.");
         }
 
         if (command.length > MAX_COMMAND) {
-            throw new HttpError(413, `Commands are limited to ${MAX_COMMAND} characters.`);
+            throw new AppError("too_large", `Commands are limited to ${MAX_COMMAND} characters.`);
         }
 
         // A command is stored and shown as typed, and runs from what is stored: one that holds a value an extension hides
         // (`host.hide`) would keep it in the transcript. The extension's variable carries the value instead.
         if (app.hidden.replace(command, id) !== command) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "This command holds a hidden value, which would be stored and shown. Use the variable that carries it instead, such as $NAME.",
             );
         }
@@ -341,7 +341,7 @@ export class Shell {
             : undefined;
 
         if (task === undefined || task.kind !== TASK || task.conversationId !== id) {
-            throw new HttpError(404, "No such command here.");
+            throw new AppError("not_found", "No such command here.");
         }
 
         if (task.state.status === "terminal") {

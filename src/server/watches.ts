@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
 import { type PrWatch, type WatchStatus, WatchDoc } from "./docs.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { attribute, clip, defang, quoted } from "./fence.ts";
 import {
     fromWriter,
@@ -320,7 +320,7 @@ export class Watches {
     /**
      * Watch a session's PR, for a person (by default whoever made the session); a subagent's goes to its session. Finds
      * the PR with `gh` in the folder of the conversation asking; an open one is watched, and a watch of it already there
-     * is returned as it is. Throws an HttpError a person can act on.
+     * is returned as it is. Throws an AppError a person can act on.
      */
     async start(
         asking: ConversationId,
@@ -332,20 +332,20 @@ export class Watches {
         const app = this.#app;
 
         if (!this.running) {
-            throw new HttpError(409, "Triggers are turned off in Extensions.");
+            throw new AppError("conflict", "Triggers are turned off in Extensions.");
         }
 
         const id = app.rootOf(asking);
         const meta = app.sessionMeta(id);
 
         if (meta === undefined || meta.pip !== undefined) {
-            throw new HttpError(400, "Only sessions can watch a pull request.");
+            throw new AppError("invalid", "Only sessions can watch a pull request.");
         }
 
         // gh finds the PR through the session's folder: a workspace URI is not a folder here.
         if (app.workspaceScheme(app.cwdOf(asking)) !== undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 "Pull request watches are not available for remote workspaces.",
             );
         }
@@ -353,7 +353,7 @@ export class Watches {
         const person = app.steeringUser(id, personId);
 
         if (person === undefined) {
-            throw new HttpError(403, "A watch works for someone who can steer here.");
+            throw new AppError("forbidden", "A watch works for someone who can steer here.");
         }
 
         let asked = request.pr?.trim() ?? "";
@@ -365,8 +365,8 @@ export class Watches {
             const named = parsePr(asked);
 
             if (named === undefined) {
-                throw new HttpError(
-                    400,
+                throw new AppError(
+                    "invalid",
                     "Name the pull request by its number in this folder's repository, by its address, or as owner/name#12.",
                 );
             }
@@ -376,8 +376,8 @@ export class Watches {
             const home = repoArgs((await originRepo(app.cwdOf(asking))) ?? "").host?.toLowerCase();
 
             if (host !== undefined && host !== home) {
-                throw new HttpError(
-                    403,
+                throw new AppError(
+                    "forbidden",
                     "Pi watches PRs only on github.com or this folder's GitHub host.",
                 );
             }
@@ -391,8 +391,8 @@ export class Watches {
 
         // An address whose host cannot be told (an IP, a port, a login in it): gh would ask it before anyone could check.
         if (address === undefined && /^https?:\/\//i.test(asked)) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `${snippet(asked, 200)} is not a pull request's address: give it as https://host/owner/name/pull/12.`,
             );
         }
@@ -400,8 +400,8 @@ export class Watches {
         await requireHost(this.gh, address === undefined ? undefined : repoArgs(address.repo).host);
 
         if (asked !== "" && !PR_NAME.test(asked)) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `${asked} does not name a pull request: give its number, its address, or its branch.`,
             );
         }
@@ -435,14 +435,14 @@ export class Watches {
             const said = describe(error);
 
             if (/no git remotes? found/i.test(said)) {
-                throw new HttpError(
-                    404,
+                throw new AppError(
+                    "not_found",
                     "This folder has no git remote, so it has no pull request to watch. Add its GitHub repository with git remote add origin <address>, then try again.",
                 );
             }
 
-            throw new HttpError(
-                404,
+            throw new AppError(
+                "not_found",
                 /no pull requests? found/i.test(said)
                     ? asked === ""
                         ? "This session's branch has no pull request yet. Open one first (gh pr create), or say which: /watch 123."
@@ -452,12 +452,12 @@ export class Watches {
         }
 
         if (found.number === undefined || found.url === undefined) {
-            throw new HttpError(502, "gh did not say which pull request that is.");
+            throw new AppError("bad_gateway", "gh did not say which pull request that is.");
         }
 
         if (found.state !== "OPEN") {
-            throw new HttpError(
-                409,
+            throw new AppError(
+                "conflict",
                 `PR #${found.number} is ${String(found.state ?? "closed").toLowerCase()} already.`,
             );
         }
@@ -491,7 +491,7 @@ export class Watches {
             const current = doc.watch;
 
             if (app.steeringUser(id, person.id) === undefined) {
-                throw new HttpError(403, "A watch needs someone who can steer here.");
+                throw new AppError("forbidden", "A watch needs someone who can steer here.");
             }
 
             if (
@@ -507,8 +507,8 @@ export class Watches {
                     current.max !== 1 &&
                     (request.key === undefined || current.key !== request.key)
                 ) {
-                    throw new HttpError(
-                        409,
+                    throw new AppError(
+                        "conflict",
                         `This session already watches PR #${current.number}: stop it before starting a one-shot watch.`,
                     );
                 }
@@ -517,8 +517,8 @@ export class Watches {
             }
 
             if (current?.status === "watching") {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     `This session watches PR #${current.number} already: stop that first.`,
                 );
             }

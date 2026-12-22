@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { parse as parseCookieHeader, serialize as serializeCookie } from "hono/utils/cookie";
 import type { ConfigStore, User } from "./config.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import type { PushStore } from "./push.ts";
 
 export const PUSH_COOKIE = "pocket_push";
@@ -113,8 +113,8 @@ export class Auth {
         try {
             this.#config.revokeUserPush(userId);
         } catch {
-            throw new HttpError(
-                503,
+            throw new AppError(
+                "unavailable",
                 "Could not end this browser's notifications. Try again later.",
             );
         }
@@ -158,14 +158,20 @@ export class Auth {
             }
         }
 
-        throw new HttpError(503, "Cannot verify this browser's notifications. Try again later.");
+        throw new AppError(
+            "unavailable",
+            "Cannot verify this browser's notifications. Try again later.",
+        );
     }
 
     requirePushDevice(user: User, request: IncomingMessage, expected: unknown): void {
         const device = pushDevice(request);
 
         if (!device || device !== expected || this.#deviceUser(device) !== user.id) {
-            throw new HttpError(409, "This notification is no longer current. Open Pi Pocket.");
+            throw new AppError(
+                "conflict",
+                "This notification is no longer current. Open Pi Pocket.",
+            );
         }
     }
 

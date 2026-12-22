@@ -1,7 +1,7 @@
 /** Read-only approval observations, filtered for the person and the whole audience of a source session. */
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { PocketApp } from "./app.ts";
-import { HttpError } from "./errors.ts";
+import { AppError } from "./errors.ts";
 import type { ApprovalRequest } from "./host.ts";
 
 /** A pending approval. No arguments, free-text reasons, form fields, or answers leave this API. */
@@ -74,8 +74,8 @@ export function pendingApprovalsFor(app: PocketApp): PendingApprovalsApi {
         const user = by === undefined ? undefined : app.config.userById(by);
 
         if (meta === undefined || meta.pip !== undefined || user === undefined) {
-            throw new HttpError(
-                403,
+            throw new AppError(
+                "forbidden",
                 "Approval observations need a session where Pi works for someone.",
             );
         }

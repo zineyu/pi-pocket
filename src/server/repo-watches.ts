@@ -25,7 +25,7 @@ import {
 import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { type RepoEvent, type RepoWatch, RepoWatchesDoc } from "./docs.ts";
-import { describe, HttpError } from "./errors.ts";
+import { AppError, describe } from "./errors.ts";
 import { attribute, clip, defang, quoted } from "./fence.ts";
 import {
     apiArgs,
@@ -270,7 +270,7 @@ export class RepoWatches {
             .map((watch) => this.view(watch));
     }
 
-    /** Set up a watch for a person. Throws an HttpError a person (or PiP) can act on when it will not do. */
+    /** Set up a watch for a person. Throws an AppError a person (or PiP) can act on when it will not do. */
     async add(
         person: User,
         request: RepoWatchRequest,
@@ -280,18 +280,21 @@ export class RepoWatches {
         const app = this.#app;
 
         if (!this.running) {
-            throw new HttpError(409, "Triggers are turned off in Extensions.");
+            throw new AppError("conflict", "Triggers are turned off in Extensions.");
         }
 
         if (app.steeringUser(request.target, person.id) === undefined) {
-            throw new HttpError(404, "Watches message sessions this person can reach, or PiP.");
+            throw new AppError(
+                "not_found",
+                "Watches message sessions this person can reach, or PiP.",
+            );
         }
 
         const named = parseRepo(request.repo);
 
         if (named === undefined) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `${request.repo} is not a repository: say owner/name, or its address.`,
             );
         }
@@ -300,8 +303,8 @@ export class RepoWatches {
         const unknown = events.filter((event) => !REPO_EVENTS.includes(event as RepoEvent));
 
         if (events.length === 0 || unknown.length > 0) {
-            throw new HttpError(
-                400,
+            throw new AppError(
+                "invalid",
                 `Say what to watch for: ${REPO_EVENTS.join(", ")}${unknown.length > 0 ? ` (not ${unknown.join(", ")})` : ""}.`,
             );
         }
@@ -309,19 +312,22 @@ export class RepoWatches {
         const instructions = (request.instructions ?? "").trim();
 
         if (instructions.length > MAX_INSTRUCTIONS) {
-            throw new HttpError(413, `Instructions are limited to ${MAX_INSTRUCTIONS} characters.`);
+            throw new AppError(
+                "too_large",
+                `Instructions are limited to ${MAX_INSTRUCTIONS} characters.`,
+            );
         }
 
         const label = request.label?.trim() || undefined;
 
         if (label !== undefined && label.length > 100) {
-            throw new HttpError(400, "A label is 100 characters at most.");
+            throw new AppError("invalid", "A label is 100 characters at most.");
         }
 
         const asked = request.branch?.trim() || undefined;
 
         if (asked !== undefined && !BRANCH.test(asked)) {
-            throw new HttpError(400, `${asked} is not a branch's name.`);
+            throw new AppError("invalid", `${asked} is not a branch's name.`);
         }
 
         // Only where gh's account can push: someone else's repository could hand Pi work as if it were this person's.
@@ -330,7 +336,7 @@ export class RepoWatches {
 
         const watch = await app.harness.commit(async (tx) => {
             if (app.steeringUser(request.target, person.id) === undefined) {
-                throw new HttpError(403, "A watch needs someone who can steer here.");
+                throw new AppError("forbidden", "A watch needs someone who can steer here.");
             }
 
             const doc = await tx.doc(RepoWatchesDoc);
@@ -347,8 +353,8 @@ export class RepoWatches {
                 Object.values(doc.items).filter((item) => item.by === person.id).length >=
                 MAX_WATCHES
             ) {
-                throw new HttpError(
-                    409,
+                throw new AppError(
+                    "conflict",
                     `A person can have ${MAX_WATCHES} repository watches at most: remove one first.`,
                 );
             }
@@ -404,7 +410,7 @@ export class RepoWatches {
         const watch = (await this.#all()).find((each) => each.id === id.trim());
 
         if (watch === undefined) {
-            throw new HttpError(404, `There is no repository watch ${id}.`);
+            throw new AppError("not_found", `There is no repository watch ${id}.`);
         }
 
         await this.#app.harness.abortTask(watch.taskId, context).catch(() => undefined);
@@ -426,7 +432,7 @@ export class RepoWatches {
             const item = Object.values(doc.items).find((each) => each.id === id.trim());
 
             if (item === undefined) {
-                throw new HttpError(404, `There is no repository watch ${id}.`);
+                throw new AppError("not_found", `There is no repository watch ${id}.`);
             }
 
             if (anyone) {

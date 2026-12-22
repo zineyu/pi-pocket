@@ -263,7 +263,7 @@ test("a repeat with the same key returns the first result, and starts nothing, t
 
     // Another key is another call, with the checks again.
     await assert.rejects(app.extensionCompaction.start(id, {}, "twice"), {
-        status: 409,
+        code: "conflict",
         message: /spend limit/,
     });
     await app.spend.setSessionBudget(owner(app), id, null);
@@ -325,7 +325,7 @@ test("the reason the caller gives is the one the entry and the status record: ma
     for (const reason of ["overflow", "typo", 1, null]) {
         await assert.rejects(
             app.extensionCompaction.start(id, { reason: reason as never }, `bad-${reason}`),
-            { status: 400, message: /reason/ },
+            { code: "invalid", message: /reason/ },
         );
     }
 
@@ -336,14 +336,14 @@ test("the person's checks refuse, and nothing starts", async () => {
     // Nobody wrote here: Pi works for nobody.
     const empty = await newSession(app);
 
-    await assert.rejects(app.extensionCompaction.start(empty, {}, "k"), { status: 403 });
+    await assert.rejects(app.extensionCompaction.start(empty, {}, "k"), { code: "forbidden" });
 
     const id = await worked();
 
-    await assert.rejects(app.extensionCompaction.start(id, {}, ""), { status: 400 });
-    await assert.rejects(app.extensionCompaction.start(id, {}, "  "), { status: 400 });
+    await assert.rejects(app.extensionCompaction.start(id, {}, ""), { code: "invalid" });
+    await assert.rejects(app.extensionCompaction.start(id, {}, "  "), { code: "invalid" });
     await assert.rejects(app.extensionCompaction.start(id, { instructions: 5 as never }, "typed"), {
-        status: 400,
+        code: "invalid",
     });
     assert.deepEqual(await running(id), []);
     assert.notEqual((await kinds(id))[0], "pi.compaction");
