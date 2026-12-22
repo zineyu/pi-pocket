@@ -20,9 +20,7 @@ import {
 } from "../auth.ts";
 import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";
-import { desktopTheme, wallpaperFile } from "../omarchy.ts";
 import { runningBoard, runningNow } from "../running.ts";
-import { serveImage } from "./assets.ts";
 import { browserRoutes } from "./browser-routes.ts";
 import { conversationRoutes } from "./conversation-routes.ts";
 import { createEventStreams, keptPart } from "./events.ts";
@@ -352,20 +350,6 @@ export function createApi(options: HttpOptions, auth: Auth) {
         })
         .all("/push", (ctx) => pushRoutes(ctx, undefined))
         .all("/push/:action", (ctx) => pushRoutes(ctx, ctx.params.action))
-        .get("/theme", async () => {
-            const theme = await desktopTheme();
-
-            return { theme: theme === null ? null : { ...theme, wallpaper: theme.wallpaper } };
-        })
-        .get("/theme/wallpaper", async ({ request, response }) => {
-            const file = await wallpaperFile();
-
-            if (file === undefined) {
-                throw new HttpError(404, "No wallpaper");
-            }
-
-            return serveImage(request, response, file);
-        })
         .put("/app-icon", async ({ request }) => {
             const { colors } = await readJson<{ colors?: unknown }>(request);
 

@@ -27,7 +27,6 @@ import { APP_ROOT } from "./config.ts";
 import { describe, HttpError } from "./errors.ts";
 import { opened } from "./http/io.ts";
 import { openNoFollowSync } from "./no-follow.ts";
-import { desktopTheme } from "./omarchy.ts";
 import { watchTree } from "./reload.ts";
 import { cssReferences, themeFile, tokenize } from "./themes/css.ts";
 import { reservedThemeIds } from "./themes/reserved.ts";
@@ -462,10 +461,6 @@ export class Themes {
      * theme folder's that can be used (`<id>`, or a half of a pair: `<id>@dark`, `<id>@light`).
      */
     async hasColors(id: string): Promise<boolean> {
-        if (id === "desktop") {
-            return (await desktopTheme()) !== null;
-        }
-
         if (Object.hasOwn(this.#palettes, id)) {
             return true;
         }
@@ -540,12 +535,9 @@ export class Themes {
                 );
             }
         } else {
-            const colors =
-                from === "desktop"
-                    ? (await desktopTheme())?.colors
-                    : Object.hasOwn(this.#palettes, from)
-                      ? this.#palettes[from]!.colors
-                      : undefined;
+            const colors = Object.hasOwn(this.#palettes, from)
+                ? this.#palettes[from]!.colors
+                : undefined;
 
             if (colors === undefined) {
                 throw new HttpError(404, "No such colors to copy");

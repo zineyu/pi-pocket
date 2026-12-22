@@ -43,28 +43,25 @@ import { memoryAvailable } from "./memory.js";
 const touch = matchMedia("(pointer: coarse)").matches;
 
 /** A theme as a card: a tiny Hyprland desktop drawn in its own colors. */
-function ThemeCard({ id, desktop = false }) {
+function ThemeCard({ id }) {
     const palette = paletteOf(id);
     const vars = varsStyle(themeVars(palette));
-    // "Desktop" on a server without an Omarchy desktop shows Tokyo Night.
-    const on =
-        prefs().theme === id ||
-        (id === "tokyo-night" && prefs().theme === "desktop" && !store.state.desktopTheme);
+    const on = prefs().theme === id || (id === "tokyo-night" && prefs().theme === "desktop");
     const dots = ["--o-red", "--o-yellow", "--o-green", "--o-cyan", "--o-blue", "--o-magenta"];
     const desk = html`<div class="tc-desk">
         <div class="tc-win"><i></i><i></i><i class="lit"></i></div>
         <div class="tc-win"><i></i><i></i><i class="lit"></i></div>
     </div>`;
     const name = html`<div class="tc-name">
-        ${desktop ? `Desktop · ${palette.name}` : palette.name}
+        ${palette.name}
         ${palette.pair ? html`<small>light and dark</small>` : palette.colors.mode === "light" && html`<small>light</small>`}
     </div>`;
 
     return html`<button
-        class=${`theme-card ${on ? "on" : ""} ${desktop ? "theme-desktop" : ""}`}
+        class=${`theme-card ${on ? "on" : ""}`}
         aria-pressed=${on}
         style=${vars}
-        title=${desktop ? "Follow your Omarchy desktop theme" : palette.name}
+        title=${palette.name}
         onMouseEnter=${() => matchMedia("(hover: hover)").matches && preview(id)}
         onMouseLeave=${() => preview(null)}
         onFocus=${() => preview(id)}
@@ -609,7 +606,6 @@ function SlotLayout({ slot }) {
 
 export function AppearanceSheet() {
     const p = prefs();
-    const desktop = store.state.desktopTheme;
 
     useEffect(() => () => preview(null), []);
 
@@ -619,12 +615,12 @@ export function AppearanceSheet() {
         wide=${true}
         className="appearance-sheet"
     >
-        <${AppearanceThemes} desktop=${desktop} />
-        <${AppearanceSettings} p=${p} desktop=${desktop} />
+        <${AppearanceThemes} />
+        <${AppearanceSettings} p=${p} />
     <//>`;
 }
 
-function AppearanceThemes({ desktop }) {
+function AppearanceThemes() {
     const owner = store.state.me != null;
     const themes = useRef(null);
 
@@ -663,7 +659,6 @@ function AppearanceThemes({ desktop }) {
         ${owner && html`<${FontTools} />`}
         <div class="label">Colors</div>
         <div class="theme-grid">
-            ${desktop && html`<${ThemeCard} id="desktop" desktop=${true} />`}
             ${[...themeIds(), ...folderPaletteIds()].map(
                 (id) => html`<${ThemeCard} key=${id} id=${id} />`,
             )}
@@ -673,7 +668,7 @@ function AppearanceThemes({ desktop }) {
     </div>`;
 }
 
-function AppearanceSettings({ p, desktop }) {
+function AppearanceSettings({ p }) {
     return html`<div class="appearance-settings">
         <div class="label">Layout and motion</div>
         <div class="sheet-list">
@@ -694,20 +689,6 @@ function AppearanceSettings({ p, desktop }) {
                     onChange=${() => setPrefs({ peeks: !p.peeks })}
                 />
             <//>
-            ${
-                desktop?.wallpaper &&
-                html`<${SettingRow}
-                    title="Desktop wallpaper"
-                    detail="Requires Tiled windows and Desktop colors"
-                >
-                    <${Switch}
-                        on=${p.wallpaper}
-                        disabled=${!p.tiling || p.theme !== "desktop"}
-                        label="Desktop wallpaper"
-                        onChange=${() => setPrefs({ wallpaper: !p.wallpaper })}
-                    />
-                <//>`
-            }
             <${SettingRow}
                 title="Switch sessions with"
                 detail="Tabs shows the first 9 sessions above the chat and folds the sidebar"

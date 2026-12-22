@@ -9,7 +9,6 @@ import { api, store } from "./store.js";
 
 const KEY = "pocket.appearance";
 const CACHE = "pocket.themeCache";
-const DESKTOP_CACHE = "pocket.desktopTheme";
 const PINNED = "pocket.pinned";
 
 /** The colors of a browser that chose none and has no owner's default: Pocket's own greys (`themes.js`). */
@@ -232,7 +231,6 @@ function inForce() {
 
 store.set({
     appearance: inForce(),
-    desktopTheme: readJson(DESKTOP_CACHE, null),
     pinned: readJson(PINNED, []),
 });
 
@@ -395,19 +393,6 @@ export function toggleRailPin(id) {
 /** The palette a theme id means: a bundled theme, or the desktop's (falling back when there is none). */
 export function paletteOf(id = prefs().theme) {
     if (id === "desktop") {
-        const desktop = store.state.desktopTheme;
-
-        if (desktop?.colors) {
-            return {
-                id: "desktop",
-                name:
-                    (Object.hasOwn(THEMES, desktop.name) && THEMES[desktop.name].name) ||
-                    desktop.name,
-                colors: desktop.colors,
-                desktop: true,
-            };
-        }
-
         return { id: FALLBACK, ...THEMES[FALLBACK] };
     }
 
@@ -699,25 +684,15 @@ export function apply() {
         loadSheets(sheets);
     }
 
-    const desktop = store.state.desktopTheme;
-    // The desktop's wallpaper is the person's choice, so it stays inline and wins; without it, the app's default (none)
-    // or the theme's own shows.
-    const wallpaper =
-        p.theme === "desktop" && p.wallpaper && p.tiling && desktop?.wallpaper
-            ? `url("/api/theme/wallpaper?v=${encodeURIComponent(desktop.stamp)}")`
-            : null;
     // Width other than Comfortable is the person's choice, inline over the theme's; Comfortable leaves it to the theme.
     const width = WIDTHS[p.width];
     const inline = {
         "--text-size": `${textSizeOf(p.text)}px`,
         "--sidebar-w": sidebarWidth(p),
-        ...(wallpaper === null ? {} : { "--wallpaper": wallpaper }),
         ...(width ?? {}),
     };
 
-    if (wallpaper === null) {
-        root.style.removeProperty("--wallpaper");
-    }
+    root.style.removeProperty("--wallpaper");
 
     if (!width) {
         root.style.removeProperty("--transcript-width");
@@ -852,47 +827,9 @@ export function preview(id) {
 
 // ─── Follow desktop ─────────────────────────────────────────────────────────────
 
-let checking = false;
 let started = false;
 
-/** Ask the server for the desktop's theme; animate to it when it changed since the last look. */
-async function checkDesktop({ animate = true } = {}) {
-    if (checking || store.state.me === null) {
-        return;
-    }
-
-    checking = true;
-
-    try {
-        const { theme } = await api("theme");
-        const before = store.state.desktopTheme;
-
-        if ((theme?.stamp ?? null) === (before?.stamp ?? null)) {
-            return;
-        }
-
-        localStorage.setItem(DESKTOP_CACHE, JSON.stringify(theme));
-
-        const change = () => {
-            store.set({ desktopTheme: theme });
-            apply();
-        };
-
-        if (animate && before !== null && prefs().theme === "desktop") {
-            transition(change);
-        } else {
-            change();
-        }
-    } catch {
-        // Signed out, or an older server without the route: keep what we have.
-    } finally {
-        checking = false;
-    }
-}
-
-const DESKTOP_EVERY_MS = 6000;
-
-/** Start following the desktop's theme: now, whenever the page comes back, and every few seconds while it shows. */
+/** Start applying theme updates when media queries or server theme defaults change. */
 export function startTheme() {
     apply();
 
@@ -925,21 +862,12 @@ export function startTheme() {
             apply();
         }
     });
-    const look = () =>
-        document.visibilityState === "visible" && prefs().theme === "desktop" && checkDesktop();
-
-    document.addEventListener("visibilitychange", look);
-    addEventListener("focus", look);
-    // A server without an Omarchy desktop answers null: no need to keep asking every few seconds.
-    setInterval(() => store.state.desktopTheme !== null && look(), DESKTOP_EVERY_MS);
-    // Once signed in: the route needs a person.
     const stop = store.subscribe((state) => {
         if (!state.me) {
             return;
         }
 
         stop();
-        checkDesktop({ animate: false });
         reportIconsAs(state.me != null);
     });
 }

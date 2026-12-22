@@ -657,25 +657,19 @@ function lookItems() {
 }
 
 function themeItems() {
-    const desktop = store.state.desktopTheme;
-    const ids = [...(desktop ? ["desktop"] : []), ...themeIds(), ...folderPaletteIds()];
+    const ids = [...themeIds(), ...folderPaletteIds()];
 
     return [
         ...lookItems(),
         ...ids.map((id) => {
             const palette = paletteOf(id);
-            const name = id === "desktop" ? `Desktop · ${palette.name}` : palette.name;
+            const name = palette.name;
 
             return {
                 kind: "theme",
                 key: `theme:${id}`,
                 label: name,
-                detail:
-                    id === "desktop"
-                        ? "follows your Omarchy theme"
-                        : palette.colors.mode === "light"
-                          ? "light"
-                          : "dark",
+                detail: palette.colors.mode === "light" ? "light" : "dark",
                 text: `theme ${name} ${id}`,
                 theme: id,
                 vars: themeVars(palette),
@@ -826,7 +820,6 @@ export function Launcher({ leaving, returnTo }) {
         store.state.browserOpen,
         store.state.filesOpen,
         store.state.filesTab,
-        store.state.desktopTheme,
         store.state.appearance,
         store.state.me,
         store.state.server,
