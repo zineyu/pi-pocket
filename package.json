@@ -24,7 +24,11 @@
         "dev": "node bin/pi-pocket.js --cwd .",
         "build": "node scripts/build.mjs",
         "check": "tsc --noEmit -p . && node test/types-file.ts && npm run build",
-        "test": "node --test --test-concurrency=4 --test-timeout=600000 test/*.test.ts",
+        "test": "node scripts/test.mjs ci",
+        "test:unit": "node scripts/test.mjs unit",
+        "test:changed": "node scripts/test.mjs changed",
+        "test:ci": "node scripts/test.mjs ci",
+        "test:integration": "node scripts/test.mjs ci",
         "format": "eslint --fix . && prettier --write .",
         "format:check": "prettier --check . && eslint .",
         "lint": "eslint ."
@@ -70,6 +74,7 @@
         "eslint-config-prettier": "10.1.8",
         "prettier": "3.9.10",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.71.1"
+        "typescript-eslint": "^8.71.1",
+        "vitest": "5.1.2"
     }
 }

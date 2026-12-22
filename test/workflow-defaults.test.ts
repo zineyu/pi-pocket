@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { createProvider } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { ConfigStore } from "../src/server/config.ts";
@@ -25,7 +25,7 @@ const workflows = ["agent-teams.ts", "run-outcomes.ts"];
 const alreadyOn = ["background.ts", "subagents.ts", "schedules.ts", "triggers.ts", "pip.ts"];
 const stillOff = ["guard.ts", "session-tags.ts"];
 
-after(cleanUp);
+afterAll(cleanUp);
 
 function messageTexts(serialized: string): string[] {
     const content = JSON.parse(serialized) as string | { type: string; text?: string }[];

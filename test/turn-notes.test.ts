@@ -14,7 +14,7 @@ import {
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
@@ -41,7 +41,7 @@ const route: FauxResponseStep = async (request) => {
 const model = scriptedModel(route);
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(dataDir, "extensions"), { recursive: true });
     copyFileSync(
         fileURLToPath(new URL("../docs/examples/time-gap.ts", import.meta.url)),
@@ -49,7 +49,7 @@ before(async () => {
     );
     app = await openApp(model, dataDir, now);
 });
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

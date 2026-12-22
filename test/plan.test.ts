@@ -18,7 +18,7 @@ import {
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { PlanDoc, SubagentsDoc } from "../src/server/docs.ts";
@@ -161,7 +161,7 @@ const route: FauxResponseStep = (request) => {
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     const dropIns = join(root, "data", "extensions");
 
     mkdirSync(dropIns, { recursive: true });
@@ -171,7 +171,7 @@ before(async () => {
     await app.setExtensionEnabled(owner(app), "peek.ts", true);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

@@ -11,7 +11,7 @@ import {
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import { VIEWPORTS } from "../src/server/browser/viewport.ts";
@@ -33,7 +33,7 @@ test("Edit and send again keeps an unfinished edit only for its message", async 
         save: () => {},
     });
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
         await browsers.closeAll({ final: true });
         server.closeAllConnections();
         server.close();

@@ -10,7 +10,8 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { after, before, test, type TestContext } from "node:test";
+import { afterAll, beforeAll, test, type TestContext } from "vitest";
+import { mock } from "./mocks.ts";
 import { taskProcesses, type TaskProcesses } from "../src/server/processes.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { BackgroundDoc, LinkedSessionPeersDoc, SessionsDoc } from "../src/server/docs.ts";
@@ -23,7 +24,7 @@ let app: App;
 let server: Server;
 let base: string;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model);
     await app.setExtensionEnabled(owner(app), "agent-teams.ts", false);
     server = createServer(
@@ -33,7 +34,7 @@ before(async () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/c`;
 });
 
-after(async () => {
+afterAll(async () => {
     if (server !== undefined) {
         server.closeAllConnections();
         await new Promise<void>((done) => server.close(() => done()));
@@ -102,12 +103,12 @@ async function guardedFixture(t: TestContext) {
     const processes = Object.getPrototypeOf(taskProcesses()) as TaskProcesses;
     let requester: string | undefined = original;
 
-    t.mock.method(app.attribution, "requesterOf", () => requester);
-    t.mock.method(processes, "unsupported", async () => undefined);
-    t.mock.method(processes, "left", async () => []);
-    const members = t.mock.method(processes, "members", async () => []);
-    const signal = t.mock.method(processes, "signal", async () => {});
-    const spawn = t.mock.method(processes, "spawn", async () => {
+    mock.method(app.attribution, "requesterOf", () => requester);
+    mock.method(processes, "unsupported", async () => undefined);
+    mock.method(processes, "left", async () => []);
+    const members = mock.method(processes, "members", async () => []);
+    const signal = mock.method(processes, "signal", async () => {});
+    const spawn = mock.method(processes, "spawn", async () => {
         throw new Error("Unexpected fake spawn");
     });
 
@@ -131,7 +132,7 @@ async function guardedFixture(t: TestContext) {
 test("a requester change during the resume probe cannot reserve a new attempt", async (t) => {
     const { id, change, members, target, spawn } = await guardedFixture(t);
 
-    members.mock.mockImplementation(async () => {
+    members.mockImplementation(async () => {
         change();
 
         return [];
@@ -148,14 +149,14 @@ test("a requester change during the resume probe cannot reserve a new attempt", 
         { status: 403 },
     );
     assert.deepEqual(await app.harness.snapshot(BackgroundDoc, id, context), before);
-    assert.equal(spawn.mock.callCount(), 0);
+    assert.equal(spawn.mock.calls.length, 0);
 });
 
 test("a requester change after reservation prevents spawn", async (t) => {
     const { id, change, target, spawn } = await guardedFixture(t);
     const before = app.background.beforeSpawn;
 
-    t.after(() => {
+    t.onTestFinished(() => {
         app.background.beforeSpawn = before;
     });
     app.background.beforeSpawn = async () => change();
@@ -163,7 +164,7 @@ test("a requester change after reservation prevents spawn", async (t) => {
         app.background.controlJob(id, { action: "start", ...target, command: "synthetic" }),
         { status: 403 },
     );
-    assert.equal(spawn.mock.callCount(), 0);
+    assert.equal(spawn.mock.calls.length, 0);
 });
 
 test("a queued durable abort checks the tool requester at admission", async (t) => {
@@ -173,7 +174,7 @@ test("a queued durable abort checks the tool requester at admission", async (t) 
         (await tx.doc(BackgroundDoc, id)).items.bbbbbb!.status = "running";
     }, context);
     const cancelled: boolean[] = [];
-    const abort = t.mock.method(
+    const abort = mock.method(
         app.harness,
         "abortTask",
         async (...[_task, admission]: Parameters<typeof app.harness.abortTask>) => {
@@ -189,9 +190,9 @@ test("a queued durable abort checks the tool requester at admission", async (t) 
     await assert.rejects(app.background.controlJob(id, { action: "stop", ...target }), {
         status: 403,
     });
-    assert.equal(abort.mock.callCount(), 1);
+    assert.equal(abort.mock.calls.length, 1);
     assert.deepEqual(cancelled, [false, true]);
-    assert.equal(signal.mock.callCount(), 0);
+    assert.equal(signal.mock.calls.length, 0);
     assert.equal(
         (await app.harness.snapshot(BackgroundDoc, id, context))?.items.bbbbbb?.status,
         "running",
@@ -203,17 +204,17 @@ test("a guarded stop cannot escalate for a replacement requester; a signed-in hu
     const before = await app.harness.snapshot(BackgroundDoc, id, context);
     const grace = app.background.timing.grace;
 
-    t.after(() => {
+    t.onTestFinished(() => {
         app.background.timing.grace = grace;
     });
     app.background.timing.grace = 0;
-    members.mock.mockImplementation(async () => [123456]);
-    signal.mock.mockImplementation(async () => change());
+    members.mockImplementation(async () => [123456]);
+    signal.mockImplementation(async () => change());
     await assert.rejects(app.background.controlJob(id, { action: "stop", ...target }), {
         status: 403,
     });
     assert.deepEqual(
-        signal.mock.calls.map((c) => c.arguments[1]),
+        signal.mock.calls.map((c) => c[1]),
         ["SIGTERM"],
     );
     assert.deepEqual(await app.harness.snapshot(BackgroundDoc, id, context), before);
@@ -225,7 +226,7 @@ test("a guarded stop cannot escalate for a replacement requester; a signed-in hu
 
     assert.equal(stop.status, 200);
     assert.deepEqual(
-        signal.mock.calls.map((c) => c.arguments[1]),
+        signal.mock.calls.map((c) => c[1]),
         ["SIGTERM", "SIGTERM", "SIGKILL"],
     );
 });
@@ -274,7 +275,7 @@ test("running status does not confirm a live process without fresh evidence", as
         attemptId: "aaaaaa",
     } as const;
 
-    t.mock.method(app.background, "jobs", async () => ({
+    mock.method(app.background, "jobs", async () => ({
         jobs: [
             { ...base, processAlive: true },
             { ...base, processAlive: true, processObservedAt: at - 60_000 },
@@ -311,20 +312,20 @@ test("page every authorized direct worker, including its retained failures, with
         addresses.push((await worker(lead)).address);
     }
 
-    const reads = t.mock.method(app.background, "jobs");
+    const reads = mock.method(app.background, "jobs");
     const seen: string[] = [];
     const failed: string[] = [];
     let cursor: string | undefined;
 
     do {
         const first = cursor === undefined;
-        const before = reads.mock.callCount();
+        const before = reads.mock.calls.length;
         const response = await page(lead, app.config.ownerToken, cursor);
 
         assert.equal(response.status, 200);
         const data = (await response.json()) as JobSupervision;
 
-        assert.ok(reads.mock.callCount() - before <= (first ? 4 : 3));
+        assert.ok(reads.mock.calls.length - before <= (first ? 4 : 3));
         assert.equal(data.truncated, data.next !== undefined);
         assert.equal(
             data.current.some((r) => r.worker === "self"),

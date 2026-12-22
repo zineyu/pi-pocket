@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { closeSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { openNoFollow, openNoFollowSync } from "../src/server/no-follow.ts";
 
 test("a file opens, and a link to one is refused", async (t) => {
@@ -10,7 +10,7 @@ test("a file opens, and a link to one is refused", async (t) => {
     const file = join(dir, "file.txt");
     const link = join(dir, "link.txt");
 
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     writeFileSync(file, "inside");
     symlinkSync(file, link);
 

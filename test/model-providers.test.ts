@@ -13,7 +13,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 
 const dataDir = join(root, "data");
 const dropIns = join(dataDir, "extensions");
@@ -56,13 +56,13 @@ const write = (name: string, source: string) => writeFileSync(join(dropIns, name
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(dropIns, { recursive: true });
     write(file, module("one"));
     app = await openApp(scriptedModel(), dataDir);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

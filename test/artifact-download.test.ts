@@ -1,7 +1,7 @@
 // Local artifact downloads: ZIP conflict avoidance, HTTP API, access control, and browser UI.
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { inflateRawSync } from "node:zlib";
 import { buildArtifactDownload } from "../src/server/artifact-download.ts";
 import type { ArtifactType } from "../src/server/docs.ts";
@@ -11,7 +11,7 @@ import * as h from "./helpers.ts";
 let app: h.App;
 let server: Server;
 
-before(async () => {
+beforeAll(async () => {
     app = await h.openApp(h.scriptedModel());
     app.config.lastModel ??= { provider: "faux", modelId: "faux-1", thinkingLevel: "off" };
     const handle = createHandler({
@@ -24,7 +24,7 @@ before(async () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 });
 
-after(async () => {
+afterAll(async () => {
     server?.closeAllConnections();
     server?.close();
     await app?.close();

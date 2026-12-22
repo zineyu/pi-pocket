@@ -1,6 +1,6 @@
 // Browser-local recall keeps each session separate, in the storage of the person signed in.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 
 type Scope = { person: string; conversation: number };
 const { personStorage } = (await import(
@@ -26,7 +26,7 @@ test("recall keeps each person and session separate", (t) => {
         },
     });
     personStorage.identify("owner");
-    t.after(() => {
+    t.onTestFinished(() => {
         personStorage.identify(null);
 
         if (original) {

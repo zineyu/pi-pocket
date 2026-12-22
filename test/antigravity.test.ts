@@ -27,7 +27,7 @@ import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -52,7 +52,7 @@ import {
 } from "../src/server/extensions/antigravity.ts";
 import { createHandler } from "../src/server/http.ts";
 
-const skip = existsSync("/proc/self/stat") ? false : "no /proc on this machine";
+const skip = !existsSync("/proc/self/stat");
 
 /** Pi calls the antigravity tool as the last message asks: `ag <json args>`. */
 const route: FauxResponseStep = async (request) => {
@@ -132,10 +132,10 @@ let server: Server;
 let baseUrl: string;
 const sessions = new Set<ConversationId>();
 
-before(async () => {
+beforeAll(async () => {
     writeFake();
     app = await openApp(scriptedModel(route));
-    app.background.timing = { look: 50, grace: 400, starting: 300, sweep: 60_000 };
+    app.background.timing = { look: 50, grace: 400, starting: 300, sweep: 60_000, gather: 2_000 };
     server = createServer(
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
     );
@@ -143,7 +143,7 @@ before(async () => {
     baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     for (const id of sessions) {
         for (const item of await app.background.list(id).catch(() => [])) {
             if (item.status === "running" || item.status === "starting") {

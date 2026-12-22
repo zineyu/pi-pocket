@@ -2,7 +2,7 @@
 import { type App, cleanUp, context, openApp, owner, scriptedModel, work } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import createArtifacts from "../src/server/extensions/artifacts.ts";
 import type { PocketHost } from "../src/server/host.ts";
@@ -31,7 +31,7 @@ async function publish(session: ConversationId, args: Record<string, unknown>) {
     );
 }
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
     app.config.lastModel ??= { provider: "faux", modelId: "faux-1", thinkingLevel: "off" };
     server = createServer(
@@ -40,7 +40,7 @@ before(async () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 });
 
-after(async () => {
+afterAll(async () => {
     server?.closeAllConnections();
     server?.close();
     await app?.close();

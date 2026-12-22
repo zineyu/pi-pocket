@@ -13,7 +13,8 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Auth, SIGN_IN_LINK_MS } from "../src/server/auth.ts";
 import { ConfigStore } from "../src/server/config.ts";
@@ -22,7 +23,7 @@ import { parseArgs } from "../src/launcher/options.ts";
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "pp-desktop-"));
 
-after(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 const LAUNCHER = fileURLToPath(new URL("../src/launcher/main.ts", import.meta.url));
 const OPTIONS = fileURLToPath(new URL("../src/launcher/options.ts", import.meta.url));
 
@@ -108,10 +109,10 @@ test("a one-time sign-in link gives the owner's token once, and only for a minut
 
     const late = auth.createSignInLink();
 
-    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + SIGN_IN_LINK_MS + 1 });
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + SIGN_IN_LINK_MS + 1 });
     assert.equal(auth.redeemSignInLink(late), undefined, "a link ends after a minute");
     assert.equal(auth.redeemSignInLink(late), undefined);
-    t.mock.timers.reset();
+    mock.timers.reset();
 
     // Only a few wait at once: each new one past them ends the oldest.
     const links = Array.from({ length: 9 }, () => auth.createSignInLink());

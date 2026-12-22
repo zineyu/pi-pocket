@@ -16,7 +16,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { PlanDoc } from "../src/server/docs.ts";
 
@@ -60,7 +60,7 @@ const model = scriptedModel((request) => {
 
 const mode = (value: string) => app.setExtensionSettings(owner(app), "codemode", { mode: value });
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(root, "data", "extensions"), { recursive: true });
     app = await openApp(model);
     // A drop-in that the owner turns on later, too long for the budget: it must follow the mode too.
@@ -85,7 +85,7 @@ export default () => ({ name: "late", tools: [{
     );
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

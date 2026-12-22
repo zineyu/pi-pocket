@@ -20,7 +20,7 @@ import { getEventListeners } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
@@ -32,7 +32,7 @@ import { CommandEnvs, commandEnvLimits, HiddenValues, wrapEnv } from "../src/ser
 const SECRET = "s3cr3t-token-value";
 const dataDir = join(root, "data");
 const real = {
-    skip: findBrowser() === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: findBrowser() === undefined,
 } as const;
 /** Everything the model was sent, to check that no value reached it. */
 const sent: string[] = [];
@@ -80,7 +80,7 @@ const route: FauxResponseStep = (request) => {
     return fauxAssistantMessage([fauxText(`echo: ${text}`)]);
 };
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(dataDir, "extensions"), { recursive: true });
     writeFileSync(
         join(dataDir, "extensions", "points.ts"),
@@ -286,7 +286,7 @@ export default (host, web) => {
     base = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     site?.close();
     await app?.close();
     cleanUp();

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 
 const { PocketApp } = await import("../src/server/app.ts");
 
@@ -130,7 +130,7 @@ const app = await PocketApp.open({
     home,
 });
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     endpoint.close();
     cleanUp();

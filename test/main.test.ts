@@ -18,17 +18,17 @@ import { request } from "node:http";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { fileURLToPath } from "node:url";
 
 // The real path: a socket's folder may not be reached through a symlink, and macOS's tmpdir is under one (/var).
 const root = mkdtempSync(join(realpathSync(tmpdir()), "pp-main-"));
 
-after(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 const MAIN = fileURLToPath(new URL("../src/server/main.ts", import.meta.url));
 /** Windows has no SIGUSR2 or SIGHUP to send: the launcher stops and starts the server there instead. */
-const posix = process.platform === "win32" ? "POSIX signals only" : false;
-const unix = process.platform === "win32" ? "Unix sockets only" : false;
+const posix = process.platform === "win32";
+const unix = process.platform === "win32";
 
 /** A free port on this machine. */
 async function freePort(): Promise<number> {

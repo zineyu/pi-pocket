@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import {
     type Api,
     createAssistantMessageEventStream,
@@ -493,11 +494,11 @@ test("the limit gate tells a refusal's headers too", async () => {
 const faux = scriptedModel(() => fauxAssistantMessage([fauxText("ok")]));
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(faux);
 });
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     cleanUp();
 });
@@ -513,7 +514,7 @@ test("the limit gate marks its provider held in the owner's usage, and a request
         ...(resetAt === undefined ? {} : { resetAt }),
     });
 
-    t.mock.method(
+    mock.method(
         app.limits,
         "gates",
         () => [wait("request", 5), wait("account", 1000, 2000)] as never,
@@ -523,7 +524,7 @@ test("the limit gate marks its provider held in the owner's usage, and a request
         reason: "the provider's usage limit",
     });
 
-    t.mock.method(app.limits, "gates", () => [wait("request", 5)] as never);
+    mock.method(app.limits, "gates", () => [wait("request", 5)] as never);
     assert.equal(
         app.usageSnapshot().providers.find((each) => each.id === first.id)?.held,
         undefined,
@@ -543,14 +544,14 @@ test("a model's own limit is a hold of that model, not of the provider", (t) => 
     });
     const mine = () => app.usageSnapshot().providers.find((each) => each.id === first.id);
 
-    t.mock.method(app.limits, "gates", () => [gate("model", 1000, "claude-fable", 2000)] as never);
+    mock.method(app.limits, "gates", () => [gate("model", 1000, "claude-fable", 2000)] as never);
     assert.equal(mine()?.held, undefined, "one model's limit does not hold the provider");
     assert.deepEqual(mine()?.modelHolds, [
         { modelId: "claude-fable", until: 2000, reason: "model limit" },
     ]);
 
     // Both at once, and two gates of one model: the account's stays `held`, the later one counts for the model.
-    t.mock.method(
+    mock.method(
         app.limits,
         "gates",
         () =>
@@ -570,7 +571,7 @@ test("a model's own limit is a hold of that model, not of the provider", (t) => 
         ],
     );
 
-    t.mock.method(app.limits, "gates", () => [] as never);
+    mock.method(app.limits, "gates", () => [] as never);
     assert.equal(mine()?.modelHolds, undefined);
 });
 

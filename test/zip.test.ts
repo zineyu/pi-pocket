@@ -1,6 +1,6 @@
 // ZIP writer: round-trip decode of the archive it builds, and validation of unsafe inputs.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { inflateRawSync } from "node:zlib";
 import { zip } from "../src/server/zip.ts";
 

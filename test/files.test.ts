@@ -5,7 +5,8 @@ import fs from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import {
     FileLists,
     listFiles,
@@ -16,7 +17,7 @@ import {
 
 const root = mkdtempSync(join(tmpdir(), "pocket-list-"));
 
-after(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 /** Make the files at `paths` (each holding its own name) under `dir`. */
 function files(dir: string, paths: string[]): void {
@@ -149,7 +150,7 @@ test("non-Git walks apply the same visible cap without creating a large fixture"
     const dir = join(root, "synthetic-large");
 
     mkdirSync(dir);
-    const open = t.mock.method(fs, "opendir", async (path: string) => {
+    const open = mock.method(fs, "opendir", async (path: string) => {
         assert.equal(path, dir);
 
         return (async function* () {
@@ -172,7 +173,7 @@ test("non-Git walks apply the same visible cap without creating a large fixture"
         assert.equal(owner.truncated, true);
         assert.deepEqual(restricted, owner);
     } finally {
-        open.mock.restore();
+        open.mockRestore();
         syncBuiltinESMExports();
     }
 });
@@ -183,7 +184,7 @@ test("ordinary Git still stops checking names when its evaluation budget expires
 
     files(dir, ["a", "b", "c"]);
     execFileSync("git", ["init", "-q"], { cwd: dir });
-    t.mock.method(Date, "now", () => now);
+    mock.method(Date, "now", () => now);
     let examined = 0;
     const list = await listFiles(dir, 10, {
         ordinaryTree: true,

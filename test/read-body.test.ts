@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import type { IncomingMessage } from "node:http";
 import { PassThrough } from "node:stream";
-import { test } from "node:test";
+import { test } from "vitest";
 import { readBody } from "../src/server/http/io.ts";
 
 /** A body that sends a little and then nothing, as a slow client does. */

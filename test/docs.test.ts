@@ -3,16 +3,16 @@ import { type App, cleanUp, context, openApp, root, scriptedModel } from "./help
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { FolderFavoritesDoc } from "../src/server/docs.ts";
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
 });
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     cleanUp();
 });

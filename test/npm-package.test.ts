@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { pathToFileURL } from "node:url";
 import { modulesWith } from "../src/server/config.ts";
 import { prepareDropInFolder } from "../src/server/reload.ts";
@@ -15,7 +15,7 @@ const ROOT = new URL("..", import.meta.url);
 test("Pi Pocket's TypeScript runs from a node_modules folder with bin/strip-types.js", (t) => {
     const temp = mkdtempSync(join(tmpdir(), "pocket-npm-"));
 
-    t.after(() => rmSync(temp, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
 
     const app = join(temp, "node_modules", "pi-pocket");
 
@@ -46,7 +46,7 @@ test("Pi Pocket's TypeScript runs from a node_modules folder with bin/strip-type
 test("modulesWith finds packages that npm put in a node_modules folder above Pi Pocket", (t) => {
     const temp = mkdtempSync(join(tmpdir(), "pocket-npm-"));
 
-    t.after(() => rmSync(temp, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
 
     const hoisted = join(temp, "node_modules");
     const app = join(hoisted, "pi-pocket");
@@ -93,7 +93,7 @@ test("the npm package has what Pi Pocket runs and reads, and not its tests", () 
 test("drop-ins can import dependencies split between nested and hoisted folders", (t) => {
     const temp = mkdtempSync(join(tmpdir(), "pocket-npm-"));
 
-    t.after(() => rmSync(temp, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(temp, { recursive: true, force: true }));
 
     const hoisted = join(temp, "project", "node_modules");
     const app = join(hoisted, "pi-pocket");

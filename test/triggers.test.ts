@@ -23,7 +23,7 @@ import { createHmac } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -207,7 +207,7 @@ function failedCheck(name: string, job: string, log: string): object {
     };
 }
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model, join(root, "triggers-data"));
     app.watches.gh = fakeGh;
     app.watches.timing = { soon: 40, quiet: 40, retry: 40 };
@@ -218,7 +218,7 @@ before(async () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     server?.close();
     await app?.close();
     cleanUp();

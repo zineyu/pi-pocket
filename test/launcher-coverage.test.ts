@@ -2,7 +2,7 @@
 // are written apart, and the launcher fell behind (Webhooks and watches, Memory, Notifications, and others).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { test } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(`../web/${path}`, import.meta.url), "utf8");
 const menu = read("sheets/menu.js");

@@ -2,7 +2,7 @@
 // no lesson, watch_pr and PiP's watch tools start no watch, and schedule and session_schedule save no schedule.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import createMemory from "../src/server/extensions/memory.ts";
 import createPip from "../src/server/extensions/pip.ts";
@@ -19,7 +19,7 @@ const api = {
     agent: async () => ({ cwd: "/work" }),
 } as never;
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test("a stopped memory call saves, changes, and forgets no lesson", async () => {
     const writes: string[] = [];

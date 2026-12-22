@@ -12,7 +12,7 @@ import {
     scriptedModel,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -107,11 +107,11 @@ const route: FauxResponseStep = (request) => {
     return fauxAssistantMessage([fauxText("ok")]);
 };
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(route));
 });
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     cleanUp();
 });

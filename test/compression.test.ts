@@ -3,7 +3,7 @@ import { type App, cleanUp, newSession, openApp, scriptedModel, until } from "./
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { createBrotliDecompress } from "node:zlib";
 import { createHandler } from "../src/server/http.ts";
 
@@ -11,7 +11,7 @@ let app: App;
 let server: Server;
 let port = 0;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
     server = createServer(
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
@@ -20,7 +20,7 @@ before(async () => {
     port = (server.address() as { port: number }).port;
 });
 
-after(async () => {
+afterAll(async () => {
     server?.closeAllConnections();
     server?.close();
     await app?.close();

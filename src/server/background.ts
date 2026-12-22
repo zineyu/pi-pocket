@@ -443,7 +443,7 @@ export class BackgroundTasks {
     /** What the owner set in Extensions; the background extension writes it. */
     readonly limits: BackgroundLimits = { ...DEFAULT_BACKGROUND_LIMITS };
     /** How the watches and stops pace themselves, and how long logs grow; tests shorten them. */
-    timing = { look: 1000, grace: 4000, starting: 60_000, sweep: 5000 };
+    timing = { look: 1000, grace: 4000, starting: 60_000, sweep: 5000, gather: GATHER_MS };
     sizes = {
         maxLog: 50 * 1024 * 1024,
         segment: SEGMENT_BYTES,
@@ -1426,7 +1426,7 @@ export class BackgroundTasks {
             const live = await runtime.snapshot(LiveDoc, conversationId, context);
 
             if (live?.run === undefined) {
-                await wait(GATHER_MS, signal);
+                await wait(this.timing.gather, signal);
                 signal?.throwIfAborted();
             }
 

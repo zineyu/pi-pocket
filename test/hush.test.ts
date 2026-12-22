@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { createHash } from "node:crypto";
 import { createHandler } from "../src/server/http.ts";
 import { fetchKeepingHttps, swapIn } from "../src/server/extensions/local-models/local-model.ts";
@@ -127,7 +127,7 @@ async function call(who: string, path: string, method = "GET", body?: unknown) {
     return { status: response.status, data: (await response.json()) as Record<string, unknown> };
 }
 
-before(async () => {
+beforeAll(async () => {
     await new Promise<void>((resolve) => host.listen(0, "127.0.0.1", resolve));
     process.env.PI_POCKET_HUSH_URL = `http://127.0.0.1:${(host.address() as { port: number }).port}/v0`;
     process.env.PI_POCKET_HUSH_ACCURATE_URL = `http://127.0.0.1:${(host.address() as { port: number }).port}/acc`;
@@ -143,7 +143,7 @@ before(async () => {
     }
 });
 
-after(async () => {
+afterAll(async () => {
     host.closeAllConnections();
     host.close();
     server?.closeAllConnections();

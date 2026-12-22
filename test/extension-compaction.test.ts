@@ -18,7 +18,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep, Message } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
@@ -99,7 +99,7 @@ const route: FauxResponseStep = async (request) => {
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(dataDir, "extensions"), { recursive: true });
     writeFileSync(join(dataDir, "extensions", "compact-now.ts"), COMPACT_NOW);
     app = await openApp(scriptedModel(route), dataDir);
@@ -108,7 +108,7 @@ before(async () => {
         ({ enabled: true, reserveTokens: 16384, keepRecentTokens: 50 }) as never;
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../src/server/app.ts";

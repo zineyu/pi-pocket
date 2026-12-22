@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -30,7 +30,7 @@ import { SurfacesDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const real = {
-    skip: findBrowser() === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: findBrowser() === undefined,
 };
 
 /** A worker asked to HOLD stays at work until it is stopped; a lead asked for a TEAM_CALL makes it; else "Done.". */
@@ -76,7 +76,7 @@ const text = (selector: string) =>
 const click = (selector: string) =>
     inPage(`document.querySelector(${JSON.stringify(selector)}).click(); return "null"`);
 
-before(async () => {
+beforeAll(async () => {
     if (real.skip) {
         return;
     }
@@ -118,7 +118,7 @@ before(async () => {
     );
 });
 
-after(async () => {
+afterAll(async () => {
     await browsers?.closeAll({ final: true });
     server?.closeAllConnections();
     server?.close();

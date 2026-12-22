@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
@@ -26,7 +26,7 @@ import { issueUpload } from "../src/server/upload-references.ts";
 
 const chromium = findBrowser();
 const real = {
-    skip: chromium === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: chromium === undefined,
 } as const;
 
 let app: App;
@@ -132,7 +132,7 @@ async function fresh(): Promise<void> {
 const goTo = (id: ConversationId) =>
     page.evaluate(`(await import("/store.js")).navigate(${Number(id)})`);
 
-before(async () => {
+beforeAll(async () => {
     if (chromium === undefined) {
         return;
     }
@@ -163,7 +163,7 @@ before(async () => {
     );
 });
 
-after(async () => {
+afterAll(async () => {
     await browsers?.closeAll({ final: true });
     server?.closeAllConnections();
     server?.close();

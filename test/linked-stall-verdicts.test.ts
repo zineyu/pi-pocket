@@ -3,7 +3,7 @@
 // classifier that fails reports as today. One verdict per quiet spell. No network: the classifier is scripted.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { createProvider, type ClassifierResult } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
@@ -33,7 +33,7 @@ let classifyCalls = 0;
 let lastState: Record<string, unknown> = {};
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     STALL_LOOK.ms = 100;
     const model = scriptedModel((request) => {
         const { text, role } = lastText(request as never);
@@ -134,7 +134,7 @@ before(async () => {
     });
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

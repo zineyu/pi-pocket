@@ -16,7 +16,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
@@ -85,7 +85,7 @@ const route: FauxResponseStep = (request) => {
 let app: App;
 const alerts: string[] = [];
 
-before(async () => {
+beforeAll(async () => {
     STALL_LOOK.ms = 100;
     app = await openApp(
         scriptedModel(route),
@@ -97,7 +97,7 @@ before(async () => {
     app.alerts.ownerAlert = (_id, _title, body) => void alerts.push(body);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

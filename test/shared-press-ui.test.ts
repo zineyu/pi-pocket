@@ -2,17 +2,17 @@ import { cleanUp, root } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { Chromium } from "../src/server/browser/cdp.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 
 const browser = findBrowser();
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test(
     "a press keeps the button edge clickable and grants no tap before touch release",
-    { skip: browser === undefined ? "no Chromium-based browser" : false },
+    { skip: browser === undefined },
     async () => {
         const chrome = await Chromium.launch(browser!, join(root, "profile"), []);
 

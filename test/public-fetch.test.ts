@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { isIP, type AddressInfo } from "node:net";
 import type { networkInterfaces } from "node:os";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { gzipSync } from "node:zlib";
 import { createPublicFetch, isPublicAddress } from "../src/server/public-fetch.ts";
 
@@ -127,7 +127,7 @@ let port = 0;
 const seen: { url: string; method: string; headers: IncomingMessage["headers"]; body: string }[] =
     [];
 
-before(async () => {
+beforeAll(async () => {
     server = createServer((request, response) => {
         let body = "";
 
@@ -174,7 +174,7 @@ before(async () => {
     port = (server.address() as AddressInfo).port;
 });
 
-after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 const names: Record<string, string[]> = {
     "site.test": ["127.0.0.1"],

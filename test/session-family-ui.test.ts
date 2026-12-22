@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { before, after, test } from "node:test";
+import { beforeAll, afterAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
@@ -21,7 +21,7 @@ import type { BrowserPage } from "../src/server/browser/page.ts";
 import { SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 
-const real = { skip: findBrowser() === undefined ? "Chromium not installed" : false };
+const real = { skip: findBrowser() === undefined };
 let app: App, server: Server, browsers: Browsers, base: string;
 let lead: ConversationId, branch: ConversationId, proof: ConversationId, other: ConversationId;
 const extra = 1476;
@@ -89,7 +89,7 @@ async function shot(p: BrowserPage, name: string) {
     }
 }
 
-before(async () => {
+beforeAll(async () => {
     if (real.skip) {
         return;
     }
@@ -147,7 +147,7 @@ before(async () => {
         save: () => {},
     });
 });
-after(async () => {
+afterAll(async () => {
     await browsers?.closeAll({ final: true });
     server?.closeAllConnections();
     server?.close();

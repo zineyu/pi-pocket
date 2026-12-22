@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { test, type TestContext } from "vitest";
 import { takeLock } from "../src/server/lock.ts";
 
 const linux = process.platform === "linux";
@@ -30,7 +30,7 @@ function fixture(t: TestContext) {
     const lock = join(dir, "harness.lock");
     const children: ChildProcess[] = [];
 
-    t.after(() => {
+    t.onTestFinished(() => {
         children.forEach((each) => each.kill("SIGKILL"));
         rmSync(dir, { recursive: true, force: true });
     });

@@ -57,7 +57,7 @@ jobs:
               timeout-minutes: 50
               run: |
                   set -o pipefail
-                  node --test --test-concurrency=4 --test-timeout=600000 --test-reporter=spec test/*.test.ts 2>&1 | tee "$RUNNER_TEMP/tests.log"
+                  npm run test:ci 2>&1 | tee "$RUNNER_TEMP/tests.log"
 
             # A skip that names a browser means a test did not run for lack of one.
             - name: No browser test skipped

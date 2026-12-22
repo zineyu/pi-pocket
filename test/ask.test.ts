@@ -1,6 +1,6 @@
 import { cleanUp, lastText, newSession, openApp, owner, scriptedModel, until } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { checkValues } from "../src/server/extension-points.ts";
 
@@ -24,7 +24,7 @@ const app = await openApp(
 const stored = async (id: number) =>
     JSON.stringify(await app.transcripts.allEntries(id as never, true));
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     cleanUp();
 });

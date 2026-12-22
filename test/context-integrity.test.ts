@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import type { Message, SystemMessage } from "@earendil-works/pi-ai";
 import { convertMessages } from "@earendil-works/pi-ai/api/openai-completions";
 import { prepareResponsesPrompt } from "@earendil-works/pi-ai/api/openai-responses-shared";
@@ -58,7 +58,7 @@ import type { PocketHost } from "../src/server/host.ts";
 // @ts-expect-error Plain browser ES module with no .d.ts; tested directly in Node as agent-messages.test.ts does.
 import { parseAgentMessage } from "../web/agent-messages.js";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 // =============================================================================
 // CE-03: Ordinary session compaction serialization & integrated path

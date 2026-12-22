@@ -1,6 +1,6 @@
 import { cleanUp, newSession, openApp, say, scriptedModel } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 
 /**

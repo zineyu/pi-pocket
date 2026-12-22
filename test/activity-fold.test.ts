@@ -1,7 +1,7 @@
 // Which activity groups in the conversation open (web/activity-fold.js): a click or a jump first, then a thought alone
 // in its group by Keep activity folded and Show thinking's mode, then the newest and live groups by Keep activity folded.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 
 type Lone = { partial?: boolean; streaming?: boolean; text?: string };
 type Args = {

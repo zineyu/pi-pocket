@@ -17,14 +17,14 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { createRegistry, UsageDoc } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { ExtensionWebs } from "../src/server/extension-web.ts";
 import type { PocketHost } from "../src/server/host.ts";
 import { ExtensionLoader } from "../src/server/reload.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 /** What the test modules reach on `globalThis`: gates to hold their import, and counts of their cleanups. */
 const shared = globalThis as unknown as {

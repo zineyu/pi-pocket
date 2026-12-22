@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { classify, type Classified } from "../src/server/limits.ts";
 
 const now = Date.parse("2026-10-22T12:00:00Z");

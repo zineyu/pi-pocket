@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { ProviderDoc, UsageDoc } from "@earendil-works/pi-durable";
@@ -49,12 +49,12 @@ const route: FauxResponseStep = (request) => {
 let app: App;
 const folder = join(root, "qol");
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(folder, { recursive: true });
     app = await openApp(scriptedModel(route), join(root, "qol-data"));
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

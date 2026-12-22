@@ -14,7 +14,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { withCancel } from "@earendil-works/chord/context";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -52,7 +52,7 @@ const model = scriptedModel((request) => {
 let app: App;
 let sequence = 0;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(data, "extensions"), { recursive: true });
     writeFileSync(
         join(data, "extensions", "monitor.ts"),
@@ -70,7 +70,7 @@ export default (host, web) => {
     await app.setExtensionEnabled(owner(app), "guard.ts", true);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

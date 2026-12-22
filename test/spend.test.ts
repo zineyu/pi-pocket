@@ -12,7 +12,7 @@ import {
     until,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import {
@@ -54,11 +54,11 @@ const model = scriptedModel(route);
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

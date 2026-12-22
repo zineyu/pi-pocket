@@ -16,7 +16,7 @@ import {
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId, EntryRecord } from "@earendil-works/pi-durable";
@@ -61,11 +61,11 @@ const route: FauxResponseStep = (request, _options, _state, model) => {
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(route));
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

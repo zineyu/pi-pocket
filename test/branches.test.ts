@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 
 let app: App;
 const upstream = join(root, "upstream");
@@ -25,7 +25,7 @@ const git = (cwd: string, ...args: string[]) =>
         encoding: "utf8",
     }).trim();
 
-before(async () => {
+beforeAll(async () => {
     // A repository with a remote: main, a branch the clone follows, and one it has only as a remote branch.
     mkdirSync(upstream, { recursive: true });
     git(upstream, "init", "-q", "-b", "main");
@@ -38,7 +38,7 @@ before(async () => {
     app = await openApp(scriptedModel());
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

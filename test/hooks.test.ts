@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { type ClientRequest, createServer, request as httpRequest, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { defang } from "../src/server/fence.ts";
@@ -54,7 +54,7 @@ async function fakeGh(args: string[]): Promise<string> {
     });
 }
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(), join(root, "hooks-data"));
     app.watches.gh = fakeGh;
     server = createServer(
@@ -64,7 +64,7 @@ before(async () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     server?.close();
     await app?.close();
     cleanUp();

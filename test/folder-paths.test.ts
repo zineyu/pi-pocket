@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { expandHome } from "../src/server/paths.ts";
 import { crumbsOf, joined, nameOf, notThere, typedPath, whole } from "../web/sheets/paths.js";
 

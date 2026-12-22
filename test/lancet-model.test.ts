@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { cleanUp, root } from "./helpers.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test("the guard reports a missing model, downloads it once on request, and then reports it ready", async () => {
     const pkg = join(root, "fake-lancet");

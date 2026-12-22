@@ -13,12 +13,12 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { installStagedNpmPackages, type StagedNpmInstall } from "../src/server/onnx-runtime.ts";
 
 const root = mkdtempSync(join(tmpdir(), "staged-npm-"));
 
-after(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 /**
  * A stand-in for npm: `install fake-ok@1` writes the package into the working folder, and the

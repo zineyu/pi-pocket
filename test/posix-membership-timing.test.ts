@@ -1,6 +1,7 @@
 import { cleanUp, context, newSession, openApp, owner, scriptedModel } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { after, test, type TestContext } from "node:test";
+import { afterAll, test, type TestContext } from "vitest";
+import { mock } from "./mocks.ts";
 import { BackgroundDoc } from "../src/server/docs.ts";
 import { PosixProcesses, taskProcesses } from "../src/server/processes.ts";
 
@@ -8,7 +9,7 @@ const task = { pid: 101, startTicks: 11, files: "", startedAt: 1, marker: "synth
 const child = { pid: 102, start: 12, pgid: task.pid, state: "S" };
 const replacement = { ...child, pid: task.pid, start: 99 };
 
-after(cleanUp);
+afterAll(cleanUp);
 
 function scenario(t: TestContext, boot?: string) {
     const state = {
@@ -18,7 +19,7 @@ function scenario(t: TestContext, boot?: string) {
     };
     const calls: string[] = [];
 
-    t.mock.method(process, "kill", (pid: number, signal: string | number) => {
+    mock.method(process, "kill", (pid: number, signal: string | number) => {
         calls.push(`${signal}:${pid}`);
 
         if (signal === 0) {
@@ -109,16 +110,16 @@ test(
     async (t) => {
         const app = await openApp(scriptedModel());
 
-        t.after(() => app.close());
+        t.onTestFinished(() => app.close());
         const id = await newSession(app);
         const requestedBy = owner(app).id;
         const { backend, calls, state } = scenario(t, taskProcesses().boot);
         const proto = PosixProcesses.prototype;
 
-        t.mock.method(proto, "spawn", async () => ({ pid: task.pid, start: task.startTicks }));
-        t.mock.method(proto, "members", backend.members.bind(backend));
-        t.mock.method(proto, "signal", backend.signal.bind(backend));
-        t.mock.method(proto, "left", backend.left.bind(backend));
+        mock.method(proto, "spawn", async () => ({ pid: task.pid, start: task.startTicks }));
+        mock.method(proto, "members", backend.members.bind(backend));
+        mock.method(proto, "signal", backend.signal.bind(backend));
+        mock.method(proto, "left", backend.left.bind(backend));
         app.background.sizes.keepEnded = 0;
 
         app.background.beforeRecord = async () => {

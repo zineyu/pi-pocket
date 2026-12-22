@@ -24,7 +24,8 @@ import {
     writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import { StartCutOff } from "../src/server/background.ts";
 import { BackgroundDoc, DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
@@ -37,7 +38,7 @@ import {
     WindowsProcesses,
 } from "../src/server/processes.ts";
 
-const skip = !existsSync("/proc/self/stat") && "requires /proc";
+const skip = !existsSync("/proc/self/stat");
 const model = scriptedModel();
 const data = join(root, "managed-jobs");
 const sessions = new Set<ConversationId>();
@@ -45,7 +46,7 @@ let app: App;
 
 async function open(): Promise<void> {
     app = await openApp(model, data);
-    app.background.timing = { look: 50, grace: 400, starting: 2000, sweep: 60_000 };
+    app.background.timing = { look: 50, grace: 400, starting: 2000, sweep: 60_000, gather: 2_000 };
 }
 
 async function session(): Promise<ConversationId> {
@@ -56,9 +57,9 @@ async function session(): Promise<ConversationId> {
     return id;
 }
 
-before(open);
+beforeAll(open);
 
-after(async () => {
+afterAll(async () => {
     try {
         for (const id of sessions) {
             for (const item of await app.background.list(id)) {
@@ -96,7 +97,7 @@ for (const cut of ["before termination", "after termination"] as const) {
         let reasonAtFirstSignal: string | undefined;
         let closing: Promise<void> | undefined;
 
-        t.mock.method(
+        mock.method(
             procs,
             "signal",
             async function (this: TaskProcesses, ...args: Parameters<TaskProcesses["signal"]>) {
@@ -130,7 +131,7 @@ for (const cut of ["before termination", "after termination"] as const) {
 
         await until(() => closing !== undefined, "the injected shutdown");
         await closing;
-        t.mock.restoreAll();
+        mock.restoreAll();
         await app.close();
         await open();
         assert.match(reasonAtFirstSignal ?? "", /quiet limit/);
@@ -159,7 +160,7 @@ test("a confirmed exit at the quiet deadline keeps its exit code", { skip }, asy
             () => existsSync(path) && readFileSync(path, "utf8").trim() === "7 0",
             "the wrapper to record its exit",
         );
-        t.mock.method(Object.getPrototypeOf(taskProcesses()), "members", async () => []);
+        mock.method(Object.getPrototypeOf(taskProcesses()), "members", async () => []);
     };
 
     try {
@@ -241,12 +242,12 @@ test(
             read: 0,
         };
         const processes = Object.getPrototypeOf(taskProcesses()) as TaskProcesses;
-        const members = t.mock.method(processes, "members", async (ref: TaskRef) =>
+        const members = mock.method(processes, "members", async (ref: TaskRef) =>
             ref.marker.endsWith(`/${first.id}`) ? [] : undefined,
         );
-        const signal = t.mock.method(processes, "signal", async () => {});
+        const signal = mock.method(processes, "signal", async () => {});
         let evidencePath: string | undefined;
-        const spawn = t.mock.method(
+        const spawn = mock.method(
             processes,
             "spawn",
             async (_script: string, _cwd: string, _env: NodeJS.ProcessEnv, task: TaskRef) => {
@@ -257,7 +258,7 @@ test(
             },
         );
 
-        t.mock.method(processes, "left", async () => []);
+        mock.method(processes, "left", async () => []);
         await app.harness.commit(async (tx) => {
             (await tx.doc(BackgroundDoc, id)).items[first.id] = first;
         }, context);
@@ -271,15 +272,15 @@ test(
                 notify: false,
             });
 
-        const env = t.mock.method(app.commandEnvs, "for", async () => {
+        const env = mock.method(app.commandEnvs, "for", async () => {
             throw new Error("synthetic preparation failure");
         });
 
         await assert.rejects(resume(first.id), /synthetic preparation failure/);
-        env.mock.restore();
+        env.mockRestore();
 
-        assert.equal(spawn.mock.callCount(), 0);
-        assert.equal(signal.mock.callCount(), 0);
+        assert.equal(spawn.mock.calls.length, 0);
+        assert.equal(signal.mock.calls.length, 0);
         await app.close();
         await open();
         const failed = await resume(first.id);
@@ -290,7 +291,11 @@ test(
         assert.equal(failed.launchFailed, true);
         assert.equal(failed.resumedFrom, first.id);
         assert.equal(failed.attempt, 2);
-        assert.equal(spawn.mock.callCount(), 0, "replaying the failed reservation must not launch");
+        assert.equal(
+            spawn.mock.calls.length,
+            0,
+            "replaying the failed reservation must not launch",
+        );
 
         // The adapter cannot prove absence for either replacement. Only the launcher's own proof permits a retry.
         await assert.rejects(resume(failed.id), /ambiguous adapter failure/);
@@ -306,12 +311,8 @@ test(
         assert.ok(uncertain.processObservedAt !== undefined);
         assert.equal(uncertain.processAlive, undefined);
         await assert.rejects(resume(uncertain.id), { status: 409 });
-        assert.equal(spawn.mock.callCount(), 1);
-        assert.ok(
-            members.mock.calls.some(({ arguments: [ref] }) =>
-                ref.marker.endsWith(`/${uncertain.id}`),
-            ),
-        );
+        assert.equal(spawn.mock.calls.length, 1);
+        assert.ok(members.mock.calls.some(([ref]) => ref.marker.endsWith(`/${uncertain.id}`)));
         const { jobs, recentAdverse } = await app.background.jobs(id);
 
         assert.deepEqual(
@@ -415,7 +416,7 @@ test("after restart the log sweep cleans live and verified folders only", async 
     const localData = join(root, "bg-storage");
     let localApp = await openApp(localModel, localData);
 
-    t.after(() => localApp.close());
+    t.onTestFinished(() => localApp.close());
 
     const live = await newSession(localApp);
     const original = await newSession(localApp);
@@ -491,7 +492,7 @@ test("after restart the log sweep cleans live and verified folders only", async 
 test("a guarded terminal stop retains the attempt until its group and descendants are gone", async (t) => {
     const localApp = await openApp(scriptedModel(), join(root, "bg-terminal-stop"));
 
-    t.after(() => localApp.close());
+    t.onTestFinished(() => localApp.close());
     const id = await newSession(localApp);
     const requestedBy = owner(localApp).id;
     const row = {
@@ -516,16 +517,16 @@ test("a guarded terminal stop retains the attempt until its group and descendant
     let escaped: number[] = [];
     const signals: string[] = [];
 
-    t.mock.method(processes, "unsupported", async () => undefined);
-    t.mock.method(processes, "members", async (task: TaskRef, fresh?: boolean) => {
+    mock.method(processes, "unsupported", async () => undefined);
+    mock.method(processes, "members", async (task: TaskRef, fresh?: boolean) => {
         assert.equal(fresh, true);
 
         return task.pid === row.pid ? group : [];
     });
-    t.mock.method(processes, "left", async (task: TaskRef) =>
+    mock.method(processes, "left", async (task: TaskRef) =>
         task.marker.endsWith(`/${row.id}`) ? escaped : [],
     );
-    t.mock.method(processes, "signal", async (task: TaskRef, name: Signal) => {
+    mock.method(processes, "signal", async (task: TaskRef, name: Signal) => {
         assert.equal(task.pid, row.pid);
         assert.equal(task.startTicks, row.startTicks);
         assert.ok(task.marker.endsWith(`/${row.id}`));
@@ -609,7 +610,7 @@ test(
     async (t) => {
         const localApp = await openApp(scriptedModel(), join(root, "bg-rollback"));
 
-        t.after(() => localApp.close());
+        t.onTestFinished(() => localApp.close());
         localApp.background.sizes.keepEnded = 0;
         const id = await newSession(localApp);
         const requestedBy = owner(localApp).id;
@@ -690,16 +691,14 @@ test(
         });
         const exited = once(decoy, "exit");
         const pid = decoy.pid!;
-        const recorder = t.mock.method(process, "kill");
+        const recorder = mock.method(process, "kill");
 
         try {
             const start = procStat(pid)!.start;
             const reused = { ...task, pid, startTicks: start - 1 };
 
             await backend.killSpawned(reused, pid);
-            assert.ok(
-                !recorder.mock.calls.some(({ arguments: [, signal] }) => signal === "SIGKILL"),
-            );
+            assert.ok(!recorder.mock.calls.some(([, signal]) => signal === "SIGKILL"));
             assert.equal(procStat(pid)?.start, start);
 
             const launched = await backend.spawn("exec sleep 30", root, env, task);
@@ -709,8 +708,7 @@ test(
             await backend.killSpawned(original, launched.pid);
             assert.ok(
                 recorder.mock.calls.some(
-                    ({ arguments: [target, signal] }) =>
-                        target === -launched.pid && signal === "SIGKILL",
+                    ([target, signal]) => target === -launched.pid && signal === "SIGKILL",
                 ),
             );
             await until(
@@ -732,8 +730,14 @@ for (const cutOff of [false, true]) {
         async (t) => {
             const localApp = await openApp(scriptedModel(), join(root, `bg-watch-${cutOff}`));
 
-            t.after(() => localApp.close());
-            localApp.background.timing = { look: 40, starting: 100, grace: 100, sweep: 60_000 };
+            t.onTestFinished(() => localApp.close());
+            localApp.background.timing = {
+                look: 40,
+                starting: 100,
+                grace: 100,
+                sweep: 60_000,
+                gather: 2_000,
+            };
             const id = await newSession(localApp);
             let state: "unavailable" | "child" | "empty" = "unavailable";
             const probes: number[] = [];
@@ -770,7 +774,7 @@ for (const cutOff of [false, true]) {
                 holds: () => false,
             });
             const processes = Object.getPrototypeOf(taskProcesses()) as TaskProcesses;
-            const mockedSpawn = t.mock.method(
+            const mockedSpawn = mock.method(
                 processes,
                 "spawn",
                 async (_script: string, _cwd: string, env: NodeJS.ProcessEnv, task: TaskRef) => {
@@ -783,9 +787,9 @@ for (const cutOff of [false, true]) {
                 },
             );
 
-            t.mock.method(processes, "members", backend.members.bind(backend));
-            t.mock.method(processes, "find", backend.find.bind(backend));
-            t.mock.method(processes, "left", async () => []);
+            mock.method(processes, "members", backend.members.bind(backend));
+            mock.method(processes, "find", backend.find.bind(backend));
+            mock.method(processes, "left", async () => []);
 
             if (cutOff) {
                 localApp.background.beforeRecord = async () => {
@@ -848,7 +852,7 @@ for (const cutOff of [false, true]) {
             await until(async () => (await row()).status === "exited", "proved completion");
             assert.equal((await row()).code, 7);
             assert.equal((await row()).processAlive, false);
-            assert.equal(mockedSpawn.mock.callCount(), 1);
+            assert.equal(mockedSpawn.mock.calls.length, 1);
         },
     );
 }

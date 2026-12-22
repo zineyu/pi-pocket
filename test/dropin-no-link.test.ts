@@ -5,14 +5,15 @@ import assert from "node:assert/strict";
 import fs, { existsSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { after, mock, test } from "node:test";
+import { afterAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { modulesWith } from "../src/server/config.ts";
 import { writeDropInConfig } from "../src/server/dropin-config.ts";
 import { linkTypes, prepareDropInFolder } from "../src/server/reload.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 const dropIn = join(root, "extensions");

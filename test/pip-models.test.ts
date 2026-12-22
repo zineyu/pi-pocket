@@ -12,7 +12,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { Api, FauxResponseStep, Model } from "@earendil-works/pi-ai";
 import {
     fauxAssistantMessage,
@@ -80,7 +80,7 @@ const { PocketApp } = await import("../src/server/app.ts");
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await PocketApp.open({
         dataDir: join(root, "pip-models-data"),
         defaultCwd: work,
@@ -94,7 +94,7 @@ before(async () => {
     });
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

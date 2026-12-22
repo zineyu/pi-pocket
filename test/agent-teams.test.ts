@@ -12,7 +12,7 @@ import {
     offerSubagents,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 
@@ -20,7 +20,7 @@ let app: App;
 /** Every request the model got, as JSON: what each prompt and message said. */
 const requests: string[] = [];
 
-before(async () => {
+beforeAll(async () => {
     const model = scriptedModel((request) => {
         const { text, role } = lastText(request as never);
 
@@ -59,7 +59,7 @@ before(async () => {
     app = await openApp(model);
     offerSubagents(app);
 });
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

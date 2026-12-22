@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
@@ -18,7 +18,7 @@ import {
     until,
 } from "./helpers.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 const uri = "ssh://host/work";
 const remote = join(root, "remote");

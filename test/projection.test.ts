@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { compilePresentations } from "../src/server/entry-presentation.ts";
 import {

@@ -14,7 +14,7 @@ import {
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { LimitTuning } from "../src/server/limit-gate.ts";
@@ -51,7 +51,7 @@ async function open(
     return app;
 }
 
-after(async () => {
+afterAll(async () => {
     for (const app of apps) {
         await app.close();
     }

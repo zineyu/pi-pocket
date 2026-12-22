@@ -12,11 +12,11 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(process.env.PI_CODING_AGENT_DIR!, "prompts"), { recursive: true });
     writeFileSync(
         join(process.env.PI_CODING_AGENT_DIR!, "prompts", "fix.md"),
@@ -27,7 +27,7 @@ before(async () => {
     app = await openApp(scriptedModel());
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

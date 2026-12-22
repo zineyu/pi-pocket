@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import {
     ArtifactAssetDoc,
@@ -23,7 +23,7 @@ let server: Server;
 let port = 0;
 let calls = 0;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(), dataDir);
 
     const { createHandler } = await import("../src/server/http.ts");
@@ -39,7 +39,7 @@ before(async () => {
     port = (server.address() as { port: number }).port;
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

@@ -15,7 +15,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -47,7 +47,7 @@ const route: FauxResponseStep = async (request) => {
 
 const open: App[] = [];
 
-after(async () => {
+afterAll(async () => {
     await Promise.all(open.splice(0).map((app) => app.close()));
     cleanUp();
 });

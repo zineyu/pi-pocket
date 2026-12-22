@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
@@ -28,7 +28,7 @@ import { pocketVersion } from "../src/server/versions.ts";
 
 const chromium = findBrowser();
 const real = {
-    skip: chromium === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: chromium === undefined,
 } as const;
 const DESKTOP = { width: 1440, height: 900, scale: 1, mobile: false };
 const dropIns = join(root, "data", "extensions");
@@ -216,7 +216,7 @@ const timeTheStop = () =>
         return "null";
     `);
 
-before(async () => {
+beforeAll(async () => {
     if (chromium === undefined) {
         return;
     }
@@ -291,7 +291,7 @@ before(async () => {
     await page.navigate(`${base}/login?token=${encodeURIComponent(app.config.ownerToken)}`);
 });
 
-after(async () => {
+afterAll(async () => {
     await browsers?.closeAll({ final: true });
     server?.closeAllConnections();
     server?.close();
@@ -837,7 +837,7 @@ test(
     "Markdown extension points render, update, and remove their registrations",
     real,
     async (t) => {
-        t.after(() => app.setExtensionEnabled(owner(app), "diagrams.ts", true));
+        t.onTestFinished(() => app.setExtensionEnabled(owner(app), "diagrams.ts", true));
         // Exercise the test renderer, not the built-in renderer that normally takes precedence.
         await app.setExtensionEnabled(owner(app), "diagrams.ts", false);
         await page.navigate(`${base}/s/${session}`);

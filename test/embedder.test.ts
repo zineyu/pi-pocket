@@ -2,7 +2,7 @@
 // over their live connections (`embedder-notify`), with the same rules as Web Push.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { createHandler } from "../src/server/http.ts";
@@ -25,11 +25,11 @@ const model = scriptedModel();
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

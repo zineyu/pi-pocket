@@ -17,7 +17,8 @@ import {
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, mock, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { SurfacesDoc } from "../src/server/docs.ts";
@@ -96,7 +97,7 @@ let server: Server;
 let port = 0;
 let counter = 0;
 
-before(async () => {
+beforeAll(async () => {
     const { createHandler } = await import("../src/server/http.ts");
 
     app = await openApp(model, dir);
@@ -107,7 +108,7 @@ before(async () => {
     port = (server.address() as { port: number }).port;
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();
@@ -277,9 +278,9 @@ test("a recorded action that could not be delivered is delivered again", async (
     assert.equal(result.status, 200, "the action is recorded whatever the delivery does");
     assert.equal((await surfaces(id))[made.id]!.status, "done");
     assert.equal((await surfaces(id))[made.id]!.pending?.length, 1, "a mark is kept");
-    assert.ok(fail.mock.callCount() >= 1);
+    assert.ok(fail.mock.calls.length >= 1);
     assert.equal(await viaMessages(id), 0);
-    fail.mock.restore();
+    fail.mockRestore();
     mock.method(app.inbox, "deliver", real);
     await app.surfacePending.retry(id);
     assert.equal((await surfaces(id))[made.id]!.pending, undefined, "cleared when delivered");

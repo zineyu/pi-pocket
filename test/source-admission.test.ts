@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
 import { Commands } from "../src/server/commands.ts";

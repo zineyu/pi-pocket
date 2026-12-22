@@ -1,7 +1,7 @@
 // How the transcript reads a conversation (web/turns.js): Pi's answers as runs of words and groups of calls, and which
 // calls can still run.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 
 type Block =
     | { type: "text"; text: string }

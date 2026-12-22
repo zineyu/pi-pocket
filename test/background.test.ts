@@ -19,7 +19,8 @@ import { spawnSync } from "node:child_process";
 import { getEventListeners } from "node:events";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -38,13 +39,9 @@ import { blockedInPlanMode } from "../src/server/extensions/plan.ts";
 import { taskProcesses, type TaskProcesses } from "../src/server/processes.ts";
 import { runningNow } from "../src/server/running.ts";
 
-const skip = existsSync("/proc/self/stat") ? false : "no /proc on this machine";
+const skip = !existsSync("/proc/self/stat");
 /** Heavy tasks take turns with util-linux's flock only (`takesTurns`). */
-const turns =
-    skip ||
-    (spawnSync("flock", ["-n", "-E", "75", "/dev/null", "true"]).status === 0
-        ? false
-        : "no util-linux flock on this machine");
+const turns = skip || spawnSync("flock", ["-n", "-E", "75", "/dev/null", "true"]).status !== 0;
 
 /** Pi runs the background tool as the last message asks: `bg <json args>`. A message starting "hold" keeps the run
  * open for a moment, so a task can end while Pi works. */
@@ -88,17 +85,28 @@ let app: App;
 
 /** Quick watches, stops, and recoveries, so the tests do not wait for real ones. */
 function quick(): void {
-    app.background.timing = { look: 50, grace: 400, starting: 300, sweep: 60_000 };
+    app.background.timing = { look: 50, grace: 400, starting: 300, sweep: 60_000, gather: 100 };
 }
 
-before(async () => {
+/** Run with the full gathering window, for the tests about tasks that end close together. */
+function withGather<T>(run: () => Promise<T>): Promise<T> {
+    const previous = app.background.timing.gather;
+
+    app.background.timing.gather = 2_000;
+
+    return run().finally(() => {
+        app.background.timing.gather = previous;
+    });
+}
+
+beforeAll(async () => {
     app = await openApp(model, dataDir);
     quick();
 });
 
 const started = new Set<ConversationId>();
 
-after(async () => {
+afterAll(async () => {
     // Nothing a test started outlives it: what still runs is stopped as a stop does, checked to be the task's. (Killing
     // the group of a task that ended long ago would hit whatever took its id since: another test's browser.)
     for (const id of started) {
@@ -271,39 +279,43 @@ test("a job tool call never treats an incomplete resume as a new command", { ski
     assert.equal((await items(id)).find((item) => item.id === second.id)?.status, "stopped");
 });
 
-test("tasks that end together cost Pi one message, and a card each", { skip }, async () => {
-    const id = await session();
-    const first = await app.background.start(id, {
-        requestedBy: owner(app).id,
-        command: "echo one; exit 1",
-    });
-    const second = await app.background.start(id, {
-        requestedBy: owner(app).id,
-        command: "echo two; exit 2",
-    });
+test("tasks that end together cost Pi one message, and a card each", { skip }, () =>
+    withGather(async () => {
+        const id = await session();
+        const first = await app.background.start(id, {
+            requestedBy: owner(app).id,
+            command: "echo one; exit 1",
+        });
+        const second = await app.background.start(id, {
+            requestedBy: owner(app).id,
+            command: "echo two; exit 2",
+        });
 
-    // One message for both: a task that ends while another's message is gathered goes with it.
-    await until(async () => {
-        const messages = (await userTexts(id)).filter((text) => text.includes("[background] Task"));
-        const both =
-            messages.length === 1 &&
-            messages[0]!.includes(`[background] Task ${first.id} `) &&
-            messages[0]!.includes(`[background] Task ${second.id} `);
+        // One message for both: a task that ends while another's message is gathered goes with it.
+        await until(async () => {
+            const messages = (await userTexts(id)).filter((text) =>
+                text.includes("[background] Task"),
+            );
+            const both =
+                messages.length === 1 &&
+                messages[0]!.includes(`[background] Task ${first.id} `) &&
+                messages[0]!.includes(`[background] Task ${second.id} `);
 
-        return both;
-    }, "Pi's one message about both tasks");
+            return both;
+        }, "Pi's one message about both tasks");
 
-    const message = (await userTexts(id)).find((text) => text.includes("[background] Task"))!;
+        const message = (await userTexts(id)).find((text) => text.includes("[background] Task"))!;
 
-    // Each task keeps its own head, command, and output, one after the other, so the app shows a card each.
-    assert.equal(message.match(/\[background\] Task /g)?.length, 2, "both tasks, once each");
-    assert.equal(message.match(/Command: /g)?.length, 2, "a command each");
-    assert.match(message, /\\n\\n\[background\] Task /, "a blank line between them");
-    assert.match(message, /exited with code 1/);
-    assert.match(message, /exited with code 2/);
+        // Each task keeps its own head, command, and output, one after the other, so the app shows a card each.
+        assert.equal(message.match(/\[background\] Task /g)?.length, 2, "both tasks, once each");
+        assert.equal(message.match(/Command: /g)?.length, 2, "a command each");
+        assert.match(message, /\\n\\n\[background\] Task /, "a blank line between them");
+        assert.match(message, /exited with code 1/);
+        assert.match(message, /exited with code 2/);
 
-    await until(() => !app.isBusy(id), "Pi to answer the message");
-});
+        await until(() => !app.isBusy(id), "Pi to answer the message");
+    }),
+);
 
 test("a task in a batch a crash cut off goes in no other batch (#254)", { skip }, async () => {
     const id = await session();
@@ -1511,34 +1523,38 @@ test("ended tasks past the last few go, with their files", { skip }, async () =>
     }
 });
 
-test("tasks that end while their message is gathered stay until it goes", { skip }, async () => {
-    const id = await session();
-    const sizes = app.background.sizes;
-    const was = sizes.keepEnded;
+test("tasks that end while their message is gathered stay until it goes", { skip }, () =>
+    withGather(async () => {
+        const id = await session();
+        const sizes = app.background.sizes;
+        const was = sizes.keepEnded;
 
-    sizes.keepEnded = 1;
+        sizes.keepEnded = 1;
 
-    try {
-        const first = await app.background.start(id, {
-            requestedBy: owner(app).id,
-            command: "echo first",
-        });
-        const second = await app.background.start(id, {
-            requestedBy: owner(app).id,
-            command: "sleep 0.3; echo second",
-        });
-        const told = async (taskId: string) =>
-            (await items(id)).find((item) => item.id === taskId)?.toldAt !== undefined;
+        try {
+            const first = await app.background.start(id, {
+                requestedBy: owner(app).id,
+                command: "echo first",
+            });
+            const second = await app.background.start(id, {
+                requestedBy: owner(app).id,
+                command: "sleep 0.3; echo second",
+            });
+            const told = async (taskId: string) =>
+                (await items(id)).find((item) => item.id === taskId)?.toldAt !== undefined;
 
-        await until(() => told(second.id), "the message about the second");
-        const message = (await userTexts(id)).find((text) => text.includes("[background] Task"));
+            await until(() => told(second.id), "the message about the second");
+            const message = (await userTexts(id)).find((text) =>
+                text.includes("[background] Task"),
+            );
 
-        assert.match(message ?? "", new RegExp(`\\[background\\] Task ${first.id} `));
-        await until(() => !app.isBusy(id), "Pi to answer it");
-    } finally {
-        sizes.keepEnded = was;
-    }
-});
+            assert.match(message ?? "", new RegExp(`\\[background\\] Task ${first.id} `));
+            await until(() => !app.isBusy(id), "Pi to answer it");
+        } finally {
+            sizes.keepEnded = was;
+        }
+    }),
+);
 
 test("a wait on a signal that aborted already ends at once", async () => {
     const controller = new AbortController();
@@ -1659,7 +1675,7 @@ test("a task that ends past a spend limit is told once the limit is raised", { s
 
     await until(async () => (await one(id)).status === "exited", "its end");
     // Past the message's gathering moment: it waits, untold, and wakes no turn.
-    await wait(3000);
+    await wait(app.background.timing.gather + 1_000);
     assert.equal(await told(), false);
     assert.equal((await one(id)).toldAt, undefined);
     assert.equal((await one(id)).untold, true);
@@ -1909,7 +1925,7 @@ test("a person's stop that a restart cuts off still tells Pi once", { skip }, as
 
     await until(async () => (await one(id)).status === "running", "the task to run");
     // The server goes down as the stop signals the processes: before the stop could say who stopped it.
-    t.mock.method(
+    mock.method(
         procs,
         "signal",
         async function (this: TaskProcesses, ...args: Parameters<TaskProcesses["signal"]>) {
@@ -1920,7 +1936,7 @@ test("a person's stop that a restart cuts off still tells Pi once", { skip }, as
     await app.background.stop(id, theirs.id, "person").catch(() => undefined);
     await until(() => closing !== undefined, "the cut");
     await closing;
-    t.mock.restoreAll();
+    mock.restoreAll();
     await app.close();
     app = await openApp(model, dataDir);
     quick();
@@ -1949,14 +1965,14 @@ test(
 
         await until(async () => (await one(id)).status === "running", "the task to run");
         // The server goes down after the person's stop saved its intent, before the stop itself began.
-        t.mock.method(app.harness, "abortTask", async () => {
+        mock.method(app.harness, "abortTask", async () => {
             closing ??= app.harness.close(context);
 
             throw new Error("Harness is closed");
         });
         await app.background.stop(id, theirs.id, "person").catch(() => undefined);
         await closing;
-        t.mock.restoreAll();
+        mock.restoreAll();
         await app.close();
         app = await openApp(model, dataDir);
         quick();
@@ -1964,7 +1980,7 @@ test(
 
         await app.background.stop(id, theirs.id);
         await until(async () => (await one(id)).status === "stopped", "Pi's stop");
-        await new Promise((resolve) => setTimeout(resolve, 2500));
+        await new Promise((resolve) => setTimeout(resolve, app.background.timing.gather + 500));
         await until(() => !app.isBusy(id), "nothing to tell");
         assert.deepEqual(
             (await userTexts(id)).filter((text) => text.includes(`Task ${theirs.id} `)),
@@ -1984,14 +2000,14 @@ test("a task that ends while a stop of it is under way is still told", { skip },
 
     await until(async () => (await one(id)).status === "running", "the task to run");
     // The task ends by itself, and its watch goes on to tell Pi, before the stop reaches that watch.
-    t.mock.method(app.harness, "abortTask", async (...args: Parameters<typeof abortTask>) => {
+    mock.method(app.harness, "abortTask", async (...args: Parameters<typeof abortTask>) => {
         await until(async () => (await one(id)).status === "exited", "the task to end");
         await new Promise((resolve) => setTimeout(resolve, 300));
 
         return abortTask(...args);
     });
     await app.background.stop(id, item.id);
-    t.mock.restoreAll();
+    mock.restoreAll();
     await until(
         async () => (await userTexts(id)).some((text) => text.includes(`Task ${item.id} exited`)),
         "Pi's message about its end",
@@ -2016,14 +2032,14 @@ test(
         const abortTask = app.harness.abortTask.bind(app.harness);
 
         await until(async () => (await one(id)).status === "running", "the task to run");
-        t.mock.method(app.harness, "abortTask", async (...args: Parameters<typeof abortTask>) => {
+        mock.method(app.harness, "abortTask", async (...args: Parameters<typeof abortTask>) => {
             await until(async () => (await one(id)).why !== undefined, "the quiet limit");
             await new Promise((resolve) => setTimeout(resolve, 300));
 
             return abortTask(...args);
         });
         await app.background.stop(id, item.id, "person");
-        t.mock.restoreAll();
+        mock.restoreAll();
         await until(
             async () => (await userTexts(id)).some((text) => text.includes(`Task ${item.id} `)),
             "Pi's message",
@@ -2054,9 +2070,9 @@ test(
         const abortTask = app.harness.abortTask.bind(app.harness);
         let late: Promise<unknown> = Promise.resolve();
 
-        t.mock.method(procs, "signal", () => (signals++ === 0 ? hung : Promise.resolve()));
-        t.mock.method(app.harness, "abortTask", (...args: Parameters<typeof abortTask>) => {
-            late = new Promise((resolve) => setTimeout(resolve, 8_000)).then(() =>
+        mock.method(procs, "signal", () => (signals++ === 0 ? hung : Promise.resolve()));
+        mock.method(app.harness, "abortTask", (...args: Parameters<typeof abortTask>) => {
+            late = new Promise((resolve) => setTimeout(resolve, 1_500)).then(() =>
                 abortTask(...args).catch(() => undefined),
             );
 
@@ -2071,7 +2087,7 @@ test(
         await until(async () => (await one(id)).why !== undefined, "the quiet limit");
         assert.equal((await one(id)).status, "running");
         await app.background.stop(id, item.id, "person");
-        t.mock.restoreAll();
+        mock.restoreAll();
         assert.equal((await one(id)).status, "stopped");
         process.kill(-item.pid, "SIGKILL");
         release();
@@ -2087,7 +2103,7 @@ test(
         assert.equal((await one(id)).by, undefined);
         // The late abort finds the row stopped and told: it tells nothing again.
         await late;
-        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        await new Promise((resolve) => setTimeout(resolve, app.background.timing.gather + 500));
         await until(() => !app.isBusy(id), "nothing more");
         assert.equal(
             (await userTexts(id)).filter((text) => text.includes(`Task ${item.id} `)).length,

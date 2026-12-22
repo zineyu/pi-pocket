@@ -3,18 +3,18 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const real = {
-    skip: findBrowser() === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: findBrowser() === undefined,
 } as const;
 const landscape = (height: number) => ({ width: 844, height, scale: 1, mobile: true });
 
-after(cleanUp);
+afterAll(cleanUp);
 
 async function withComposer(check: (page: BrowserPage) => Promise<void>) {
     const app = await openApp(scriptedModel());

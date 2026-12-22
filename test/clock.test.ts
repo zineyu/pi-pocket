@@ -1,6 +1,6 @@
 // The server's clock as a tab knows it (web/clock.js): a hello handled late does not move the times the tab shows.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 
 type Moment = { wall: number; steady: number };
 const { fitClock } = (await import(new URL("../web/clock.js", import.meta.url).href)) as {

@@ -23,7 +23,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
@@ -59,7 +59,7 @@ let app: App | undefined;
 const started = async () =>
     (app ??= await openApp(scriptedModel(route), join(root, "skills-data")));
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

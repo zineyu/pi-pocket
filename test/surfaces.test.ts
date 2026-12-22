@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { SurfacesDoc } from "../src/server/docs.ts";
@@ -136,12 +136,12 @@ async function serve() {
     port = (server.address() as { port: number }).port;
 }
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model, dir, clock);
     await serve();
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

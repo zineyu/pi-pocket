@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -117,7 +117,7 @@ const elsewhere = join(root, "memory-elsewhere");
 const gitIn = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(repo, { recursive: true });
     mkdirSync(elsewhere, { recursive: true });
     gitIn(repo, "init", "-q");
@@ -130,7 +130,7 @@ before(async () => {
     app = await openApp(scriptedModel(route), join(root, "memory-data"));
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

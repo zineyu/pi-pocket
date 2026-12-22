@@ -14,7 +14,7 @@ import {
     until,
 } from "./helpers.ts";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
@@ -41,7 +41,7 @@ const route: FauxResponseStep = async (request, options) => {
 
 let app: App | undefined;
 
-after(async () => {
+afterAll(async () => {
     holds.splice(0).forEach((release) => release());
     await app?.close();
     cleanUp();

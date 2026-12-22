@@ -13,7 +13,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { createHandler } from "../src/server/http.ts";
 import { MAX_SEEN_ITEMS } from "../src/server/seen.ts";
@@ -22,7 +22,7 @@ let app: App;
 let server: Server;
 let base = "";
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
     server = createServer(
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
@@ -31,7 +31,7 @@ before(async () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

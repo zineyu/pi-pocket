@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 // @ts-expect-error: browser module without declarations.
 import * as families from "../web/session-tree.js";
 const {

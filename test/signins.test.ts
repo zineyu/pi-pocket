@@ -12,7 +12,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep, OAuthCredential } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { agentInfo, modelList } from "../src/server/models.ts";
@@ -69,7 +69,7 @@ function expiredSignIn(): void {
     );
 }
 
-before(async () => {
+beforeAll(async () => {
     expiredSignIn();
     app = await PocketApp.open({
         dataDir: join(root, "signins-data"),
@@ -84,7 +84,7 @@ before(async () => {
     });
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

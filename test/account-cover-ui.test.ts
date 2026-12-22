@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const real = {
-    skip: findBrowser() === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: findBrowser() === undefined,
 } as const;
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test("Escape does not take the account cover away while the check runs", real, async () => {
     const app = await openApp(scriptedModel());

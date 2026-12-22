@@ -17,7 +17,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import type {
     ConversationWebRequest,
     ExtensionWeb,
@@ -120,7 +121,7 @@ let server: Server;
 let base = "";
 const people: Record<string, { token: string; id: string }> = {};
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(dropIns, "panel-web"), { recursive: true });
     writeFileSync(join(dropIns, "panel.ts"), panel(1));
     writeFileSync(join(dropIns, "panel-web", "index.js"), "export const marker = 'panel index';\n");
@@ -194,7 +195,7 @@ export default function(host, web) {
     await app.setExtensionEnabled(owner(app), "workspace.ts", true);
 });
 
-after(async () => {
+afterAll(async () => {
     server?.closeAllConnections();
     server?.close();
     await app?.close();
@@ -504,7 +505,7 @@ test("a human linked start admits the requested folder and leaves its source in 
 
 /** Pause the network-facing model check, then change policy before it answers. */
 async function whileChecking(
-    t: import("node:test").TestContext,
+    t: import("vitest").TestContext,
     change: (id: ConversationId) => Promise<void> | void,
     who = "owner",
     model?: string,
@@ -517,7 +518,7 @@ async function whileChecking(
         release = resolve;
     });
 
-    t.mock.method(app.providers, "problem", async () => {
+    mock.method(app.providers, "problem", async () => {
         checking = true;
         await gate;
 
@@ -543,7 +544,7 @@ test("a policy change queued between final authorization and admission cancels o
     let target!: ConversationId;
     const submit = app.commands.submit.bind(app.commands);
 
-    t.mock.method(
+    mock.method(
         app.commands,
         "submit",
         async (...[id, user, request, via, admission]: Parameters<typeof submit>) => {
@@ -592,7 +593,7 @@ test("a reconfigured target cannot substitute another allowed model for the appr
     let target!: ConversationId;
     const submit = app.commands.submit.bind(app.commands);
 
-    t.mock.method(
+    mock.method(
         app.commands,
         "submit",
         async (...[id, user, request, via, admission]: Parameters<typeof submit>) => {
@@ -654,7 +655,7 @@ test("a human start with a list needs a model when the source's is not listed, a
 test("human creation inherits fresh non-selection source settings after provider checks", async (t) => {
     const source = await newSession(app);
 
-    t.mock.method(app.providers, "problem", async () => {
+    mock.method(app.providers, "problem", async () => {
         await app.harness.commit(async (tx) => {
             (await tx.doc(AgentDoc, source)).instructions = "Fresh instructions";
         }, context);

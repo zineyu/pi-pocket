@@ -1,6 +1,6 @@
 // Codemode: scripts call the conversation's tools through the same steps as direct calls, hooks included.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { obj, str } from "@earendil-works/pi-schema";
 import {

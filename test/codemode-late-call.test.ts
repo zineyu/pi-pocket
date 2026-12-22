@@ -14,7 +14,7 @@ import {
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { allRawEntries, entryText } from "./recall-helpers.ts";
 
@@ -92,7 +92,7 @@ const app = await openApp(model, data);
 await app.setExtensionEnabled(owner(app), "slow.ts", true);
 await app.setExtensionEnabled(owner(app), "guard.ts", true);
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     cleanUp();
 });

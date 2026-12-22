@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
@@ -26,13 +26,13 @@ import { PI_ONLY_PROVIDERS, withoutPiOnlyProviders } from "../src/server/pi-only
 
 const chromium = findBrowser();
 const real = {
-    skip: chromium === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: chromium === undefined,
 } as const;
 const ULTRA = "google-ai-ultra";
 const REASON = "Pi Pocket cannot use Pi's Google sign-in. Google approved it for Pi only.";
 const authFile = join(process.env.PI_CODING_AGENT_DIR!, "auth.json");
 
-after(cleanUp);
+afterAll(cleanUp);
 
 const refused = (error: unknown) =>
     error instanceof HttpError && error.status === 400 && error.message.includes(REASON);

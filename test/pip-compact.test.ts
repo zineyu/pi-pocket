@@ -20,7 +20,7 @@ import {
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep, Message } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, type HookApi, LiveDoc, UsageDoc } from "@earendil-works/pi-durable";
@@ -112,7 +112,7 @@ const route: FauxResponseStep = (request) => {
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(route), join(root, "pip-compact-data"));
     // Compaction keeps only the newest few messages as they are, so a short conversation has something to summarize.
     app.settings.getCompactionSettings = () => ({
@@ -122,7 +122,7 @@ before(async () => {
     });
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

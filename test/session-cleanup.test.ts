@@ -16,7 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } 
 import fs from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { basename, join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
@@ -48,7 +48,7 @@ async function stop(): Promise<void> {
     await app.close();
 }
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(repo, { recursive: true });
     gitIn(repo, "init", "-q");
     gitIn(repo, "config", "core.autocrlf", "false");
@@ -60,7 +60,7 @@ before(async () => {
     await start();
 });
 
-after(async () => {
+afterAll(async () => {
     await stop();
     cleanUp();
 });

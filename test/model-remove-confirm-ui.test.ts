@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../src/server/browser/page.ts";
@@ -11,7 +11,7 @@ import { VIEWPORTS } from "../src/server/browser/viewport.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const real = {
-    skip: findBrowser() === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: findBrowser() === undefined,
 } as const;
 
 let app: Awaited<ReturnType<typeof openApp>>;
@@ -42,7 +42,7 @@ const click = async (selector: string) => {
     await sleep(150);
 };
 
-before(async () => {
+beforeAll(async () => {
     if (real.skip) {
         return;
     }
@@ -111,7 +111,7 @@ before(async () => {
     );
 });
 
-after(async () => {
+afterAll(async () => {
     await browsers?.closeAll({ final: true });
     server?.closeAllConnections();
     server?.close();

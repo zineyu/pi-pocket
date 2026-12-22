@@ -16,7 +16,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { getCurrentSystemPrompt, resolveTranscript } from "@earendil-works/pi-ai/utils/transcript";
@@ -47,7 +47,7 @@ function openWithRoot(model: ReturnType<typeof scriptedModel>, dataDir: string, 
     });
 }
 
-after(() => {
+afterAll(() => {
     cleanUp();
 });
 

@@ -1,6 +1,6 @@
 // A module's presentation exists only while that module is on. A failed load leaves the registry empty.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
     compilePresentations,
     presentedBuild,

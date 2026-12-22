@@ -15,7 +15,7 @@ import {
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -41,11 +41,11 @@ const route: FauxResponseStep = (request) => {
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(route));
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });
@@ -170,10 +170,7 @@ test("a card Pi waits on makes its session wait, with the card's title, until it
 });
 
 /** Heavy tasks take turns with util-linux's flock only (`takesTurns`). */
-const turns =
-    spawnSync("flock", ["-n", "-E", "75", "/dev/null", "true"]).status === 0
-        ? false
-        : "no util-linux flock on this machine";
+const turns = spawnSync("flock", ["-n", "-E", "75", "/dev/null", "true"]).status !== 0;
 
 test(
     "a heavy job that waits for its turn shows queued on the board, with whose turn it waits for",

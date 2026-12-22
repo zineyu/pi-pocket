@@ -14,7 +14,7 @@ import {
     until,
 } from "./helpers.ts";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
 import { STALL_LOOK } from "../src/server/stall-facts.ts";
@@ -22,7 +22,7 @@ import { STALL_LOOK } from "../src/server/stall-facts.ts";
 let app: App;
 let offset = 0;
 
-before(async () => {
+beforeAll(async () => {
     STALL_LOOK.ms = 100;
     const model = scriptedModel((request) => {
         const { text, role } = lastText(request as never);
@@ -53,7 +53,7 @@ before(async () => {
     await app.setExtensionEnabled(owner(app), "agent-teams.ts", true);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

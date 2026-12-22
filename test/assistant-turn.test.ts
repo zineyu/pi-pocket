@@ -1,7 +1,7 @@
 // The browser's side of an assistant mode turn (`web/assistant-turn.js`): one poll at a time, rows that only grow, tries
 // again after a failure, stops for good on 401, 403, and 404 and once the turn ends, and a timeout for dead sockets.
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, test } from "vitest";
 import { followTurn, newRequestId } from "../web/assistant-turn.js";
 
 type Snapshot = {

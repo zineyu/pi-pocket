@@ -25,7 +25,7 @@ import {
 } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -39,12 +39,7 @@ import { createHandler } from "../src/server/http.ts";
 
 const chromium = findBrowser();
 const real = {
-    skip:
-        chromium === undefined
-            ? "no Chromium-based browser on this machine"
-            : existsSync("/proc/self/stat")
-              ? false
-              : "no /proc on this machine",
+    skip: chromium === undefined || !existsSync("/proc/self/stat"),
 } as const;
 
 const route: FauxResponseStep = async (request) => {
@@ -173,7 +168,7 @@ const runsOf = async (id: ConversationId) =>
 const catalogCalls = () =>
     existsSync(catalogCountFile) ? Number(readFileSync(catalogCountFile, "utf8").trim()) : 0;
 
-before(async () => {
+beforeAll(async () => {
     if (real.skip !== false) {
         return;
     }
@@ -181,7 +176,7 @@ before(async () => {
     writeFake();
     writeFileSync(join(work, "README.md"), "# Synthetic Test Workspace\n");
     app = await openApp(scriptedModel(route));
-    app.background.timing = { look: 50, grace: 400, starting: 300, sweep: 60_000 };
+    app.background.timing = { look: 50, grace: 400, starting: 300, sweep: 60_000, gather: 2_000 };
     await app.setExtensionEnabled(owner(app), "antigravity.ts", true);
     await app.setExtensionSettings(owner(app), "antigravity", {
         binary: fake,
@@ -247,7 +242,7 @@ before(async () => {
     await page.navigate(`${base}/login?token=${encodeURIComponent(app.config.ownerToken)}`);
 });
 
-after(async () => {
+afterAll(async () => {
     await browsers?.closeAll({ final: true });
 
     if (app !== undefined) {

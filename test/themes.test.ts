@@ -4,13 +4,13 @@ import { cleanUp, root } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { APP_ROOT } from "../src/server/config.ts";
 import { readTheme, Themes } from "../src/server/themes.ts";
 import { cssReferences } from "../src/server/themes/css.ts";
 import { ThemeProblem } from "../src/server/themes/format.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test("a theme's CSS may load only files in its own folder", () => {
     const dir = join(root, "themes", "mine");

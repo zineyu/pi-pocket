@@ -2,10 +2,10 @@ import { cleanUp, root } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { filePolicy } from "../src/server/file-policy.ts";
 
-after(() => cleanUp());
+afterAll(() => cleanUp());
 test("an unexpected data directory grants neither upload paths nor transferable references", async () => {
     const dataDir = join(root, "other-data");
     const sample = join(dataDir, "uploads", "17", "sample.txt");

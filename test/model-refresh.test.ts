@@ -11,17 +11,17 @@ import {
 import assert from "node:assert/strict";
 import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { Provider } from "@earendil-works/pi-ai";
 
 let app: App;
 const configPath = join(root, "agent", "models.json");
 const authPath = join(root, "agent", "auth.json");
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
 });
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

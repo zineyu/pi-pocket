@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { createProvider, type ClassifierAnswer } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { defang } from "../src/server/fence.ts";
@@ -31,7 +31,7 @@ function choice(value: string, confidence: number): ClassifierAnswer {
 let fail = false;
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
     app.models.registerNativeProvider(
         createProvider({
@@ -70,7 +70,7 @@ before(async () => {
     );
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { checkSettings } from "../src/server/extension-settings.ts";
 import { createHandler } from "../src/server/http.ts";
 
@@ -21,7 +21,7 @@ const tokens: Record<string, string> = {};
 const module = (name: string, body: string) =>
     writeFileSync(join(dropIns, `${name}.ts`), `/** ${name}: for tests. */\n${body}`);
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(dropIns, { recursive: true });
     module(
         "watcher",
@@ -111,7 +111,7 @@ before(async () => {
     }
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

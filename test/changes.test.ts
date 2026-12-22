@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -66,7 +66,7 @@ let app: App;
 const repo = join(root, "repo");
 const gitIn = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(repo, { recursive: true });
     gitIn("init", "-q");
     gitIn("config", "user.email", "t@example.com");
@@ -78,7 +78,7 @@ before(async () => {
     app = await openApp(scriptedModel(route));
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

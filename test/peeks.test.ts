@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
@@ -60,7 +60,7 @@ let app: App;
 let server: Server;
 let base = "";
 
-before(async () => {
+beforeAll(async () => {
     const model = scriptedModel(route);
 
     model.setResponses(Array.from({ length: 1000 }, () => route));
@@ -73,7 +73,7 @@ before(async () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     server?.closeAllConnections();
     server?.close();
     await app?.close();

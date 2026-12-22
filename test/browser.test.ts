@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import { SHOT_MAX } from "../src/server/browser/page.ts";
@@ -78,7 +78,7 @@ test("plan mode lets Pi look at pages but not act on them", () => {
 
 const chromium = findBrowser();
 const real = {
-    skip: chromium === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: chromium === undefined,
 } as const;
 
 const PAGE = `<!doctype html><html><head><title>Smoke test</title><meta name="viewport" content="width=device-width"></head><body>
@@ -97,7 +97,7 @@ const PAGE = `<!doctype html><html><head><title>Smoke test</title><meta name="vi
 let site: Server;
 let base = "";
 
-before(async () => {
+beforeAll(async () => {
     site = createServer((request, response) => {
         response.writeHead(200, { "content-type": "text/html" });
 
@@ -107,7 +107,7 @@ before(async () => {
     base = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
 });
 
-after(() => {
+afterAll(() => {
     site.close();
     cleanUp();
 });

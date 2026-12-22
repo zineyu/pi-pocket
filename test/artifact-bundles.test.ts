@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { ArtifactAssetDoc } from "../src/server/docs.ts";
 import { Browsers } from "../src/server/browser.ts";
@@ -60,7 +60,7 @@ async function get(path: string, auth = true) {
     });
 }
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(), undefined, () => clock);
     app.config.lastModel ??= { provider: "faux", modelId: "faux-1", thinkingLevel: "off" };
     ({ id: session } = await app.commands.createSession(owner(app), { cwd: work }));
@@ -71,7 +71,7 @@ before(async () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     server?.closeAllConnections();
     server?.close();
     await app?.close();
@@ -313,7 +313,7 @@ test("capability-authenticated HTML assets cannot renew their own expiry", async
 test(
     "a real sandbox loads relative CSS, images, modules, fonts and nested HTML in viewer, inline and own-tab pages",
     {
-        skip: findBrowser() === undefined ? "no Chromium-based browser" : false,
+        skip: findBrowser() === undefined,
     },
     async () => {
         const browsers = new Browsers({

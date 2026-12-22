@@ -1,10 +1,10 @@
 // Provider sign-ins must not store an empty API key, even when a client bypasses the form.
 import { cleanUp, fakeTab, openApp, owner, scriptedModel, until } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { HttpError } from "../src/server/errors.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test("an empty API key is refused without consuming the prompt or storing a credential", async () => {
     const app = await openApp(scriptedModel());

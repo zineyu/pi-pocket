@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { PIP_EXTENSIONS } from "../src/server/pip.ts";
 
@@ -40,14 +40,14 @@ export default () =>
 let app: App;
 const withIt = [...PIP_EXTENSIONS, "pip-helper"];
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(dropIns, { recursive: true });
     writeFileSync(join(dropIns, "pip-helper.ts"), dropIn("pip-helper", "export const pip = true;"));
     writeFileSync(join(dropIns, "plain-helper.ts"), dropIn("plain-helper", ""));
     app = await openApp(scriptedModel(), dataDir);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

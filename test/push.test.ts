@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { Readable } from "node:stream";
-import { test } from "node:test";
+import { test } from "vitest";
 import { generateVapidKeys, PushStore, sendPush, type PushKeys } from "../src/server/push.ts";
 import { pushRoutes } from "../src/server/http/push-routes.ts";
 
@@ -126,7 +126,7 @@ test("sendPush posts an encrypted body with the right headers", async () => {
 test("legacy registrations stop without losing the server key or notification preferences", (t) => {
     const directory = mkdtempSync(join(tmpdir(), "push-migration-"));
 
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
     const store = new PushStore(directory, () => "fixture");
     const data = JSON.parse(readFileSync(store.file, "utf8"));
 
@@ -144,7 +144,7 @@ test("legacy registrations stop without losing the server key or notification pr
 test("a late delivery result cannot retire a replacement registration", async (t) => {
     const directory = mkdtempSync(join(tmpdir(), "push-inflight-"));
 
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
     const store = new PushStore(directory, () => "fixture");
     const sub = {
         endpoint: "https://fcm.googleapis.com/fcm/send/test",
@@ -254,7 +254,7 @@ test("the worker includes the displayed binding with the approval decision", asy
 test("every push kind, the limit wait too, can be turned off through the prefs route", async (t) => {
     const directory = mkdtempSync(join(tmpdir(), "push-prefs-"));
 
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
     const store = new PushStore(directory, () => "fixture");
     let answer = "";
     const request = Object.assign(

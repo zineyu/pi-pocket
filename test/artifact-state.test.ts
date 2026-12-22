@@ -3,7 +3,7 @@
 import { type App, cleanUp, context, openApp, owner, say, scriptedModel, work } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import createArtifacts from "../src/server/extensions/artifacts.ts";
 import type { PocketHost } from "../src/server/host.ts";
@@ -13,7 +13,7 @@ let server: Server;
 let port = 0;
 let calls = 0;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
 
     const { createHandler } = await import("../src/server/http.ts");
@@ -25,7 +25,7 @@ before(async () => {
     port = (server.address() as { port: number }).port;
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { render as renderPele } from "pele";
 import { renderToString } from "katex";
 import { cleanUp, openApp, owner, root, scriptedModel } from "./helpers.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test("diagrams is on by default and its browser files leave with the module", async () => {
     const app = await openApp(scriptedModel(), join(root, "diagrams"));

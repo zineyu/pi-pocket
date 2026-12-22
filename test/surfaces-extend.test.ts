@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { SurfacesDoc } from "../src/server/docs.ts";
@@ -46,7 +46,7 @@ let server: Server;
 let base = "";
 let counter = 0;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(dataDir, "extensions"), { recursive: true });
     writeFileSync(
         join(dataDir, "extensions", "stars.ts"),
@@ -71,7 +71,7 @@ export default (_host, web) => {
     await app.setExtensionEnabled(owner(app), "stars.ts", true);
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

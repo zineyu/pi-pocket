@@ -2,11 +2,11 @@
 // (`extensions/agent-teams.ts`): with each model's facts, and why Pi may not use one now (`host.modelProblem`).
 import { cleanUp } from "./helpers.ts";
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import createAgentTeams from "../src/server/extensions/agent-teams.ts";
 import type { PocketHost } from "../src/server/host.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 /**
  * The agent-teams section as a session on `own` sees it, with no subagent tool to list the models first. `role` is

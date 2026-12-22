@@ -14,7 +14,8 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, before, mock, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { SurfacesDoc } from "../src/server/docs.ts";
 import createSurfaces from "../src/server/extensions/surfaces.ts";
@@ -29,11 +30,11 @@ const model = scriptedModel();
 const dir = join(root, "surfaces-round2");
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model, dir);
 });
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     cleanUp();
 });
@@ -375,7 +376,7 @@ test("a full queue refuses a new action and keeps the card as it was", async () 
         assert.equal(after.pending![0]!.text, "old 0", "the oldest is still there");
         assert.equal(after.data.name, "", "the card did not change");
     } finally {
-        down.mock.restore();
+        down.mockRestore();
     }
 });
 

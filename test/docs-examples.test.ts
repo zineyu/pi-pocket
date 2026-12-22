@@ -16,7 +16,7 @@ import {
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fileURLToPath } from "node:url";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { AuthorsDoc } from "../src/server/docs.ts";
@@ -91,7 +91,7 @@ const route: FauxResponseStep = async (context) => {
 
 let app: Awaited<ReturnType<typeof openApp>>;
 
-before(async () => {
+beforeAll(async () => {
     // The examples, copied in as the owner would: into the data folder's extensions/, before the server starts.
     const data = join(root, "docs-data");
     const dropIns = join(data, "extensions");
@@ -106,7 +106,7 @@ before(async () => {
     app = await openApp(scriptedModel(route), data);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

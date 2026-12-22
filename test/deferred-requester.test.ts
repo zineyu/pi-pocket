@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { ScheduleDoc } from "../src/server/docs.ts";
 import createSubagents from "../src/server/extensions/subagents.ts";

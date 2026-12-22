@@ -13,14 +13,14 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { InboxDoc } from "@earendil-works/pi-durable";
 import { HeldDoc, ScheduleDoc } from "../src/server/docs.ts";
 import { allRawEntries, entryText } from "./recall-helpers.ts";
 
 let app: App | undefined;
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

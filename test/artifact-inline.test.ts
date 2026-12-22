@@ -17,7 +17,7 @@ import {
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { readFileSync } from "node:fs";
@@ -80,7 +80,7 @@ const route: Parameters<typeof scriptedModel>[0] = (context) => {
     return fauxAssistantMessage([fauxText(`echo: ${text}`)]);
 };
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(route));
     server = createServer(
         createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
@@ -89,7 +89,7 @@ before(async () => {
     port = (server.address() as { port: number }).port;
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

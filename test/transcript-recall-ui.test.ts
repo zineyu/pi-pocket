@@ -26,7 +26,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep, Message } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
@@ -39,7 +39,7 @@ import { TRANSCRIPT_RECALL_FILE } from "../src/server/transcript-recall.ts";
 
 const chromium = findBrowser();
 const real = {
-    skip: chromium === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: chromium === undefined,
 } as const;
 
 const MOBILE_VIEWPORT: Viewport = { width: 390, height: 844, scale: 2, mobile: true };
@@ -435,7 +435,7 @@ async function tapBackToCurrentContext(): Promise<void> {
     );
 }
 
-before(async () => {
+beforeAll(async () => {
     if (chromium === undefined) {
         return;
     }
@@ -475,7 +475,7 @@ before(async () => {
     );
 });
 
-after(async () => {
+afterAll(async () => {
     await browsers?.closeAll({ final: true });
     server?.closeAllConnections();
     server?.close();

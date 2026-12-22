@@ -11,7 +11,8 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test, type TestContext } from "node:test";
+import { afterAll, test, type TestContext } from "vitest";
+import { mock } from "./mocks.ts";
 import { BackgroundDoc } from "../src/server/docs.ts";
 import {
     BACKGROUND_MARKER,
@@ -21,7 +22,7 @@ import {
     type TaskRef,
 } from "../src/server/processes.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 const mount = "23 19 0:21 / /proc rw - proc proc rw";
 
@@ -67,7 +68,7 @@ function fixture(t: TestContext, boot = "synthetic-boot") {
 
     const table = new LinuxTable(proc, () => clock);
     const backend = new PosixProcesses(table);
-    const calls = t.mock.method(process, "kill", () => true);
+    const calls = mock.method(process, "kill", () => true);
 
     const members = () => {
         next();
@@ -100,7 +101,7 @@ test("a positive group probe distinguishes zombies, executable members, and miss
     member(101, "Z", 101, 101, 99);
     assert.equal(await members(), undefined, "a reused launcher contradicts the recorded identity");
     await backend.killSpawned(task);
-    assert.ok(calls.mock.calls.every(({ arguments: [, signal] }) => signal === 0));
+    assert.ok(calls.mock.calls.every(([, signal]) => signal === 0));
     member(101, "Z", 101, 101, task.startTicks);
     assert.deepEqual(await members(), [], "verified zombie launcher");
     write("222/stat", "truncated");
@@ -112,35 +113,35 @@ test("a positive group probe distinguishes zombies, executable members, and miss
 
 test("a failed census delays another scan; absence is never cached", (t) => {
     const { write, member, table, task, next } = fixture(t);
-    const stats = t.mock.method(table, "stat");
+    const stats = mock.method(table, "stat");
 
     member(102);
     assert.equal(table.zombiesOnly(task), true);
     write("222/stat", "incomplete");
     assert.equal(table.zombiesOnly(task), false, "never reuse a successful observation");
     member(222, "S", 222, 222);
-    const reads = stats.mock.callCount();
+    const reads = stats.mock.calls.length;
 
     for (let i = 0; i < 8; i++) {
         assert.equal(table.zombiesOnly(task), false);
     }
 
-    assert.equal(stats.mock.callCount(), reads, "no census during the rejection cooldown");
+    assert.equal(stats.mock.calls.length, reads, "no census during the rejection cooldown");
     next();
     assert.equal(table.zombiesOnly(task), true, "fresh evidence after the cooldown");
 });
 
 test("a count or a promptly reaped group does not need the zombie census", async (t) => {
     const { member, task, backend, table, members, calls } = fixture(t);
-    const census = t.mock.method(table, "zombiesOnly");
+    const census = mock.method(table, "zombiesOnly");
 
     member(102);
     assert.equal(backend.aliveSync(task), false);
-    calls.mock.mockImplementationOnce(() => {
+    calls.mockImplementationOnce(() => {
         throw Object.assign(new Error(), { code: "ESRCH" });
-    }, calls.mock.callCount() + 1);
+    });
     assert.deepEqual(await members(), []);
-    assert.equal(census.mock.callCount(), 0);
+    assert.equal(census.mock.calls.length, 0);
 });
 
 test("zombie evidence requires full visibility and a stable fork count", async (t) => {
@@ -161,7 +162,7 @@ test("zombie evidence requires full visibility and a stable fork count", async (
     const stat = table.stat.bind(table);
     let seen = 0;
 
-    t.mock.method(table, "stat", (pid: number) => {
+    mock.method(table, "stat", (pid: number) => {
         if (pid === 102 && ++seen === 2) {
             // This child starts after readdir, before the confirming scan reads its zombie witness.
             member(103, "S");
@@ -174,7 +175,7 @@ test("zombie evidence requires full visibility and a stable fork count", async (
     assert.ok(seen >= 2);
     member(103);
     assert.deepEqual(await members(), [], "a later complete observation succeeds");
-    t.mock.method(table, "stat", (pid: number) => {
+    mock.method(table, "stat", (pid: number) => {
         if (pid === 102 && ++seen === 2) {
             write("self/mountinfo", `${mount},hidepid=invisible`);
         }
@@ -191,13 +192,19 @@ test(
     async (t) => {
         const app = await openApp(scriptedModel());
 
-        t.after(() => app.close());
-        app.background.timing = { look: 40, starting: 2000, grace: 100, sweep: 60_000 };
+        t.onTestFinished(() => app.close());
+        app.background.timing = {
+            look: 40,
+            starting: 2000,
+            grace: 100,
+            sweep: 60_000,
+            gather: 2_000,
+        };
         const id = await newSession(app);
         const { write, member, backend, task, next } = fixture(t, taskProcesses().boot);
         const proto = PosixProcesses.prototype;
         let firstMarker: string | undefined;
-        const spawn = t.mock.method(
+        const spawn = mock.method(
             proto,
             "spawn",
             async (_script: string, _cwd: string, env: NodeJS.ProcessEnv, ref: TaskRef) => {
@@ -218,8 +225,8 @@ test(
             },
         );
 
-        t.mock.method(proto, "members", backend.members.bind(backend));
-        t.mock.method(proto, "left", backend.left.bind(backend));
+        mock.method(proto, "members", backend.members.bind(backend));
+        mock.method(proto, "left", backend.left.bind(backend));
         const request = {
             command: "synthetic",
             requestedBy: owner(app).id,
@@ -258,7 +265,7 @@ test(
             "retained replay uses the receipt",
         );
         await assert.rejects(app.background.start(id, resume), { status: 409 });
-        assert.equal(spawn.mock.callCount(), 1);
+        assert.equal(spawn.mock.calls.length, 1);
         write("stat", "processes 25\n");
         next();
         const second = await app.background.start(id, resume);
@@ -270,7 +277,7 @@ test(
         });
         await app.background.sweep();
         await assert.rejects(app.background.start(id, request), { status: 410 });
-        assert.equal(spawn.mock.callCount(), 2, "only the two authorized launches ran");
+        assert.equal(spawn.mock.calls.length, 2, "only the two authorized launches ran");
     },
 );
 

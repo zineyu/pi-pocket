@@ -11,7 +11,7 @@ import {
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { defineDoc } from "@earendil-works/pi-durable";
 
 // What the commands' handlers changed: how many times each ran, in its session.
@@ -63,13 +63,13 @@ export default (_host, web) => {
 const model = scriptedModel();
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model);
     writeFileSync(join(app.dataDir, "extensions", FILE), MODULE);
     await app.setExtensionEnabled(owner(app), FILE, true);
 });
 
-after(async () => {
+afterAll(async () => {
     await app.close();
     cleanUp();
 });

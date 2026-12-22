@@ -13,18 +13,18 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import { VIEWPORTS } from "../src/server/browser/viewport.ts";
 import { createHandler } from "../src/server/http.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 test(
     "tool steps hold position, and a two-finger release restores follow for the next reply",
-    { skip: findBrowser() === undefined ? "Chromium not installed" : false },
+    { skip: findBrowser() === undefined },
     async (t) => {
         const path = "west_line_inspection_summary_and_outstanding_platform_repairs.csv";
         const model = scriptedModel((request) =>
@@ -50,7 +50,7 @@ test(
             save: () => {},
         });
 
-        t.after(async () => {
+        t.onTestFinished(async () => {
             await browsers.closeAll({ final: true });
             server.closeAllConnections();
             server.close();
@@ -231,7 +231,7 @@ test(
 
 test(
     "a reload at a saved place keeps the reader's row while late pictures draw",
-    { skip: findBrowser() === undefined ? "Chromium not installed" : false },
+    { skip: findBrowser() === undefined },
     async (t) => {
         let chart = "";
         const model = scriptedModel(() =>
@@ -253,7 +253,7 @@ test(
             save: () => {},
         });
 
-        t.after(async () => {
+        t.onTestFinished(async () => {
             await browsers.closeAll({ final: true });
             server.closeAllConnections();
             server.close();

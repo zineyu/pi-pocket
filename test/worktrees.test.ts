@@ -27,7 +27,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, join, sep } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { SubagentsDoc } from "../src/server/docs.ts";
@@ -78,7 +78,7 @@ const repo = join(root, "repo");
 const gitIn = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(repo, "app"), { recursive: true });
     gitIn(repo, "init", "-q");
     // As written: a Windows runner's `core.autocrlf` would check files out with CRLF.
@@ -98,7 +98,7 @@ before(async () => {
     offerSubagents(app);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

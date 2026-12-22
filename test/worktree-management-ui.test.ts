@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
@@ -24,7 +24,7 @@ import { createHandler } from "../src/server/http.ts";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const chromium = findBrowser();
 const real = {
-    skip: chromium === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: chromium === undefined,
 } as const;
 
 const dataDir = join(root, "ui-data");
@@ -97,7 +97,7 @@ async function archiveAndAge(id: ConversationId, ageDays: number): Promise<void>
     }, context);
 }
 
-before(async () => {
+beforeAll(async () => {
     if (chromium === undefined) {
         return;
     }
@@ -129,7 +129,7 @@ before(async () => {
     await waitForSelector(".layout", "app shell loaded");
 });
 
-after(async () => {
+afterAll(async () => {
     app?.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
     await browsers?.closeAll().catch(() => undefined);
     server?.closeAllConnections();

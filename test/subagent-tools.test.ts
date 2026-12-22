@@ -17,7 +17,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { SubagentsDoc } from "../src/server/docs.ts";
@@ -67,7 +67,7 @@ const model = scriptedModel((request) => {
     return fauxAssistantMessage([fauxText("done")]);
 });
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(root, "data", "extensions"), { recursive: true });
     writeFileSync(
         join(root, "data", "extensions", "subagent-tools.ts"),
@@ -105,7 +105,7 @@ export default () => [{
     offerSubagents(app);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

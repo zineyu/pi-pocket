@@ -17,7 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { getEventListeners } from "node:events";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import {
@@ -170,7 +170,7 @@ let seq = 0;
 /** A fresh request id. */
 const rid = () => `req-${Date.now()}-${++seq}`;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(process.env.PI_CODING_AGENT_DIR!, "prompts"), { recursive: true });
     writeFileSync(
         join(process.env.PI_CODING_AGENT_DIR!, "prompts", "fix.md"),
@@ -184,7 +184,7 @@ before(async () => {
     });
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

@@ -30,7 +30,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import {
     fauxAssistantMessage,
     fauxProvider,
@@ -53,7 +53,7 @@ const openApps: App[] = [];
 /** More than the 64 entries `#persist` waits for. */
 const PERSIST_DELTA_FILLER = 80;
 
-after(async () => {
+afterAll(async () => {
     for (const instance of openApps) {
         await instance.close();
     }

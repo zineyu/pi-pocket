@@ -4,7 +4,7 @@ import { type App, cleanUp, context, openApp, owner, root, say, until, work } fr
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { AgentDoc, DEFAULT_COMPACTION_POLICY } from "@earendil-works/pi-durable";
@@ -19,7 +19,7 @@ import { SUMMARY_SYSTEM } from "../src/server/pip-compact.ts";
 
 let app: App | undefined;
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

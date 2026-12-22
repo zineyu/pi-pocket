@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -127,7 +127,7 @@ function assertHidden(text: string, ...values: string[]): void {
     }
 }
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(join(dataDir, "extensions"), { recursive: true });
     mkdirSync(join(dataDir, "x.vault"), { recursive: true });
     writeFileSync(join(dataDir, "x.vault", "state.json"), "{}\n");
@@ -161,7 +161,7 @@ export default (_host, web) => {
     app.secrets.sync();
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

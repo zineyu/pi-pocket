@@ -16,7 +16,7 @@ import {
 import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { createHandler } from "../src/server/http.ts";
@@ -95,7 +95,7 @@ async function settledStatus(): Promise<{
     return latest;
 }
 
-before(async () => {
+beforeAll(async () => {
     await new Promise<void>((resolve) => releaseHost.listen(0, "127.0.0.1", resolve));
 
     const releasePort = (releaseHost.address() as { port: number }).port;
@@ -115,7 +115,7 @@ before(async () => {
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 
-after(async () => {
+afterAll(async () => {
     delete process.env.PI_POCKET_PIPPEN_VOICE_URL;
     delete process.env.PIPPEN_FAKE_STEP_MS;
     delete process.env.PIPPEN_FAKE_FRAMES;
@@ -784,9 +784,7 @@ test(
 test(
     "a voice engine that stops reading fails the speech waiting for it, and the next speech starts a new engine",
     {
-        skip:
-            process.platform === "win32" &&
-            "the fake engine closes its stdin by POSIX file descriptor",
+        skip: process.platform === "win32",
         timeout: 15_000,
     },
     async () => {
@@ -922,10 +920,7 @@ const realModel = resolveRealModelPaths(realModelCandidates);
 test(
     "real Pippen model synthesizes non-silent audio of expected length",
     {
-        skip:
-            realModel !== undefined
-                ? false
-                : "real Pippen model not downloaded (install in ~/.pi-pocket/models/pippen-voice or set PIPPEN_VOICE_TEST_MODELS)",
+        skip: realModel === undefined,
     },
     async () => {
         const sentence = "Good evening, sir. All systems are quiet and ready.";

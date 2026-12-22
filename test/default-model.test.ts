@@ -3,7 +3,7 @@ import { type App, cleanUp, openApp, owner, work } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 
 const faux = fauxProvider({
@@ -12,11 +12,11 @@ const faux = fauxProvider({
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(faux);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

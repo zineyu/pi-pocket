@@ -17,7 +17,7 @@ import { noDirectoryWatch } from "./directory-watch.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 
@@ -67,7 +67,7 @@ const model = scriptedModel(route);
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(dropIns, { recursive: true });
     writeFileSync(join(dropIns, "shout.ts"), shout("!"));
     // The name of a built-in module: never loaded in its place.
@@ -78,7 +78,7 @@ before(async () => {
     app = await openApp(model, dataDir);
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

@@ -1,6 +1,6 @@
 // Controlled requests and a fake clock expose cache keeper races without provider calls.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
     type Api,
     type AssistantMessage,
@@ -190,7 +190,7 @@ function rig(deps: KeeperDeps = {}) {
 test("an older request that settles last must not replace the newest replay context", async (t) => {
     const r = rig();
 
-    t.after(r.close);
+    t.onTestFinished(r.close);
 
     const older = r.send("older request");
     const newer = r.send("newer request");
@@ -212,7 +212,7 @@ test("an older request that settles last must not replace the newest replay cont
 test("a rejected obsolete warm must not remove the replacement entry", async (t) => {
     const r = rig();
 
-    t.after(r.close);
+    t.onTestFinished(r.close);
     r.send("first request").finish("toolUse");
     await flush();
     await r.advance(REFRESH_MS);
@@ -242,7 +242,7 @@ test("a rejected obsolete warm must not remove the replacement entry", async (t)
 test("the age deadline must abort a pending warm at 30 minutes without waiting for its result", async (t) => {
     const r = rig();
 
-    t.after(r.close);
+    t.onTestFinished(r.close);
     r.send("long tool wait").finish("toolUse");
     await flush();
     await r.advance(REFRESH_MS);
@@ -290,7 +290,7 @@ for (const endedConversation of [1, 99]) {
             },
         });
 
-        t.after(r.close);
+        t.onTestFinished(r.close);
         r.send("Alex's old request").finish("toolUse");
         await flush();
         assert.equal(
@@ -336,7 +336,7 @@ test("close must wait for an aborted response and its captured-payer usage write
         },
     });
 
-    t.after(async () => {
+    t.onTestFinished(async () => {
         // Release both controlled waits even when an assertion fails.
         allowWrite.resolve();
         await r.close();

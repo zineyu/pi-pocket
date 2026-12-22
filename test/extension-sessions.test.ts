@@ -16,12 +16,12 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     const model = scriptedModel();
 
     // Before the app copies the provider: a change after that never reaches the model it starts sessions on.
@@ -31,7 +31,7 @@ before(async () => {
     );
     app = await openApp(model);
 });
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

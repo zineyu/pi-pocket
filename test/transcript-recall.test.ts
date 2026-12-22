@@ -27,7 +27,7 @@ import {
 } from "./recall-helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
 import {
     fauxAssistantMessage,
@@ -46,7 +46,7 @@ import {
 
 const openApps: App[] = [];
 
-after(async () => {
+afterAll(async () => {
     for (const instance of openApps) {
         await instance.close();
     }

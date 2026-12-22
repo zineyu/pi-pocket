@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { Browsers } from "../src/server/browser.ts";
@@ -13,7 +13,7 @@ import { VIEWPORTS } from "../src/server/browser/viewport.ts";
 import { createHandler } from "../src/server/http.ts";
 
 const real = {
-    skip: findBrowser() === undefined ? "no Chromium-based browser on this machine" : false,
+    skip: findBrowser() === undefined,
 } as const;
 
 let releaseHold: (() => void) | undefined;
@@ -40,7 +40,7 @@ let sessionId: ConversationId;
 
 const inPage = async <T>(script: string) => JSON.parse(await page.evaluate(script)) as T;
 
-before(async () => {
+beforeAll(async () => {
     if (real.skip) {
         return;
     }
@@ -97,7 +97,7 @@ before(async () => {
     );
 });
 
-after(async () => {
+afterAll(async () => {
     releaseHold?.();
     await browsers?.closeAll({ final: true });
     server?.closeAllConnections();

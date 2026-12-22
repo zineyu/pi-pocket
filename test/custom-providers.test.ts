@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import { HttpError } from "../src/server/errors.ts";
 import {
     DEFAULT_TIERS,
@@ -39,7 +39,7 @@ let baseUrl: string;
 let seenAuth: string | undefined;
 let server: ReturnType<typeof createServer>;
 
-before(async () => {
+beforeAll(async () => {
     server = createServer((request, response) => {
         seenAuth = request.headers.authorization;
 
@@ -67,7 +67,7 @@ before(async () => {
     app = await openApp(scriptedModel(), join(root, "data"));
 });
 
-after(async () => {
+afterAll(async () => {
     server?.close();
     await app?.close();
     cleanUp();

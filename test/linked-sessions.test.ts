@@ -20,7 +20,8 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import {
@@ -33,7 +34,7 @@ import { LinkedSessions } from "../src/server/linked-sessions.ts";
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     const model = scriptedModel();
 
     // A model that thinks, so a linked session's thinking level has room to go too high.
@@ -43,7 +44,7 @@ before(async () => {
     );
     app = await openApp(model);
 });
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });
@@ -729,7 +730,7 @@ test("an unavailable model creates no session", async (t) => {
     // A model that is neither the session's own nor on the owner's list for subagents is refused.
     await assert.rejects(start(id, key, "faux/faux-2"), /not allowed/);
     await app.allowSubagentModel(owner(app), "faux/faux-2", true);
-    t.mock.method(app.providers, "problem", async () => "its sign-in expired");
+    mock.method(app.providers, "problem", async () => "its sign-in expired");
     await assert.rejects(start(id, key, "faux/faux-2"), /sign-in expired/);
     assert.equal(app.sessions().length, count);
 

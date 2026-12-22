@@ -15,7 +15,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { DEFAULT_COMPACTION_POLICY } from "@earendil-works/pi-durable";
@@ -25,7 +25,7 @@ import type { EmbedderMessage } from "../src/server/push.ts";
 
 let app: App | undefined;
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

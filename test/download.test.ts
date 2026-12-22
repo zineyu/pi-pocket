@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 
 let app: App;
@@ -14,7 +14,7 @@ let id: ConversationId;
 /** Windows allows no quote or line break in a file name. */
 const odd = process.platform === "win32" ? undefined : 'exports/odd "name"\n.png';
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel());
 
     const { createHandler } = await import("../src/server/http.ts");
@@ -33,7 +33,7 @@ before(async () => {
     }
 });
 
-after(async () => {
+afterAll(async () => {
     server.closeAllConnections();
     server.close();
     await app.close();

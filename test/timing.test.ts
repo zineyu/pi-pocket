@@ -1,6 +1,6 @@
 /** Measuring a model's stream for the footer's speed must never hold back its result. */
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import {
     type AssistantMessage,
     type AssistantMessageEventStream,

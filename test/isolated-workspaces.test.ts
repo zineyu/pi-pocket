@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -21,7 +21,7 @@ import { isolatedToolBlock } from "../src/server/isolated-workspace.ts";
 
 const { createHandler } = await import("../src/server/http.ts");
 
-after(cleanUp);
+afterAll(cleanUp);
 
 const isolatedDir = join(root, "isolated-backing");
 

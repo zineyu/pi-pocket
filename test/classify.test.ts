@@ -2,7 +2,7 @@
 // sign-in are refused before anything is sent, and the answers or the call's error surface. No network, no key: the
 // runtime here is a fake, the models synthetic.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import type {
     ClassifierAnswer,
     ClassifierContext,

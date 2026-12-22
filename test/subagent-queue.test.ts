@@ -13,7 +13,7 @@ import {
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
@@ -76,7 +76,7 @@ async function ask(text: string): Promise<string> {
 
 const busy = async () => (await app.harness.snapshot(SubagentsDoc, id, context))?.agents.busy;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(scriptedModel(route), join(root, "subagent-queue"));
     id = await newSession(app);
     // Where `subagent` waits for tool search, as if Pi had loaded it.
@@ -89,7 +89,7 @@ before(async () => {
     }, "the subagent at work");
 });
 
-after(async () => {
+afterAll(async () => {
     const agent = await busy();
 
     if (agent !== undefined) {

@@ -16,7 +16,7 @@ import {
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -39,7 +39,7 @@ const route: FauxResponseStep = (request) => {
 let app: App | undefined;
 let offset = 0;
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });

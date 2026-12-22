@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import createSessionTags from "../src/server/extensions/session-tags.ts";
 import type { ExtensionWeb, PocketHost } from "../src/server/host.ts";
@@ -34,7 +34,7 @@ async function stop(): Promise<void> {
     await app.close();
 }
 
-before(async () => {
+beforeAll(async () => {
     // A drop-in that answers with what `sessions()` gives the person who asks.
     mkdirSync(join(dataDir, "extensions"), { recursive: true });
     writeFileSync(
@@ -57,7 +57,7 @@ export default (_host, web) => { web.route("GET", "sessions", (request) => reque
     await app.setExtensionEnabled(owner(app), "lister.ts", true);
 });
 
-after(async () => {
+afterAll(async () => {
     await stop();
     cleanUp();
 });

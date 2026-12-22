@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { FAKE_TDT_VOCAB, fakeRuntime } from "./hush-fake.ts";
 
 const require = createRequire(import.meta.url);
@@ -14,7 +14,7 @@ const tdt = require("../src/server/extensions/hush/tdt.cjs");
 const terms = join(import.meta.dirname, "..", "src", "server", "extensions", "hush", "terms.json");
 const scratch = mkdtempSync(join(tmpdir(), "hush-tdt-"));
 
-after(() => rmSync(scratch, { recursive: true, force: true }));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A small vocabulary in the shape of Parakeet's: the merged pieces first, by rank, then characters, the blank last. */
 const vocab = tdt.createVocab([

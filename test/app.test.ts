@@ -20,7 +20,8 @@ import { withAbortSignal } from "@earendil-works/chord/context";
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { after, before, mock, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import {
     fauxAssistantMessage,
@@ -122,11 +123,11 @@ const newSession = () => startSession(app);
 const say = (id: ConversationId, text: string, attachments?: Attachment[]) =>
     sayTo(app, id, text, attachments);
 
-before(async () => {
+beforeAll(async () => {
     app = await open();
 });
 
-after(async () => {
+afterAll(async () => {
     await app?.close();
     cleanUp();
 });
@@ -1300,7 +1301,7 @@ test("a restart between an Interrupt's stop and send keeps the handoff and every
         );
         await again.close();
         await sending;
-        held.mock.restore();
+        held.mockRestore();
         again = await openApp(faux, dataDir);
         const retried = await again.commands.submit(id, ownerOf(again), request);
 
@@ -1685,7 +1686,7 @@ test("a held message withdrawn while the held ones are sent does not go", async 
         await until(() => !app.isBusy(id), "its answer");
     } finally {
         release();
-        held.mock.restore();
+        held.mockRestore();
     }
 
     const texts = (await modelTexts(app, id)).join("\n");
@@ -1856,14 +1857,14 @@ test("the harness disables the crash-loop guard for long task phases", async () 
 
     try {
         isolated = await openApp(faux, join(root, "restart-settings"));
-        const settings = opened.mock.calls[0]!.arguments[1].settings;
+        const settings = opened.mock.calls[0]![1].settings;
 
         assert.equal(
             (typeof settings === "function" ? settings() : settings)?.restartLimit,
             Infinity,
         );
     } finally {
-        opened.mock.restore();
+        opened.mockRestore();
         await isolated?.close();
     }
 });
@@ -1887,7 +1888,7 @@ test("failed harness initialization closes its opened storage before releasing t
     try {
         await assert.rejects(openApp(faux, dataDir), /scripted harness failure/);
     } finally {
-        failed.mock.restore();
+        failed.mockRestore();
     }
 
     assert.equal(storageClosed, true);

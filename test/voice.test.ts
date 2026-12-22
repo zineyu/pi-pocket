@@ -1,33 +1,31 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-import { mock, test } from "node:test";
+import { test, vi } from "vitest";
+import { mock } from "./mocks.ts";
 
-/** What voice.js imports, stood in for: hooks for one call outside a component, and no page to draw on. */
-const STUBS: Record<string, string> = {
-    "preact/hooks": `
-        export const useState = (initial) => [typeof initial === "function" ? initial() : initial, () => {}];
-        export const useRef = (current) => ({ current });
-        export const useEffect = (effect) => {
-            const cleanup = effect();
+vi.mock("preact/hooks", () => ({
+    useState: (initial: unknown) => [
+        typeof initial === "function" ? (initial as () => unknown)() : initial,
+        () => {},
+    ],
+    useRef: (current: unknown) => ({ current }),
+    useEffect(effect: () => unknown) {
+        const cleanup = effect();
 
-            if (typeof cleanup === "function") {
-                globalThis.voiceCleanups.push(cleanup);
-            }
-        };
-    `,
-    "./store.js": `export const notify = (level, words) => globalThis.voiceNotices.push([level, words]);`,
-    "./ui.js": `export const html = () => null; export const Icon = () => null;`,
-};
-
-registerHooks({
-    resolve(specifier, context, next) {
-        const stub = STUBS[specifier];
-
-        return stub !== undefined && context.parentURL?.endsWith("/web/voice.js")
-            ? { url: `data:text/javascript,${encodeURIComponent(stub)}`, shortCircuit: true }
-            : next(specifier, context);
+        if (typeof cleanup === "function") {
+            (globalThis as unknown as { voiceCleanups: (() => void)[] }).voiceCleanups.push(
+                cleanup as () => void,
+            );
+        }
     },
-});
+}));
+vi.mock("../web/store.js", () => ({
+    notify: (level: string, words: string) =>
+        (globalThis as unknown as { voiceNotices: [string, string][] }).voiceNotices.push([
+            level,
+            words,
+        ]),
+}));
+vi.mock("../web/ui.js", () => ({ html: () => null, Icon: () => null }));
 
 type Result = { 0: { transcript: string }; isFinal: boolean };
 type Recognition = {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 
 const root = mkdtempSync(join(tmpdir(), "pp-lancet-"));
 const guard = join(root, "guard");
@@ -21,7 +21,7 @@ mkdirSync(join(root, "home", ".pi"), { recursive: true });
 
 const { LancetGuard } = await import("../src/server/lancet.ts");
 
-after(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("a guard that cannot load stays out of the way while off, and blocks while on", async () => {
     const lancet = new LancetGuard();

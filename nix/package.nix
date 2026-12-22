@@ -50,6 +50,7 @@ stdenv.mkDerivation {
       ../package.json
       ../package-lock.json
       ../tsconfig.json
+      ../vitest.config.ts
       ../eslint.config.js
       ../README.md
       ../AGENTS.md

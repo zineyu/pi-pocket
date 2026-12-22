@@ -14,10 +14,10 @@ import {
     writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import { watchTree } from "../src/server/reload.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 600));
 

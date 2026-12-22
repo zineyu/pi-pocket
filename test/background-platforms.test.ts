@@ -24,7 +24,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { context } from "./helpers.ts";
@@ -38,15 +39,15 @@ let app: App;
 const decoys: ChildProcess[] = [];
 
 function quick(): void {
-    app.background.timing = { look: 100, grace: 1000, starting: 600, sweep: 60_000 };
+    app.background.timing = { look: 100, grace: 1000, starting: 600, sweep: 60_000, gather: 2_000 };
 }
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(model, dataDir);
     quick();
 });
 
-after(async () => {
+afterAll(async () => {
     for (const decoy of decoys) {
         decoy.kill("SIGKILL");
     }
@@ -112,7 +113,7 @@ test("Windows membership needs process identity, not a PID probe", async (t) => 
         holds: () => false,
         close: () => {},
     });
-    const probe = t.mock.method(process, "kill", () => true);
+    const probe = mock.method(process, "kill", () => true);
     const members = () => processes.members(task, true);
 
     assert.equal(processes.aliveSync(task), false, "a missing snapshot proves nothing");
@@ -120,10 +121,10 @@ test("Windows membership needs process identity, not a PID probe", async (t) => 
     assert.equal(processes.aliveSync(task), true);
 
     const later = Date.now() + 6000;
-    const clock = t.mock.method(Date, "now", () => later);
+    const clock = mock.method(Date, "now", () => later);
 
     assert.equal(processes.aliveSync(task), false, "an expired snapshot proves nothing");
-    clock.mock.restore();
+    clock.mockRestore();
 
     for (fails of ["members", "list"]) {
         assert.equal(await members(), undefined, `${fails} failed after a positive observation`);
@@ -158,7 +159,7 @@ test("Windows membership needs process identity, not a PID probe", async (t) => 
     assert.deepEqual(await processes.find({ ...task, pid: 0 }), { pid: 77, start: 300 });
     await processes.signal(task, "SIGKILL");
     assert.ok(calls.includes("kill 77 300"), "the kill request includes the verified start");
-    assert.equal(probe.mock.callCount(), 0);
+    assert.equal(probe.mock.calls.length, 0);
 });
 
 test("Windows absence requires coverage of the gated command, not just an empty job", async (t) => {
@@ -187,7 +188,7 @@ test("Windows absence requires coverage of the gated command, not just an empty 
         failed: undefined,
     };
     let released = false;
-    const fake = t.mock.method(childProcess, "spawn", (_shell: string, args: string[]) => {
+    const fake = mock.method(childProcess, "spawn", (_shell: string, args: string[]) => {
         assert.deepEqual(args.slice(0, 2), ["-p", "-c"]);
         const stdin = new PassThrough();
         const stdout = new PassThrough();
@@ -226,7 +227,7 @@ test("Windows absence requires coverage of the gated command, not just an empty 
             const task = { pid: 0, marker: mode, files: join(root, mode), startedAt: Date.now() };
             const processes = new WindowsProcesses(helper);
 
-            t.mock.method(processes, "shell", () => "synthetic-shell");
+            mock.method(processes, "shell", () => "synthetic-shell");
             requests.length = 0;
             released = false;
             // This plausible table and stale PID file must not establish launch identity.
@@ -287,7 +288,7 @@ test("Windows absence requires coverage of the gated command, not just an empty 
             }
         }
     } finally {
-        fake.mock.restore();
+        fake.mockRestore();
         syncBuiltinESMExports();
     }
 });
@@ -335,8 +336,7 @@ const psDenied =
         spawnSync("/bin/ps", ["-p", String(process.pid)], { stdio: "ignore" }).error as
             NodeJS.ErrnoException | undefined
     )?.code === "EPERM";
-const processTest = (name: string, run: () => Promise<void>) =>
-    test(name, { skip: psDenied && "the Nix sandbox denies /bin/ps" }, run);
+const processTest = (name: string, run: () => Promise<void>) => test(name, { skip: psDenied }, run);
 
 if (psDenied) {
     test("a denied process table prevents a task from starting", async () => {
@@ -473,7 +473,7 @@ processTest("a task quiet for its limit is stopped, with what it printed", async
 });
 
 const windowsTest = (name: string, run: () => Promise<void>) =>
-    test(name, { skip: process.platform !== "win32" && "needs Windows job objects" }, run);
+    test(name, { skip: process.platform !== "win32" }, run);
 
 test(
     "Windows refuses a gated shell that exits after its handle is pinned",
@@ -488,7 +488,7 @@ test(
             startedAt: Date.now(),
         };
         const launch = childProcess.spawn;
-        const hook = t.mock.method(childProcess, "spawn", (...args: Parameters<typeof spawn>) => {
+        const hook = mock.method(childProcess, "spawn", (...args: Parameters<typeof spawn>) => {
             if (args[0] === shell) {
                 // A real Git Bash reports its real Windows PID, waits for the challenge, then exits normally.
                 return launch(
@@ -511,7 +511,7 @@ test(
             assert.equal(existsSync(`${task.files}.pids`), false);
             assert.equal(await backend.members(task, true), undefined);
         } finally {
-            hook.mock.restore();
+            hook.mockRestore();
             syncBuiltinESMExports();
             backend.close();
         }
@@ -643,7 +643,7 @@ test(
         const release = join(root, "release-takeover");
         let helper: ChildProcess | undefined;
         const launch = childProcess.spawn;
-        const hook = t.mock.method(childProcess, "spawn", (...args: Parameters<typeof spawn>) => {
+        const hook = mock.method(childProcess, "spawn", (...args: Parameters<typeof spawn>) => {
             const child = launch(...args);
 
             if (args[0].endsWith("powershell.exe")) {
@@ -682,7 +682,7 @@ test(
                 30_000,
             );
         } finally {
-            hook.mock.restore();
+            hook.mockRestore();
             syncBuiltinESMExports();
             writeFileSync(release, "");
             first.close();
@@ -764,7 +764,7 @@ processTest("a restarted server finds a task's processes, and its stop ends them
 test("a restarted Windows watch refreshes receipts while it holds the job open", async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "receipt-refresh-"));
 
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const task = { marker: "recovered", files: join(dir, "attempt"), pid: 0, startedAt: 0 };
     const file = `${task.files}.pids`;
     const key = createHash("sha256").update(task.marker).digest("hex").slice(0, 32);

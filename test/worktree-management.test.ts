@@ -23,7 +23,7 @@ import {
 } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import type { BackgroundView } from "../src/server/background.ts";
 import { ConfigStore } from "../src/server/config.ts";
@@ -115,7 +115,7 @@ async function archiveAndAge(
     }, context);
 }
 
-before(async () => {
+beforeAll(async () => {
     mkdirSync(repo, { recursive: true });
     mkdirSync(outsideDir, { recursive: true });
     writeFileSync(join(outsideDir, "secret.txt"), "do-not-traverse\n");
@@ -132,7 +132,7 @@ before(async () => {
     await start();
 });
 
-after(async () => {
+afterAll(async () => {
     setWorktreeGitForTest();
     app?.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
     app?.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();

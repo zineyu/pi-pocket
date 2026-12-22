@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { after, test } from "node:test";
+import { afterAll, test } from "vitest";
 import {
     chmodSync,
     existsSync,
@@ -50,7 +50,7 @@ import {
 } from "../src/server/extensions/gondolin/manager.ts";
 import createGondolin from "../src/server/extensions/gondolin.ts";
 
-after(cleanUp);
+afterAll(cleanUp);
 
 /** Minimal in-memory/tempdir fake VM driver so tests run deterministically on every OS without KVM/QEMU. */
 class FakeVm implements GuestVm {

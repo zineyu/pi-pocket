@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { mentionedPaths } from "../src/server/files.ts";
 
 type Block = { start: number; end: number; text: string };

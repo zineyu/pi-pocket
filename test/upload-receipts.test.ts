@@ -24,7 +24,8 @@ import fs, {
 import { createHash } from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { afterAll, beforeAll, test } from "vitest";
+import { mock } from "./mocks.ts";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import { HeldDoc, IssuedUploadsDoc, SessionsDoc } from "../src/server/docs.ts";
@@ -41,7 +42,7 @@ import {
 
 let app: App;
 
-before(async () => {
+beforeAll(async () => {
     app = await openApp(
         scriptedModel((request) =>
             fauxAssistantMessage([
@@ -55,7 +56,7 @@ before(async () => {
     );
 });
 
-after(async () => {
+afterAll(async () => {
     try {
         await app?.close();
     } finally {
@@ -130,13 +131,13 @@ test("an upload store that refuses hard links gets a checked copy", async (t) =>
     const name = "photo.png";
     const bytes = Buffer.from("android image");
     const dir = app.workspace.uploadDirectory(id);
-    const mock = t.mock.method(fs, "linkSync", () => {
+    const link = mock.method(fs, "linkSync", () => {
         throw Object.assign(new Error("permission denied"), { code: "EACCES" });
     });
 
     syncBuiltinESMExports();
-    t.after(() => {
-        mock.mock.restore();
+    t.onTestFinished(() => {
+        link.mockRestore();
         syncBuiltinESMExports();
     });
 
@@ -154,7 +155,7 @@ test("an upload store that refuses hard links gets a checked copy", async (t) =>
         await pending.close();
     }
 
-    assert.equal(mock.mock.callCount(), 1);
+    assert.equal(link.mock.calls.length, 1);
     assert.deepEqual(readFileSync(join(dir, name)), bytes);
     assert.equal(file.path, join(dir, name));
     assert.equal(
@@ -174,17 +175,15 @@ test("a failed receipt transaction publishes no file", async (t) => {
     const commit = app.harness.commit.bind(app.harness);
 
     writeFileSync(join(dir, "existing.txt"), "original");
-    t.mock.method(
-        app.harness,
-        "commit",
-        (change: Parameters<typeof commit>[0]) =>
-            commit(async (tx) => {
-                await change(tx);
-                assert.deepEqual(readdirSync(dir), ["existing.txt"]);
+    const fail = mock.method(app.harness, "commit");
 
-                throw new Error("Receipt storage unavailable");
-            }, context),
-        { times: 1 },
+    fail.mockImplementationOnce((change: Parameters<typeof commit>[0]) =>
+        commit(async (tx) => {
+            await change(tx);
+            assert.deepEqual(readdirSync(dir), ["existing.txt"]);
+
+            throw new Error("Receipt storage unavailable");
+        }, context),
     );
 
     try {

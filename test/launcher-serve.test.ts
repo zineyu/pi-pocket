@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { fileURLToPath } from "node:url";
 import {
     certificateProblem,
@@ -36,7 +36,6 @@ const LOCAL_PORT = 8787;
 const PROXY = `http://127.0.0.1:${LOCAL_PORT}`;
 const OFF = "serve --https=443 --set-path=/ off";
 const MOUNT = `serve --bg --https=443 --set-path=/ ${PROXY}`;
-const SKIP_WINDOWS = "an executable file needs the execute bit, which this platform does not have";
 const STATUS = {
     BackendState: "Running",
     Self: { DNSName: `${NAME}.` },
@@ -300,7 +299,7 @@ interface Run {
 
 /** A test with a fake tailscale on PATH (skipped where no file can be executable), cleaned up afterwards. */
 function withFake(name: string, options: FakeOptions, body: (run: Run) => void | Promise<void>) {
-    test(name, { skip: process.platform === "win32" && SKIP_WINDOWS }, async () => {
+    test(name, { skip: process.platform === "win32" }, async () => {
         const fake = fakeTailscale(options);
         const data = mkdtempSync(join(tmpdir(), "pi-pocket-launcher-data-"));
         const problems: string[] = [];

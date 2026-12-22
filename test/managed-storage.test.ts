@@ -11,13 +11,14 @@ import fs, {
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { test, type TestContext } from "vitest";
+import { mock } from "./mocks.ts";
 import { ManagedStorage, type ManagedFolderProof } from "../src/server/managed-storage.ts";
 
 function fixture(t: TestContext): string {
     const sandbox = mkdtempSync(join(tmpdir(), "pocket-storage-id-"));
 
-    t.after(() => rmSync(sandbox, { recursive: true, force: true }));
+    t.onTestFinished(() => rmSync(sandbox, { recursive: true, force: true }));
 
     return join(realpathSync.native(sandbox), "data");
 }
@@ -146,7 +147,7 @@ test("unavailable birth times do not count as persistent identity or a detected 
     const proof = storage.capture("uploads", "12");
     const original = fs.lstatSync;
     let weak = data;
-    const mock = t.mock.method(fs, "lstatSync", (...args: Parameters<typeof original>) => {
+    const lstat = mock.method(fs, "lstatSync", (...args: Parameters<typeof original>) => {
         const stat = original(...args);
 
         if (args[0] === weak && stat && "birthtimeNs" in stat) {
@@ -157,8 +158,8 @@ test("unavailable birth times do not count as persistent identity or a detected 
     });
 
     syncBuiltinESMExports();
-    t.after(() => {
-        mock.mock.restore();
+    t.onTestFinished(() => {
+        lstat.mockRestore();
         syncBuiltinESMExports();
     });
 
@@ -173,7 +174,7 @@ test("unavailable birth times do not count as persistent identity or a detected 
 function birthTimes(t: TestContext, mode: () => string, replaced?: string) {
     const original = fs.lstatSync;
     let clock = 1n;
-    const mock = t.mock.method(fs, "lstatSync", (...args: Parameters<typeof original>) => {
+    const lstat = mock.method(fs, "lstatSync", (...args: Parameters<typeof original>) => {
         const stat = original(...args);
 
         if (stat && "birthtimeNs" in stat) {
@@ -189,8 +190,8 @@ function birthTimes(t: TestContext, mode: () => string, replaced?: string) {
     });
 
     syncBuiltinESMExports();
-    t.after(() => {
-        mock.mock.restore();
+    t.onTestFinished(() => {
+        lstat.mockRestore();
         syncBuiltinESMExports();
     });
 }
