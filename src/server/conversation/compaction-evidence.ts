@@ -1,6 +1,6 @@
 import type { Message } from "@earendil-works/pi-ai";
 import type { EntryRecord } from "@earendil-works/pi-durable";
-import type { CompactionEpochAnchor, CompactionPointAnchor } from "./docs.ts";
+import type { CompactionEpochAnchor, CompactionPointAnchor } from "../docs.ts";
 import { COMMAND_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
 
 export type VerifiedSourceInfo = {

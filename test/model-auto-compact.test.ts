@@ -13,7 +13,7 @@ import {
     maxAutoCompactThreshold,
     minAutoCompactThreshold,
     summaryReserve,
-} from "../src/server/compaction.ts";
+} from "../src/server/conversation/compaction.ts";
 import { ConfigStore } from "../src/server/config.ts";
 import { SUMMARY_SYSTEM } from "../src/server/assistant/pip-compact.ts";
 

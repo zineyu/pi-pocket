@@ -46,13 +46,13 @@ import {
 } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { CodingTools, createCodingTools } from "@earendil-works/pi-durable/tools";
-import { Alerts } from "./alerts.ts";
+import { Alerts } from "./conversation/alerts.ts";
 import { AssistantTurns } from "./assistant/assistant-turns.ts";
 import { sweepAssets } from "./artifacts/artifacts.ts";
-import { Attribution, type Missing } from "./attribution.ts";
+import { Attribution, type Missing } from "./conversation/attribution.ts";
 import { Browsers } from "./browser.ts";
 import type { BrowserState } from "./browser/page.ts";
-import { Commands } from "./commands.ts";
+import { Commands } from "./conversation/commands.ts";
 import { ExtensionCompaction } from "./orchestration/extension-compaction.ts";
 import { ExtensionSessions } from "./orchestration/extension-sessions.ts";
 import { isolatedToolBlock } from "./workspace/isolated-workspace.ts";
@@ -101,18 +101,18 @@ import type { RunOutcomes } from "./extensions/run-outcomes.ts";
 import { modelList } from "./models/models.ts";
 import { pocketPackage, pocketVersion } from "./versions.ts";
 import { serverBuild } from "./build.ts";
-import { presentedBuild } from "./entry-presentation.ts";
-import { compactionReader, type ReserveModel } from "./compaction.ts";
+import { presentedBuild } from "./conversation/entry-presentation.ts";
+import { compactionReader, type ReserveModel } from "./conversation/compaction.ts";
 import { configureHttp } from "./infra/net.ts";
 import { workspaceScheme } from "./paths.ts";
 import { Hooks } from "./execution/hooks.ts";
-import { Inbox } from "./inbox.ts";
+import { Inbox } from "./conversation/inbox.ts";
 import { Pip, PIP_EXTENSION } from "./assistant/pip.ts";
 import { setComponentSource } from "./surfaces/components.ts";
 import { PendingActions } from "./surfaces/pending.ts";
 import type { Surface } from "./surfaces/types.ts";
 import { PipCompaction } from "./assistant/pip-compact.ts";
-import { SessionCompaction } from "./session-compact.ts";
+import { SessionCompaction } from "./conversation/session-compact.ts";
 import { RepoWatches } from "./execution/repo-watches.ts";
 import type { PromptTemplate, SkillCommand } from "./models/prompts.ts";
 import { Themes } from "./themes.ts";
@@ -146,7 +146,7 @@ import {
     ROOM_DOCS,
     type SubagentModel,
     subagentView,
-} from "./room.ts";
+} from "./conversation/room.ts";
 import { readGitHeadSync } from "./workspace/git.ts";
 import {
     boardSubagents,
@@ -158,19 +158,19 @@ import {
 } from "./orchestration/subagent-runs.ts";
 import { Schedules } from "./execution/schedules.ts";
 import { CoreSecrets } from "./secrets.ts";
-import { SeenLooks } from "./seen.ts";
+import { SeenLooks } from "./conversation/seen.ts";
 import { BackgroundTasks } from "./execution/background.ts";
-import { SessionCleanup } from "./session-cleanup.ts";
+import { SessionCleanup } from "./conversation/session-cleanup.ts";
 import { runStartupPurgeIfScheduled } from "./infra/sqlite-purge.ts";
-import { CommandEnvs, HiddenValues, wrapEnv } from "./hidden.ts";
-import { TurnNotes } from "./turn-notes.ts";
+import { CommandEnvs, HiddenValues, wrapEnv } from "./conversation/hidden.ts";
+import { TurnNotes } from "./conversation/turn-notes.ts";
 import { withQuietLimit } from "./execution/deadline.ts";
 import { AppEventBus } from "./app-events.ts";
 import { checkValues } from "./extension-points.ts";
 import { Shell } from "./execution/shell.ts";
 import type { ProjectTrust, TrustChoice } from "./models/skills.ts";
 import { Spend } from "./models/spend.ts";
-import { Transcripts } from "./transcripts.ts";
+import { Transcripts } from "./conversation/transcripts.ts";
 import { TranscriptRecall } from "./assistant/transcript-recall.ts";
 import { Watches } from "./execution/watches.ts";
 import { Workspace } from "./workspace/workspace.ts";

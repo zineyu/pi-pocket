@@ -8,7 +8,7 @@
 import { execFile } from "node:child_process";
 import { AppError, describe } from "../errors.ts";
 import { git } from "./git.ts";
-import { snippet } from "../projection.ts";
+import { snippet } from "../conversation/projection.ts";
 
 /** Runs `gh` with arguments, in a folder; resolves to what it printed, or rejects with what it said went wrong. */
 export type Gh = (args: string[], cwd?: string, timeoutMs?: number) => Promise<string>;

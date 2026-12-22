@@ -35,7 +35,7 @@ export interface SpendDeps {
     }[];
 }
 import { AppError, describe } from "../errors.ts";
-import { usageCost } from "../projection.ts";
+import { usageCost } from "../conversation/projection.ts";
 
 const context = BACKGROUND_CONTEXT;
 

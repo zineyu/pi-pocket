@@ -40,8 +40,8 @@ import {
 import type { ConversationId, EntryId, EntryRecord } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
 import { CompactionAnchorsDoc, RecallIndexDoc, SubagentsDoc } from "../src/server/docs.ts";
-import { COMMAND_ENTRY } from "../src/server/entry-format.ts";
-import { serializeSessionEntriesWithSources } from "../src/server/session-compact.ts";
+import { COMMAND_ENTRY } from "../src/server/conversation/entry-format.ts";
+import { serializeSessionEntriesWithSources } from "../src/server/conversation/session-compact.ts";
 import {
     RECALL_INDEX_STEP_ENTRIES,
     RECALL_MAX_SCAN_ENTRIES,

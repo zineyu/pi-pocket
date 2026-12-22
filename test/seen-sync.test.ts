@@ -16,7 +16,7 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { createHandler } from "../src/server/http.ts";
-import { MAX_SEEN_ITEMS } from "../src/server/seen.ts";
+import { MAX_SEEN_ITEMS } from "../src/server/conversation/seen.ts";
 
 let app: App;
 let server: Server;

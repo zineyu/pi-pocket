@@ -9,7 +9,7 @@ import {
     type CompactionSettings,
     DEFAULT_COMPACTION_POLICY,
 } from "@earendil-works/pi-durable";
-import { describe } from "./errors.ts";
+import { describe } from "../errors.ts";
 
 /** What `summaryReserve` reads of a model. */
 export type ReserveModel = {

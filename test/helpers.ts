@@ -8,10 +8,10 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, UsageDoc } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../src/server/app.ts";
-import type { Attachment } from "../src/server/commands.ts";
+import type { Attachment } from "../src/server/conversation/commands.ts";
 import type { User } from "../src/server/config.ts";
 import type { LimitTuning } from "../src/server/models/limit-gate.ts";
-import type { Client } from "../src/server/room.ts";
+import type { Client } from "../src/server/conversation/room.ts";
 
 export const context = BACKGROUND_CONTEXT;
 

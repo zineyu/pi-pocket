@@ -7,12 +7,12 @@ import {
     type TaskId,
 } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
-import { Attribution } from "../src/server/attribution.ts";
+import { Attribution } from "../src/server/conversation/attribution.ts";
 import { AppError } from "../src/server/errors.ts";
 import createSurfaces from "../src/server/extensions/surfaces.ts";
 import { actAs } from "../src/server/surfaces/act.ts";
 import { deliverPending, PendingActions } from "../src/server/surfaces/pending.ts";
-import { Inbox } from "../src/server/inbox.ts";
+import { Inbox } from "../src/server/conversation/inbox.ts";
 import { addSurface, startWait } from "../src/server/surfaces/store.ts";
 import type { Surface, SurfacesState } from "../src/server/surfaces/types.ts";
 

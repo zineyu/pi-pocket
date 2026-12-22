@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { Browsers } from "../browser.ts";
-import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../compaction.ts";
+import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../conversation/compaction.ts";
 import type { ConfigStore, User } from "../config.ts";
 import { AppError, describe } from "../errors.ts";
 import { changeSettings, type SettingField, shownSettings } from "../extension-settings.ts";

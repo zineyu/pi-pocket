@@ -59,7 +59,7 @@ export interface PipCompactionDeps {
     log(line: string): void;
 }
 import { PipCompactionDoc } from "../docs.ts";
-import { CONTEXT_BLOCK } from "../entry-format.ts";
+import { CONTEXT_BLOCK } from "../conversation/entry-format.ts";
 import { describe } from "../errors.ts";
 import { noWait } from "../models/limit-gate.ts";
 import { clip, defang } from "../infra/fence.ts";

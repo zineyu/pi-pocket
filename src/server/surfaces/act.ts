@@ -15,7 +15,7 @@ import { AppError, describe } from "../errors.ts";
 import { evaluate, evaluateComputed, pointer, readPath } from "../../../web/surfaces-expr.js";
 import { bindingFor, InputError, mayAct, whoOf } from "./bindings.ts";
 import { keepFallbacks } from "./components.ts";
-import { MAX_PAYLOAD } from "../inbox.ts";
+import { MAX_PAYLOAD } from "../conversation/inbox.ts";
 import { deliverPending, MAX_PENDING, type PendingSurfacesDeps } from "./pending.ts";
 
 export interface ActDeps extends PendingSurfacesDeps {

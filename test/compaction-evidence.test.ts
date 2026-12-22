@@ -43,9 +43,9 @@ import {
     upsertCompactionAnchor,
     validateAndNormalizeSummary,
     type VerifiedSourceInfo,
-} from "../src/server/compaction-evidence.ts";
+} from "../src/server/conversation/compaction-evidence.ts";
 import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "../src/server/docs.ts";
-import { COMMAND_ENTRY } from "../src/server/entry-format.ts";
+import { COMMAND_ENTRY } from "../src/server/conversation/entry-format.ts";
 import { TRANSCRIPT_RECALL_MODULE } from "../src/server/assistant/transcript-recall.ts";
 
 const openApps: App[] = [];

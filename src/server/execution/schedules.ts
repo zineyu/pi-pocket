@@ -49,9 +49,9 @@ export interface SchedulesDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { AppError, describe } from "../errors.ts";
-import { FROM_PREFIX } from "../entry-format.ts";
-import { ownRequest, requestFor } from "../requests.ts";
-import { afterStops } from "../resend.ts";
+import { FROM_PREFIX } from "../conversation/entry-format.ts";
+import { ownRequest, requestFor } from "../conversation/requests.ts";
+import { afterStops } from "../conversation/resend.ts";
 import { checkMoment, nextRepeat, outsideWindow, parseWhen, type Repeat } from "./when.ts";
 
 const context = BACKGROUND_CONTEXT;

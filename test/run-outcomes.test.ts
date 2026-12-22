@@ -4,7 +4,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { createProvider, type ClassifierAnswer } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { defang } from "../src/server/infra/fence.ts";
-import type { Client } from "../src/server/room.ts";
+import type { Client } from "../src/server/conversation/room.ts";
 import {
     type App,
     cleanUp,

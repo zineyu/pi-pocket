@@ -37,7 +37,7 @@ import {
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { CompactionAnchorsDoc, MemoryDoc, RecallIndexDoc } from "../src/server/docs.ts";
-import { COMMAND_ENTRY } from "../src/server/entry-format.ts";
+import { COMMAND_ENTRY } from "../src/server/conversation/entry-format.ts";
 import {
     RECALL_MAX_CALLS_PER_TURN,
     TRANSCRIPT_RECALL_FILE,

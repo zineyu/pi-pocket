@@ -3,10 +3,10 @@ import { test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../src/server/app.ts";
-import { Commands } from "../src/server/commands.ts";
+import { Commands } from "../src/server/conversation/commands.ts";
 import { HeldDoc } from "../src/server/docs.ts";
-import { interruptTask, resendTask, StopUnderway } from "../src/server/resend.ts";
-import { TurnNotes } from "../src/server/turn-notes.ts";
+import { interruptTask, resendTask, StopUnderway } from "../src/server/conversation/resend.ts";
+import { TurnNotes } from "../src/server/conversation/turn-notes.ts";
 
 const id = 1 as unknown as ConversationId;
 const requester = {

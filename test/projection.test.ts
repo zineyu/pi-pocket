@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { EntryRecord } from "@earendil-works/pi-durable";
-import { compilePresentations } from "../src/server/entry-presentation.ts";
+import { compilePresentations } from "../src/server/conversation/entry-presentation.ts";
 import {
     type ClientBlock,
     liveMessageDelta,
     peekLines,
     projectEntry,
     projectStats,
-} from "../src/server/projection.ts";
+} from "../src/server/conversation/projection.ts";
 
 const entry = (kind: string, message: unknown, id = 1) =>
     ({ id, conversationId: 2, kind, model: [message] }) as unknown as EntryRecord;

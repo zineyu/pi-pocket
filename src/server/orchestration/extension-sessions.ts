@@ -47,7 +47,7 @@ import { AppError } from "../errors.ts";
 import type { SessionsApi } from "../host.ts";
 import { recordOf } from "./linked-sessions.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";
-import { clientKey, ownRequest } from "../requests.ts";
+import { clientKey, ownRequest } from "../conversation/requests.ts";
 
 const context = BACKGROUND_CONTEXT;
 

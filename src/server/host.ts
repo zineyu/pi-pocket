@@ -20,19 +20,19 @@ import type { TranscriptRecall } from "./assistant/transcript-recall.ts";
 import type { Pip } from "./assistant/pip.ts";
 import type { PipCompaction } from "./assistant/pip-compact.ts";
 import type { Schedules } from "./execution/schedules.ts";
-import type { SessionCleanup } from "./session-cleanup.ts";
+import type { SessionCleanup } from "./conversation/session-cleanup.ts";
 import type { BackgroundTasks } from "./execution/background.ts";
 import type { JobSupervision } from "./execution/job-supervision.ts";
 import type { RepoWatches } from "./execution/repo-watches.ts";
 import type { Watches } from "./execution/watches.ts";
 import type { FetchPublic } from "./infra/public-fetch.ts";
 import type { BrowserControl } from "./browser/page.ts";
-import type { CommandEnvProvider, HiddenValue } from "./hidden.ts";
-import type { TurnAnnotator } from "./turn-notes.ts";
+import type { CommandEnvProvider, HiddenValue } from "./conversation/hidden.ts";
+import type { TurnAnnotator } from "./conversation/turn-notes.ts";
 import type { AppEventName, AppEvents } from "./app-events.ts";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { SettingField, SettingValue } from "./extension-settings.ts";
-import type { ApprovalTransition, PendingApprovalsApi } from "./pending-approvals.ts";
+import type { ApprovalTransition, PendingApprovalsApi } from "./conversation/pending-approvals.ts";
 import type { SurfaceComponentSpec } from "./surfaces/components.ts";
 import type { SurfacesRelayApi } from "./surfaces/relay.ts";
 
@@ -44,7 +44,7 @@ export type Role = "owner";
 export type { AppEventName, AppEvents } from "./app-events.ts";
 
 export type { BrowserControl } from "./browser/page.ts";
-export type { CommandEnvProvider, CommandRun, HiddenValue } from "./hidden.ts";
+export type { CommandEnvProvider, CommandRun, HiddenValue } from "./conversation/hidden.ts";
 
 /** A session linked to another, as `host.linkedSessions.list` gives it to the session that asks. */
 export interface LinkedSession {
@@ -265,7 +265,7 @@ export interface CompactionApi {
     ): Promise<{ status: "started" | "running"; taskId: TaskId<CompactionResult> }>;
 }
 
-import type { InboxDelivery } from "./inbox.ts";
+import type { InboxDelivery } from "./conversation/inbox.ts";
 
 export type { InboxDelivery };
 

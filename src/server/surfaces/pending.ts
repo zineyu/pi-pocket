@@ -7,7 +7,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type ConversationId, type Harness, LiveDoc } from "@earendil-works/pi-durable";
 import type { User } from "../config.ts";
-import type { InboxDelivery } from "../inbox.ts";
+import type { InboxDelivery } from "../conversation/inbox.ts";
 
 export interface PendingSurfacesDeps {
     readonly harness: Pick<Harness, "abortTask" | "commit" | "snapshot">;

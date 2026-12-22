@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { AppError } from "./errors.ts";
+import { AppError } from "../errors.ts";
 
 /** A command to run, and the arguments: never through a shell. */
 export type Command = [string, string[]];

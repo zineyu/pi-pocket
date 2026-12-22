@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { AppEventBus } from "../app-events.ts";
 import type { ConfigStore, User } from "../config.ts";
-import type { HiddenValues } from "../hidden.ts";
+import type { HiddenValues } from "../conversation/hidden.ts";
 import type {
     HumanLinkedSessions,
     LinkedActivity,
@@ -45,12 +45,12 @@ import {
     SessionsDoc,
 } from "../docs.ts";
 import { AppError, ChooseModelError, describe } from "../errors.ts";
-import { UPLOAD_INPUT } from "../entry-format.ts";
+import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
 import { defang, INVISIBLE_CLASS, quoted } from "../infra/fence.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";
-import { snippet } from "../projection.ts";
-import { requestFor, requestPerson } from "../requests.ts";
-import { afterStops } from "../resend.ts";
+import { snippet } from "../conversation/projection.ts";
+import { requestFor, requestPerson } from "../conversation/requests.ts";
+import { afterStops } from "../conversation/resend.ts";
 import { callTimeoutMs, progressOf, recentWork, waitingOn } from "./stall-facts.ts";
 import { type Worktree, worktreeReportFacts } from "../workspace/worktrees.ts";
 

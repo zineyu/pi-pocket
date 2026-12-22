@@ -8,7 +8,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { MAX_PEEKS } from "../app.ts";
-import { MAX_SEEN_ITEMS } from "../seen.ts";
+import { MAX_SEEN_ITEMS } from "../conversation/seen.ts";
 import { type Auth, COOKIE, clearAuthCookie, parseCookies, SIGN_IN_LINK_MS } from "../auth.ts";
 import type { User } from "../config.ts";
 import { HttpError } from "../errors.ts";

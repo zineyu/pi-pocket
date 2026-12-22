@@ -22,8 +22,8 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { ProviderDoc, UsageDoc } from "@earendil-works/pi-durable";
-import type { ClientEntry } from "../src/server/projection.ts";
-import { cleanTitle, TITLE_PROMPT } from "../src/server/titles.ts";
+import type { ClientEntry } from "../src/server/conversation/projection.ts";
+import { cleanTitle, TITLE_PROMPT } from "../src/server/conversation/titles.ts";
 
 /**
  * Echoes, except that it names sessions when asked to: a command by what it sends, and with a model that thinks aloud,

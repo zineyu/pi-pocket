@@ -43,10 +43,15 @@ export interface AssistantTurnsDeps {
     };
     endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined;
 }
-import { UPLOAD_INPUT } from "../entry-format.ts";
+import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
 import { AppError } from "../errors.ts";
-import { type ClientBlock, type ClientEntry, projectEntry, projectLive } from "../projection.ts";
-import { ownRequest } from "../requests.ts";
+import {
+    type ClientBlock,
+    type ClientEntry,
+    projectEntry,
+    projectLive,
+} from "../conversation/projection.ts";
+import { ownRequest } from "../conversation/requests.ts";
 import { fingerprint } from "../../../web/text-hash.js";
 
 const context = BACKGROUND_CONTEXT;

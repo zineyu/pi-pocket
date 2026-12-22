@@ -21,7 +21,7 @@ import {
 import type { User } from "../config.ts";
 import { type PrWatch, type SessionMeta, type WatchStatus, WatchDoc } from "../docs.ts";
 import type { PushMessage, PushPrefs } from "../infra/push.ts";
-import type { SubmitRequest } from "../commands/message-prep.ts";
+import type { SubmitRequest } from "../conversation/commands/message-prep.ts";
 
 export interface WatchesDeps {
     readonly alerts: {
@@ -81,8 +81,8 @@ import {
 } from "../workspace/github.ts";
 
 export { type Gh, runGh } from "../workspace/github.ts";
-import { snippet } from "../projection.ts";
-import { clientKey, requestFor } from "../requests.ts";
+import { snippet } from "../conversation/projection.ts";
+import { clientKey, requestFor } from "../conversation/requests.ts";
 
 const context = BACKGROUND_CONTEXT;
 

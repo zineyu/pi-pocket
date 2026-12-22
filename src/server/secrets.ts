@@ -19,7 +19,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { ConfigStore } from "./config.ts";
 import type { SettingField } from "./extension-settings.ts";
-import { type HiddenValues, MAX_HIDDEN, MIN_HIDDEN } from "./hidden.ts";
+import { type HiddenValues, MAX_HIDDEN, MIN_HIDDEN } from "./conversation/hidden.ts";
 
 /** One secret found: its value, and what shows in its place. */
 export interface FoundSecret {

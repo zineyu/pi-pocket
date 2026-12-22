@@ -6,10 +6,10 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { ApprovalRequest, Approvals } from "./host.ts";
-import type { ConfigStore, User } from "./config.ts";
-import { AuthorsDoc, type SessionMeta } from "./docs.ts";
-import type { PushStore } from "./infra/push.ts";
+import type { ApprovalRequest, Approvals } from "../host.ts";
+import type { ConfigStore, User } from "../config.ts";
+import { AuthorsDoc, type SessionMeta } from "../docs.ts";
+import type { PushStore } from "../infra/push.ts";
 
 export interface AlertsDeps {
     readonly access?: { readonly url?: string };
@@ -35,17 +35,17 @@ export interface AlertsDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     watching(userId: string, id: ConversationId): boolean;
 }
-import { describe } from "./errors.ts";
+import { describe } from "../errors.ts";
 import { entryText, projectEntry, snippet } from "./projection.ts";
-import { span, type WaitView } from "./models/limit-gate.ts";
-import { controlsFor } from "./surfaces/bindings.ts";
-import type { Surface } from "./surfaces/types.ts";
+import { span, type WaitView } from "../models/limit-gate.ts";
+import { controlsFor } from "../surfaces/bindings.ts";
+import type { Surface } from "../surfaces/types.ts";
 import {
     DEFAULT_PREFS,
     type EmbedderMessage,
     type PushMessage,
     type PushPrefs,
-} from "./infra/push.ts";
+} from "../infra/push.ts";
 
 const context = BACKGROUND_CONTEXT;
 

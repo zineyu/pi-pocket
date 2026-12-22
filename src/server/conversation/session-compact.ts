@@ -43,8 +43,8 @@ import type {
     TaskId,
 } from "@earendil-works/pi-durable";
 import type { TelemetryContext, TelemetrySpan } from "@earendil-works/pi-telemetry";
-import type { ConfigStore } from "./config.ts";
-import type { SessionMeta } from "./docs.ts";
+import type { ConfigStore } from "../config.ts";
+import type { SessionMeta } from "../docs.ts";
 
 export interface SessionCompactionDeps {
     readonly harness: Pick<Harness, "commit" | "getTask" | "snapshot">;
@@ -78,7 +78,7 @@ import {
     type VerifiedSourceInfo,
 } from "./compaction-evidence.ts";
 import { normalCompactionReserve } from "./compaction.ts";
-import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "./docs.ts";
+import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "../docs.ts";
 import { FILE_BLOCK } from "./entry-format.ts";
 
 const background = BACKGROUND_CONTEXT;

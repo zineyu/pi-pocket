@@ -47,7 +47,7 @@ import { compactSystemReplays } from "../src/server/models/prompt-replay.ts";
 import {
     serializeSessionConversation,
     sessionSummaryPrompt,
-} from "../src/server/session-compact.ts";
+} from "../src/server/conversation/session-compact.ts";
 import { blockedInPlanMode } from "../src/server/extensions/plan.ts";
 import { formatSubagentAnswer } from "../src/server/extensions/subagents.ts";
 import { supportsNativeToolAdditions } from "../src/server/extensions/tool-search.ts";

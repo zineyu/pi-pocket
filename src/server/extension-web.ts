@@ -27,7 +27,7 @@ import {
     prefixesOverlap,
     type RegisteredPresentation,
     samePresentations,
-} from "./entry-presentation.ts";
+} from "./conversation/entry-presentation.ts";
 import {
     checkSettings,
     type SettingField,

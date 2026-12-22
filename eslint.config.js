@@ -237,4 +237,34 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/conversation/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: [
+                                "../http/*",
+                                "../../http/*",
+                                "../http.ts",
+                                "../../http.ts",
+                                "../app.ts",
+                                "../../app.ts",
+                                "../kernel/app.ts",
+                                "../../kernel/app.ts",
+                                "../extensions/*",
+                                "../../extensions/*",
+                                "../reload.ts",
+                                "../../reload.ts",
+                            ],
+                            message:
+                                "src/server/conversation/ must not import HTTP, PocketApp, extensions, or reload layers.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

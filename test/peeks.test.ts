@@ -24,7 +24,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
 import { MAX_PEEKS } from "../src/server/app.ts";
 import { createHandler } from "../src/server/http.ts";
-import type { PeekSummary } from "../src/server/room.ts";
+import type { PeekSummary } from "../src/server/conversation/room.ts";
 
 const route: FauxResponseStep = (request) => {
     const { role, text } = lastText(request as never);

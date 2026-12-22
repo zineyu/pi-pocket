@@ -28,10 +28,10 @@ import { AgentDoc, type ConversationId, type TaskId } from "@earendil-works/pi-d
 import type { User } from "../src/server/config.ts";
 import { AuthorsDoc, type PrWatch, ScheduleDoc, SessionsDoc } from "../src/server/docs.ts";
 import { prWatchLine, repoWatchLine } from "../src/server/extensions/pip.ts";
-import { CONTEXT_BLOCK } from "../src/server/entry-format.ts";
+import { CONTEXT_BLOCK } from "../src/server/conversation/entry-format.ts";
 import { quoted } from "../src/server/infra/fence.ts";
 import { summarySource } from "../src/server/assistant/pip-compact.ts";
-import { userContent } from "../src/server/resend.ts";
+import { userContent } from "../src/server/conversation/resend.ts";
 import {
     PIP_EXTENSION,
     PIP_EXTENSIONS,

@@ -54,8 +54,8 @@ export interface RunningDeps {
         conversationId: ConversationId,
     ): { name: string; stall?: { since: number; told?: boolean } } | undefined;
 }
-import { UPLOAD_INPUT } from "../entry-format.ts";
-import { projectEntry } from "../projection.ts";
+import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
+import { projectEntry } from "../conversation/projection.ts";
 import { COMMAND_TASK } from "../extension-commands.ts";
 import { describeMoment, describeRepeat, nextRepeat, type Repeat } from "./when.ts";
 

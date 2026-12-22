@@ -30,7 +30,7 @@ import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import { HeldDoc, IssuedUploadsDoc, SessionsDoc } from "../src/server/docs.ts";
 import { ManagedStorage } from "../src/server/infra/managed-storage.ts";
-import { userContent } from "../src/server/resend.ts";
+import { userContent } from "../src/server/conversation/resend.ts";
 import {
     type Attachment,
     createUpload,

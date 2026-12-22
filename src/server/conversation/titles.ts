@@ -23,9 +23,9 @@ export interface TitlesDeps {
     agentState(id: ConversationId): Promise<AgentState | undefined>;
     log(line: string): void;
 }
-import { SessionsDoc } from "./docs.ts";
-import { describe } from "./errors.ts";
-import { noWait } from "./models/limit-gate.ts";
+import { SessionsDoc } from "../docs.ts";
+import { describe } from "../errors.ts";
+import { noWait } from "../models/limit-gate.ts";
 
 const context = BACKGROUND_CONTEXT;
 

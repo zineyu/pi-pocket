@@ -12,7 +12,7 @@ import type {
     EntryRecord,
     Harness,
 } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "./config.ts";
+import type { ConfigStore, User } from "../config.ts";
 import { type EntryPresentations, presentationOptions } from "./entry-presentation.ts";
 
 export interface TranscriptsDeps {
@@ -27,9 +27,9 @@ export interface TranscriptsDeps {
     cwdOf(id: ConversationId): string;
     requireSee(user: User, id: ConversationId): void;
 }
-import { AuthorsDoc } from "./docs.ts";
+import { AuthorsDoc } from "../docs.ts";
 import { transcriptMarkdown } from "./export.ts";
-import { homePath } from "./paths.ts";
+import { homePath } from "../paths.ts";
 import { type ClientEntry, projectEntry } from "./projection.ts";
 
 const context = BACKGROUND_CONTEXT;

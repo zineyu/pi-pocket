@@ -4,7 +4,7 @@
  */
 import { estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import type { EntryRecord, LiveState, UsageState } from "@earendil-works/pi-durable";
-import { snippet } from "./infra/fence.ts";
+import { snippet } from "../infra/fence.ts";
 import {
     COMMAND_ENTRY,
     type CommandData,
@@ -26,8 +26,8 @@ import {
     type ProjectOptions,
     type RegisteredPresentation,
 } from "./entry-presentation.ts";
-import type { WaitView } from "./models/limit-gate.ts";
-import type { StreamTiming } from "./timing.ts";
+import type { WaitView } from "../models/limit-gate.ts";
+import type { StreamTiming } from "../timing.ts";
 
 /** Shortest first-to-last-token window, in ms, that reads as a genuine stream rather than one buffered flush. */
 const MIN_STREAM_WINDOW_MS = 250;

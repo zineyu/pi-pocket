@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
 import { PocketApp } from "../src/server/app.ts";
-import { Commands } from "../src/server/commands.ts";
+import { Commands } from "../src/server/conversation/commands.ts";
 import { LinkedSessionCallsDoc, LinkedSessionPeersDoc, PlanDoc } from "../src/server/docs.ts";
 import { ExtensionSessions } from "../src/server/orchestration/extension-sessions.ts";
 import { LinkedSessions } from "../src/server/orchestration/linked-sessions.ts";
-import { TurnNotes } from "../src/server/turn-notes.ts";
+import { TurnNotes } from "../src/server/conversation/turn-notes.ts";
 
 type Delivery = "send" | "report" | "extension first message";
 const lead = 1 as unknown as ConversationId;

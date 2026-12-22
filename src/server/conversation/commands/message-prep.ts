@@ -9,11 +9,11 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AgentState, ConversationId, Harness, UserInput } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
-import { type SessionMeta, SessionsDoc } from "../docs.ts";
+import type { User } from "../../config.ts";
+import { type SessionMeta, SessionsDoc } from "../../docs.ts";
 import type { HiddenValues } from "../hidden.ts";
 import type { TitlesDeps } from "../titles.ts";
-import type { UploadReferencesDeps } from "../artifacts/upload-references.ts";
+import type { UploadReferencesDeps } from "../../artifacts/upload-references.ts";
 
 export interface EditableInputDeps extends UploadReferencesDeps {
     readonly models: Pick<ModelRuntime, "getModel">;
@@ -45,15 +45,15 @@ import {
     FROM_PREFIX,
     splitAttachments,
 } from "../entry-format.ts";
-import { AppError, describe } from "../errors.ts";
-import { attribute } from "../infra/fence.ts";
-import { mentionedPaths, viewFile } from "../workspace/files.ts";
-import { forModel, MAX_INLINE_IMAGE, modelImage } from "../models/model-images.ts";
+import { AppError, describe } from "../../errors.ts";
+import { attribute } from "../../infra/fence.ts";
+import { mentionedPaths, viewFile } from "../../workspace/files.ts";
+import { forModel, MAX_INLINE_IMAGE, modelImage } from "../../models/model-images.ts";
 import { snippet } from "../projection.ts";
-import { unwrapSkill } from "../models/prompts.ts";
+import { unwrapSkill } from "../../models/prompts.ts";
 import { userContent } from "../resend.ts";
 import { wantsTitle, writeTitle } from "../titles.ts";
-import { type ReadableFile, withUploadBytes } from "../artifacts/upload-content.ts";
+import { type ReadableFile, withUploadBytes } from "../../artifacts/upload-content.ts";
 
 export interface SubmitRequest {
     text: string;
@@ -78,7 +78,7 @@ import {
     checkedUploads,
     uploadData,
     uploadRefs,
-} from "../artifacts/upload-references.ts";
+} from "../../artifacts/upload-references.ts";
 
 const context = BACKGROUND_CONTEXT;
 

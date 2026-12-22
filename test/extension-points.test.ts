@@ -27,7 +27,12 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { findBrowser } from "../src/server/browser/discovery.ts";
-import { CommandEnvs, commandEnvLimits, HiddenValues, wrapEnv } from "../src/server/hidden.ts";
+import {
+    CommandEnvs,
+    commandEnvLimits,
+    HiddenValues,
+    wrapEnv,
+} from "../src/server/conversation/hidden.ts";
 
 const SECRET = "s3cr3t-token-value";
 const dataDir = join(root, "data");

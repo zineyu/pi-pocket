@@ -10,7 +10,7 @@ import {
     type Skill,
 } from "@earendil-works/pi-coding-agent";
 import type { ConversationId, Registry, Tx } from "@earendil-works/pi-durable";
-import type { Alerts } from "../alerts.ts";
+import type { Alerts } from "../conversation/alerts.ts";
 import type { AppEventBus } from "../app-events.ts";
 import type { BackgroundTasks } from "../execution/background.ts";
 import type { Browsers } from "../browser.ts";
@@ -21,9 +21,9 @@ import { ask, type AskDeps, browserFor } from "../extension-points.ts";
 import type { ExtensionSessions } from "../orchestration/extension-sessions.ts";
 import { defang, quoted } from "../infra/fence.ts";
 import type { Goals } from "../execution/goals.ts";
-import type { CommandEnvs, HiddenValues } from "../hidden.ts";
+import type { CommandEnvs, HiddenValues } from "../conversation/hidden.ts";
 import type { Approvals, ModelRequestShaper, PocketHost, WorkspaceProvider } from "../host.ts";
-import type { Inbox, InboxDelivery } from "../inbox.ts";
+import type { Inbox, InboxDelivery } from "../conversation/inbox.ts";
 import { type JobSupervisionDeps, readJobSupervision } from "../execution/job-supervision.ts";
 import type { LancetGuard } from "../models/lancet.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
@@ -31,14 +31,17 @@ import type { LinkedSessions } from "../orchestration/linked-sessions.ts";
 import type { LocalClassifier } from "../models/local-classifier.ts";
 import type { Memory } from "../assistant/memory.ts";
 import { modelInfo, resolveModel, type SignInNeeded, THINKING_LEVELS } from "../models/models.ts";
-import { type PendingApprovalsDeps, pendingApprovalsFor } from "../pending-approvals.ts";
+import {
+    type PendingApprovalsDeps,
+    pendingApprovalsFor,
+} from "../conversation/pending-approvals.ts";
 import type { Pip } from "../assistant/pip.ts";
 import type { PipCompaction } from "../assistant/pip-compact.ts";
 import type { Providers } from "../models/providers.ts";
 import { createPublicFetch } from "../infra/public-fetch.ts";
 import type { RepoWatches } from "../execution/repo-watches.ts";
 import type { Schedules } from "../execution/schedules.ts";
-import type { SessionCleanup } from "../session-cleanup.ts";
+import type { SessionCleanup } from "../conversation/session-cleanup.ts";
 import type { Spend } from "../models/spend.ts";
 import {
     fromRelay,
@@ -53,7 +56,7 @@ import {
     type SurfaceWhere,
 } from "../surfaces/relay.ts";
 import type { TranscriptRecall } from "../assistant/transcript-recall.ts";
-import type { TurnNotes } from "../turn-notes.ts";
+import type { TurnNotes } from "../conversation/turn-notes.ts";
 import { pocketVersion } from "../versions.ts";
 import type { Watches } from "../execution/watches.ts";
 

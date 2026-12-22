@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, type EntryRecord, LiveDoc } from "@earendil-works/pi-durable";
-import { TURN_NOTE_ENTRY } from "../src/server/entry-format.ts";
-import { projectEntry } from "../src/server/projection.ts";
+import { TURN_NOTE_ENTRY } from "../src/server/conversation/entry-format.ts";
+import { projectEntry } from "../src/server/conversation/projection.ts";
 
 const dataDir = join(root, "data");
 const DAY = 86_400_000;

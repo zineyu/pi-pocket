@@ -21,7 +21,7 @@ import {
     type UserInput,
 } from "@earendil-works/pi-durable";
 import type { Attribution } from "../attribution.ts";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../../config.ts";
 import {
     HeldDoc,
     type HeldMessage,
@@ -30,8 +30,8 @@ import {
     type RunStop,
     type SessionMeta,
     SubagentsDoc,
-} from "../docs.ts";
-import type { Spend } from "../models/spend.ts";
+} from "../../docs.ts";
+import type { Spend } from "../../models/spend.ts";
 import type { EditableInputDeps } from "./message-prep.ts";
 
 export interface RunQueueDeps extends EditableInputDeps {
@@ -57,7 +57,7 @@ export interface RunQueueDeps extends EditableInputDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../../errors.ts";
 import { ownRequest, requestPerson } from "../requests.ts";
 import {
     afterStops,
@@ -67,7 +67,7 @@ import {
     type Requeue,
     StopUnderway,
 } from "../resend.ts";
-import type { Attachment } from "../artifacts/upload-references.ts";
+import type { Attachment } from "../../artifacts/upload-references.ts";
 import { editableInput } from "./message-prep.ts";
 
 const context = BACKGROUND_CONTEXT;

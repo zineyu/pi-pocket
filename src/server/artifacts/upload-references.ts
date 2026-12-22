@@ -18,7 +18,7 @@ export interface UploadReferencesDeps {
     log(line: string): void;
 }
 import { IssuedUploadsDoc } from "../docs.ts";
-import { UPLOAD_INPUT } from "../entry-format.ts";
+import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
 import { AppError } from "../errors.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
 import type { BoundUpload } from "./upload-content.ts";

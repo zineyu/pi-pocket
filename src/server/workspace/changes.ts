@@ -8,7 +8,7 @@ import { lstat, rm } from "node:fs/promises";
 import { devNull } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { type GitOptions, git as runGit } from "./git.ts";
-import type { ClientEntry } from "../projection.ts";
+import type { ClientEntry } from "../conversation/projection.ts";
 
 /** How a file changed, as git sees it: `new` is a file git does not track yet. */
 export type ChangeKind = "modified" | "added" | "deleted" | "renamed" | "new";

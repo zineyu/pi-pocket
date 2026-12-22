@@ -20,7 +20,7 @@ import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import assert from "node:assert/strict";
 import { FollowsDoc } from "../src/server/docs.ts";
-import { NOTE_ENTRY } from "../src/server/entry-format.ts";
+import { NOTE_ENTRY } from "../src/server/conversation/entry-format.ts";
 import { allRawEntries, entryText } from "./recall-helpers.ts";
 
 /** Runs on a message that ends in "hold" wait until released, or until their run is stopped. */

@@ -19,8 +19,8 @@ import { afterAll, test } from "vitest";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { DEFAULT_COMPACTION_POLICY } from "@earendil-works/pi-durable";
-import { compactionReader, summaryReserve } from "../src/server/compaction.ts";
-import type { Client } from "../src/server/room.ts";
+import { compactionReader, summaryReserve } from "../src/server/conversation/compaction.ts";
+import type { Client } from "../src/server/conversation/room.ts";
 import type { EmbedderMessage } from "../src/server/infra/push.ts";
 
 let app: App | undefined;

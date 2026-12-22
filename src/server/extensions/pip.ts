@@ -33,7 +33,7 @@ import {
     SESSION_CLOSE,
     SESSION_OPEN,
 } from "../assistant/pip.ts";
-import { snippet } from "../projection.ts";
+import { snippet } from "../conversation/projection.ts";
 import type { RepoWatchView } from "../execution/repo-watches.ts";
 import { endedText } from "../execution/watches.ts";
 import { describeMoment, describeRepeat, WHEN_HELP } from "../execution/when.ts";

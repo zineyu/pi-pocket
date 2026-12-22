@@ -22,7 +22,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { HiddenValues } from "../src/server/hidden.ts";
+import { HiddenValues } from "../src/server/conversation/hidden.ts";
 import { isEnvFile } from "../src/server/secrets.ts";
 
 /** A made-up secret, unlike anything else in the test's output. */

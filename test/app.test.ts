@@ -30,9 +30,9 @@ import {
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc, LiveDoc, type Storage } from "@earendil-works/pi-durable";
-import type { Attachment } from "../src/server/commands.ts";
+import type { Attachment } from "../src/server/conversation/commands.ts";
 import { HeldDoc, InterruptsDoc } from "../src/server/docs.ts";
-import type { Interrupt } from "../src/server/resend.ts";
+import type { Interrupt } from "../src/server/conversation/resend.ts";
 import createArtifacts from "../src/server/extensions/artifacts.ts";
 import type { PocketHost } from "../src/server/host.ts";
 import { issueUpload } from "../src/server/artifacts/upload-references.ts";

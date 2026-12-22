@@ -3,8 +3,8 @@
  * run ends it is compared with (`endedAt`): a restart forgets both, so nothing is saved.
  */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
-import type { SessionMeta } from "./docs.ts";
+import type { User } from "../config.ts";
+import type { SessionMeta } from "../docs.ts";
 
 export interface SeenLooksDeps {
     readonly clients: ReadonlySet<{ user: User; send(event: string, data: unknown): void }>;

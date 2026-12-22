@@ -20,8 +20,8 @@ import {
 import { defang } from "../infra/fence.ts";
 import type { ExtensionWeb, LinkedSession, PocketHost } from "../host.ts";
 import { modelLine } from "../models/model-facts.ts";
-import { requestFor } from "../requests.ts";
-import { afterStops } from "../resend.ts";
+import { requestFor } from "../conversation/requests.ts";
+import { afterStops } from "../conversation/resend.ts";
 import {
     ACTIVE_LOOP_QUESTIONS,
     advanceLoopWatch,

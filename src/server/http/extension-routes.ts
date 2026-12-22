@@ -8,7 +8,7 @@ import type { User } from "../config.ts";
 import { describe, HttpError } from "../errors.ts";
 import { exposedError, MAX_FILE_BYTES } from "../extension-web.ts";
 import { ExtensionRequest } from "../extension-request.ts";
-import { conversationUsage } from "../conversation-usage.ts";
+import { conversationUsage } from "../conversation/conversation-usage.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { ConversationWebRequest, WebSession } from "../host.ts";
 import {

@@ -15,7 +15,7 @@ const LARGE_FILE_THRESHOLD = 1500;
  * do not raise them without an explicit architectural decision.
  */
 export const ARCH_BASELINE = {
-    serverRootFiles: 50,
+    serverRootFiles: 27,
     serverCycleCount: 0,
     serverSccCount: 0,
     appLines: 4467,

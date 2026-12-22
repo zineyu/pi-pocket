@@ -35,8 +35,8 @@ import {
     turnState,
     type TurnSnapshot,
 } from "../src/server/assistant/assistant-turns.ts";
-import type { ClientEntry } from "../src/server/projection.ts";
-import { requestFor } from "../src/server/requests.ts";
+import type { ClientEntry } from "../src/server/conversation/projection.ts";
+import { requestFor } from "../src/server/conversation/requests.ts";
 
 /** Gates a scripted answer waits on, by name: a test opens one to let PiP go on. */
 const gates = new Map<string, { promise: Promise<void>; open: () => void }>();

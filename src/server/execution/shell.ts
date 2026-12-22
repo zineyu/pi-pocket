@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { User } from "../config.ts";
-import type { HiddenValues } from "../hidden.ts";
+import type { HiddenValues } from "../conversation/hidden.ts";
 
 export interface ShellDeps {
     readonly harness: Pick<Harness, "abortTask" | "commit" | "getTask">;
@@ -29,9 +29,9 @@ export interface ShellDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { ShellRequestsDoc } from "../docs.ts";
-import { SHELL_ENTRY, type ShellData } from "../entry-format.ts";
+import { SHELL_ENTRY, type ShellData } from "../conversation/entry-format.ts";
 import { AppError, describe } from "../errors.ts";
-import { ownRequest } from "../requests.ts";
+import { ownRequest } from "../conversation/requests.ts";
 
 const TASK = "pocket.shell";
 /** How long a command may run. */

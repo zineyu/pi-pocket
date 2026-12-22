@@ -10,7 +10,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { Conversation, ConversationId } from "@earendil-works/pi-durable";
 import type { SessionMeta } from "../docs.ts";
 import type { ManagedStorage } from "../infra/managed-storage.ts";
-import type { Transcripts } from "../transcripts.ts";
+import type { Transcripts } from "../conversation/transcripts.ts";
 
 export interface WorkspaceDeps {
     readonly canonicalDataDir: string;
@@ -47,7 +47,7 @@ import { uploadDirectory } from "../artifacts/upload-references.ts";
 import { filePolicy } from "./file-policy.ts";
 import { FileLists, type FileListing, type FileView, viewFile } from "./files.ts";
 import { displayPath, expandHome } from "../paths.ts";
-import type { ClientEntry } from "../projection.ts";
+import type { ClientEntry } from "../conversation/projection.ts";
 
 /** How many sessions' Pi edits are kept between looks at Changes (`#edits`). */
 const EDITS_KEPT = 64;

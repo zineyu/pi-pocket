@@ -12,10 +12,10 @@ import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Conversation, ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { retireArtifacts, startAssetSweep } from "./artifacts/artifacts.ts";
-import { type BackgroundTasks, isLiveBackgroundTask } from "./execution/background.ts";
-import type { Browsers } from "./browser.ts";
-import type { ConfigStore } from "./config.ts";
+import { retireArtifacts, startAssetSweep } from "../artifacts/artifacts.ts";
+import { type BackgroundTasks, isLiveBackgroundTask } from "../execution/background.ts";
+import type { Browsers } from "../browser.ts";
+import type { ConfigStore } from "../config.ts";
 import {
     ArtifactSharesDoc,
     DeletedDoc,
@@ -28,12 +28,12 @@ import {
     type Schedule,
     type SessionMeta,
     SessionsDoc,
-} from "./docs.ts";
-import { AppError, describe } from "./errors.ts";
-import { git } from "./workspace/git.ts";
-import type { ManagedFolderProof, ManagedStorage } from "./infra/managed-storage.ts";
-import { sessionKey } from "./assistant/memory.ts";
-import { isEnvFile } from "./secrets.ts";
+} from "../docs.ts";
+import { AppError, describe } from "../errors.ts";
+import { git } from "../workspace/git.ts";
+import type { ManagedFolderProof, ManagedStorage } from "../infra/managed-storage.ts";
+import { sessionKey } from "../assistant/memory.ts";
+import { isEnvFile } from "../secrets.ts";
 import {
     checkCompactSpace,
     clearPendingPurge,
@@ -44,20 +44,20 @@ import {
     readPendingPurge,
     writeLastPurge,
     writePendingPurge,
-} from "./infra/sqlite-purge.ts";
+} from "../infra/sqlite-purge.ts";
 import {
     type AutoCleanupOutcome,
     type AutoCleanupPreview,
     type AutoCleanupStatus,
     WorktreeAutoCleanup,
     type WorktreeAutoCleanupDeps,
-} from "./workspace/worktree-auto-cleanup.ts";
+} from "../workspace/worktree-auto-cleanup.ts";
 import {
     scanWorktreeInventory,
     type WorktreeInventory,
     type WorktreeInventoryDeps,
-} from "./workspace/worktree-inventory.ts";
-import { inWorktree, removeWorktree, type Worktree } from "./workspace/worktrees.ts";
+} from "../workspace/worktree-inventory.ts";
+import { inWorktree, removeWorktree, type Worktree } from "../workspace/worktrees.ts";
 
 export type SessionCleanupDeps = WorktreeAutoCleanupDeps &
     WorktreeInventoryDeps & {

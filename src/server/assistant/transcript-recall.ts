@@ -12,10 +12,10 @@ import type {
     Harness,
     Storage,
 } from "@earendil-works/pi-durable";
-import type { Attribution } from "../attribution.ts";
+import type { Attribution } from "../conversation/attribution.ts";
 import type { ConfigStore, User } from "../config.ts";
 import type { SessionMeta } from "../docs.ts";
-import type { HiddenValues } from "../hidden.ts";
+import type { HiddenValues } from "../conversation/hidden.ts";
 import type { CoreSecrets } from "../secrets.ts";
 
 export interface TranscriptRecallDeps {
@@ -41,7 +41,7 @@ import {
     RECALL_TOOL_NAMES,
     type VerifiedCompactionSources,
     type VerifiedSourceInfo,
-} from "../compaction-evidence.ts";
+} from "../conversation/compaction-evidence.ts";
 import {
     type RecallEditRef,
     RecallIndexDoc,
@@ -49,7 +49,7 @@ import {
     type RecallProviderSpan,
     SessionsDoc,
 } from "../docs.ts";
-import { FROM_PREFIX } from "../entry-format.ts";
+import { FROM_PREFIX } from "../conversation/entry-format.ts";
 import { defang } from "../infra/fence.ts";
 
 export const TRANSCRIPT_RECALL_FILE = "transcript-recall.ts";

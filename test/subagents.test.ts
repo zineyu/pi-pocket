@@ -21,7 +21,7 @@ import { afterAll, beforeAll, beforeEach, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, InboxDoc, LiveDoc } from "@earendil-works/pi-durable";
-import { dealtWith } from "../src/server/commands.ts";
+import { dealtWith } from "../src/server/conversation/commands.ts";
 import { SubagentsDoc } from "../src/server/docs.ts";
 
 /** What the parent does: the subagents it starts, then how many rounds of `sleep` it works through. */

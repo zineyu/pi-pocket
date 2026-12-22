@@ -59,8 +59,8 @@ import {
     requirePush,
     sameRepo,
 } from "../workspace/github.ts";
-import { snippet } from "../projection.ts";
-import { clientKey, requestFor } from "../requests.ts";
+import { snippet } from "../conversation/projection.ts";
+import { clientKey, requestFor } from "../conversation/requests.ts";
 import { TRIGGERS_EXTENSION } from "./watches.ts";
 
 const context = BACKGROUND_CONTEXT;
