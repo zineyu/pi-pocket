@@ -3,12 +3,59 @@
  * subagents, and scheduled messages, with the calls waiting for approval, grouped by the session they belong to.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { type ConversationId, LiveDoc, type TaskGraphNode } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import {
+    type ConversationId,
+    type Harness,
+    LiveDoc,
+    type TaskGraphNode,
+} from "@earendil-works/pi-durable";
+import type { Approvals } from "./host.ts";
+import type { BackgroundTasks } from "./background.ts";
 import type { User } from "./config.ts";
+import {
+    FollowsDoc,
+    RepoWatchesDoc,
+    type Schedule,
+    ScheduleDoc,
+    type SessionMeta,
+    SubagentsDoc,
+    WatchDoc,
+} from "./docs.ts";
+import type { ExtensionCommands } from "./extension-commands.ts";
+import type { Shell } from "./shell.ts";
+import type { Spend } from "./spend.ts";
+
+export interface RunningDeps {
+    readonly approvals: Pick<Approvals, "all">;
+    readonly background: Pick<BackgroundTasks, "byTask" | "describe" | "heavyTurns" | "holdsTurn">;
+    readonly extensionCommands: Pick<ExtensionCommands, "named">;
+    readonly harness: Pick<Harness, "conversation" | "snapshot" | "watchTaskGraph">;
+    readonly schedules: {
+        held(id: ConversationId, schedule: Schedule): string | undefined;
+        list(id: ConversationId): Promise<readonly Schedule[]>;
+    };
+    readonly shell: Pick<Shell, "describe">;
+    readonly spend: Pick<Spend, "spentBySession">;
+    canSee(user: User, id: ConversationId): boolean;
+    conversationTitle(id: ConversationId): Promise<string>;
+    isBusy(id: ConversationId): boolean;
+    rootOf(id: ConversationId): ConversationId;
+    sessionCatalogue(): Readonly<Record<string, SessionMeta>>;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    sessions(): readonly {
+        id: number;
+        cwd?: string;
+        model?: string;
+        linkedFrom?: { id: number };
+        runAt?: number;
+        card?: { title: string; at: number; conversationId: number };
+    }[];
+    subagentInfo(
+        conversationId: ConversationId,
+    ): { name: string; stall?: { since: number; told?: boolean } } | undefined;
+}
 import { UPLOAD_INPUT } from "./entry-format.ts";
 import { projectEntry } from "./projection.ts";
-import { FollowsDoc, RepoWatchesDoc, ScheduleDoc, SubagentsDoc, WatchDoc } from "./docs.ts";
 import { COMMAND_TASK } from "./extension-commands.ts";
 import { describeMoment, describeRepeat, nextRepeat, type Repeat } from "./when.ts";
 
@@ -142,7 +189,7 @@ function seenSince(nodes: TaskGraphNode[], now: number): Map<string, number> {
 }
 
 /** The live tasks, as one read of the task graph. */
-async function liveTasks(app: PocketApp): Promise<TaskGraphNode[]> {
+async function liveTasks(app: RunningDeps): Promise<TaskGraphNode[]> {
     const graph = await app.harness.watchTaskGraph(context);
 
     try {
@@ -154,7 +201,7 @@ async function liveTasks(app: PocketApp): Promise<TaskGraphNode[]> {
 
 /** What a task does, in words, from what its conversation's documents say about it. */
 async function describeTask(
-    app: PocketApp,
+    app: RunningDeps,
     node: TaskGraphNode,
     user: User,
 ): Promise<
@@ -303,7 +350,7 @@ async function describeTask(
 
 /** The sessions this person can see that have something at work, busiest first. */
 export async function runningNow(
-    app: PocketApp,
+    app: RunningDeps,
     user: User,
     prefetched?: TaskGraphNode[],
 ): Promise<RunningSession[]> {
@@ -388,7 +435,7 @@ const upcomingKept = new Map<string, { key: string; times: number[] }>();
 const promptKept = new Map<number, { newest: number; prompt: BoardPrompt | undefined }>();
 
 /** The last message sent to a session: the newest person's (or a schedule's) entry, looked for from the newest back. */
-async function lastPrompt(app: PocketApp, id: ConversationId): Promise<BoardPrompt | undefined> {
+async function lastPrompt(app: RunningDeps, id: ConversationId): Promise<BoardPrompt | undefined> {
     const conversation = await app.harness.conversation(id, context);
 
     if (conversation === undefined) {
@@ -484,7 +531,7 @@ function upcomingOf(id: string, next: number, every: Repeat | undefined, zone: s
  * The Running now board: the sessions at work, with their folder, model, spend, and the call they wait on, and every
  * scheduled message this person may see, soonest first, with its next times and whether it is held.
  */
-export async function runningBoard(app: PocketApp, user: User): Promise<RunningBoard> {
+export async function runningBoard(app: RunningDeps, user: User): Promise<RunningBoard> {
     const nodes = await liveTasks(app);
     const running = await runningNow(app, user, nodes);
     const listed = new Map(app.sessions().map((session) => [session.id, session]));

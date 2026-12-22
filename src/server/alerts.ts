@@ -5,9 +5,36 @@
  * embedders (`notifyEmbedders`).
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import { AuthorsDoc } from "./docs.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { ApprovalRequest, Approvals } from "./host.ts";
+import type { ConfigStore, User } from "./config.ts";
+import { AuthorsDoc, type SessionMeta } from "./docs.ts";
+import type { PushStore } from "./push.ts";
+
+export interface AlertsDeps {
+    readonly access?: { readonly url?: string };
+    readonly approvals: Pick<Approvals, "all">;
+    readonly config: Pick<ConfigStore, "owner" | "userById">;
+    readonly harness: Pick<Harness, "conversation" | "snapshot">;
+    readonly pip: { reportsOn(sessionId: ConversationId, userId: string): Promise<boolean> };
+    readonly pushStore: PushStore | undefined;
+    canSee(user: User, id: ConversationId): boolean;
+    cannotAllow(user: User, request: ApprovalRequest): string | undefined;
+    classifyRunOutcome(
+        id: ConversationId,
+        answerId: number,
+        answer: string,
+    ): Promise<string | undefined>;
+    conversationTitle(id: ConversationId): Promise<string>;
+    hasEmbedders(userId?: string): boolean;
+    isBusy(id: ConversationId): boolean;
+    log(line: string): void;
+    notifyEmbedders(userId: string, message: EmbedderMessage): number;
+    ownerNotice(level: "info" | "warning" | "error", message: string): void;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    watching(userId: string, id: ConversationId): boolean;
+}
 import { describe } from "./errors.ts";
 import { entryText, projectEntry, snippet } from "./projection.ts";
 import { span, type WaitView } from "./limit-gate.ts";
@@ -28,7 +55,7 @@ const MAX_NOTIFIED_CALL = 120;
 const DISGUISING = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 export class Alerts {
-    readonly #app: PocketApp;
+    readonly #app: AlertsDeps;
     readonly #doneTimers = new Map<ConversationId, NodeJS.Timeout>();
     /** How many runs began in each conversation: a notice checks it is still for the run it was made for. */
     readonly #runsStarted = new Map<ConversationId, number>();
@@ -37,7 +64,7 @@ export class Alerts {
     /** Cards already announced, by conversation and id. */
     readonly #surfaceIds = new Set<string>();
 
-    constructor(app: PocketApp) {
+    constructor(app: AlertsDeps) {
         this.#app = app;
     }
 

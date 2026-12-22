@@ -1,33 +1,118 @@
 /**
- * The `PocketHost` that `PocketApp` gives every extension module: its parts, and functions over the app. `PocketApp.#open`
- * builds it once, after the registry and before the extension loader.
+ * The `PocketHost` given to every extension module: its parts, and functions over the app. Built once after the
+ * registry and before the extension loader.
  */
-import { getAgentDir, type ProviderConfig } from "@earendil-works/pi-coding-agent";
-import type { ConversationId, Registry } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
+import {
+    getAgentDir,
+    type ModelRuntime,
+    type ProviderConfig,
+    type SettingsManager,
+    type Skill,
+} from "@earendil-works/pi-coding-agent";
+import type { ConversationId, Registry, Tx } from "@earendil-works/pi-durable";
+import type { Alerts } from "../alerts.ts";
+import type { AppEventBus } from "../app-events.ts";
+import type { BackgroundTasks } from "../background.ts";
+import type { Browsers } from "../browser.ts";
 import { classifyThrough } from "../classify.ts";
-import { ask, browserFor } from "../extension-points.ts";
+import type { ConfigStore } from "../config.ts";
+import type { ExtensionCompaction } from "../extension-compaction.ts";
+import { ask, type AskDeps, browserFor } from "../extension-points.ts";
+import type { ExtensionSessions } from "../extension-sessions.ts";
 import { defang, quoted } from "../fence.ts";
-import type { ModelRequestShaper, PocketHost } from "../host.ts";
-import type { InboxDelivery } from "../inbox.ts";
-import { readJobSupervision } from "../job-supervision.ts";
-import { modelInfo, resolveModel, THINKING_LEVELS } from "../models.ts";
-import { pendingApprovalsFor } from "../pending-approvals.ts";
+import type { Goals } from "../goals.ts";
+import type { CommandEnvs, HiddenValues } from "../hidden.ts";
+import type { Approvals, ModelRequestShaper, PocketHost, WorkspaceProvider } from "../host.ts";
+import type { Inbox, InboxDelivery } from "../inbox.ts";
+import { type JobSupervisionDeps, readJobSupervision } from "../job-supervision.ts";
+import type { LancetGuard } from "../lancet.ts";
+import type { LimitGate } from "../limit-gate.ts";
+import type { LinkedSessions } from "../linked-sessions.ts";
+import type { LocalClassifier } from "../local-classifier.ts";
+import type { Memory } from "../memory.ts";
+import { modelInfo, resolveModel, type SignInNeeded, THINKING_LEVELS } from "../models.ts";
+import { type PendingApprovalsDeps, pendingApprovalsFor } from "../pending-approvals.ts";
+import type { Pip } from "../pip.ts";
+import type { PipCompaction } from "../pip-compact.ts";
+import type { Providers } from "../providers.ts";
 import { createPublicFetch } from "../public-fetch.ts";
+import type { RepoWatches } from "../repo-watches.ts";
+import type { Schedules } from "../schedules.ts";
+import type { SessionCleanup } from "../session-cleanup.ts";
+import type { Spend } from "../spend.ts";
 import {
     fromRelay,
     prepareRelay,
     recordEcho,
     recordSent,
     type PreparedRelay,
+    type RelayDeps,
     type RelayEcho,
     type RelayMessage,
     type RelayReceipt,
     type SurfaceWhere,
 } from "../surfaces/relay.ts";
+import type { TranscriptRecall } from "../transcript-recall.ts";
+import type { TurnNotes } from "../turn-notes.ts";
 import { pocketVersion } from "../versions.ts";
+import type { Watches } from "../watches.ts";
 
-/** What the host needs of the app's private state, which `PocketApp` passes in. */
+export type HostFactoryDeps = AskDeps &
+    PendingApprovalsDeps &
+    JobSupervisionDeps &
+    RelayDeps & {
+        readonly alerts: Pick<Alerts, "ownerAlert">;
+        readonly approvals: Approvals;
+        readonly background: BackgroundTasks;
+        readonly browsers: Browsers;
+        readonly commandEnvs: Pick<CommandEnvs, "add">;
+        readonly commands: { gate(tx: Tx, id: ConversationId): Promise<void> };
+        readonly config: Pick<ConfigStore, "classifierModel" | "subagentModels" | "userById">;
+        readonly dataDir: string;
+        readonly events: Pick<AppEventBus, "on">;
+        readonly extensionCompaction: ExtensionCompaction;
+        readonly extensionSessions: ExtensionSessions;
+        readonly goals: Goals;
+        readonly guard: LancetGuard;
+        readonly hidden: Pick<HiddenValues, "add" | "replace">;
+        readonly inbox: Pick<Inbox, "deliver">;
+        readonly limits: Pick<LimitGate, "waits">;
+        readonly linkedSessions: LinkedSessions;
+        readonly localClassifier: LocalClassifier;
+        readonly memory: Memory;
+        readonly models: ModelRuntime;
+        readonly pip: Pip;
+        readonly pipCompaction: PipCompaction;
+        readonly providers: Pick<Providers, "problem">;
+        readonly repoWatches: RepoWatches;
+        readonly schedules: Schedules;
+        readonly sessionCleanup: SessionCleanup;
+        readonly settings: Pick<SettingsManager, "getSkillPaths">;
+        readonly signInNeeded: SignInNeeded;
+        readonly spend: Pick<Spend, "heldBack" | "onLimitsChanged">;
+        readonly transcriptRecall: TranscriptRecall;
+        readonly turnNotes: Pick<TurnNotes, "add">;
+        readonly watches: Watches;
+        browserOn(): boolean;
+        classifyRunOutcome(
+            id: ConversationId,
+            answerId: number,
+            answer: string,
+        ): Promise<string | undefined>;
+        cwdOf(id: ConversationId): string;
+        isIsolatedConversation(id: ConversationId): boolean;
+        notice(
+            level: "info" | "warning" | "error",
+            message: string,
+            conversationId?: ConversationId,
+        ): void;
+        registerWorkspaceProvider(scheme: string, provider: WorkspaceProvider): () => void;
+        runtimeFacts(): string;
+        skills(cwd: string): Skill[];
+        stopToolCall(id: ConversationId, callId: string): Promise<boolean>;
+    };
+
+/** What the host needs of the app's private state, passed in by the app. */
 export type HostAccess = {
     registerModelProvider: (provider: string, config: ProviderConfig) => () => void;
     /** The app's own list of request shapers: the host adds to it and takes from it. */
@@ -37,7 +122,7 @@ export type HostAccess = {
 };
 
 export function createPocketHost(
-    app: PocketApp,
+    app: HostFactoryDeps,
     registry: Registry,
     internal: HostAccess,
 ): PocketHost {

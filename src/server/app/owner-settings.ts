@@ -1,23 +1,84 @@
 /**
- * The owner's settings endpoints of `PocketApp`: extension modules on and off, Lancet Guard and Pulse Nano setup, the
+ * The owner's settings endpoints of the app: extension modules on and off, Lancet Guard and Pulse Nano setup, the
  * approval rule, limit waits, module settings, PiP compaction, the default theme and model, the classifier model, and the
- * models subagents may use. `PocketApp` keeps each as a method that calls the function here.
+ * models subagents may use. The app keeps each as a method that calls the function here.
  */
 import { join } from "node:path";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
-import type { PocketApp } from "../app.ts";
+import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
+import type { Browsers } from "../browser.ts";
 import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../compaction.ts";
-import type { User } from "../config.ts";
+import type { ConfigStore, User } from "../config.ts";
 import { AppError, describe } from "../errors.ts";
-import { changeSettings, shownSettings } from "../extension-settings.ts";
-import type { GuardStatus } from "../lancet.ts";
-import { LOCAL_CLASSIFIER_SPEC, type LocalClassifierStatus } from "../local-classifier.ts";
+import { changeSettings, type SettingField, shownSettings } from "../extension-settings.ts";
+import type { GuardStatus, LancetGuard } from "../lancet.ts";
+import type { LimitGate } from "../limit-gate.ts";
+import {
+    LOCAL_CLASSIFIER_SPEC,
+    type LocalClassifier,
+    type LocalClassifierStatus,
+} from "../local-classifier.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "../models.ts";
-import { PIP_COMPACT_CHOICES } from "../pip-compact.ts";
+import { PIP_COMPACT_CHOICES, type PipCompaction } from "../pip-compact.ts";
 import type { ExtensionInfo } from "../reload.ts";
-import { BASE_THEME, DEFAULT_COLORS } from "../themes.ts";
+import type { CoreSecrets } from "../secrets.ts";
+import { BASE_THEME, DEFAULT_COLORS, type Themes } from "../themes.ts";
 import { THEME_ID } from "../themes/format.ts";
 import { TRANSCRIPT_RECALL_FILE } from "../transcript-recall.ts";
+
+export interface OwnerSettingsDeps {
+    readonly browsers: Pick<Browsers, "closeAll">;
+    readonly config: Pick<
+        ConfigStore,
+        | "classifierModel"
+        | "defaultModel"
+        | "extensionSettings"
+        | "limitWaitHours"
+        | "modelAutoCompactAt"
+        | "pipCompactAt"
+        | "setExtensionEnabled"
+        | "setExtensionSettings"
+        | "setModelAutoCompactAt"
+        | "subagentModels"
+        | "themeDefault"
+    >;
+    readonly dataDir: string;
+    readonly guard: Pick<LancetGuard, "directory" | "model" | "setupModel" | "status" | "warm">;
+    readonly limits: Pick<LimitGate, "reconsider" | "releaseAll">;
+    readonly loader: {
+        apply(file: string): Promise<void>;
+        enabled(file: string): boolean;
+        list(): ExtensionInfo[];
+        reload(file: string): Promise<unknown>;
+    };
+    readonly localClassifier: Pick<
+        LocalClassifier,
+        "isReady" | "removeModel" | "setupModel" | "status" | "warm"
+    >;
+    readonly models: ModelRuntime;
+    readonly pip: {
+        stopAll(): Promise<void>;
+        tuneAll(log?: (line: string) => void): Promise<void>;
+    };
+    readonly pipCompaction: Pick<PipCompaction, "compactAt">;
+    readonly secrets: Pick<CoreSecrets, "sync">;
+    readonly sessionCleanup: {
+        readonly autoWorktreeCleanup: {
+            onExtensionDisabled(): void;
+            onExtensionEnabled(): void;
+        };
+    };
+    readonly settings: SettingsManager;
+    readonly themes: Pick<Themes, "failure" | "hasColors" | "list">;
+    readonly transcriptRecall: { onDisabled(): void };
+    readonly webs: {
+        settingsChanged(module: string): void;
+        settingsOf(module: string): SettingField[] | undefined;
+    };
+    guardOn(): boolean;
+    notice(level: "info" | "warning" | "error", message: string): void;
+    ownerNotice(level: "info" | "warning" | "error", message: string): void;
+}
 
 /** The extension module that runs Lancet Guard on tool calls. */
 export const GUARD_FILE = "guard.ts";
@@ -33,7 +94,7 @@ const LIMIT_WAIT_CHOICES = [0, 1, 6, 12, 24];
 /** The most models the owner may allow subagents. */
 const MAX_SUBAGENT_MODELS = 50;
 
-/** What these endpoints need of the app's private state, which `PocketApp` passes in. */
+/** What these endpoints need of the app's private state, passed in by the app. */
 export type OwnerSettingsAccess = {
     /** Send clients a fresh hello, every one or those of the people `to` names. */
     refreshClients: (to?: (user: User) => boolean) => Promise<void>;
@@ -41,7 +102,7 @@ export type OwnerSettingsAccess = {
 };
 
 /** Lancet Guard as it applies here: Pi's own setting, unless the guard extension is off in Pi Pocket. */
-export async function guardStatus(app: PocketApp): Promise<GuardStatus> {
+export async function guardStatus(app: OwnerSettingsDeps): Promise<GuardStatus> {
     const on = app.guardOn();
     const status = await app.guard.status({ verifyClassifier: on });
 
@@ -58,7 +119,7 @@ export async function guardStatus(app: PocketApp): Promise<GuardStatus> {
 }
 
 export async function extensions(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     _user?: User,
 ): Promise<{ modules: ExtensionInfo[]; guard: GuardStatus; dropIns?: string }> {
     // A load error can name the server's folders too.
@@ -79,7 +140,7 @@ export async function extensions(
 
 /** Turn an extension module on or off for every session, now and after restarts. */
 export async function setExtensionEnabled(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     file: string,
@@ -145,7 +206,7 @@ export async function setExtensionEnabled(
 }
 
 export async function reloadExtension(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     file: string,
 ): Promise<void> {
@@ -173,7 +234,7 @@ export async function reloadExtension(
  * the pinned LANCET Nano model). Runs in the background; every tab hears each step in the guard's status.
  */
 export async function setupGuardModel(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<void> {
@@ -215,7 +276,7 @@ export async function setupGuardModel(
  * runs that wait now go on at once.
  */
 export async function setLimitWaitHours(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     hours: unknown,
@@ -247,7 +308,7 @@ export async function setLimitWaitHours(
  * A module's settings as `user` may see them: the owner, and whoever its browser module is for. A secret's value
  * never leaves the server: only whether it is set. 404 for anyone else, and for a module that is off or has none.
  */
-export function extensionSettings(app: PocketApp, _user: User, module: string) {
+export function extensionSettings(app: OwnerSettingsDeps, _user: User, module: string) {
     const fields = app.webs.settingsOf(module);
 
     if (fields === undefined) {
@@ -258,7 +319,12 @@ export function extensionSettings(app: PocketApp, _user: User, module: string) {
 }
 
 /** The owner changes a module's settings; the module hears it (`web.onSettings`). */
-export function setExtensionSettings(app: PocketApp, user: User, module: string, change: unknown) {
+export function setExtensionSettings(
+    app: OwnerSettingsDeps,
+    user: User,
+    module: string,
+    change: unknown,
+) {
     const fields = app.webs.settingsOf(module);
 
     if (fields === undefined) {
@@ -283,7 +349,7 @@ export function setExtensionSettings(app: PocketApp, user: User, module: string,
 
 /** The owner chooses when PiP compacts itself: above so many tokens of context once idle, or (0) as sessions do. */
 export async function setPipCompactAt(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     tokens: unknown,
@@ -308,7 +374,7 @@ export async function setPipCompactAt(
  * or `null` for the app's own. Everyone's tabs hear it in `hello`.
  */
 export async function setThemeDefault(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     choice: unknown,
@@ -351,7 +417,7 @@ export async function setThemeDefault(
  * gone, no default. Everyone's tabs hear it.
  */
 export async function themeDefaultStillHere(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
 ): Promise<void> {
     const before = app.config.themeDefault;
@@ -391,7 +457,7 @@ export async function themeDefaultStillHere(
  * has. Null leaves it to the last model picked, as before there was a choice.
  */
 export async function setDefaultModel(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     choice: unknown,
@@ -458,7 +524,7 @@ export async function setDefaultModel(
  * changes one model at a time (`allowSubagentModel`).
  */
 export async function setSubagentModels(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     models: unknown,
@@ -498,7 +564,7 @@ export async function setSubagentModels(
 }
 
 /** Status of the optional local Pulse Nano classifier bundle and ONNX runtime. */
-export function localClassifierStatus(app: PocketApp, user: User): LocalClassifierStatus {
+export function localClassifierStatus(app: OwnerSettingsDeps, user: User): LocalClassifierStatus {
     return app.localClassifier.status();
 }
 
@@ -507,7 +573,7 @@ export function localClassifierStatus(app: PocketApp, user: User): LocalClassifi
  * owner tabs hear each step via `hello.server.localClassifier`, and completion triggers a notice.
  */
 export async function setupLocalClassifier(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<LocalClassifierStatus> {
@@ -557,7 +623,7 @@ export async function setupLocalClassifier(
 
 /** Remove the downloaded Pulse Nano weights and clear `classifierModel` if it pointed to them. */
 export async function removeLocalClassifier(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
 ): Promise<LocalClassifierStatus> {
@@ -578,7 +644,7 @@ export async function removeLocalClassifier(
  * Pi Pocket names none itself.
  */
 export function classifierModels(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     user: User,
 ): { spec: string; name: string; provider: string }[] {
     const remote = app.models
@@ -609,7 +675,7 @@ export function classifierModels(
  * for none. It must be either the installed local Pulse Nano bundle or a classifier of a provider the owner signed in to.
  */
 export async function setClassifierModel(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     spec: unknown,
@@ -676,7 +742,7 @@ export async function setClassifierModel(
  * list as it is then.
  */
 export async function allowSubagentModel(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     model: unknown,
@@ -722,7 +788,7 @@ export async function allowSubagentModel(
  * hello carries the list.
  */
 async function saveSubagentModels(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     chosen: readonly string[],
 ): Promise<void> {
@@ -760,7 +826,7 @@ async function saveSubagentModels(
 
 /** Set or clear one model's ordinary-session auto-compaction threshold (`null` clears any spec). */
 export async function setModelAutoCompactAt(
-    app: PocketApp,
+    app: OwnerSettingsDeps,
     internal: OwnerSettingsAccess,
     user: User,
     model: unknown,

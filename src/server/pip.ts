@@ -19,15 +19,18 @@ import { basename, dirname, join } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import {
     AgentDoc,
     AssistantEntry,
     CompactionEntry,
     type CompactionPolicy,
+    type Conversation,
     type ConversationId,
     type Cursor,
     DEFAULT_COMPACTION_POLICY,
     defineTask,
+    type Harness,
     InboxDoc,
     LiveDoc,
     ResetEntry,
@@ -35,10 +38,102 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { Commands } from "./commands.ts";
 import { normalCompactionReserve } from "./compaction.ts";
-import type { User } from "./config.ts";
-import { AuthorsDoc, FollowsDoc, PipAskedDoc, SessionsDoc } from "./docs.ts";
+import type { ConfigStore, User } from "./config.ts";
+import { AuthorsDoc, FollowsDoc, PipAskedDoc, type SessionMeta, SessionsDoc } from "./docs.ts";
+import type { EntryPresentations } from "./entry-presentation.ts";
+import type { HookView } from "./hooks.ts";
+import type { Providers } from "./providers.ts";
+import type { Schedules } from "./schedules.ts";
+import type { Spend } from "./spend.ts";
+import type { Watches } from "./watches.ts";
+
+interface PipApproval {
+    readonly id: string;
+    readonly conversationId: ConversationId;
+    readonly tool: string;
+    readonly subject: string;
+    readonly reason: string;
+    readonly createdAt: number;
+    readonly requestedBy?: string;
+    readonly form?: unknown;
+}
+
+export interface PipDeps {
+    readonly approvals: {
+        all(): readonly PipApproval[];
+        forConversation(id: ConversationId): readonly PipApproval[];
+    };
+    readonly commands: Pick<
+        Commands,
+        | "abort"
+        | "configure"
+        | "createSession"
+        | "defaultModel"
+        | "gate"
+        | "submit"
+        | "updateSession"
+    >;
+    readonly config: Pick<ConfigStore, "modelAutoCompactAt" | "owner" | "userById">;
+    readonly dataDir: string;
+    readonly defaultCwd: string;
+    readonly harness: Pick<
+        Harness,
+        "abortTask" | "commit" | "conversation" | "createConversation" | "snapshot"
+    >;
+    readonly hooks: { list(user: User): Promise<readonly HookView[]> };
+    readonly loader: { extensionNames(): readonly string[]; pipExtensions(): string[] };
+    readonly models: ModelRuntime;
+    readonly providers: Pick<Providers, "problem">;
+    readonly repoWatches: {
+        add(person: User, request: RepoWatchRequest, callContext?: Context): Promise<RepoWatchView>;
+        list(user: User): Promise<readonly RepoWatchView[]>;
+        remove(user: User, id: string): Promise<RepoWatchView>;
+    };
+    readonly schedules: Pick<Schedules, "add" | "cancel" | "list">;
+    readonly settings: SettingsManager;
+    readonly spend: Pick<Spend, "heldBack">;
+    readonly watches: Pick<Watches, "get" | "gh" | "start" | "stop">;
+    readonly webs: { presentations(): EntryPresentations };
+    answerApproval(id: string, allow: boolean, user: User, values?: unknown): Promise<boolean>;
+    canSee(user: User, id: ConversationId): boolean;
+    classifyRunOutcome(
+        id: ConversationId,
+        answerId: number,
+        answer: string,
+    ): Promise<string | undefined>;
+    conversation(id: ConversationId): Promise<Conversation>;
+    cwdOf(id: ConversationId): string;
+    endedAt(id: ConversationId): number | undefined;
+    isBusy(id: ConversationId): boolean;
+    isClosingError(error: unknown): boolean;
+    log(line: string): void;
+    requireSee(user: User, id: ConversationId): void;
+    rootOf(id: ConversationId): ConversationId;
+    runFailure(id: ConversationId): string | undefined;
+    sessionCatalogue(): Readonly<Record<string, SessionMeta>>;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    sessions(): readonly {
+        id: number;
+        title?: string;
+        cwd?: string;
+        archived?: boolean;
+        busy?: boolean;
+        updatedAt: number;
+        approvals?: number;
+        waiting?: boolean;
+        subagents?: Readonly<Record<string, number>>;
+        model?: string;
+        spent?: number;
+        worktree?: { branch: string; path: string };
+        linkedFrom?: { id: number };
+        failure?: string;
+        stopped?: unknown;
+    }[];
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    workspaceScheme(cwd: string): string | undefined;
+}
 import { presentationOptions, presentationPip } from "./entry-presentation.ts";
 import { NOTE_ENTRY } from "./entry-format.ts";
 import { AppError, describe } from "./errors.ts";
@@ -216,7 +311,7 @@ export function ago(moment: number, now: number): string {
 }
 
 export class Pip {
-    readonly #app: PocketApp;
+    readonly #app: PipDeps;
     /** A PiP being made, by person, so two tabs opening it at once make one. */
     readonly #creating = new Map<string, Promise<ConversationId>>();
     /** When each PiP started its recent sessions, and made its recent messages and follows: for the hourly limits. */
@@ -234,7 +329,7 @@ export class Pip {
     /** How long a report waits before it looks again whether PiP is back on (tests shorten it). */
     holdMs = 60_000;
 
-    constructor(app: PocketApp) {
+    constructor(app: PipDeps) {
         this.#app = app;
         this.task = defineTask<FollowInput, FollowState, null>({
             name: "pocket.pip-follow",

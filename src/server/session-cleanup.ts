@@ -10,24 +10,28 @@ import { type BigIntStats, lstatSync } from "node:fs";
 import { lstat, opendir, rmdir, unlink } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { Conversation, ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
+import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { retireArtifacts, startAssetSweep } from "./artifacts.ts";
-import { isLiveBackgroundTask } from "./background.ts";
+import { type BackgroundTasks, isLiveBackgroundTask } from "./background.ts";
+import type { Browsers } from "./browser.ts";
+import type { ConfigStore } from "./config.ts";
 import {
     ArtifactSharesDoc,
     DeletedDoc,
     HooksDoc,
     MemoryDoc,
+    type PrWatch,
     PublicLinksDoc,
     type RemovedSession,
     RepoWatchesDoc,
+    type Schedule,
     type SessionMeta,
     SessionsDoc,
 } from "./docs.ts";
 import { AppError, describe } from "./errors.ts";
 import { git } from "./git.ts";
-import type { ManagedFolderProof } from "./managed-storage.ts";
+import type { ManagedFolderProof, ManagedStorage } from "./managed-storage.ts";
 import { sessionKey } from "./memory.ts";
 import { isEnvFile } from "./secrets.ts";
 import {
@@ -46,9 +50,49 @@ import {
     type AutoCleanupPreview,
     type AutoCleanupStatus,
     WorktreeAutoCleanup,
+    type WorktreeAutoCleanupDeps,
 } from "./worktree-auto-cleanup.ts";
-import { scanWorktreeInventory, type WorktreeInventory } from "./worktree-inventory.ts";
+import {
+    scanWorktreeInventory,
+    type WorktreeInventory,
+    type WorktreeInventoryDeps,
+} from "./worktree-inventory.ts";
 import { inWorktree, removeWorktree, type Worktree } from "./worktrees.ts";
+
+export type SessionCleanupDeps = WorktreeAutoCleanupDeps &
+    WorktreeInventoryDeps & {
+        readonly background: Pick<BackgroundTasks, "list" | "stop">;
+        readonly browsers: Pick<Browsers, "close">;
+        readonly commands: {
+            readonly stopping: boolean;
+            whileRemoving<T>(
+                worktree: Worktree,
+                remove: () => Promise<T>,
+                options?: { again?: boolean },
+            ): Promise<T>;
+        };
+        readonly config: Pick<ConfigStore, "userById">;
+        readonly dataDir: string;
+        readonly harness: Pick<Harness, "abortTask" | "commit" | "snapshot">;
+        readonly managedStorage: ManagedStorage;
+        readonly schedules: {
+            cancel(id: ConversationId, scheduleId: string): Promise<Schedule | undefined>;
+            list(id: ConversationId): Promise<readonly Schedule[]>;
+        };
+        readonly watches: {
+            get(id: ConversationId): Promise<PrWatch | undefined>;
+            stop(id: ConversationId): Promise<PrWatch | undefined>;
+        };
+        busyConversations(): ConversationId[];
+        conversation(id: ConversationId): Promise<Conversation>;
+        conversationsOf(root: ConversationId): ConversationId[];
+        cwdOf(id: ConversationId): string;
+        forkedFrom(id: ConversationId): SessionMeta["forkedFrom"];
+        isBusy(id: ConversationId): boolean;
+        log(line: string): void;
+        sessionMeta(id: ConversationId): SessionMeta | undefined;
+        sqliteDatabase(): { db: NodeSqliteDatabase; path: string } | undefined;
+    };
 
 const context = BACKGROUND_CONTEXT;
 
@@ -359,13 +403,13 @@ function uploadRetention(
 }
 
 export class SessionCleanup {
-    readonly #app: PocketApp;
+    readonly #app: SessionCleanupDeps;
     #resuming: Promise<void> | undefined;
     #job: CleanupJob | undefined;
     #manualOps = 0;
     readonly autoWorktreeCleanup: WorktreeAutoCleanup;
 
-    constructor(app: PocketApp) {
+    constructor(app: SessionCleanupDeps) {
         this.#app = app;
         this.autoWorktreeCleanup = new WorktreeAutoCleanup(
             app,

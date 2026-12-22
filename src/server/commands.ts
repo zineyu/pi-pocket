@@ -21,6 +21,7 @@ import {
     configure,
     type Conversation,
     type ConversationId,
+    type Harness,
     type InputSubmissionDraft,
     LiveDoc,
     type ModelRef,
@@ -30,9 +31,66 @@ import {
     type TaskId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
+import type { AppEventBus } from "./app-events.ts";
+import type { ConfigStore, User } from "./config.ts";
 import { PlanDoc, type Schedule, SessionsDoc, SubagentsDoc } from "./docs.ts";
+import type { LimitGate } from "./limit-gate.ts";
+import { Automations, type AutomationsDeps } from "./commands/automations.ts";
+import { checkModel, Forks, type ForksDeps } from "./commands/fork.ts";
+import {
+    attachmentLine,
+    MessagePrep,
+    type MessagePrepDeps,
+    type SubmitRequest,
+} from "./commands/message-prep.ts";
+import { RunQueue, type RunQueueDeps } from "./commands/queue.ts";
+import { type Place, SessionCommands, type SessionCommandsDeps } from "./commands/sessions.ts";
+import {
+    type Dismissal,
+    type Followed,
+    followFailureTask,
+    type Hiding,
+    SubagentFailures,
+    type SubagentFailuresDeps,
+} from "./commands/subagent-failures.ts";
+import type { PromptTemplate, SkillCommand } from "./prompts.ts";
+import type { TurnNotes } from "./turn-notes.ts";
+
+export type CommandsDeps = AutomationsDeps &
+    ForksDeps &
+    MessagePrepDeps &
+    RunQueueDeps &
+    SessionCommandsDeps &
+    SubagentFailuresDeps & {
+        readonly config: Pick<ConfigStore, "defaultModel" | "lastModel" | "userById">;
+        readonly events: Pick<AppEventBus, "emit">;
+        readonly harness: Pick<
+            Harness,
+            | "abortSubmission"
+            | "abortTask"
+            | "commit"
+            | "createConversation"
+            | "getTask"
+            | "snapshot"
+            | "submission"
+            | "waitForTask"
+        >;
+        readonly limits: Pick<LimitGate, "retryNow" | "waits">;
+        readonly loader: { extensionNames(): readonly string[] };
+        readonly pip: {
+            available(user: User): boolean;
+            ensure(user: User): Promise<ConversationId>;
+            ownerOf(id: ConversationId): string | undefined;
+        };
+        readonly pipCompaction: { failure(taskId: number): string | undefined };
+        readonly turnNotes: Pick<TurnNotes, "hasAnnotators" | "submit">;
+        isIsolatedConversation(id: ConversationId): boolean;
+        isIsolatedWorkspace(cwd: string): boolean;
+        promptTemplates(id: ConversationId): PromptTemplate[];
+        rootOf(id: ConversationId): ConversationId;
+        skillCommands(id: ConversationId): SkillCommand[];
+        workspaceUnavailable(cwd: string): string | undefined;
+    };
 import { ATTACHMENTS_HEADING, NOTE_ENTRY } from "./entry-format.ts";
 import { AppError, describe, optionalText } from "./errors.ts";
 import { type Attachment, checkedUploads, uploadInput } from "./upload-references.ts";
@@ -43,18 +101,6 @@ import { piGlobalSettings, rememberedLevel } from "./project-model.ts";
 import { expandPromptTemplate, expandSkillCommand } from "./prompts.ts";
 import { clientKey, ownRequest, requestFor } from "./requests.ts";
 import { afterStops, type CanSteer, type Interrupt, interruptTask, resendTask } from "./resend.ts";
-import { Automations } from "./commands/automations.ts";
-import { checkModel, Forks } from "./commands/fork.ts";
-import { attachmentLine, MessagePrep, type SubmitRequest } from "./commands/message-prep.ts";
-import { RunQueue } from "./commands/queue.ts";
-import { type Place, SessionCommands } from "./commands/sessions.ts";
-import {
-    type Dismissal,
-    type Followed,
-    followFailureTask,
-    type Hiding,
-    SubagentFailures,
-} from "./commands/subagent-failures.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -71,7 +117,7 @@ const MAX_HANDOFF = 20_000;
 const MAX_INSTRUCTIONS = 8000;
 
 export class Commands {
-    readonly #app: PocketApp;
+    readonly #app: CommandsDeps;
     /**
      * Follows a person's message to a failed subagent to its end and settles the failure by it (`settle`): a task of the
      * parent's, beside its work, so a restart before the run ends still settles it, as the subagent's reports do Pi's
@@ -92,7 +138,7 @@ export class Commands {
     readonly #automations: Automations;
     readonly #forks: Forks;
 
-    constructor(app: PocketApp) {
+    constructor(app: CommandsDeps) {
         this.#app = app;
         this.#canSteer = (id, by) => app.steeringUser(id, by) !== undefined;
         this.resendTask = resendTask(this.#canSteer, (id, resend) =>

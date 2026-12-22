@@ -6,14 +6,56 @@ import type {
     ConversationView,
     ConversationWatch,
     EntryRecord,
+    Harness,
     InboxItem,
     InboxState,
     LiveState,
     UsageState,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import type { ConfigStore, User } from "./config.ts";
 import type { Head } from "./branches.ts";
+import type { LimitGate } from "./limit-gate.ts";
+import type { SignInNeeded } from "./models.ts";
+import type { EntryPresentations } from "./entry-presentation.ts";
+
+interface RoomApproval {
+    readonly id: string;
+    readonly conversationId: ConversationId;
+    readonly tool: string;
+    readonly subject: string;
+    readonly reason: string;
+    readonly requestedBy?: string;
+    readonly form?: unknown;
+}
+
+export interface RoomDeps {
+    readonly approvals: {
+        all(): readonly RoomApproval[];
+        forConversation(id: ConversationId): readonly RoomApproval[];
+    };
+    readonly attribution: { submitterOf(submissionId: number, room: Room): { by?: string } };
+    readonly build: string;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly defaultCwd: string;
+    readonly harness: Pick<Harness, "snapshot">;
+    readonly limits: Pick<LimitGate, "waitFor">;
+    readonly linkedSessions: { heldFor(id: ConversationId): string | undefined };
+    readonly models: ModelRuntime;
+    readonly schedules: { held(id: ConversationId, schedule: Schedule): string | undefined };
+    readonly signInNeeded: SignInNeeded;
+    readonly webs: { presentations(): EntryPresentations };
+    readonly workspace: { head(id: ConversationId): Head | undefined };
+    canSee(user: User, id: ConversationId): boolean;
+    conversationInfo(room: Room): Record<string, unknown>;
+    conversationTitle(id: ConversationId): Promise<string>;
+    cwdOf(id: ConversationId): string;
+    isBusy(id: ConversationId): boolean;
+    log(line: string): void;
+    rootOf(id: ConversationId): ConversationId;
+    subagentModel(id: ConversationId): SubagentModel | undefined;
+    workspaceUnavailable(cwd: string): string | undefined;
+}
 import {
     type ArtifactMeta,
     ArtifactsDoc,
@@ -158,15 +200,15 @@ export interface Client {
      * briefly overlaps the old connection. Sent in `hello`; peek lists name it.
      */
     readonly connection: string;
-    /** Other sessions this tab shows as peek tiles on screen now; each gets `peek` events (`PocketApp.setPeeks`). */
+    /** Other sessions this tab shows as peek tiles on screen now; each gets `peek` events (`setPeeks`). */
     peeks?: Set<ConversationId>;
     /** The number of the last peek list taken, so one that arrives late does not undo a newer one. */
     peekSeq?: number;
-    /** The number of the last switch taken (`PocketApp.switchTo`), so one that arrives late does not undo a newer one. */
+    /** The number of the last switch taken (`switchTo`), so one that arrives late does not undo a newer one. */
     switchSeq?: number;
     /** Counts the times the tab entered a session: a room that opens after a later switch is not entered. */
     visit?: number;
-    /** This tab shows the subagents board: it gets every subagent with each session list (`PocketApp.setBoard`). */
+    /** This tab shows the subagents board: it gets every subagent with each session list (`setBoard`). */
     board?: boolean;
     /** The number of the last board request taken, so one that arrives late does not undo a newer one. */
     boardSeq?: number;
@@ -176,7 +218,7 @@ export interface Client {
     sessionsSent?: string;
     /**
      * This tab's PiP panel, while open: a view of PiP's conversation beside the one the tab shows, which reaches the tab
-     * as `pipview` events (`PocketApp.setPip`).
+     * as `pipview` events (`setPip`).
      */
     pip?: Client;
     /** The number of the last PiP panel request taken, so one that arrives late does not undo a newer one. */
@@ -336,7 +378,7 @@ export class Room {
     /** The JSON of the peek each peeker last got, so an unchanged tile is not sent again. */
     readonly #peekSent = new WeakMap<Client, string>();
     #peekTimer: NodeJS.Timeout | undefined;
-    readonly #app: PocketApp;
+    readonly #app: RoomDeps;
     #view: ActiveView | undefined;
     #watch: ConversationWatch | undefined;
     #timer: NodeJS.Timeout | undefined;
@@ -372,7 +414,7 @@ export class Room {
     parent: { id: ConversationId; title: string } | undefined;
     subagentName: string | undefined;
 
-    constructor(app: PocketApp, id: ConversationId) {
+    constructor(app: RoomDeps, id: ConversationId) {
         this.#app = app;
         this.id = id;
     }
@@ -713,7 +755,7 @@ export class Room {
             entries.push(lighter ?? entry);
         });
 
-        // That update goes at once, after the rest of what a tab gets as it opens the session (`PocketApp.attach`).
+        // That update goes at once, after the rest of what a tab gets as it opens the session (`attach`).
         if (partial) {
             setImmediate(() => {
                 if (this.clients.has(client)) {
