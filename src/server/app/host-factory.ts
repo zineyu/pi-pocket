@@ -153,7 +153,6 @@ export function createPocketHost(
                 recordEcho(app, id, surface, messageId, echo),
             fromRelay: (id: ConversationId, message: RelayMessage) => fromRelay(app, id, message),
         }),
-        updates: app.updates,
         text: Object.freeze({ quoted, defang }),
         thinkingLevels: THINKING_LEVELS,
         toolNames: () =>

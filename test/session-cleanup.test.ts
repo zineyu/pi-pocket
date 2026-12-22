@@ -1,7 +1,6 @@
 import {
     cleanUp,
     context,
-    home,
     modelTexts,
     newSession,
     openApp,
@@ -10,7 +9,6 @@ import {
     say,
     scriptedModel,
     until,
-    work,
 } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -20,11 +18,9 @@ import { createServer, type Server } from "node:http";
 import { basename, join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { PocketApp } from "../src/server/app.ts";
 import { DeletedDoc, SessionsDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";
 import { compactSqliteDatabase, readPendingPurge } from "../src/server/sqlite-purge.ts";
-import { clearPending, writePending } from "../src/server/update-state.ts";
 import { issueUpload } from "../src/server/upload-references.ts";
 import { git as runGit } from "../src/server/git.ts";
 import { inWorktree, setWorktreeGitForTest } from "../src/server/worktrees.ts";
@@ -1194,74 +1190,4 @@ test("R3-S1: restoring an older pocket.sqlite backup skips a scheduled purge so 
         (await modelTexts(app, restored)).some((text) => text.includes("survives backup restore")),
         "restored session transcript survived startup",
     );
-});
-
-test("R3-S2: startup defers a scheduled purge while an app update is pending and runs it on the next normal restart", async () => {
-    const deferred = await newSession(app);
-
-    await say(app, deferred, "wait for update to finish before purging");
-    await archive(deferred);
-    const removed = await call("/api/x/session-cleanup/remove", { ids: [deferred] });
-
-    assert.equal(removed.data.outcomes[0].done, true);
-    const scheduled = await call("/api/x/session-cleanup/schedule-purge", { compact: true });
-
-    assert.equal(scheduled.status, 200);
-    assert.ok(readPendingPurge(dataDir) !== undefined);
-
-    // Simulate an app update restart by creating a pending update record in an isolated appRoot.
-    const fakeAppRoot = join(root, "fake-update-root");
-
-    mkdirSync(fakeAppRoot, { recursive: true });
-    writePending(fakeAppRoot, {
-        v: 1,
-        tag: "v0.31.0",
-        fromVersion: "0.30.1",
-        toVersion: "0.31.0",
-        from: "0".repeat(40),
-        to: "1".repeat(40),
-        branch: null,
-        modules: false,
-        oneWay: false,
-        phase: "switching",
-        at: Date.now(),
-    });
-
-    await stop();
-    const updateApp = await PocketApp.open({
-        dataDir,
-        defaultCwd: work,
-        appRoot: fakeAppRoot,
-        supervised: false,
-        log: () => {},
-        configureModels: (models) => models.registerNativeProvider(scriptedModel().provider),
-        home,
-    });
-
-    try {
-        const stillQueued = readPendingPurge(dataDir);
-
-        assert.ok(stillQueued !== undefined, "pending purge stays queued across update startup");
-        const rowDuringUpdate = (await updateApp
-            .sqliteDatabase()!
-            .db.get("SELECT COUNT(*) AS n FROM conversations WHERE id = ?", Number(deferred))) as {
-            n: number;
-        };
-
-        assert.equal(rowDuringUpdate.n, 1, "purge/VACUUM did not run during update startup");
-    } finally {
-        await updateApp.close();
-        clearPending(fakeAppRoot);
-    }
-
-    // Next normal restart (with no pending update) runs the queued purge cleanly.
-    await start();
-    assert.equal(readPendingPurge(dataDir), undefined, "queued purge ran on next normal restart");
-    const rowAfterRestart = (await app
-        .sqliteDatabase()!
-        .db.get("SELECT COUNT(*) AS n FROM conversations WHERE id = ?", Number(deferred))) as {
-        n: number;
-    };
-
-    assert.equal(rowAfterRestart.n, 0, "deferred session was purged on the next normal restart");
 });

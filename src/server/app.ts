@@ -100,8 +100,6 @@ import { takeLock } from "./lock.ts";
 import { Memory } from "./memory.ts";
 import type { RunOutcomes } from "./extensions/run-outcomes.ts";
 import { modelList } from "./models.ts";
-import { readPending as readPendingUpdate } from "./update-state.ts";
-import { Updates } from "./updates.ts";
 import { pocketPackage, pocketVersion } from "./versions.ts";
 import { serverBuild } from "./build.ts";
 import { presentedBuild } from "./entry-presentation.ts";
@@ -556,8 +554,6 @@ export class PocketApp {
     /** What extensions add to the environment of each command (`hidden.ts`, `host.commandEnv`). */
     readonly commandEnvs = new CommandEnvs((line) => this.#log(line));
     readonly turnNotes = new TurnNotes(this);
-    /** Updates of Pi Pocket itself: the newest release, and updating to it (`updates.ts`). */
-    readonly updates: Updates;
     /** Theme folders: the app's look and layout, built in and the owner's (`themes.ts`). */
     readonly themes: Themes;
     /** Each conversation's browser page, which Pi and the people in the conversation share. */
@@ -683,24 +679,6 @@ export class PocketApp {
         this.dataDir = options.dataDir;
         this.defaultCwd = options.defaultCwd;
         this.supervised = options.supervised;
-        this.updates = new Updates({
-            appRoot: this.#appRoot,
-            version: pocketVersion(),
-            supervised: options.supervised && options.restart !== undefined,
-            // The launcher says so when it goes back to the version before a new one that does not start.
-            rollback: process.env.PI_POCKET_ROLLBACK === "1",
-            npmRollback: process.env.PI_POCKET_NPM_ROLLBACK === "1",
-            restart: () => options.restart?.(),
-            quiesce: (paused) => this.pauseReloads(paused),
-            // An npm update renames the live package while this server runs: its own watchers must let go of it first.
-            closeOwnWatchers: (closed) => this.closeOwnWatchers(closed),
-            busy: () => this.#busy.size,
-            log: (line) => this.#log(line),
-            // Releases from somewhere else: a fork's, or a copy of Pi Pocket's repository to try updates on.
-            ...(process.env.PI_POCKET_UPDATES_REPO
-                ? { repository: process.env.PI_POCKET_UPDATES_REPO }
-                : {}),
-        });
         this.config = new ConfigStore(options.dataDir);
         this.managedStorage = new ManagedStorage(options.dataDir);
         this.canonicalDataDir = this.managedStorage.canonicalDataDir;
@@ -1200,10 +1178,7 @@ export class PocketApp {
         const db = await openNodeSqliteDatabase(dbPath);
 
         // Run any owner-scheduled SQLite purge/compaction BEFORE Pi Durable opens so Harness never holds stale caches.
-        // Defer when an app update is starting so VACUUM cannot trip the launcher's startup rollback timeout.
-        await runStartupPurgeIfScheduled(db, dbPath, this.dataDir, (line) => this.#log(line), {
-            defer: readPendingUpdate(this.#appRoot) !== undefined,
-        });
+        await runStartupPurgeIfScheduled(db, dbPath, this.dataDir, (line) => this.#log(line));
         const storage = await SqliteStorage.open(db);
 
         this.#db = db;

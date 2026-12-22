@@ -36,7 +36,6 @@ const GROUPS = {
         "tool-search": ["search", "Find tools when a task needs them."],
         prompt: ["chat", "Provide Pi’s system instructions."],
         "classifier-hub": ["pulse", "Inspect recent classifier activity."],
-        updates: ["download", "Check for new versions of Pi Pocket."],
     },
 };
 

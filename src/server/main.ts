@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { parseArgs as parseCliArgs } from "node:util";
 // Only types from the app here: its modules load below, after the signal handlers (loading takes a moment).
 import type { AccessInfo, PocketApp } from "./app.ts";
-import { APP_ROOT, dataDir } from "./config.ts";
+import { dataDir } from "./config.ts";
 import type { createHandler } from "./http.ts";
 import {
     claimSocket,
@@ -23,10 +23,6 @@ import {
     socketArgument,
     SocketPathError,
 } from "./socket-path.ts";
-import { restoreMissingNpmPackage } from "./update-state.ts";
-
-// A resident process can reach recovery even when a stopped package switch left no live folder.
-restoreMissingNpmPackage(APP_ROOT);
 
 const RESTART_CODE = 75;
 /**
@@ -285,12 +281,6 @@ handle = makeHandler({
 opened.watchLiveFiles();
 
 const token = encodeURIComponent(opened.config.ownerToken);
-
-// An update this process started for is done only now: a start that fails before here, the launcher undoes. One that
-// stopped part way is put back, and the server restarts on the files before.
-await opened.updates.recover().catch((error: unknown) => {
-    console.error(`Pi Pocket could not finish its update: ${(error as Error).message}`);
-});
 
 if (launcher) {
     process.send?.({

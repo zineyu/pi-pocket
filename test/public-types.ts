@@ -72,7 +72,6 @@ import type {
 type Internal =
     | "pip"
     | "pipCompaction"
-    | "updates"
     | "watches"
     | "repoWatches"
     | "approvals"

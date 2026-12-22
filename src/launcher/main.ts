@@ -35,14 +35,7 @@ import { RUNNING_FILE, removeRunning, writeRunning } from "./desktop.ts";
 import { fail, parseArgs } from "./options.ts";
 import { removeStaleServe, TailscaleServe } from "./serve.ts";
 import { createStopWatchdog } from "./stop-watchdog.ts";
-// The two server modules the launcher runs itself: both import only Node's own, so an update cannot break the launcher.
 import { takeLock } from "../server/lock.ts";
-import {
-    readPending,
-    restoreMissingNpmPackage,
-    rollBackUpdate,
-    stopMeansRollBack,
-} from "../server/update-state.ts";
 import {
     accent,
     bold,
@@ -73,8 +66,6 @@ const SERVER_FLAGS = APP_ROOT.split(sep).includes("node_modules")
     ? ["--import", new URL("../../bin/strip-types.js", import.meta.url).href]
     : [];
 const RESTART_CODE = 75;
-/** How long a server started with an update under way may take to be ready before it counts as not starting. */
-const UPDATE_START_LIMIT_MS = 5 * 60_000;
 
 // ─── Options ────────────────────────────────────────────────────────────
 
@@ -597,13 +588,6 @@ function maybeShowPanel(): void {
 // ─── The server ─────────────────────────────────────────────────────────
 
 function startServer(first: boolean): void {
-    try {
-        restoreMissingNpmPackage(APP_ROOT);
-    } catch (error) {
-        // A child that cannot load still reaches the normal rollback and retry path below.
-        log(red(`Could not restore the live npm package: ${(error as Error).message}`));
-    }
-
     const args = [
         SERVER,
         ...(state.mode === "socket"
@@ -623,32 +607,14 @@ function startServer(first: boolean): void {
     const flags = ["--disable-warning=ExperimentalWarning", ...SERVER_FLAGS];
     const proc = spawn(process.execPath, [...flags, ...args], {
         stdio: ["ignore", "pipe", "pipe", "ipc"],
-        // PI_POCKET_ROLLBACK: this launcher goes back to the version before an update that does not start.
         env: {
             ...process.env,
             PI_POCKET_SUPERVISED: "1",
             PI_POCKET_LAUNCHER: "1",
-            PI_POCKET_ROLLBACK: "1",
-            PI_POCKET_NPM_ROLLBACK: "1",
             // The socket goes as `--socket` when it is used; `--desktop` drops the variable, so the server must too.
             PI_POCKET_SOCKET: undefined,
         },
     });
-    /** This start said it was ready: a stop after that is not a new version that cannot start. */
-    let ready = false;
-    // A new version that hangs before it is ready never exits: stop it, so the exit goes back to the version before.
-    const watchdog = readPending(APP_ROOT)
-        ? setTimeout(() => {
-              if (!ready && child === proc) {
-                  log(
-                      yellow(
-                          `  The server did not get ready in ${UPDATE_START_LIMIT_MS / 60_000} minutes after an update: stopping it.`,
-                      ),
-                  );
-                  proc.kill("SIGKILL");
-              }
-          }, UPDATE_START_LIMIT_MS)
-        : undefined;
     const stopWatchdog = createStopWatchdog(() => {
         if (child !== proc || !proc.kill("SIGKILL")) {
             return false;
@@ -679,9 +645,6 @@ function startServer(first: boolean): void {
             return;
         }
 
-        ready = true;
-        clearTimeout(watchdog);
-
         state.loginPath = message.loginPath;
         state.serverReady = true;
         state.serverFailures = 0;
@@ -704,8 +667,6 @@ function startServer(first: boolean): void {
     });
 
     const exited = (rawCode: number | null, rawSignal: NodeJS.Signals | null) => {
-        clearTimeout(watchdog);
-
         const { code, signal } = stopWatchdog.resolveExit(rawCode, rawSignal);
 
         if (child !== proc) {
@@ -717,30 +678,6 @@ function startServer(first: boolean): void {
 
         if (quitting) {
             return;
-        }
-
-        // A server that stops before it is ready, with an update from the app under way: the new version does not
-        // start. Go back to the version before, and start that one, also on a first start.
-        if (stopMeansRollBack(ready, code)) {
-            let undone: string | undefined;
-
-            try {
-                undone = rollBackUpdate(APP_ROOT);
-            } catch (error) {
-                // The update stays noted: the next try, after the usual pause, tries going back again.
-                log(
-                    red(
-                        `  Going back to the version before the update failed: ${(error as Error).message}`,
-                    ),
-                );
-            }
-
-            if (undone !== undefined) {
-                log(yellow(`  ${undone}`));
-                startServer(false);
-
-                return;
-            }
         }
 
         if (code === RESTART_CODE) {
