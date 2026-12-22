@@ -1,31 +1,24 @@
 // The message box: send, steer or queue while busy, attach files, mention files with @, run commands with !, recall
 // what was sent before (↑, Ctrl+R), fold long pastes, pick the model, stop.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { boxKey, keyBox } from "../core/box-keys.js";
 import {
     loadTemplates,
     parseCommand,
     parseTemplate,
-    planAvailable,
     suggestCommands,
     templatesKnown,
 } from "./commands.js";
-import { QuoteLayer, quoteStyleOf } from "./quote-box.js";
+import { quoteStyleOf } from "./quote-box.js";
 import {
-    changedRange,
     insertQuote,
-    isPiece,
-    lineUnder,
     messageText,
     movedPieces,
     outsideQuotes,
     piecesIn,
-    quoteStep,
-    withoutQuote,
     withQuotes,
 } from "./quote-text.js";
 import { loadFiles, mentionAt, mentionText, suggestFiles } from "../panels/files.js";
-import { remember, searchHistory, sentHistory } from "../panels/history.js";
+import { remember, searchHistory } from "../panels/history.js";
 import { personStorage } from "../core/person-storage.js";
 import {
     actions,
@@ -35,32 +28,17 @@ import {
     insertIntoComposer,
     dropQuote,
     notify,
-    openSheet,
-    onItsWay,
     store,
     takeInsert,
-    uid,
 } from "../core/store.js";
 import { useDock } from "../panels/dock.js";
 import { ComposerRow } from "./more.js";
-import { defineItem } from "../panels/slots.js";
 import { TeamBar } from "../sessions/team-bar.js";
 import { TrustBar } from "../core/trust.js";
 import { StatusLine } from "../core/status-line.js";
-import { fingerprint } from "../core/text-hash.js";
 import { prefs } from "../core/theme.js";
-import { MicButton, useDictation } from "../pip/voice.js";
-import {
-    FROM,
-    GoalBar,
-    HeldBar,
-    ModePick,
-    modeHint,
-    ParentSessionButton,
-    PlanBar,
-    SEND_MODES,
-    WatchBar,
-} from "./bars.js";
+import { useDictation } from "../pip/voice.js";
+import { FROM, GoalBar, HeldBar, ParentSessionButton, PlanBar, WatchBar } from "./bars.js";
 import {
     backKey,
     beginSend,
@@ -77,195 +55,46 @@ import {
     loadPieces,
     loadStrips,
     onTheWay,
-    PASTE_CHARS,
-    PASTE_LINES,
     PASTED,
-    pasteLabel,
-    pasteTokens,
     rememberPreview,
     requestKey,
     saveAttached,
-    savePastes,
     savePieces,
     saveStrips,
     sentListeners,
     takenBack,
     takingBack,
 } from "./drafts.js";
+import { APPLE, html } from "../core/ui.js";
 import {
-    APPLE,
-    formatBytes,
-    html,
-    Icon,
-    Marked,
-    modelLabel,
-    shortModelName,
-    Spinner,
-} from "../core/ui.js";
+    clearOpenedByAlt,
+    coarse,
+    CONFIRM_INTERRUPT,
+    fitBox,
+    getOpenedByAlt,
+    INLINE_KEY,
+    MENTIONS_FILE,
+    onQuoteLine,
+    openingByAlt,
+    placeMention,
+    QUEUED_INTERRUPT_HINT,
+    queuedReports,
+    REMEMBER_CHARS,
+    restorePosition,
+    savePosition,
+    shortModel,
+} from "./helpers.js";
+import {
+    ComposerFiles,
+    ComposerModeControls,
+    ComposerQuotes,
+    ComposerSuggestions,
+    QueuedInbox,
+} from "./parts.js";
+import { useComposerInput } from "./input-edits.js";
+import { useComposerKeys } from "./keys.js";
 
-export { StatusLine };
-
-const coarse = matchMedia("(pointer: coarse)").matches;
-/** A session opened by Alt+Up/Down on an Apple keyboard does not automatically focus its message box. */
-let openedByAlt = null;
-
-export const openingByAlt = (id) => (openedByAlt = APPLE ? id : null);
-
-function wordHits(line, query) {
-    const lower = line.toLowerCase();
-    const hits = [];
-
-    for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
-        for (let at = lower.indexOf(word); at !== -1; at = lower.indexOf(word, at + word.length)) {
-            for (let index = at; index < at + word.length; index++) {
-                hits.push(index);
-            }
-        }
-    }
-
-    return hits;
-}
-
-/** Sent messages longer than this are not kept for ↑: a long paste would crowd out the rest. */
-const REMEMBER_CHARS = 20_000;
-/** An @mention of a file (with a dot or a slash, unlike a person's name), for the Send files chip. */
-const MENTIONS_FILE = /(?:^|[\s([{])@(?:"[^"\n]+"|[^\s"]*[./][^\s"]*)/;
-const INLINE_KEY = "pocket.inlineFiles";
-
-/**
- * The subagents a waiting message carries reports from (`extensions/subagents.ts`), as the server reads them from its
- * whole text: the queue gets only the start. Null for any other message, such as a person's, which has who sent it.
- */
-const queuedReports = (item) => item.reports ?? null;
-
-/** What Interrupt does to a message waiting in the queue: the others there stay queued. */
-const QUEUED_INTERRUPT_HINT = "Stop the run now and send this; other queued messages stay queued.";
-
-/**
- * Whether a queued message's Interrupt asks first: the first tap reads "Interrupt now?", a second within 4 s sends it.
- * Set to false to send it on the first tap.
- */
-const CONFIRM_INTERRUPT = true;
-
-/** What kind of message waits for Pi: a steer, one queued for after its answer, a note, or subagents' reports. */
-function queuedMode(item) {
-    const names = queuedReports(item);
-
-    if (names) {
-        return names.length === 1 ? "Report" : "Reports";
-    }
-
-    return item.mode === "steer" ? "Steer" : item.mode === "followUp" ? "Queue" : "Note";
-}
-
-/** What a waiting message says (its row names who sent it); subagents' reports say whose, as their text is long. */
-function queuedText(item) {
-    // An input an extension presents: its label and summary, as the transcript shows it, never its body.
-    if (typeof item.label === "string" && item.label !== "") {
-        return html`<span class="presented-label">${item.label}</span>${
-            typeof item.summary === "string" &&
-            item.summary !== "" &&
-            html`<span class="presented-summary"> · ${item.summary}</span>`
-        }`;
-    }
-
-    const names = queuedReports(item);
-
-    if (!names) {
-        return (item.text ?? "").replace(FROM, "");
-    }
-
-    return `from ${names.join(", ")}, on ${names.length === 1 ? "its" : "their"} way to Pi`;
-}
-
-// A session switch replaces the textarea. Keep the last 32 positions in this tab, not copies of the drafts.
-let draftPositions = new Map();
-
-addEventListener("pocket:signedOut", () => {
-    draftPositions = null;
-});
-
-// Even if another tab sends and then types the same words, that is a new draft.
-addEventListener("storage", ({ key }) => {
-    const draft = key?.match(/:draft\.(\d+)$/);
-
-    if (key === null) {
-        draftPositions?.clear();
-    } else if (draft) {
-        draftPositions?.delete(Number(draft[1]));
-    }
-});
-
-function savePosition(id, element, top) {
-    const { me } = store.state;
-
-    if (!draftPositions || !me || !canSteer() || onTheWay.has(id)) {
-        return;
-    }
-
-    const { value, selectionStart, selectionEnd, selectionDirection } = element;
-
-    if (!value || (selectionStart === value.length && !top)) {
-        return;
-    }
-
-    const range = [selectionStart, selectionEnd, selectionDirection];
-
-    draftPositions.set(id, { me, what: fingerprint(value), range, top });
-
-    if (draftPositions.size > 32) {
-        draftPositions.delete(draftPositions.keys().next().value);
-    }
-}
-
-function restorePosition(id, element) {
-    const saved = draftPositions?.get(id);
-
-    draftPositions?.delete(id);
-
-    // A change of account or role replaces `me`. An edit in another tab can replace the draft.
-    if (
-        saved &&
-        saved.me === store.state.me &&
-        !onTheWay.has(id) &&
-        saved.what === fingerprint(element.value)
-    ) {
-        element.setSelectionRange(...saved.range);
-
-        if (saved.top) {
-            element.scrollTop = saved.top;
-        }
-    }
-}
-
-// File mentions on a quoted line do not count, even when the person typed the quote (`outsideQuotes`).
-const onQuoteLine = (text, at) =>
-    /^ {0,3}>/.test(text.slice(text.slice(0, at).lastIndexOf("\n") + 1));
-
-/** The file viewer's Mention adds a path after a selection, never in place of it. At an unsafe boundary, append. */
-function placeMention(draft, at, mention, blocks) {
-    if (at === draft.length || /^[!/]/.test(draft)) {
-        return null;
-    }
-
-    const left = draft.slice(0, at);
-    const right = draft.slice(at);
-
-    if (
-        (/\S$/.test(left) && /^\S/.test(right)) ||
-        onQuoteLine(draft, at) ||
-        blocks.some((block) => at >= block.start && at <= block.end) ||
-        mentionAt(draft, at)?.end > at ||
-        [...draft.matchAll(PASTED)].some((m) => at > m.index && at < m.index + m[0].length)
-    ) {
-        return null;
-    }
-
-    // Mention already ends in a space. Reuse the one after the caret if there is one.
-    const inserted = `${left}${/\S$/.test(left) ? " " : ""}${mention}`;
-
-    return { text: inserted + right.replace(/^ /, ""), at: inserted.length };
-}
+export { openingByAlt, shortModel, StatusLine };
 
 export function Composer({ focusOnOpen = true }) {
     const { view, conversationId } = store.state;
@@ -667,14 +496,14 @@ export function Composer({ focusOnOpen = true }) {
     // come up over the conversation, nor after Alt+Up/Down on an Apple keyboard (`openingByAlt`), nor while another text
     // field has the focus (the docked chat a mention opened, the session search): words typed there stay there.
     useEffect(() => {
-        const byAlt = openedByAlt === conversationId;
+        const byAlt = getOpenedByAlt() === conversationId;
         const active = document.activeElement;
         const typingElsewhere =
             active instanceof HTMLElement &&
             active !== box.current &&
             (active.isContentEditable || /^(INPUT|TEXTAREA)$/.test(active.tagName));
 
-        openedByAlt = null;
+        clearOpenedByAlt();
 
         if (focusOnOpen && !coarse && !byAlt && !typingElsewhere) {
             box.current?.focus({ preventScroll: true });
@@ -1239,624 +1068,64 @@ export function Composer({ focusOnOpen = true }) {
         }
     };
 
-    /** Put a message sent before into the box, to send again or change. */
-    const recall = (value, at = value.length) => {
-        edit(value, at);
-        requestAnimationFrame(() => box.current?.setSelectionRange(at, at));
-    };
-
-    const openSearch = () => {
-        if (onTheWay.has(conversationId)) {
-            return;
-        }
-
-        const kept = browsing ?? { draft: text, pieces: piecesNow.current };
-
-        setBrowsing(null);
-        setSearching({
-            query: "",
-            draft: kept.draft,
-            pieces: kept.pieces,
-            replaced: browsing ? text : null,
-        });
-        setPick(0);
-        requestAnimationFrame(() => box.current?.setSelectionRange(0, 0));
-    };
-
-    const closeSearch = () => {
-        const kept = searching;
-
-        setSearching(null);
-
-        if (!kept) {
-            return;
-        }
-
-        const at = kept.draft.length;
-
-        setCaret(at);
-
-        // If Ctrl+R opened while ↑-browsing, restore the original draft to the box, and to storage
-        // only when no other tab changed the saved draft since.
-        if (kept.replaced !== null) {
-            setText(kept.draft);
-            piecesNow.current = kept.pieces;
-            setPieces(kept.pieces);
-
-            if (drafts.get(conversationId) === kept.replaced) {
-                drafts.set(conversationId, kept.draft);
-                savePieces(conversationId, kept.pieces);
-            }
-        }
-
-        requestAnimationFrame(() => box.current?.setSelectionRange(at, at));
-    };
-
-    const useRecall = (value) => {
-        const kept = searching;
-        const index = sentHistory(historyScope).lastIndexOf(value);
-
-        setSearching(null);
-        keepPieces([], conversationId, "");
-        recall(value);
-
-        if (kept) {
-            setBrowsing({ index, draft: kept.draft, pieces: kept.pieces });
-        }
-    };
-
-    /**
-     * ↑ in an empty box, or a deliberate (non-repeat) press at caret 0, goes back through what was sent; once going
-     * back, ↑ on the first line goes further and ↓ on the last line comes forward, then to the draft. Holding ↑ to
-     * walk up a multi-line draft stops at caret 0 without wiping the draft.
-     */
-    const browseHistory = (event) => {
-        const element = event.currentTarget;
-
-        if (element.selectionStart !== element.selectionEnd) {
-            return false;
-        }
-
-        const list = sentHistory(historyScope);
-
-        if (event.key === "ArrowUp") {
-            const starts =
-                text === "" ||
-                (element.selectionStart === 0 && !event.repeat) ||
-                (browsing !== null && !text.slice(0, element.selectionStart).includes("\n"));
-
-            if (!starts) {
-                return false;
-            }
-
-            const index = (browsing?.index ?? list.length) - 1;
-
-            if (index < 0) {
-                return false;
-            }
-
-            // The draft keeps its quotes, pieces again when ↓ brings it back.
-            setBrowsing({
-                index,
-                draft: browsing?.draft ?? text,
-                pieces: browsing?.pieces ?? piecesNow.current,
-            });
-            recall(list[index]);
-
-            return true;
-        }
-
-        if (browsing === null || text.slice(element.selectionEnd).includes("\n")) {
-            return false;
-        }
-
-        const index = browsing.index + 1;
-
-        if (index < list.length) {
-            setBrowsing({ ...browsing, index });
-            recall(list[index]);
-        } else {
-            setBrowsing(null);
-            recall(browsing.draft);
-            keepPieces(browsing.pieces);
-        }
-
-        return true;
-    };
-
-    const onKey = (event) => {
-        // Some IMEs clear isComposing before the Enter that accepts the candidate.
-        if (event.isComposing || event.keyCode === 229) {
-            return;
-        }
-
-        // A quote marked by a first Backspace waits only for the second.
-        if (event.key !== "Backspace" && !/^(Shift|Control|Alt|Meta)$/.test(event.key)) {
-            setMarked(null);
-        }
-
-        // A module's key (`pocket.composerKey`) comes first: it may take any key, the box's own too.
-        const keyed = keyBox(event.currentTarget, "session", (value, start, end) => {
-            if (searching) {
-                setSearching((current) => current && { ...current, query: value });
-                setPick(0);
-            } else {
-                edit(value, start);
-            }
-
-            requestAnimationFrame(() => box.current?.setSelectionRange(start, end));
-        });
-
-        if (boxKey(event, keyed)) {
-            event.preventDefault();
-
-            return;
-        }
-
-        if (
-            event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            !event.shiftKey &&
-            event.key.toLowerCase() === "r"
-        ) {
-            event.preventDefault();
-            setPick(0);
-
-            if (searching) {
-                closeSearch();
-            } else {
-                openSearch();
-            }
-
-            return;
-        }
-
-        // While searching, these keys are the search's: with nothing found, Enter must not send the search words.
-        if (searching) {
-            const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-
-            if (move !== undefined) {
-                event.preventDefault();
-
-                if (recalled.length > 0) {
-                    setPick(
-                        (Math.min(pick, recalled.length - 1) + move + recalled.length) %
-                            recalled.length,
-                    );
-                }
-
-                return;
-            }
-
-            if (event.key === "Escape") {
-                event.preventDefault();
-                closeSearch();
-
-                return;
-            }
-
-            if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
-                event.preventDefault();
-
-                if (chosenRecall !== undefined) {
-                    useRecall(chosenRecall);
-                }
-
-                return;
-            }
-        }
-
-        if (matches.length > 0) {
-            const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-
-            if (move !== undefined) {
-                event.preventDefault();
-                setPick(
-                    (Math.min(pick, matches.length - 1) + move + matches.length) % matches.length,
-                );
-
-                return;
-            }
-
-            if (event.key === "Escape") {
-                event.preventDefault();
-                setHiddenMention(mention.start);
-
-                return;
-            }
-
-            // Tab completes; Enter completes too, unless the file's path is typed out already, which sends.
-            const typedOut = !chosenFile.dir && mention.query === chosenFile.path;
-
-            if (
-                event.key === "Tab" ||
-                (event.key === "Enter" && !event.shiftKey && !coarse && !typedOut)
-            ) {
-                event.preventDefault();
-                chooseFile(chosenFile);
-
-                return;
-            }
-        }
-
-        if (suggestions.length > 0) {
-            const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-
-            if (move !== undefined) {
-                event.preventDefault();
-                setPick(
-                    (Math.min(pick, suggestions.length - 1) + move + suggestions.length) %
-                        suggestions.length,
-                );
-
-                return;
-            }
-
-            if (event.key === "Escape") {
-                event.preventDefault();
-                setHideCommands(true);
-
-                return;
-            }
-
-            // Tab always completes into the box without executing; Enter executes unless still completing.
-            if (event.key === "Tab") {
-                event.preventDefault();
-                choose(chosen, { completeOnly: true });
-
-                return;
-            }
-
-            const typedOut = parsed && text.trim() === `/${chosen.name}`;
-
-            if (event.key === "Enter" && !event.shiftKey && !coarse && !typedOut) {
-                event.preventDefault();
-                choose(chosen);
-
-                return;
-            }
-        }
-
-        if (
-            (event.key === "ArrowUp" || event.key === "ArrowDown") &&
-            !event.shiftKey &&
-            !event.altKey &&
-            !event.ctrlKey &&
-            !event.metaKey
-        ) {
-            if (browseHistory(event)) {
-                event.preventDefault();
-            }
-
-            return;
-        }
-
-        const chord = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
-
-        if (event.key === "Enter" && (chord || (!event.shiftKey && !coarse))) {
-            event.preventDefault();
-            send(chord);
-        }
-    };
-
-    const upload = (key, file) => {
-        actions.upload(file).then(
-            (attachment) =>
-                setFiles((current) =>
-                    current.map((each) =>
-                        each.key === key
-                            ? {
-                                  ...each,
-                                  state: "done",
-                                  attachment,
-                                  file: undefined,
-                                  error: undefined,
-                              }
-                            : each,
-                    ),
-                ),
-            (error) => {
-                notify("error", `Could not upload ${file.name}: ${error.message}`);
-                setFiles((current) =>
-                    current.map((each) =>
-                        each.key === key
-                            ? { ...each, state: "failed", error: error.message }
-                            : each,
-                    ),
-                );
-            },
-        );
-    };
-
-    const retry = (chip) => {
-        setFiles((current) =>
-            current.map((each) =>
-                each.key === chip.key ? { ...each, state: "uploading", error: undefined } : each,
-            ),
-        );
-        upload(chip.key, chip.file);
-    };
-
-    const addFiles = (list) => {
-        for (const file of list) {
-            const key = uid();
-            const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
-
-            setFiles((current) => [
-                ...current,
-                { key, name: file.name, size: file.size, state: "uploading", preview, file },
-            ]);
-            upload(key, file);
-        }
-    };
-
-    const onPaste = (event) => {
-        const pastedFiles = [...(event.clipboardData?.files ?? [])];
-
-        if (pastedFiles.length > 0) {
-            event.preventDefault();
-            addFiles(pastedFiles);
-
-            return;
-        }
-
-        // A long paste goes in as a placeholder, so the box stays readable; the message goes out with the text.
-        const value = event.clipboardData?.getData("text/plain") ?? "";
-        const lines = value.replace(/\n$/, "").split("\n").length;
-
-        if (sending || searching || (lines <= PASTE_LINES && value.length <= PASTE_CHARS)) {
-            return;
-        }
-
-        event.preventDefault();
-        const n = Math.max(0, ...Object.keys(pastes).map(Number)) + 1;
-        const label = pasteLabel(n, value);
-        const next = { ...pastes, [n]: value };
-
-        const element = event.currentTarget;
-        const outside = outsidePastes(text, element.selectionStart, element.selectionEnd);
-        // Like any edit, it does not write inside a quote: it goes on the line under it.
-        const place = writeAt(text, outside.start, outside.end, label);
-
-        if (!place) {
-            return;
-        }
-
-        setPastes(next);
-        savePastes(conversationId, next);
-        rewrite(
-            `${place.text.slice(0, place.start)}${label}${place.text.slice(place.end)}`,
-            place.start + label.length,
-        );
-        tellRemoved(outside.removed);
-    };
-
-    const tellRemoved = (tokens) => {
-        if (tokens.length > 0) {
-            notify(
-                "info",
-                `Pasted text #${tokens[0].n} taken out of the message. Undo (${APPLE ? "⌘" : "Ctrl+"}Z) puts it back.`,
-            );
-        }
-    };
-
-    const outsidePastes = (value, start, end) => {
-        const tokens = pasteTokens(value, pastes);
-
-        if (start === end) {
-            const inside = tokens.find((token) => start > token.start && start < token.end);
-
-            return inside
-                ? { start: inside.end, end: inside.end, removed: [] }
-                : { start, end, removed: [] };
-        }
-
-        const touched = tokens.filter((token) => token.start < end && token.end > start);
-
-        return {
-            start: Math.min(start, ...touched.map((token) => token.start)),
-            end: Math.max(end, ...touched.map((token) => token.end)),
-            removed: touched,
-        };
-    };
-
-    const pasteEdit = (event) => {
-        const element = event.currentTarget;
-        const type = event.inputType ?? "";
-        const deleting = type.startsWith("delete");
-        let start = element.selectionStart;
-        let end = element.selectionEnd;
-
-        if (!event.cancelable || !(deleting || type.startsWith("insert"))) {
-            return false;
-        }
-
-        // A word delete takes the spaces at the caret and at least one character past them.
-        if (deleting && start === end) {
-            const word = type.startsWith("deleteWord");
-
-            if (type.endsWith("Backward")) {
-                start -= word ? /\s*$/.exec(element.value.slice(0, start))[0].length : 0;
-                start = Math.max(0, start - 1);
-            } else {
-                end += (word ? /^\s*/.exec(element.value.slice(end))[0].length : 0) + 1;
-            }
-        }
-
-        const outside = outsidePastes(element.value, start, end);
-
-        if (outside.start === start && outside.end === end && outside.removed.length === 0) {
-            return false;
-        }
-
-        event.preventDefault();
-        const put = deleting
-            ? ""
-            : /^insert(LineBreak|Paragraph)$/.test(type)
-              ? "\n"
-              : (event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
-
-        rewrite(
-            `${element.value.slice(0, outside.start)}${put}${element.value.slice(outside.end)}`,
-            outside.start + put.length,
-        );
-        tellRemoved(outside.removed);
-
-        return true;
-    };
-
-    /**
-     * Change the box's text to `value`, the caret at `at`, as an edit of its own: through the browser's editing while the
-     * box has the focus, so that undo takes it back like typing; set directly otherwise. Our own edit skips `quoteStep`.
-     */
-    const rewrite = (value, at) => {
-        const element = box.current;
-
-        if (element && document.activeElement === element) {
-            const change = changedRange(element.value, value, at);
-
-            element.setSelectionRange(change.from, change.to);
-            rewriting.current = true;
-
-            try {
-                const done =
-                    change.insert === ""
-                        ? change.from === change.to || document.execCommand("delete")
-                        : document.execCommand("insertText", false, change.insert);
-
-                if (done && element.value === value) {
-                    element.setSelectionRange(at, at);
-                    // Its input event may come only after this edit's own ends: the box's state follows now, so a
-                    // render meanwhile does not put the old text back.
-                    edit(value, at);
-
-                    return;
-                }
-            } finally {
-                rewriting.current = false;
-            }
-        }
-
-        recall(value, at);
-    };
-
-    /** Take quotes `blocks` out of the box, each with its line; undo puts them back, pieces again (`update`). */
-    const removeQuotes = (blocks) => {
-        let words = text;
-        let at = text.length;
-
-        for (const block of [...blocks].sort((a, b) => b.start - a.start)) {
-            ({ text: words, at } = withoutQuote(words, block));
-        }
-
-        // Through the box's own editing, so that undo has it: with the focus, unless that brings up a phone's keyboard.
-        if (!coarse) {
-            box.current?.focus();
-        }
-
-        rewrite(words, blocks.length === 1 ? at : words.length);
-    };
-
-    /**
-     * Undo or redo in the box (`input` of a `history` type) brought back text: a piece it took out, where it was, is one
-     * again, and the caret goes to the end of what came back rather than selecting it (a key would type over it).
-     */
-    const afterHistory = (element) => {
-        const back = [];
-
-        for (const piece of removed.current) {
-            if (
-                isPiece(element.value, piece) &&
-                ![...piecesNow.current, ...back].some((each) => each.start === piece.start)
-            ) {
-                back.push(piece);
-            }
-        }
-
-        if (back.length > 0) {
-            keepPieces([...piecesNow.current, ...back], conversationId, element.value);
-        }
-
-        if (element.selectionStart !== element.selectionEnd) {
-            const end = element.selectionEnd;
-
-            element.setSelectionRange(end, end);
-            setCaret(end);
-        }
-    };
-
-    /** Where text written over `start`..`end` of `value` goes so that no quote changes: there, under a quote, or nowhere. */
-    const writeAt = (value, start, end, written) => {
-        const step = quoteStep(
-            value,
-            piecesIn(value, piecesNow.current),
-            start,
-            end,
-            "insertFromPaste",
-            written,
-            null,
-        );
-
-        if (!step) {
-            return { text: value, start, end };
-        }
-
-        if (!step.under) {
-            return null;
-        }
-
-        const under = lineUnder(value, step.under);
-
-        return { text: under.text, start: under.at, end: under.at };
-    };
-
-    /** An edit about to change the box (`beforeinput`): what it does to a quote, as `quoteStep` says. */
-    const onBeforeInput = (event) => {
-        if (searching || rewriting.current || pasteEdit(event)) {
-            return;
-        }
-
-        const element = event.currentTarget;
-        const value = element.value;
-        const step = quoteStep(
-            value,
-            piecesIn(value, piecesNow.current),
-            element.selectionStart,
-            element.selectionEnd,
-            event.inputType,
-            event.data,
+    const { recall, openSearch, closeSearch, useRecall, browseHistory, onKey } = useComposerKeys({
+        conversationId,
+        historyScope,
+        text,
+        setText,
+        pick,
+        setPick,
+        setHideCommands,
+        setCaret,
+        setHiddenMention,
+        pieces,
+        setPieces,
+        piecesNow,
+        setMarked,
+        browsing,
+        setBrowsing,
+        searching,
+        setSearching,
+        box,
+        list,
+        keepPieces,
+        edit,
+        recalled,
+        chosenRecall,
+        suggestions,
+        chosen,
+        parsed,
+        mention,
+        matches,
+        chosenFile,
+        chooseFile,
+        choose,
+        send,
+    });
+
+    const { upload, retry, addFiles, onPaste, removeQuotes, afterHistory, onBeforeInput } =
+        useComposerInput({
+            conversationId,
+            box,
+            text,
+            piecesNow,
+            removed,
+            rewriting,
+            pastes,
+            setPastes,
+            setFiles,
+            quoted,
             marked,
-        );
-
-        // One the browser makes anyway (a phone keyboard's): doing ours too would edit twice. The quote it changes is
-        // plain text from then on (`update`), its words all kept.
-        if (!step || !event.cancelable || onTheWay.has(conversationId)) {
-            return;
-        }
-
-        event.preventDefault();
-
-        if (step.mark !== undefined) {
-            setMarked(step.mark);
-        } else if (step.remove) {
-            removeQuotes([step.remove]);
-        } else if (step.open !== undefined) {
-            rewrite(`${value.slice(0, step.open)}\n${value.slice(step.open)}`, step.open);
-        } else if (step.under) {
-            // What was written into the quote (typed, pasted, dropped, a keyboard's correction) goes on the line under it
-            // instead, so nothing is lost. A new line there only moves the caret under it.
-            const under = lineUnder(value, step.under);
-            const written = /^insert(LineBreak|Paragraph)$/.test(event.inputType)
-                ? ""
-                : (event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
-
-            rewrite(
-                `${under.text.slice(0, under.at)}${written}${under.text.slice(under.at)}`,
-                under.at + written.length,
-            );
-        }
-    };
+            setMarked,
+            sending,
+            searching,
+            setSearching,
+            setBrowsing,
+            setPick,
+            edit,
+            keepPieces,
+            setCaret,
+        });
 
     const placeholder = dictation.listening
         ? "Listening…"
@@ -1966,120 +1235,18 @@ export function Composer({ focusOnOpen = true }) {
     return html`<footer class="composer-wrap" data-part="composer">
         <div class="dock" data-part="dock" ref=${dock}>
             <${HeldBar} blocked=${false} onEdit=${editHeld} />
-            ${
-                // How many wait: shown when the queue does not show them all (`dock.js`).
-                inbox.length > 0 &&
-                html`<div class="inbox-count">
-                    ${inbox.length} ${inbox.length === 1 ? "message" : "messages"} waiting for Pi
-                </div>`
-            }
-            ${
-                inbox.length > 0 &&
-                html`<div class="inbox">
-                    ${inbox.map((item) => {
-                        const mine =
-                            item.by !== undefined &&
-                            item.by === me?.id &&
-                            canSteer() &&
-                            (item.mode === "steer" || item.mode === "followUp");
-
-                        return html`<div
-                            class=${`queued ${release?.id === item.id ? "received" : ""}`}
-                            key=${item.id}
-                        >
-                            <span class="queued-mode">
-                                ${queuedMode(item)}
-                                <span class="muted">${queuedBy(item)}</span>
-                            </span>
-                            <button
-                                class=${`queued-text ${reading === item.id ? "open" : ""}`}
-                                aria-expanded=${reading === item.id}
-                                onClick=${() => setReading(reading === item.id ? null : item.id)}
-                            >
-                                <span class="queued-words">${queuedText(item)}</span>
-                                ${
-                                    mine &&
-                                    html`<${Icon}
-                                        name="chevron"
-                                        size=${12}
-                                        class=${`queued-chev ${reading === item.id ? "open" : ""}`}
-                                    />`
-                                }
-                            </button>
-                            ${
-                                mine &&
-                                reading !== item.id &&
-                                html`<button
-                                    class="link small queued-edit"
-                                    title="Take it back into the message box to change it"
-                                    onClick=${() => editQueued(item)}
-                                >
-                                    Edit
-                                </button>`
-                            }
-                            ${
-                                canSteer() &&
-                                html`<button
-                                    class="icon-button small queued-remove"
-                                    aria-label=${queuedReports(item) ? "Discard these reports" : "Withdraw"}
-                                    title=${queuedReports(item) ? "Discard these reports: Pi will not get them" : "Withdraw"}
-                                    onClick=${() => void withdrawQueued(item)}
-                                >
-                                    <${Icon} name="close" size=${13} />
-                                </button>`
-                            }
-                            ${
-                                // Tapped open, one's own message: move it, or send it now. Only its sender can.
-                                reading === item.id &&
-                                mine &&
-                                html`<div class="queued-actions">
-                                    <button
-                                        class="button small"
-                                        title="Take it back into the message box to change it"
-                                        onClick=${() => editQueued(item)}
-                                    >
-                                        Edit
-                                    </button>
-                                    <button
-                                        class="button small"
-                                        title=${modeHint(item.mode === "steer" ? "followUp" : "steer")}
-                                        onClick=${() =>
-                                            attempt(() =>
-                                                actions.move(
-                                                    item.id,
-                                                    item.mode === "steer" ? "followUp" : "steer",
-                                                ),
-                                            )}
-                                    >
-                                        ${item.mode === "steer" ? "Move to queue" : "Steer now"}
-                                    </button>
-                                    <button
-                                        class=${`button small ${interrupting === item.id ? "danger" : ""}`}
-                                        title=${
-                                            interrupting === item.id
-                                                ? "Tap again to stop the run and send now."
-                                                : QUEUED_INTERRUPT_HINT
-                                        }
-                                        onClick=${() => {
-                                            if (CONFIRM_INTERRUPT && interrupting !== item.id) {
-                                                setInterrupting(item.id);
-
-                                                return;
-                                            }
-
-                                            // A third quick tap must not send it again.
-                                            setInterrupting(null);
-                                            void attempt(() => actions.move(item.id, "interrupt"));
-                                        }}
-                                    >
-                                        ${interrupting === item.id ? "Interrupt now?" : "Interrupt now"}
-                                    </button>
-                                </div>`
-                            }
-                        </div>`;
-                    })}
-                </div>`
-            }
+            <${QueuedInbox}
+                inbox=${inbox}
+                me=${me}
+                release=${release}
+                reading=${reading}
+                setReading=${setReading}
+                interrupting=${interrupting}
+                setInterrupting=${setInterrupting}
+                queuedBy=${queuedBy}
+                editQueued=${editQueued}
+                withdrawQueued=${withdrawQueued}
+            />
             <${PlanBar} blocked=${false} />
             <${GoalBar} />
             <${WatchBar} />
@@ -2091,222 +1258,35 @@ export function Composer({ focusOnOpen = true }) {
             class=${`composer-edit ${released ? "released" : ""}`}
             style=${reserve ? { height: `${release.height}px` } : undefined}
         >
-                ${
-                    searching &&
-                    html`<div
-                          id="composer-options"
-                          class="commands history-options"
-                          role="listbox"
-                          aria-label="Sent before"
-                          ref=${list}
-                      >
-                          <div class="file-note">
-                              ${
-                                  searchQuery.trim()
-                                      ? `History · “${searchQuery.trim()}” · Enter to use · Esc for your draft`
-                                      : "History · type to search · Esc for your draft"
-                              }
-                          </div>
-                          ${recalled.map(
-                              (each, index) => html`<button
-                                  id=${`composer-option-${index}`}
-                                  class=${`command ${each === chosenRecall ? "on" : ""}`}
-                                  role="option"
-                                  aria-selected=${each === chosenRecall}
-                                  onMouseDown=${(event) => event.preventDefault()}
-                                  onClick=${() => useRecall(each)}
-                              >
-                                  <span class="command-description history-text">
-                                      <${Marked}
-                                          text=${each.replace(/\s+/g, " ")}
-                                          hits=${wordHits(each.replace(/\s+/g, " "), searchQuery)}
-                                      />
-                                  </span>
-                              </button>`,
-                          )}
-                          ${
-                              recalled.length === 0 &&
-                              html`<div class="file-note">
-                                  No matching messages from this browser.
-                              </div>`
-                          }
-                      </div>`
-                }
-                ${
-                    browsing !== null &&
-                    !searching &&
-                    html`<div class="command-hint history-hint" data-part="history-hint">
-                        <span class="muted">History · ↓</span>
-                        ${" "}
-                        <button
-                            type="button"
-                            class="link small"
-                            onMouseDown=${(event) => event.preventDefault()}
-                            onClick=${() => {
-                                const { draft, pieces: saved } = browsing;
-
-                                setBrowsing(null);
-                                recall(draft);
-                                keepPieces(saved);
-                            }}
-                        >
-                            Back to draft
-                        </button>
-                    </div>`
-                }
-                ${
-                    shell &&
-                    html`<div class="command-hint">
-                        <span class="command-name">${shell.context ? "!" : "!!"}</span> <span class="muted">· runs in folder · ${shell.context ? "Pi sees output (!! hides from Pi)" : "hidden from Pi"}</span>
-                    </div>`
-                }
-                ${
-                    dictation.listening &&
-                    html`<div class="command-hint wraps muted dictation-hint" role="status">
-                        <span class="listening-dot" aria-hidden="true"></span>
-                        Listening. The last words can still change. The mic stops it.
-                    </div>`
-                }
-                ${
-                    pasted &&
-                    !shell &&
-                    html`<div class="command-hint muted">
-                        Pasted text goes out in full where its placeholder is.
-                    </div>`
-                }
-                ${
-                    mentionsFiles &&
-                    !mention &&
-                    !searching &&
-                    html`<div class="command-hint wraps">
-                        <span class="muted">
-                            ${inlineFiles ? "Mentioned files go with the message." : "Pi reads the files you mention."}
-                        </span>
-                        ${" "}
-                        <button
-                            class="link small"
-                            onMouseDown=${(event) => event.preventDefault()}
-                            onClick=${() => {
-                                localStorage.setItem(INLINE_KEY, inlineFiles ? "0" : "1");
-                                setInlineFiles(!inlineFiles);
-                            }}
-                        >
-                            ${inlineFiles ? "Let Pi read them" : "Send them along"}
-                        </button>
-                    </div>`
-                }
-                ${
-                    mention &&
-                    matches.length === 0 &&
-                    !found.loading &&
-                    html`<div class="command-hint wraps muted" role="status">
-                        ${
-                            mention.query
-                                ? `No file matches “${mention.query}”: the @ goes as typed.`
-                                : "No files here: the @ goes as typed."
-                        }
-                    </div>`
-                }
-                ${
-                    mention &&
-                    (matches.length > 0 || found.loading) &&
-                    html`<div
-                        id="composer-options"
-                        class="commands file-options"
-                        role="listbox"
-                        aria-label="Files"
-                        ref=${list}
-                    >
-                        ${matches.map(
-                            (item, index) => html`<button
-                                key=${item.path}
-                                id=${`composer-option-${index}`}
-                                class=${`command file-option ${item === chosenFile ? "on" : ""}`}
-                                role="option"
-                                aria-selected=${item === chosenFile}
-                                onMouseDown=${(event) => event.preventDefault()}
-                                onClick=${() => chooseFile(item)}
-                            >
-                                <${Icon}
-                                    name=${item.dir ? "folder" : "file"}
-                                    size=${14}
-                                    class="file-icon"
-                                />
-                                <span class="file-name">
-                                    <${Marked} text=${item.name} hits=${item.nameHits} />
-                                    ${item.dir ? "/" : ""}
-                                </span>
-                                <span class="command-description">
-                                    <${Marked} text=${item.parent} hits=${item.parentHits} />
-                                </span>
-                            </button>`,
-                        )}
-                        ${matches.length === 0 && html`<div class="file-note">Finding files…</div>`}
-                        ${
-                            found.truncated &&
-                            html`<div class="file-note">
-                                Large folder — incomplete list, favoring files nearer the project root.
-                            </div>`
-                        }
-                    </div>`
-                }
-                ${
-                    suggestions.length > 0 &&
-                    html`<div
-                        id="composer-options"
-                        class="commands slash-options"
-                        role="listbox"
-                        aria-label="Slash commands"
-                        ref=${list}
-                    >
-                        ${suggestions.map(
-                            (command, index) => html`<button
-                                id=${`composer-option-${index}`}
-                                class=${`command ${command === chosen ? "on" : ""}`}
-                                role="option"
-                                aria-selected=${command === chosen}
-                                onMouseDown=${(event) => event.preventDefault()}
-                                onClick=${() => choose(command)}
-                            >
-                                <span class="command-name">/${command.name}</span>
-                                ${
-                                    command.args &&
-                                    html`<span class="command-args">${command.args}</span>`
-                                }
-                                <span class="command-description">${command.description}</span>
-                            </button>`,
-                        )}
-                    </div>`
-                }
-                ${
-                    suggestions.length === 0 &&
-                    parsed &&
-                    html`<div class="command-hint">
-                        <span class="command-name">/${parsed.command.name}</span>
-                        ${
-                            parsed.command.args &&
-                            html` <span class="command-args">${parsed.command.args}</span>`
-                        } <span class="muted">· ${parsed.command.description} · not sent to Pi</span>
-                    </div>`
-                }
-                ${
-                    suggestions.length === 0 &&
-                    unknownCommand &&
-                    html`<div class="command-hint wraps muted" role="status">
-                        No command /${unknownCommand}: it goes to Pi as words.
-                    </div>`
-                }
-                ${
-                    suggestions.length === 0 &&
-                    template &&
-                    html`<div class="command-hint">
-                        <span class="command-name">/${template.name}</span>
-                        ${
-                            template.args &&
-                            html` <span class="command-args">${template.args}</span>`
-                        } <span class="muted">· ${template.skill ? "skill" : "prompt template"}</span>
-                    </div>`
-                }
+                <${ComposerSuggestions}
+                    searching=${searching}
+                    searchQuery=${searchQuery}
+                    recalled=${recalled}
+                    chosenRecall=${chosenRecall}
+                    list=${list}
+                    useRecall=${useRecall}
+                    browsing=${browsing}
+                    setBrowsing=${setBrowsing}
+                    recall=${recall}
+                    keepPieces=${keepPieces}
+                    shell=${shell}
+                    dictation=${dictation}
+                    pasted=${pasted}
+                    mentionsFiles=${mentionsFiles}
+                    mention=${mention}
+                    inlineFiles=${inlineFiles}
+                    setInlineFiles=${setInlineFiles}
+                    matches=${matches}
+                    found=${found}
+                    chosenFile=${chosenFile}
+                    chooseFile=${chooseFile}
+                    suggestions=${suggestions}
+                    chosen=${chosen}
+                    choose=${choose}
+                    parsed=${parsed}
+                    unknownCommand=${unknownCommand}
+                    template=${template}
+                />
                 <div
                     class=${`composer ${busy ? "busy" : ""} ${filled ? "filled" : ""} ${sending ? "sending" : ""} ${quoted.length > 0 ? "quoting" : ""}`}
                     data-quote-style=${quoteStyle === "separate" ? undefined : quoteStyle}
@@ -2329,133 +1309,24 @@ export function Composer({ focusOnOpen = true }) {
                         addFiles([...(event.dataTransfer?.files ?? [])]);
                     }}
                 >
-                    ${
-                        files.length > 0 &&
-                        html`<div class="files" data-no-swipe aria-busy=${uploading}>
-                            ${files.map(
-                                (file) => html`<span
-                                    key=${file.key}
-                                    class=${`chip ${file.preview ? "with-thumb" : ""} ${file.state === "failed" ? "failed" : ""}`}
-                                    title=${file.state === "failed" ? `${file.name} did not upload: ${file.error}` : undefined}
-                                >
-                                    ${
-                                        file.preview &&
-                                        html`<img
-                                            class="chip-thumb"
-                                            data-upload=${file.attachment?.path}
-                                            src=${file.preview}
-                                            alt=""
-                                            onError=${() => {
-                                                // A browser that cannot decode the photo (HEIC in Chromium)
-                                                // shows the file's chip instead of a broken image.
-                                                URL.revokeObjectURL(file.preview);
-                                                setFiles((current) =>
-                                                    current.map((each) =>
-                                                        each.key === file.key
-                                                            ? { ...each, preview: null }
-                                                            : each,
-                                                    ),
-                                                );
-                                            }}
-                                        />`
-                                    }
-                                    ${file.state === "uploading" ? html`<${Spinner} />` : file.preview ? "" : html`<${Icon} name="clip" size=${13} />`}
-                                    <span class="chip-name" title=${file.name}>${file.name}</span>
-                                    ${
-                                        file.state === "failed"
-                                            ? html`<span class="chip-failed">Failed</span>
-                                                  <button
-                                                      type="button"
-                                                      class="link small chip-retry"
-                                                      aria-label=${`Retry ${file.name}`}
-                                                      onClick=${() => retry(file)}
-                                                  >
-                                                      Retry
-                                                  </button>`
-                                            : file.state === "uploading"
-                                              ? html`<span class="muted">Uploading…</span>`
-                                              : html`<span class="muted">${formatBytes(file.size)}</span>`
-                                    }
-                                    <button
-                                        class="icon-button small"
-                                        aria-label=${`Remove ${file.name}`}
-                                        disabled=${onItsWay(going?.files, file.attachment?.path)}
-                                        onClick=${() => {
-                                            forget([file]);
-                                            setFiles((current) =>
-                                                current.filter((each) => each.key !== file.key),
-                                            );
-                                        }}
-                                    >
-                                        <${Icon} name="close" size=${12} />
-                                    </button>
-                                </span>`,
-                            )}
-                        </div>`
-                    }
-                    ${
-                        strips.length > 0 &&
-                        html`<div class="quote-strips" data-no-swipe>
-                            ${strips.map(
-                                (strip, index) =>
-                                    html`<div class="quote-strip" data-part="quote-strip">
-                                        <${Icon} name="reply" size=${13} />
-                                        <span class="quote-strip-text">${strip}</span>
-                                        <button
-                                            type="button"
-                                            class="icon-button small"
-                                            aria-label="Remove the quote"
-                                            disabled=${sending}
-                                            onClick=${() => dropStrips(index)}
-                                        >
-                                            <${Icon} name="close" size=${12} />
-                                        </button>
-                                    </div>`,
-                            )}
-                            ${
-                                strips.length > 1 &&
-                                html`<button
-                                    type="button"
-                                    class="link quote-strips-clear"
-                                    disabled=${sending}
-                                    onClick=${() => dropStrips()}
-                                >
-                                    Clear quotes
-                                </button>`
-                            }
-                        </div>`
-                    }
-                    ${
-                        quoted.length > 0 &&
-                        html`<div class="quote-count" data-part="quote-count">
-                            <${Icon} name="reply" size=${13} />
-                            <span>
-                                <strong>${quoted.length}</strong>
-                                ${quoted.length === 1 ? " quote" : " quotes"}
-                            </span>
-                            <span class="grow"></span>
-                            <button
-                                type="button"
-                                class="link"
-                                disabled=${sending}
-                                onPointerDown=${(event) => event.preventDefault()}
-                                onClick=${() => removeQuotes(quoted)}
-                            >
-                                ${quoted.length === 1 ? "Remove quote" : "Clear quotes"}
-                            </button>
-                        </div>`
-                    }
-                    ${
-                        quoted.length > 0 &&
-                        html`<${QuoteLayer}
-                            box=${box}
-                            text=${text}
-                            blocks=${quoted}
-                            marked=${marked}
-                            locked=${sending}
-                            onRemove=${(block) => removeQuotes([block])}
-                        />`
-                    }
+                    <${ComposerFiles}
+                        files=${files}
+                        uploading=${uploading}
+                        going=${going}
+                        retry=${retry}
+                        forget=${forget}
+                        setFiles=${setFiles}
+                    />
+                    <${ComposerQuotes}
+                        strips=${strips}
+                        sending=${sending}
+                        dropStrips=${dropStrips}
+                        quoted=${quoted}
+                        removeQuotes=${removeQuotes}
+                        box=${box}
+                        text=${text}
+                        marked=${marked}
+                    />
                     <textarea
                         ref=${setBox}
                         rows="1"
@@ -2514,212 +1385,21 @@ export function Composer({ focusOnOpen = true }) {
                             }}
                         />
                         <span class="grow"></span>
-                        ${
-                            busy &&
-                            html`<div
-                                class="mode-switch"
-                                data-part="composer-button mode-switch"
-                                role="radiogroup"
-                                aria-label="Send as"
-                                onKeyDown=${(event) => {
-                                    // Arrows move between them, as in any group of radio buttons.
-                                    if (/^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
-                                        const group = event.currentTarget;
-                                        const modes = SEND_MODES.map(([value]) => value);
-                                        const step = /^Arrow(Left|Up)$/.test(event.key) ? -1 : 1;
-
-                                        event.preventDefault();
-                                        setSendMode(
-                                            modes[
-                                                (modes.indexOf(sendMode) + step + modes.length) %
-                                                    modes.length
-                                            ],
-                                        );
-                                        requestAnimationFrame(() =>
-                                            group.querySelector('[aria-checked="true"]')?.focus(),
-                                        );
-                                    }
-                                }}
-                            >
-                                ${SEND_MODES.map(
-                                    ([value, label, tip]) => html`<button
-                                        role="radio"
-                                        aria-checked=${sendMode === value ? "true" : "false"}
-                                        tabindex=${sendMode === value ? "0" : "-1"}
-                                        class=${`${sendMode === value ? "on" : ""} ${value === "interrupt" ? "interrupt" : ""}`}
-                                        title=${tip}
-                                        onMouseDown=${(event) => event.preventDefault()}
-                                        onClick=${() => setSendMode(value)}
-                                    >
-                                        ${label}
-                                    </button>`,
-                                )}
-                            </div>`
-                        }
-                        ${busy && html`<${ModePick} mode=${sendMode} onPick=${setSendMode} />`}
-                        <${MicButton}
+                        <${ComposerModeControls}
+                            busy=${busy}
+                            sendMode=${sendMode}
+                            setSendMode=${setSendMode}
                             dictation=${dictation}
-                            class="composer-mic"
-                            part="composer-button"
-                            disabled=${sending}
+                            sending=${sending}
+                            canSend=${canSend}
+                            shell=${shell}
+                            sendLabel=${sendLabel}
+                            sendTitle=${sendTitle}
+                            send=${send}
                         />
-                        <button
-                            class=${`send-button ${canSend ? "ready" : ""} ${busy && sendMode === "interrupt" ? "interrupt" : ""} ${shell ? "run" : ""}`}
-                            data-part="send-button"
-                            data-state=${canSend ? "ready" : undefined}
-                            aria-label=${sendLabel}
-                            title=${sendTitle}
-                            disabled=${!canSend}
-                            onClick=${send}
-                        >
-                            ${
-                                sending
-                                    ? html`<${Spinner} />`
-                                    : shell
-                                      ? html`<${Icon} name="terminal" size=${16} stroke=${2.2} />`
-                                      : html`<${Icon} name="send" size=${16} stroke=${2.4} />`
-                            }
-                        </button>
-                        ${busy && html`<${StopButton} />`}
                     <//>
                 </div>
             </div>
         <${StatusLine} />
     </footer>`;
-}
-
-// The buttons on the left of the message box's row: the app's own items of the `composer` slot (slots.js), which a
-// person can hide and reorder in Appearance, with extensions' after them. Each gets what the box knows: its file
-// picker, the model and thinking level, and the session's view. Send, Stop, the mic, and Steer and Queue stay on the
-// right, always.
-defineItem("composer", {
-    id: "core:places",
-    label: "Places (phones)",
-    order: 100,
-    render: () => html`<${PlacesButton} />`,
-});
-defineItem("composer", {
-    id: "core:attach",
-    label: "Attach files",
-    order: 200,
-    // Where the model's name would be cut short, in a box up to 480px wide, it folds into ⋯ (`composer-more.js`).
-    fold: 2,
-    more: ({ picker }) => ({
-        name: "Attach files",
-        icon: "clip",
-        run: () => picker.current?.click(),
-    }),
-    render: ({ picker }) =>
-        html`<button
-            class="icon-button attach-button"
-            data-part="composer-button"
-            aria-label="Attach files"
-            title="Attach files"
-            onClick=${() => picker.current?.click()}
-        >
-            <${Icon} name="clip" size=${17} />
-        </button>`,
-});
-defineItem("composer", {
-    id: "core:model",
-    label: "Model",
-    order: 300,
-    render: ({ agent, level }) =>
-        html`<button
-            class=${`model-chip ${agent?.available === false ? "warn" : ""}`}
-            data-part="model-chip"
-            aria-label=${`Model: ${modelLabel(agent)}${level ? `, thinking ${level}` : ""}${agent?.available === false ? ", unavailable" : ""}`}
-            title=${`Model and thinking: ${modelLabel(agent)}${level ? `, ${level}` : ""}${agent?.available === false ? " (unavailable)" : ""}`}
-            onClick=${() => openSheet({ type: "model" })}
-        >
-            <${Icon} name="sparkle" size=${12} class="model-spark" />
-            <span class="model-name">${shortModel(agent)}</span>
-            ${
-                agent?.available === false
-                    ? html`<span class="model-off">unavailable</span>`
-                    : level && html`<span class="model-level">${level}</span>`
-            }
-            <${Icon} name="chevron" size=${12} stroke=${2.2} class="model-caret" />
-        </button>`,
-});
-defineItem("composer", {
-    id: "core:plan",
-    label: "Plan",
-    order: 400,
-    // In a box up to 480px wide, in the row's ⋯ menu (`composer-more.js`).
-    fold: 1,
-    more: ({ view }) =>
-        planShown(view) && {
-            name: "Plan",
-            icon: "plan",
-            toggle: true,
-            on: view.plan?.on === true,
-            run: () => attempt(() => actions.setPlan(!view.plan?.on)),
-        },
-    render: ({ view }) =>
-        planShown(view) &&
-        html`<button
-            class=${`plan-chip ${view.plan?.on ? "on" : ""}`}
-            data-part="composer-button plan-chip"
-            aria-pressed=${view.plan?.on === true}
-            title="Plan mode: Pi reads and proposes, and changes nothing until you approve"
-            onMouseDown=${(event) => event.preventDefault()}
-            onClick=${() => attempt(() => actions.setPlan(!view.plan?.on))}
-        >
-            Plan
-        </button>`,
-});
-
-/** Whether Plan shows in a session's message box: not in a subagent's. */
-const planShown = (view) => planAvailable() && view.conversation?.kind !== "subagent";
-
-/** The browser sizes the message box to its text itself (`field-sizing` in style.css): nothing to measure. */
-const SIZES_ITSELF = globalThis.CSS?.supports?.("field-sizing", "content") ?? false;
-
-/**
- * Browsers without `field-sizing` measure the text here. CSS limits the height to the room above the keyboard.
- */
-function fitBox(element) {
-    if (!element || SIZES_ITSELF || !element.isConnected) {
-        return;
-    }
-
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
-}
-
-/** A model's short name for the message box: "opus 4.5" for "Claude Opus 4.5". */
-export const shortModel = (agent) => shortModelName(modelLabel(agent));
-
-/** Stop the run: a square in the failure color. */
-function StopButton() {
-    return html`<button
-        class="stop-button"
-        data-part="composer-button stop-button"
-        aria-label="Stop"
-        title="Stop (Esc twice). Queued messages are held until someone sends them"
-        onClick=${() => attempt(actions.abort)}
-    >
-        <span class="stop-square" aria-hidden="true"></span>
-    </button>`;
-}
-
-/**
- * Phones: the session's places (Files, Changes, the browser…) from beside the message box, where a thumb reaches; the
- * top bar's buttons are a stretch with one hand. A dot when the chat has news or a page is open.
- */
-function PlacesButton() {
-    const { browser } = store.state;
-    const news = browser?.open && browser.url !== "" && browser.url !== "about:blank";
-
-    return html`<button
-        class="icon-button places-button badge-host"
-        data-part="composer-button"
-        aria-label="Places: Files, Changes, Browser, and more"
-        title="Places (or swipe up here)"
-        onClick=${() => openSheet({ type: "places" })}
-    >
-        <${Icon} name="grid" />
-        ${news && html`<span class="browser-dot" aria-hidden="true"></span>`}
-    </button>`;
 }
