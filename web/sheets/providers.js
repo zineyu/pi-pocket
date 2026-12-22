@@ -9,10 +9,10 @@ import {
     openSheet,
     signInAnswered,
     store,
-} from "../store.js";
-import { DESKTOP, html, Icon, Loader, MODEL_SEARCH_AT, Sheet } from "../ui.js";
-import { RefreshModelsButton, RefreshModelsStatus } from "../model-refresh.js";
-import { favoriteModels, setModelFavorite } from "../model-favorites.js";
+} from "../core/store.js";
+import { DESKTOP, html, Icon, Loader, MODEL_SEARCH_AT, Sheet } from "../core/ui.js";
+import { RefreshModelsButton, RefreshModelsStatus } from "../composer/model-refresh.js";
+import { favoriteModels, setModelFavorite } from "../composer/model-favorites.js";
 import { EndpointForm, removeCustomProvider, useCustomProviders } from "./custom-providers.js";
 
 /** This tab's changes to the models for subagents, one after another: their answers come back in the order sent. */

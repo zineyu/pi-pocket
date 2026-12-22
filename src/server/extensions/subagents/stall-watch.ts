@@ -21,7 +21,7 @@ import {
 import { describe } from "../../kernel/errors.ts";
 import type { PocketHost } from "../../extension-host/host.ts";
 import { sameModel } from "../../models/models.ts";
-import { modelLine } from "../../models/model-facts.ts";
+import { modelLine } from "../../models/facts.ts";
 import {
     advanceLoopWatch,
     callTimeoutMs,

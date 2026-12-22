@@ -1,8 +1,8 @@
 // Every artifact in every session, one row each, with the number of its current (latest) version.
-import { folderColor } from "../avatar.js";
+import { folderColor } from "../core/avatar.js";
 import { useEffect, useState } from "preact/hooks";
-import { api, closeSheet, navigate, notify, store } from "../store.js";
-import { formatBytes, html, Icon, Loader, Sheet, timeAgo } from "../ui.js";
+import { api, closeSheet, navigate, notify, store } from "../core/store.js";
+import { formatBytes, html, Icon, Loader, Sheet, timeAgo } from "../core/ui.js";
 
 /** The entries (newest first) in groups by session, in the order the sessions first appear. */
 function bySession(entries) {

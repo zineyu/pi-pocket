@@ -52,7 +52,7 @@ import {
     projectLive,
 } from "../conversation/projection.ts";
 import { ownRequest } from "../conversation/requests.ts";
-import { fingerprint } from "../../../web/text-hash.js";
+import { fingerprint } from "../../../web/core/text-hash.js";
 
 const context = BACKGROUND_CONTEXT;
 

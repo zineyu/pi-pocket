@@ -10,7 +10,7 @@ import {
     notify,
     openSheet,
     store,
-} from "../store.js";
+} from "../core/store.js";
 import {
     BASE_LOOK,
     chooseLook,
@@ -32,11 +32,11 @@ import {
     MAX_TEXT,
     MIN_TEXT,
     STEP_TEXT,
-} from "../theme.js";
-import { arranged, move, resetSlot, setShown, SLOTS } from "../slots.js";
-import { html, Icon, Sheet, Switch } from "../ui.js";
-import { pipAvailable } from "../pip.js";
-import { QUOTE_STYLES, quoteStyleOf } from "../quote-box.js";
+} from "../core/theme.js";
+import { arranged, move, resetSlot, setShown, SLOTS } from "../panels/slots.js";
+import { html, Icon, Sheet, Switch } from "../core/ui.js";
+import { pipAvailable } from "../pip/index.js";
+import { QUOTE_STYLES, quoteStyleOf } from "../composer/quote-box.js";
 import { memoryAvailable } from "./memory.js";
 
 // Key hints are for people with a keyboard: a touch screen has none.

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { browserModuleState } from "../extension-ui.js";
-import { api, closeSheet, store } from "../store.js";
-import { focusLost, html, Icon, Loader, Sheet, shortPath } from "../ui.js";
+import { browserModuleState } from "../panels/extension-ui.js";
+import { api, closeSheet, store } from "../core/store.js";
+import { focusLost, html, Icon, Loader, Sheet, shortPath } from "../core/ui.js";
 import { ModuleInspector, SafeMode } from "./extension-inspector.js";
 import { groupOrder, iconOf, libraryRows, matchesRow } from "./extension-library-model.js";
 

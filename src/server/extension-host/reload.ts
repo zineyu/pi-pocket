@@ -29,8 +29,8 @@ import { basename, dirname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Extension, Registry } from "@earendil-works/pi-durable";
 import { describe } from "../kernel/errors.ts";
-import { documentImports } from "./extension-document-imports.ts";
-import { ExtensionWebs, OLDEST_POCKET_API, POCKET_API } from "./extension-web.ts";
+import { documentImports } from "./document-imports.ts";
+import { ExtensionWebs, OLDEST_POCKET_API, POCKET_API } from "./web.ts";
 import type { ExtensionModule, PocketHost } from "./host.ts";
 
 /**

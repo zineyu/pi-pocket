@@ -35,7 +35,7 @@ export interface CustomProvidersDeps {
         storeApiKey(provider: string, key: string): Promise<void>;
     };
 }
-import { MODELS_JSON_REFUSED } from "./model-refresh.ts";
+import { MODELS_JSON_REFUSED } from "./refresh.ts";
 import { PI_ONLY_PROVIDERS } from "./pi-only-providers.ts";
 
 /** The API every endpoint here speaks. */

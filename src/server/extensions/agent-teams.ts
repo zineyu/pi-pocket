@@ -19,7 +19,7 @@ import {
 // defang, and the classifier helpers (`classify.ts`, `classifier-activity.ts`).
 import { defang } from "../infra/fence.ts";
 import type { ExtensionWeb, LinkedSession, PocketHost } from "../extension-host/host.ts";
-import { modelLine } from "../models/model-facts.ts";
+import { modelLine } from "../models/facts.ts";
 import { requestFor } from "../conversation/requests.ts";
 import { afterStops } from "../conversation/resend.ts";
 import {

@@ -76,10 +76,26 @@ function importsOf(file) {
     return imports;
 }
 
-const testFiles = readdirSync(testDir)
-    .filter((name) => name.endsWith(".test.ts"))
-    .sort()
-    .map((name) => `test/${name}`);
+function walkTests(dir, out = []) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === "fixtures") {
+            continue;
+        }
+
+        const full = join(dir, entry.name);
+
+        if (entry.isDirectory()) {
+            walkTests(full, out);
+        } else if (entry.isFile() && entry.name.endsWith(".ts")) {
+            out.push(relative(root, full).replaceAll("\\", "/"));
+        }
+    }
+
+    return out.sort();
+}
+
+const allTestTs = walkTests(testDir);
+const testFiles = allTestTs.filter((file) => file.endsWith(".test.ts"));
 
 const tests = testFiles.map((file) => {
     const code = source(file);
@@ -94,15 +110,13 @@ const tests = testFiles.map((file) => {
         code,
         imports,
         browser,
-        unit: !imports.has("test/helpers.ts") && !browser && !spawns,
+        unit: !imports.has("test/support/helpers.ts") && !browser && !spawns,
     };
 });
 
 const browserTests = new Set(tests.filter((test) => test.browser).map((test) => test.file));
 
-const supportFiles = readdirSync(testDir)
-    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-    .map((name) => `test/${name}`);
+const supportFiles = allTestTs.filter((file) => !file.endsWith(".test.ts"));
 
 const supportImports = new Map(supportFiles.map((file) => [file, importsOf(file)]));
 
@@ -233,8 +247,8 @@ function affectedTests(changed) {
         }
 
         if (file.startsWith("docs/")) {
-            add("test/docs-examples.test.ts");
-            add("test/docs.test.ts");
+            add("test/extensions/docs-examples.test.ts");
+            add("test/server/docs.test.ts");
         }
     }
 

@@ -1,7 +1,7 @@
 // This session's git worktree: its branch, and removing it.
 import { useState } from "preact/hooks";
-import { actions, attempt, closeSheet, notify, store } from "../store.js";
-import { html, Sheet, shortPath } from "../ui.js";
+import { actions, attempt, closeSheet, notify, store } from "../core/store.js";
+import { html, Sheet, shortPath } from "../core/ui.js";
 
 /** A session's own git worktree: where it is, and removing it (its branch stays). */
 export function WorktreeSheet() {

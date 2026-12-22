@@ -4,7 +4,13 @@
  * only, never values). One pure function, golden-tested.
  */
 import type { JsonValue } from "@earendil-works/chord/json";
-import { bytes, evaluate, evaluateComputed, readPath, textOf } from "../../../web/surfaces-expr.js";
+import {
+    bytes,
+    evaluate,
+    evaluateComputed,
+    readPath,
+    textOf,
+} from "../../../web/panels/surfaces-expr.js";
 import { componentText, extensionComponent, propsOf } from "./components.ts";
 import { type Component, type Surface, type Target } from "./types.ts";
 import { childrenOf, isObject, optionValues } from "./validate.ts";

@@ -15,9 +15,9 @@ import {
     openSheet,
     scoped,
     store,
-} from "../store.js";
-import { sessionStarted } from "../extension-ui.js";
-import { APPLE, html, Icon, Sheet, shortPath } from "../ui.js";
+} from "../core/store.js";
+import { sessionStarted } from "../panels/extension-ui.js";
+import { APPLE, html, Icon, Sheet, shortPath } from "../core/ui.js";
 import { crumbsOf, joined, nameOf, notThere, typedPath } from "./paths.js";
 
 /** Whether hidden folders show: kept for the next time the picker opens. */

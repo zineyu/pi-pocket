@@ -1,8 +1,17 @@
 // Background: what the session's commands print as they run, one task at a time.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { agyViewer, isAgyTask, openAgyRun } from "../agy-links.js";
-import { api, attempt, canSteer, closeSheet, notify } from "../store.js";
-import { DESKTOP, focusLost, formatDuration, html, Icon, Loader, Sheet, Spinner } from "../ui.js";
+import { agyViewer, isAgyTask, openAgyRun } from "../transcript/agy-links.js";
+import { api, attempt, canSteer, closeSheet, notify } from "../core/store.js";
+import {
+    DESKTOP,
+    focusLost,
+    formatDuration,
+    html,
+    Icon,
+    Loader,
+    Sheet,
+    Spinner,
+} from "../core/ui.js";
 
 /** How often the sheet asks again what the session's tasks are, and what the open one printed. */
 const LIST_EVERY_MS = 3000;

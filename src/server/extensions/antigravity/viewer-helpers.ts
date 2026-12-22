@@ -18,7 +18,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { BackgroundTask } from "../../execution/background.ts";
+import type { BackgroundTask } from "../../execution/background/index.ts";
 import type { ExtensionWeb } from "../../extension-host/host.ts";
 import type { StepParser } from "./steps.ts";
 

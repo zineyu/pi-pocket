@@ -27,7 +27,7 @@ export interface ExtensionCompactionDeps {
 import { LinkedSessionCallsDoc } from "../docs.ts";
 import { AppError } from "../kernel/errors.ts";
 import type { CompactionApi } from "../extension-host/host.ts";
-import { recordOf } from "./linked-sessions.ts";
+import { recordOf } from "./linked-sessions/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 

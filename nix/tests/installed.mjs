@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
-import { noDirectoryWatch } from "../../test/directory-watch.ts";
+import { noDirectoryWatch } from "../../test/support/directory-watch.ts";
 
 test(
     "installed Pocket loads, reloads and preserves owner extensions across restarts",

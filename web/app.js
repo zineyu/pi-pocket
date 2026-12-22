@@ -11,27 +11,32 @@ import {
     isAssistantOpen,
     isAssistantShortcut,
     openAssistant,
-} from "./assistant-mode.js";
-import { folderColor } from "./avatar.js";
-import { canGoBack, goBack, replaceAddress, startHistory, useBack } from "./back.js";
-import { BrowserButton, BrowserPanel } from "./browser-panel.js";
-import { browserAvailable, setBrowserOpen, toggleBrowser } from "./browser.js";
-import { Composer, openingByAlt, shortModel, StatusLine } from "./composer.js";
-import { useChanges } from "./diff.js";
+} from "./pip/assistant-mode.js";
+import { folderColor } from "./core/avatar.js";
+import { canGoBack, goBack, replaceAddress, startHistory, useBack } from "./core/back.js";
+import { BrowserButton, BrowserPanel } from "./panels/browser-panel.js";
+import { browserAvailable, setBrowserOpen, toggleBrowser } from "./panels/browser.js";
+import { Composer, openingByAlt, shortModel, StatusLine } from "./composer/index.js";
+import { useChanges } from "./transcript/diff.js";
 import {
     FilesButton,
     FilesPanel,
     filesAvailable,
     setFilesOpen,
     toggleFilesByKey,
-} from "./files-panel.js";
-import { closeExtPanel, ExtensionPage, ExtensionPanel, extPanelShown } from "./extension-ui.js";
-import { startEdgeBack, startSwipes, useDragToClose } from "./gestures.js";
-import { Splash } from "./home.js";
-import { Launcher, launchSession } from "./launcher.js";
-import "./embedder.js";
-import "./window-controls.js";
-import { registerWorker, syncPushSubscription, updateBadge } from "./notify.js";
+} from "./panels/files-panel.js";
+import {
+    closeExtPanel,
+    ExtensionPage,
+    ExtensionPanel,
+    extPanelShown,
+} from "./panels/extension-ui.js";
+import { startEdgeBack, startSwipes, useDragToClose } from "./core/gestures.js";
+import { Splash } from "./panels/home.js";
+import { Launcher, launchSession } from "./panels/launcher.js";
+import "./core/embedder.js";
+import "./panels/window-controls.js";
+import { registerWorker, syncPushSubscription, updateBadge } from "./core/notify.js";
 import {
     PEEK_WIDE,
     PeekHost,
@@ -40,7 +45,7 @@ import {
     peekTiles,
     peeksWanted,
     togglePeeks,
-} from "./peeks.js";
+} from "./sessions/peeks.js";
 import {
     closePip,
     openPip,
@@ -49,23 +54,23 @@ import {
     pipAvailable,
     pipBoard,
     togglePip,
-} from "./pip.js";
-import { LinkedSessions } from "./linked-sessions.js";
-import { Drawer, RailNav, ResizeHandle, SessionList, toSessions } from "./sessions.js";
-import { SessionTabs } from "./session-tabs.js";
+} from "./pip/index.js";
+import { LinkedSessions } from "./sessions/linked-sessions.js";
+import { Drawer, RailNav, ResizeHandle, SessionList, toSessions } from "./sessions/sessions.js";
+import { SessionTabs } from "./sessions/session-tabs.js";
 // Loaded for what it does: it gives replies' Markdown the component for pages, images, and diffs in code blocks.
-import "./rich.js";
-import { takeShare } from "./share.js";
-import { QuoteReplyButton } from "./quote-reply.js";
-import { PinnedRailShortcuts } from "./rail-pins.js";
-import { isRailNavigation, Sheets, SidebarNavigation } from "./sheets.js";
-import { defineItem, slotItems } from "./slots.js";
+import "./transcript/rich.js";
+import { takeShare } from "./core/share.js";
+import { QuoteReplyButton } from "./composer/quote-reply.js";
+import { PinnedRailShortcuts } from "./sessions/rail-pins.js";
+import { isRailNavigation, Sheets, SidebarNavigation } from "./sheets/index.js";
+import { defineItem, slotItems } from "./panels/slots.js";
 import { branchAvailable, headLabel } from "./sheets/branch.js";
 import { nameOf } from "./sheets/paths.js";
-import { SignIn } from "./signin.js";
-import { openSubagents } from "./subagents.js";
-import { RunningBoard } from "./running-board.js";
-import { SubagentsBoard } from "./subagents-board.js";
+import { SignIn } from "./core/signin.js";
+import { openSubagents } from "./sessions/subagents.js";
+import { RunningBoard } from "./sessions/running-board.js";
+import { SubagentsBoard } from "./sessions/subagents-board.js";
 import {
     actions,
     attempt,
@@ -84,10 +89,10 @@ import {
     store,
     toggleNavigation,
     workspaceOrder,
-} from "./store.js";
-import { prefs, setPrefs, startTheme, thinkingName, toggleThinking } from "./theme.js";
-import { Transcript } from "./transcript.js";
-import { useOpeningAsk } from "./transcript-approvals.js";
+} from "./core/store.js";
+import { prefs, setPrefs, startTheme, thinkingName, toggleThinking } from "./core/theme.js";
+import { Transcript } from "./transcript/index.js";
+import { useOpeningAsk } from "./transcript/approvals.js";
 import {
     APPLE,
     Boot,
@@ -100,8 +105,8 @@ import {
     useEdge,
     usePresence,
     WIDE,
-} from "./ui.js";
-import { toggleDictation } from "./voice.js";
+} from "./core/ui.js";
+import { toggleDictation } from "./pip/voice.js";
 
 /** What changed in the session's folder: lines added and removed, and how many files. It opens Changes. */
 function ChangesButton() {

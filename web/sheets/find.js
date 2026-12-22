@@ -1,8 +1,8 @@
 // Find in session: messages, commands, and files, through the whole history.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { jumpToEntry } from "../jump.js";
-import { fromServer } from "../seen.js";
-import { actions, closeSheet, isRow, loadEarlier, store } from "../store.js";
+import { jumpToEntry } from "../transcript/jump.js";
+import { fromServer } from "../core/seen.js";
+import { actions, closeSheet, isRow, loadEarlier, store } from "../core/store.js";
 import {
     clockTime,
     formatWhen,
@@ -13,8 +13,8 @@ import {
     Sheet,
     Spinner,
     writtenText,
-} from "../ui.js";
-import { userSearchText } from "../user-search.js";
+} from "../core/ui.js";
+import { userSearchText } from "../core/user-search.js";
 
 const BEFORE = 50;
 const AFTER = 90;

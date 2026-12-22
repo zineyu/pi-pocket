@@ -9,7 +9,7 @@
  * `{ id, component: "Text", ...props }`; `type` is read for `component` too.
  */
 import type { JsonValue } from "@earendil-works/chord/json";
-import { FUNCTIONS } from "../../../web/surfaces-expr.js";
+import { FUNCTIONS } from "../../../web/panels/surfaces-expr.js";
 import { type Acted, type Component, type JsonObject, LIMITS } from "./types.ts";
 import { cleanString, isObject } from "./validate.ts";
 

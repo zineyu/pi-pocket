@@ -1,9 +1,9 @@
 // Webhooks and watches: addresses other services post to, each turning every post into a message to Pi in a session or
 // to PiP; and the repository watches PiP set up, which need no address.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { pipAvailable } from "../pip.js";
-import { api, attempt, closeSheet, navigate, notify, store } from "../store.js";
-import { copyText, DESKTOP, focusLost, formatWhen, html, Sheet } from "../ui.js";
+import { pipAvailable } from "../pip/index.js";
+import { api, attempt, closeSheet, navigate, notify, store } from "../core/store.js";
+import { copyText, DESKTOP, focusLost, formatWhen, html, Sheet } from "../core/ui.js";
 
 /** A hook's full address: the server's public one when it has one, else the one this browser uses. */
 const addressOf = (base, hook) => `${(base ?? location.origin).replace(/\/$/, "")}${hook.path}`;

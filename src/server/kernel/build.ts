@@ -27,7 +27,7 @@ function buildFiles(): string[] {
     };
 
     walk(join(APP_ROOT, "src", "server"));
-    files.push(join(APP_ROOT, "web", "text-hash.js"));
+    files.push(join(APP_ROOT, "web", "core", "text-hash.js"));
 
     return files;
 }

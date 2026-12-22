@@ -1,12 +1,12 @@
 // The file viewer: a file's text, an image, or a folder's entries. `FileView` draws it in the Files tile and in the
 // file sheet alike.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { browserAvailable, openInBrowser } from "../browser.js";
-import { mentionText } from "../files.js";
-import { highlightLines, langOf } from "../highlight.js";
-import { HtmlPreview } from "../rich.js";
-import { RunFrame } from "../run-frame.js";
-import { actions, canSteer, closeSheet, insertIntoComposer, notify, store } from "../store.js";
+import { browserAvailable, openInBrowser } from "../panels/browser.js";
+import { mentionText } from "../panels/files.js";
+import { highlightLines, langOf } from "../transcript/highlight.js";
+import { HtmlPreview } from "../transcript/rich.js";
+import { RunFrame } from "../panels/run-frame.js";
+import { actions, canSteer, closeSheet, insertIntoComposer, notify, store } from "../core/store.js";
 import {
     APPLE,
     copyText,
@@ -22,7 +22,7 @@ import {
     openFile,
     revealFile,
     Sheet,
-} from "../ui.js";
+} from "../core/ui.js";
 
 /** How many lines of a file show at first: a long file draws the rest on request. */
 const FILE_LINES = 3000;

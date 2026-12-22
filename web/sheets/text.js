@@ -1,7 +1,7 @@
 // One text field and a button: renaming, resetting, instructions, compacting, and your name.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { attempt, closeSheet, store } from "../store.js";
-import { html, Sheet } from "../ui.js";
+import { attempt, closeSheet, store } from "../core/store.js";
+import { html, Sheet } from "../core/ui.js";
 
 export function TextSheet({
     title,

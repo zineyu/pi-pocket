@@ -15,15 +15,15 @@ const LARGE_FILE_THRESHOLD = 1500;
  * do not raise them without an explicit architectural decision.
  */
 export const ARCH_BASELINE = {
-    serverRootFiles: 5,
+    serverRootFiles: 2,
     serverCycleCount: 0,
     serverSccCount: 0,
-    appLines: 947,
+    appLines: 944,
     pocketAppRefs: 9,
     httpErrorOutsideHttp: 0,
     largeServerFileCount: 0,
-    webRootFiles: 121,
-    webCycleCount: 2,
+    webRootFiles: 2,
+    webCycleCount: 0,
     largeWebFileCount: 9,
 };
 
@@ -274,11 +274,13 @@ export function collectArchMetrics(rootDir = DEFAULT_ROOT) {
     const serverSccCount = countStronglyConnectedComponents(serverFiles, serverGraph.graph);
     const webCycles = findCycles(webFiles, webGraph.graph);
 
-    const appFile = serverFiles.includes("kernel/app.ts")
-        ? "kernel/app.ts"
-        : serverFiles.includes("app.ts")
-          ? "app.ts"
-          : undefined;
+    const appFile = serverFiles.includes("kernel/app/index.ts")
+        ? "kernel/app/index.ts"
+        : serverFiles.includes("kernel/app.ts")
+          ? "kernel/app.ts"
+          : serverFiles.includes("app.ts")
+            ? "app.ts"
+            : undefined;
     const appLines =
         appFile === undefined ? 0 : countLines(serverGraph.contents.get(appFile) ?? "");
 
@@ -292,9 +294,11 @@ export function collectArchMetrics(rootDir = DEFAULT_ROOT) {
         if (
             file !== "app.ts" &&
             file !== "kernel/app.ts" &&
+            file !== "kernel/app/index.ts" &&
             (/\bPocketApp\b/.test(text) ||
                 imports.includes("app.ts") ||
-                imports.includes("kernel/app.ts"))
+                imports.includes("kernel/app.ts") ||
+                imports.includes("kernel/app/index.ts"))
         ) {
             pocketAppRefs++;
         }

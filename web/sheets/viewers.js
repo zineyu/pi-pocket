@@ -1,9 +1,9 @@
 // Artifacts and images, each in a viewer of its own; and sharing an artifact to anyone with a link.
 import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { useArtifactBridge } from "../artifact-bridge.js";
-import { api, attempt, closeSheet, notify, openSheet, store } from "../store.js";
-import { modeOf, paletteOf, themeVars } from "../theme.js";
-import { formatBytes, html, Icon, Sheet, SheetBack, SheetInfo, timeAgo } from "../ui.js";
+import { useArtifactBridge } from "../panels/artifact-bridge.js";
+import { api, attempt, closeSheet, notify, openSheet, store } from "../core/store.js";
+import { modeOf, paletteOf, themeVars } from "../core/theme.js";
+import { formatBytes, html, Icon, Sheet, SheetBack, SheetInfo, timeAgo } from "../core/ui.js";
 
 /**
  * The app's theme for a Markdown artifact's page, in its address: in its sandbox, the page cannot see the app's look,

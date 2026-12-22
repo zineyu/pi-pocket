@@ -11,17 +11,17 @@ import type {
     TaskId,
     Tx,
 } from "@earendil-works/pi-durable";
-import type { Browsers } from "../browser.ts";
+import type { Browsers } from "../browser/index.ts";
 import type { ClassifyRequest } from "../models/classify.ts";
 import type { Goals } from "../execution/goals.ts";
 import type { LancetGuard } from "../models/lancet.ts";
 import type { Memory } from "../assistant/memory.ts";
 import type { TranscriptRecall } from "../assistant/transcript-recall.ts";
-import type { Pip } from "../assistant/pip.ts";
-import type { PipCompaction } from "../assistant/pip-compact.ts";
+import type { Pip } from "../assistant/pip/index.ts";
+import type { PipCompaction } from "../assistant/pip/compact.ts";
 import type { Schedules } from "../execution/schedules.ts";
 import type { SessionCleanup } from "../conversation/session-cleanup.ts";
-import type { BackgroundTasks } from "../execution/background.ts";
+import type { BackgroundTasks } from "../execution/background/index.ts";
 import type { JobSupervision } from "../execution/job-supervision.ts";
 import type { RepoWatches } from "../execution/repo-watches.ts";
 import type { Watches } from "../execution/watches.ts";
@@ -31,12 +31,12 @@ import type { CommandEnvProvider, HiddenValue } from "../conversation/hidden.ts"
 import type { TurnAnnotator } from "../conversation/turn-notes.ts";
 import type { AppEventName, AppEvents } from "../kernel/app-events.ts";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { SettingField, SettingValue } from "./extension-settings.ts";
+import type { SettingField, SettingValue } from "./settings.ts";
 import type { ApprovalTransition, PendingApprovalsApi } from "../conversation/pending-approvals.ts";
 import type { SurfaceComponentSpec } from "../surfaces/components.ts";
 import type { SurfacesRelayApi } from "../surfaces/relay.ts";
 
-export type { SettingField, SettingValue } from "./extension-settings.ts";
+export type { SettingField, SettingValue } from "./settings.ts";
 
 /** Public extension API shape for a person's role: the app has one owner, so the value is always "owner". */
 export type Role = "owner";

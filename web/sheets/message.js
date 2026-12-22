@@ -10,7 +10,7 @@ import {
     openSheet,
     scoped,
     store,
-} from "../store.js";
+} from "../core/store.js";
 import {
     copyText,
     html,
@@ -22,7 +22,7 @@ import {
     Spinner,
     Switch,
     writtenText,
-} from "../ui.js";
+} from "../core/ui.js";
 import {
     choosePresentationMode,
     onPresentationMode,
@@ -30,8 +30,8 @@ import {
     presentationMode,
     promptBefore,
     resendable,
-} from "../entry-presentation.js";
-import { parseAgentMessage } from "../agent-messages.js";
+} from "../transcript/entry-presentation.js";
+import { parseAgentMessage } from "../sessions/agent-messages.js";
 import { memoryAvailable } from "./memory.js";
 
 // A session switch can unmount the editor without its close handler: keep the change at input time.

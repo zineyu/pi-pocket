@@ -10,7 +10,7 @@ import {
     type TaskGraphNode,
 } from "@earendil-works/pi-durable";
 import type { Approvals } from "../extension-host/host.ts";
-import type { BackgroundTasks } from "./background.ts";
+import type { BackgroundTasks } from "./background/index.ts";
 import type { User } from "../kernel/config.ts";
 import {
     FollowsDoc,
@@ -21,7 +21,7 @@ import {
     SubagentsDoc,
     WatchDoc,
 } from "../docs.ts";
-import type { ExtensionCommands } from "../extension-host/extension-commands.ts";
+import type { ExtensionCommands } from "../extension-host/commands.ts";
 import type { Shell } from "./shell.ts";
 import type { Spend } from "../models/spend.ts";
 
@@ -56,7 +56,7 @@ export interface RunningDeps {
 }
 import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
 import { projectEntry } from "../conversation/projection.ts";
-import { COMMAND_TASK } from "../extension-host/extension-commands.ts";
+import { COMMAND_TASK } from "../extension-host/commands.ts";
 import { describeMoment, describeRepeat, nextRepeat, type Repeat } from "./when.ts";
 
 const context = BACKGROUND_CONTEXT;

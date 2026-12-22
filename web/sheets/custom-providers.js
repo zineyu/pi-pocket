@@ -4,8 +4,8 @@
 // thinking levels it has, its context window and maximum output, and its price. The server keeps
 // each in Pi's models.json, and its key in Pi's sign-ins.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api, attempt, notify, store } from "../store.js";
-import { formatTokens, html, Icon, MODEL_SEARCH_AT } from "../ui.js";
+import { api, attempt, notify, store } from "../core/store.js";
+import { formatTokens, html, Icon, MODEL_SEARCH_AT } from "../core/ui.js";
 
 /** Pi's thinking levels, in order, with their names in the app. */
 const LEVELS = [

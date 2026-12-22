@@ -1,7 +1,7 @@
 // The branch picker: the git branch this session's folder has checked out, and the others to switch to or make, in a
 // menu down from the branch in the top bar.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { actions, attempt, canSteer, closeSheet, notify, scoped, store } from "../store.js";
+import { actions, attempt, canSteer, closeSheet, notify, scoped, store } from "../core/store.js";
 import {
     anchorStyle,
     html,
@@ -12,7 +12,7 @@ import {
     Spinner,
     timeAgo,
     usePicker,
-} from "../ui.js";
+} from "../core/ui.js";
 
 /** The picker is for people who can steer, in a session whose folder is in a git repository. */
 export const branchAvailable = () => canSteer() && Boolean(store.state.view.branch);

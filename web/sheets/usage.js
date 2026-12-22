@@ -2,9 +2,17 @@
 // demand for subscription providers when opened. A popover above the status line on wide screens, a bottom sheet on
 // phones. The status line's item (`core:usage`, status-line.js) and the model sheet's row open it.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, closeSheet, openSheet, serverClockOffset, store } from "../store.js";
-import { useDragToClose } from "../gestures.js";
-import { BOTTOM_SHEETS, formatWhen, html, Icon, scrimPress, useMinute, useSecond } from "../ui.js";
+import { api, closeSheet, openSheet, serverClockOffset, store } from "../core/store.js";
+import { useDragToClose } from "../core/gestures.js";
+import {
+    BOTTOM_SHEETS,
+    formatWhen,
+    html,
+    Icon,
+    scrimPress,
+    useMinute,
+    useSecond,
+} from "../core/ui.js";
 import {
     agoWords,
     inWords,
@@ -16,7 +24,7 @@ import {
     USAGE_ICONS,
     usedShare,
     windowState,
-} from "../usage.js";
+} from "../core/usage.js";
 
 /** The server's time now: what `usage` events' times are on. */
 export const serverNow = () => Date.now() + serverClockOffset();

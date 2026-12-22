@@ -1,7 +1,7 @@
 // Hush's browser module: the mic's recognizer (`pocket.dictation`) once Hush is set up, and the owner's Hush sheet to
 // set it up. The recognizer records the microphone in this tab and streams it to the server's speech engine; the
 // words come back as results, as the browser's own speech recognition gives them. Nothing is stored in the browser.
-import { registerLocalModelExtension, setAudioSession } from "/local-model-setup.js";
+import { registerLocalModelExtension, setAudioSession } from "/pip/local-model-setup.js";
 
 export const pocketApi = 2;
 

@@ -1,7 +1,7 @@
 /** One read-only view of a session's jobs and the jobs of workers it directly leads. */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { BackgroundJobView } from "./background.ts";
+import type { BackgroundJobView } from "./background/index.ts";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import { type SessionMeta, LinkedSessionPeersDoc } from "../docs.ts";
 

@@ -10,11 +10,11 @@
  * does not sign a browser out of a Pi Pocket on 127.0.0.1 or localhost.
  */
 // helpers.ts first: it points Pi's folder at a temporary one before anything from src/ loads.
-import { cleanUp, newSession, openApp, root, say, scriptedModel } from "./helpers.ts";
+import { cleanUp, newSession, openApp, root, say, scriptedModel } from "./support/helpers.ts";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { APP_ROOT } from "../src/server/kernel/config.ts";
-import { createHandler } from "../src/server/http.ts";
+import { createHandler } from "../src/server/http/index.ts";
 import { watchTree } from "../src/server/extension-host/reload.ts";
 
 const port = Number(process.argv[2] ?? 8899);

@@ -7,7 +7,7 @@ import { access } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { MAX_PEEKS } from "../kernel/app.ts";
+import { MAX_PEEKS } from "../kernel/app/index.ts";
 import { MAX_SEEN_ITEMS } from "../conversation/seen.ts";
 import {
     type Auth,

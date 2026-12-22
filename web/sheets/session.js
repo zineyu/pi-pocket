@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
-import { isNetworkError, NETWORK_ERROR_MESSAGE } from "../api-client.js";
-import { sessionActions } from "../extension-ui.js";
-import { finishedUnseen } from "../seen.js";
-import { DraftPreview } from "../session-draft.js";
+import { isNetworkError, NETWORK_ERROR_MESSAGE } from "../core/api-client.js";
+import { sessionActions } from "../panels/extension-ui.js";
+import { finishedUnseen } from "../core/seen.js";
+import { DraftPreview } from "../sessions/session-draft.js";
 import {
     deselectInList,
     markRead,
     selectedInList,
     selectFromList,
     setArchived,
-} from "../sessions.js";
+} from "../sessions/sessions.js";
 import {
     actions,
     attempt,
@@ -21,9 +21,9 @@ import {
     scoped,
     setUnread,
     store,
-} from "../store.js";
-import { isPinned, movePin, togglePin } from "../theme.js";
-import { copyText, html, scrimPress, Sheet } from "../ui.js";
+} from "../core/store.js";
+import { isPinned, movePin, togglePin } from "../core/theme.js";
+import { copyText, html, scrimPress, Sheet } from "../core/ui.js";
 
 const linkOf = (id) => `${location.origin}/s/${id}`;
 

@@ -1,7 +1,7 @@
 // Memory: the lessons Pi keeps, for this session's project, for everywhere, and for this session alone.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, attempt, closeSheet, navigate, notify, openSheet, store } from "../store.js";
-import { focusLost, html, Loader, Sheet, timeAgo } from "../ui.js";
+import { api, attempt, closeSheet, navigate, notify, openSheet, store } from "../core/store.js";
+import { focusLost, html, Loader, Sheet, timeAgo } from "../core/ui.js";
 
 /** Memory needs its extension, and a conversation to say which project: `id`, or the one open. */
 export const memoryAvailable = (id) =>

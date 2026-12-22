@@ -4,7 +4,7 @@
  * now: the version is there so a changed theme gets a new address.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PocketApp } from "../kernel/app.ts";
+import type { PocketApp } from "../kernel/app/index.ts";
 import type { User } from "../kernel/config.ts";
 import { HttpError } from "../kernel/errors.ts";
 import { THEME_LIMITS } from "../themes/format.ts";

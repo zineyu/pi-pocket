@@ -8,7 +8,7 @@ import {
     openSheet,
     serverClockOffset,
     store,
-} from "../store.js";
+} from "../core/store.js";
 import {
     countdown,
     focusLost,
@@ -22,8 +22,8 @@ import {
     useSecond,
     WEEKDAYS,
     WEEKENDS,
-} from "../ui.js";
-import { Confirm } from "../model-confirm.js";
+} from "../core/ui.js";
+import { Confirm } from "../composer/model-confirm.js";
 
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

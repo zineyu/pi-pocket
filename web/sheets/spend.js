@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { personStorage } from "../person-storage.js";
-import { api, attempt, closeSheet, store } from "../store.js";
-import { html, Icon, Loader, Sheet } from "../ui.js";
+import { personStorage } from "../core/person-storage.js";
+import { api, attempt, closeSheet, store } from "../core/store.js";
+import { html, Icon, Loader, Sheet } from "../core/ui.js";
 
 const money = (amount) => `$${amount.toFixed(2)}`;
 const largest = (rows) => rows.reduce((max, row) => Math.max(max, row.spent), 1);

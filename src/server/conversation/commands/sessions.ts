@@ -26,7 +26,7 @@ import {
 import {
     liveBackgroundTaskState,
     type LiveBackgroundTaskStateDeps,
-} from "../../execution/background.ts";
+} from "../../execution/background/index.ts";
 import type { ConfigStore, User } from "../../kernel/config.ts";
 import { DeletedDoc, type Schedule, type SessionMeta, SessionsDoc } from "../../docs.ts";
 import type { ManagedStorage } from "../../infra/managed-storage.ts";
@@ -64,7 +64,7 @@ import {
     sourceFolders,
     type Worktree,
     worktreeLeftovers,
-} from "../../workspace/worktrees.ts";
+} from "../../workspace/worktrees/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 

@@ -12,12 +12,12 @@ import {
 import type { ConversationId, Registry, Tx } from "@earendil-works/pi-durable";
 import type { Alerts } from "../conversation/alerts.ts";
 import type { AppEventBus } from "../kernel/app-events.ts";
-import type { BackgroundTasks } from "../execution/background.ts";
-import type { Browsers } from "../browser.ts";
+import type { BackgroundTasks } from "../execution/background/index.ts";
+import type { Browsers } from "../browser/index.ts";
 import { classifyThrough } from "../models/classify.ts";
 import type { ConfigStore } from "../kernel/config.ts";
 import type { ExtensionCompaction } from "../orchestration/extension-compaction.ts";
-import { ask, type AskDeps, browserFor } from "./extension-points.ts";
+import { ask, type AskDeps, browserFor } from "./points.ts";
 import type { ExtensionSessions } from "../orchestration/extension-sessions.ts";
 import { defang, quoted } from "../infra/fence.ts";
 import type { Goals } from "../execution/goals.ts";
@@ -27,16 +27,16 @@ import type { Inbox, InboxDelivery } from "../conversation/inbox.ts";
 import { type JobSupervisionDeps, readJobSupervision } from "../execution/job-supervision.ts";
 import type { LancetGuard } from "../models/lancet.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
-import type { LinkedSessions } from "../orchestration/linked-sessions.ts";
-import type { LocalClassifier } from "../models/local-classifier.ts";
+import type { LinkedSessions } from "../orchestration/linked-sessions/index.ts";
+import type { LocalClassifier } from "../models/local-classifier/index.ts";
 import type { Memory } from "../assistant/memory.ts";
 import { modelInfo, resolveModel, type SignInNeeded, THINKING_LEVELS } from "../models/models.ts";
 import {
     type PendingApprovalsDeps,
     pendingApprovalsFor,
 } from "../conversation/pending-approvals.ts";
-import type { Pip } from "../assistant/pip.ts";
-import type { PipCompaction } from "../assistant/pip-compact.ts";
+import type { Pip } from "../assistant/pip/index.ts";
+import type { PipCompaction } from "../assistant/pip/compact.ts";
 import type { Providers } from "../models/providers.ts";
 import { createPublicFetch } from "../infra/public-fetch.ts";
 import type { RepoWatches } from "../execution/repo-watches.ts";

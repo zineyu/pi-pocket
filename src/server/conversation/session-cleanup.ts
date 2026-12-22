@@ -13,8 +13,8 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Conversation, ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { retireArtifacts, startAssetSweep } from "../artifacts/artifacts.ts";
-import { type BackgroundTasks, isLiveBackgroundTask } from "../execution/background.ts";
-import type { Browsers } from "../browser.ts";
+import { type BackgroundTasks, isLiveBackgroundTask } from "../execution/background/index.ts";
+import type { Browsers } from "../browser/index.ts";
 import type { ConfigStore } from "../kernel/config.ts";
 import {
     ArtifactSharesDoc,
@@ -50,13 +50,13 @@ import {
     type AutoCleanupStatus,
     WorktreeAutoCleanup,
     type WorktreeAutoCleanupDeps,
-} from "../workspace/worktree-auto-cleanup.ts";
+} from "../workspace/worktrees/auto-cleanup.ts";
 import {
     scanWorktreeInventory,
     type WorktreeInventory,
     type WorktreeInventoryDeps,
-} from "../workspace/worktree-inventory.ts";
-import { inWorktree, removeWorktree, type Worktree } from "../workspace/worktrees.ts";
+} from "../workspace/worktrees/inventory.ts";
+import { inWorktree, removeWorktree, type Worktree } from "../workspace/worktrees/index.ts";
 
 export type SessionCleanupDeps = WorktreeAutoCleanupDeps &
     WorktreeInventoryDeps & {

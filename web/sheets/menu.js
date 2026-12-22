@@ -1,18 +1,18 @@
 // The menu: what can be done in this session and in the app.
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { assistantEnabled, openAssistant } from "../assistant-mode.js";
-import { recordKey, shortcutKeys, shortcutText } from "../assistant-shortcut.js";
-import { browserAvailable, displayUrl, setBrowserOpen } from "../browser.js";
-import { schedulesAvailable, triggersOn, watchAvailable, watchPr } from "../commands.js";
-import { extensionMenuItems, safeMode } from "../extension-ui.js";
-import { hostMenu } from "../embedder.js";
-import { useChanges } from "../diff.js";
-import { filesAvailable, setFilesOpen } from "../files-panel.js";
-import { peeksOn, togglePeeks } from "../peeks.js";
-import { modelRefreshAvailable, refreshModels } from "../model-refresh.js";
-import { openPip, pipAvailable, pipUnread } from "../pip.js";
-import { setArchived } from "../sessions.js";
-import { openSubagent } from "../subagents.js";
+import { assistantEnabled, openAssistant } from "../pip/assistant-mode.js";
+import { recordKey, shortcutKeys, shortcutText } from "../pip/assistant-shortcut.js";
+import { browserAvailable, displayUrl, setBrowserOpen } from "../panels/browser.js";
+import { schedulesAvailable, triggersOn, watchAvailable, watchPr } from "../composer/commands.js";
+import { extensionMenuItems, safeMode } from "../panels/extension-ui.js";
+import { hostMenu } from "../core/embedder.js";
+import { useChanges } from "../transcript/diff.js";
+import { filesAvailable, setFilesOpen } from "../panels/files-panel.js";
+import { peeksOn, togglePeeks } from "../sessions/peeks.js";
+import { modelRefreshAvailable, refreshModels } from "../composer/model-refresh.js";
+import { openPip, pipAvailable, pipUnread } from "../pip/index.js";
+import { setArchived } from "../sessions/sessions.js";
+import { openSubagent } from "../sessions/subagents.js";
 import {
     actions,
     api,
@@ -25,16 +25,16 @@ import {
     scoped,
     setUnread,
     store,
-} from "../store.js";
-import { defineItem, slotItems } from "../slots.js";
-import { moduleDictationAvailable } from "../voice.js";
-import { speechAvailable, speechProvider, unlockSpeech } from "../speech.js";
-import { isPinned, lookLabel, prefs, setPrefs, togglePin } from "../theme.js";
-import { currentTrust, trustAvailable } from "../trust.js";
+} from "../core/store.js";
+import { defineItem, slotItems } from "../panels/slots.js";
+import { moduleDictationAvailable } from "../pip/voice.js";
+import { speechAvailable, speechProvider, unlockSpeech } from "../pip/speech.js";
+import { isPinned, lookLabel, prefs, setPrefs, togglePin } from "../core/theme.js";
+import { currentTrust, trustAvailable } from "../core/trust.js";
 import { branchAvailable } from "./branch.js";
 import { memoryAvailable, memoryHint, useMemory } from "./memory.js";
-import { defaultLabel, defaultsKept } from "./model.js";
-import { copyText, html, Icon, item, PlaceTile, Sheet, shortPath, Switch } from "../ui.js";
+import { defaultLabel, defaultsKept } from "./model-picker.js";
+import { copyText, html, Icon, item, PlaceTile, Sheet, shortPath, Switch } from "../core/ui.js";
 
 // Key hints are for people with a keyboard: a touch screen has none.
 const touch = matchMedia("(pointer: coarse)").matches;

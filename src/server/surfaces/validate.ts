@@ -5,7 +5,7 @@
  * and the A2UI adapter all end here.
  */
 import type { JsonValue } from "@earendil-works/chord/json";
-import { checkExpr, isExpr, pointer } from "../../../web/surfaces-expr.js";
+import { checkExpr, isExpr, pointer } from "../../../web/panels/surfaces-expr.js";
 import { extensionComponent, propsOf } from "./components.ts";
 import { type Component, type JsonObject, LIMITS, type Surface, WHO, type Who } from "./types.ts";
 

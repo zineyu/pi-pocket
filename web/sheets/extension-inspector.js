@@ -5,10 +5,10 @@ import {
     moduleEntryPoints,
     moduleSettingsSheet,
     safeMode,
-} from "../extension-ui.js";
-import { useBack } from "../back.js";
-import { api, attempt, openSheet, store } from "../store.js";
-import { focusLost, html, Icon, Loader, shortPath, Switch } from "../ui.js";
+} from "../panels/extension-ui.js";
+import { useBack } from "../core/back.js";
+import { api, attempt, openSheet, store } from "../core/store.js";
+import { focusLost, html, Icon, Loader, shortPath, Switch } from "../core/ui.js";
 import { iconOf, stateOf, summaryOf } from "./extension-library-model.js";
 
 /** What Lancet Guard does here, given the module's switch and Pi's own setting. */

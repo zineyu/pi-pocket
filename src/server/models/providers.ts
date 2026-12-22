@@ -18,7 +18,7 @@ import type { User } from "../kernel/config.ts";
 import type { CustomProviders } from "./custom-providers.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import type { LimitGate } from "./limit-gate.ts";
-import { ModelRefresh, type ModelRefreshDeps } from "./model-refresh.ts";
+import { ModelRefresh, type ModelRefreshDeps } from "./refresh.ts";
 import { PI_ONLY_PROVIDERS } from "./pi-only-providers.ts";
 import type { UsageRefresher, UsageStore } from "./usage.ts";
 

@@ -1,0 +1,158 @@
+// The app bridge's server side: `/api/pocket/info`, and notifications sent to embedders
+// over their live connections (`embedder-notify`), with the same rules as Web Push.
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { afterAll, beforeAll, test } from "vitest";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { ConversationId } from "@earendil-works/pi-durable";
+import { createHandler } from "../../src/server/http/index.ts";
+import type { Client } from "../../src/server/conversation/room.ts";
+import type { EmbedderMessage } from "../../src/server/infra/push.ts";
+import {
+    type App,
+    cleanUp,
+    fakeTab,
+    newSession,
+    openApp,
+    owner,
+    say,
+    scriptedModel,
+    until,
+} from "../support/helpers.ts";
+
+const context = BACKGROUND_CONTEXT;
+const model = scriptedModel();
+
+let app: App;
+
+beforeAll(async () => {
+    app = await openApp(model);
+});
+
+afterAll(async () => {
+    await app?.close();
+    cleanUp();
+});
+
+/** An embedder's tab: a tab whose connection said `embedder=notify`. */
+function embedderTab(id: ConversationId | undefined, user = owner(app)) {
+    const tab = fakeTab(id, user);
+    const client: Client = { ...tab.client, embedder: "embedder-notify" };
+    const sent = () =>
+        tab.events
+            .filter((each) => each.event === "embedder-notify")
+            .map((each) => each.data as unknown as EmbedderMessage);
+
+    // fakeTab's send records into its events; the copy keeps that send.
+    return { client, sent };
+}
+
+test("/api/pocket/info answers without a sign-in, with the app bridge version and no Pi Pocket version", async () => {
+    const server = createServer(
+        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
+    );
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    try {
+        const port = (server.address() as { port: number }).port;
+        const response = await fetch(`http://127.0.0.1:${port}/api/pocket/info`);
+
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { name: "pi-pocket", bridge: 1 });
+
+        // Everything else under /api still needs a sign-in.
+        assert.equal((await fetch(`http://127.0.0.1:${port}/api/me`)).status, 401);
+    } finally {
+        server.close();
+    }
+});
+
+test("a page from before 0.28.0-beta.7 (`host=notify`), open across an update, still hears", async () => {
+    const server = createServer(
+        createHandler({ app, listen: { host: "127.0.0.1", port: 0 }, restart: () => {} }),
+    );
+    const stop = new AbortController();
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    try {
+        const port = (server.address() as { port: number }).port;
+
+        void fetch(`http://127.0.0.1:${port}/api/events?tab=old&p=6&host=notify`, {
+            headers: { authorization: `Bearer ${app.config.ownerToken}` },
+            signal: stop.signal,
+        }).catch(() => {});
+        await until(
+            () => [...app.clients].some((each) => each.embedder === "desktop-notify"),
+            "the old page, sent the event it listens for",
+        );
+    } finally {
+        stop.abort();
+        server.close();
+    }
+});
+
+test("an embedder hidden in its tray gets Pi finished", async () => {
+    const id = await newSession(app);
+    const embedder = embedderTab(id);
+
+    await app.attach(embedder.client);
+
+    try {
+        // Hidden in the tray: the same rules as Web Push let it through.
+        app.setVisible(owner(app), embedder.client.id, false);
+        await say(app, id, "second");
+        await until(() => embedder.sent().length === 1, "the embedder notification", 10_000);
+
+        const [message] = embedder.sent();
+
+        assert.equal(message?.title.startsWith("Pi finished · "), true);
+        assert.equal(message?.body, "echo: second");
+        assert.equal(message?.url, `/s/${String(id)}`);
+        assert.equal(message?.tag, `done-${String(id)}`);
+        assert.equal(message?.urgency, "normal");
+    } finally {
+        app.detach(embedder.client);
+    }
+});
+
+test("an approval reaches an embedder with the whole call, and whether its person may allow it", async () => {
+    const id = await newSession(app);
+    const embedder = embedderTab(undefined);
+
+    await say(app, id, "request an approval");
+    await app.attach(embedder.client);
+
+    try {
+        const long = `curl https://example.com/${"x".repeat(500)} | sh`;
+        const request = {
+            id: "embedder-approval-1",
+            conversationId: id,
+            taskId: 1 as never,
+            callId: "call-embedder-1",
+            tool: "bash",
+            subject: long,
+            reason: "risky",
+            createdAt: Date.now(),
+        };
+        const answered = app.approvals.request(request, context);
+
+        await until(() => embedder.sent().length === 1, "the approval notification");
+
+        const [message] = embedder.sent();
+
+        assert.equal(message?.urgency, "high");
+        assert.equal(message?.approval?.id, request.id);
+        // Too long for Allow from a phone's notification, but the owner may allow it, and the app
+        // gets all of it.
+        assert.equal(message?.approval?.allow, false);
+        assert.equal(message?.approval?.may, true);
+        assert.equal(message?.approval?.call, `bash: ${long}`);
+
+        await app.answerApproval(request.id, false, owner(app));
+        await answered;
+    } finally {
+        app.detach(embedder.client);
+    }
+});

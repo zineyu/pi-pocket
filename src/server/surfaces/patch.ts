@@ -4,7 +4,7 @@
  * the surface. Pure functions.
  */
 import type { JsonValue } from "@earendil-works/chord/json";
-import { pointer } from "../../../web/surfaces-expr.js";
+import { pointer } from "../../../web/panels/surfaces-expr.js";
 import { type Component, type JsonObject, LIMITS } from "./types.ts";
 import {
     checkSurface,

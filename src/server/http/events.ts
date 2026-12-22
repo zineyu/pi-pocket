@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PocketApp } from "../kernel/app.ts";
+import type { PocketApp } from "../kernel/app/index.ts";
 import type { User } from "../kernel/config.ts";
 import type { Client } from "../conversation/room.ts";
 import { accepted, streamCompressor } from "./compress.ts";

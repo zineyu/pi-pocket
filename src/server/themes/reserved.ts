@@ -23,7 +23,7 @@ export async function reservedThemeIds(appRoot = APP_ROOT): Promise<Set<string>>
 
     try {
         const { THEMES } = (await import(
-            pathToFileURL(join(appRoot, "web", "themes.js")).href
+            pathToFileURL(join(appRoot, "web", "core", "theme-palettes.js")).href
         )) as {
             THEMES: Record<string, unknown>;
         };

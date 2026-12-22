@@ -16,7 +16,12 @@ import {
     defineTool,
     section,
 } from "@earendil-works/pi-durable";
-import { type BackgroundTask, type ByteRange, duration, outcome } from "../execution/background.ts";
+import {
+    type BackgroundTask,
+    type ByteRange,
+    duration,
+    outcome,
+} from "../execution/background/index.ts";
 import { defang } from "../infra/fence.ts";
 import type { ApprovalAnswer, ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import { literal } from "../extension-host/tool-schema.ts";

@@ -32,7 +32,7 @@ import {
     REPORT_HEAD,
     SESSION_CLOSE,
     SESSION_OPEN,
-} from "../assistant/pip.ts";
+} from "../assistant/pip/index.ts";
 import { snippet } from "../conversation/projection.ts";
 import type { RepoWatchView } from "../execution/repo-watches.ts";
 import { endedText } from "../execution/watches.ts";
