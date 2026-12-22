@@ -1,24 +1,31 @@
 /**
  * When each person last looked at each session, shared between their own devices (`web/seen.js`). Kept in memory, as the
- * run ends it is compared with (`PocketApp.endedAt`): a restart forgets both, so nothing is saved.
+ * run ends it is compared with (`endedAt`): a restart forgets both, so nothing is saved.
  */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
+import type { SessionMeta } from "./docs.ts";
+
+export interface SeenLooksDeps {
+    readonly clients: ReadonlySet<{ user: User; send(event: string, data: unknown): void }>;
+    canSee(user: User, id: ConversationId): boolean;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    endedAt(id: ConversationId): number | undefined;
+}
 import type { Client } from "./room.ts";
 
 /** The most looks one `POST /api/seen` carries. */
 export const MAX_SEEN_ITEMS = 500;
 
 export class SeenLooks {
-    readonly #app: PocketApp;
+    readonly #app: SeenLooksDeps;
     /**
      * By person, then session: the first look the server heard that came at or after the session's last run ended, on
      * the server's clock. A later look at the same run changes nothing, so it is not kept or sent again.
      */
     readonly #looks = new Map<string, Map<number, number>>();
 
-    constructor(app: PocketApp) {
+    constructor(app: SeenLooksDeps) {
         this.#app = app;
     }
 

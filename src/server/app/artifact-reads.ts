@@ -1,11 +1,21 @@
 /**
- * The artifact reads of `PocketApp`: the artifacts overview, and an artifact's body, one of its assets, or its whole
- * bundle. Callers must check conversation access first. `PocketApp` keeps each as a method that calls the function here.
+ * The artifact reads of the app: the artifacts overview, and an artifact's body, one of its assets, or its whole
+ * bundle. Callers must check conversation access first. The app keeps each as a method that calls the function here.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
-import type { User } from "../config.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { ConfigStore, User } from "../config.ts";
+
+export interface ArtifactReadsDeps {
+    readonly harness: Pick<Harness, "snapshot">;
+    readonly config: Pick<ConfigStore, "userById">;
+    canSee(user: User, id: ConversationId): boolean;
+    artifactBody(
+        id: ConversationId,
+        artifact: string,
+        version?: number,
+    ): Promise<{ meta: ArtifactMeta; version: number; content: string }>;
+}
 import {
     ArtifactAssetDoc,
     ArtifactBodyDoc,
@@ -43,7 +53,7 @@ export type ArtifactOverviewEntry = {
  * current (latest) version and how many versions it has. Archived sessions are left out. Newest first.
  */
 export async function artifactOverview(
-    app: PocketApp,
+    app: ArtifactReadsDeps,
     catalogue: Readonly<Record<string, SessionMeta>>,
     user: User,
 ): Promise<ArtifactOverviewEntry[]> {
@@ -112,7 +122,7 @@ export async function artifactOverview(
 }
 
 export async function artifactBody(
-    app: PocketApp,
+    app: ArtifactReadsDeps,
     id: ConversationId,
     artifact: string,
     version?: number,
@@ -153,7 +163,7 @@ export async function artifactBody(
 
 /** One manifest asset. Missing names must not load the rest of a potentially large bundle. */
 export async function artifactAsset(
-    app: PocketApp,
+    app: ArtifactReadsDeps,
     id: ConversationId,
     artifact: string,
     version: number,
@@ -184,7 +194,7 @@ export async function artifactAsset(
 
 /** A complete bundle for rendering and export. Callers must check conversation access first. */
 export async function artifactBundle(
-    app: PocketApp,
+    app: ArtifactReadsDeps,
     id: ConversationId,
     artifact: string,
     version?: number,

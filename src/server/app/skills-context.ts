@@ -1,11 +1,10 @@
 /**
- * Pi's skills, prompt templates, and project trust for `PocketApp`: what says where they are, read from Pi's settings
- * again when the copy is stale. `PocketApp` keeps each as a method that calls the one here.
+ * Pi's skills, prompt templates, and project trust for the app: what says where they are, read from Pi's settings
+ * again when the copy is stale. The app keeps each as a method that calls the one here.
  */
 import { isAbsolute } from "node:path";
-import { getAgentDir, type Skill } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, type SettingsManager, type Skill } from "@earendil-works/pi-coding-agent";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
 import { AppError } from "../errors.ts";
 import { expandHome } from "../paths.ts";
@@ -23,15 +22,26 @@ import {
 /** How long a read of Pi's settings serves skills and trust before it is read again. */
 const SETTINGS_STALE_MS = 30_000;
 
+export interface SkillsContextDeps {
+    readonly settings: Pick<
+        SettingsManager,
+        "getDefaultProjectTrust" | "getPromptTemplatePaths" | "getSkillPaths" | "reload"
+    >;
+    cwdOf(id: ConversationId): string;
+    workspaceScheme(cwd: string): string | undefined;
+    projectTrust(id: ConversationId, user: User): ProjectTrust;
+    skills(cwd: string): Skill[];
+}
+
 export class SkillsContext {
     /** When Pi's settings were last read: Pi's CLI, or a person, can change them while Pi Pocket runs. */
     #settingsReadAt = Date.now();
 
-    readonly #app: PocketApp;
+    readonly #app: SkillsContextDeps;
     readonly #home: () => string;
 
     /** `home` is read on each use: the app sets its home folder after this is made. */
-    constructor(app: PocketApp, home: () => string) {
+    constructor(app: SkillsContextDeps, home: () => string) {
         this.#app = app;
         this.#home = home;
     }

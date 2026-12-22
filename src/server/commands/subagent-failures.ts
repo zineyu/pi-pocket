@@ -8,13 +8,21 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
     type ConversationId,
     defineTask,
+    type Harness,
     LiveDoc,
     type SettledSubmissionRecord,
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
+
+export interface SubagentFailuresDeps {
+    readonly harness: Pick<Harness, "snapshot" | "commit">;
+    isBusy(id: ConversationId): boolean;
+    parentOf(id: ConversationId): ConversationId | undefined;
+    requireSee(user: User, id: ConversationId): void;
+    log(line: string): void;
+}
 import { STOPPED, type SubagentRecord, SubagentsDoc } from "../docs.ts";
 import { AppError, describe } from "../errors.ts";
 import { snippet } from "../projection.ts";
@@ -167,7 +175,9 @@ async function followed(
 /**
  * Follows a person's message to a failed subagent to its end and settles the failure by it (`Commands.followTask`).
  */
-export function followFailureTask(app: PocketApp): Task<Followed, { phase: "wait" }, null, object> {
+export function followFailureTask(
+    app: SubagentFailuresDeps,
+): Task<Followed, { phase: "wait" }, null, object> {
     return defineTask<Followed, { phase: "wait" }, null>({
         name: "pocket.follow-failure",
         version: 1,
@@ -201,10 +211,13 @@ export function followFailureTask(app: PocketApp): Task<Followed, { phase: "wait
 }
 
 export class SubagentFailures {
-    readonly #app: PocketApp;
+    readonly #app: SubagentFailuresDeps;
     readonly #followTask: Task<Followed, { phase: "wait" }, null, object>;
 
-    constructor(app: PocketApp, followTask: Task<Followed, { phase: "wait" }, null, object>) {
+    constructor(
+        app: SubagentFailuresDeps,
+        followTask: Task<Followed, { phase: "wait" }, null, object>,
+    ) {
         this.#app = app;
         this.#followTask = followTask;
     }

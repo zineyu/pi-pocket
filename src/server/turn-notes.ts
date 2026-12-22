@@ -13,7 +13,8 @@ import {
     type SubmissionId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { Harness } from "@earendil-works/pi-durable";
+import type { HiddenValues } from "./hidden.ts";
 import { TURN_NOTE_ENTRY, type TurnNoteData } from "./entry-format.ts";
 import { describe } from "./errors.ts";
 import { afterStops } from "./resend.ts";
@@ -39,7 +40,16 @@ const NOTE_MAX = 4000;
 
 const NAME = /^[A-Za-z0-9][\w.:-]{0,59}$/;
 
-type TurnNotesApp = Pick<PocketApp, "harness" | "hidden" | "notice" | "now">;
+type TurnNotesApp = {
+    readonly harness: Pick<Harness, "snapshot" | "commit">;
+    readonly hidden: Pick<HiddenValues, "replace">;
+    notice(
+        level: "info" | "warning" | "error",
+        message: string,
+        conversationId?: ConversationId,
+    ): void;
+    now(): number;
+};
 
 /** No string an annotator can return. */
 const LATE = Symbol("late");

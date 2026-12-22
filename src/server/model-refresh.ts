@@ -1,6 +1,15 @@
 /** Manual model-list refresh: local configuration first, then independent, bounded provider catalogs. */
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import type { PocketApp } from "./app.ts";
+import { ModelRuntime, type SettingsManager } from "@earendil-works/pi-coding-agent";
+
+export interface ModelRefreshDeps {
+    readonly models: ModelRuntime;
+    readonly settings: Pick<SettingsManager, "reload">;
+    readonly providers: {
+        check(provider: string): Promise<string | undefined>;
+        modelsChanged(): void;
+        needsSignIn(provider: string): string | undefined;
+    };
+}
 
 export interface ModelRefreshResult {
     added: number;
@@ -18,7 +27,7 @@ type Bounded<T> = { value: T } | { problem: "timed out" | "failed" | "interrupte
 
 /** A refresh is shared by all tabs; it never changes a session's chosen model or waits for its run. */
 export class ModelRefresh {
-    readonly #app: PocketApp;
+    readonly #app: ModelRefreshDeps;
     readonly #timeoutMs: number;
     #pending: Promise<ModelRefreshResult> | undefined;
     #closed = false;
@@ -26,7 +35,7 @@ export class ModelRefresh {
     #refreshRuntime: ModelRuntime["refresh"] | undefined;
     readonly #controllers = new Set<AbortController>();
 
-    constructor(app: PocketApp, timeoutMs = 8_000) {
+    constructor(app: ModelRefreshDeps, timeoutMs = 8_000) {
         this.#app = app;
         this.#timeoutMs = timeoutMs;
     }

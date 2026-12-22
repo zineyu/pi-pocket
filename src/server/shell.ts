@@ -9,15 +9,25 @@ import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import {
+    type Conversation,
     type ConversationId,
     defineTask,
     type EntryDraft,
+    type Harness,
     type Task,
     type TaskId,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
+import type { HiddenValues } from "./hidden.ts";
+
+export interface ShellDeps {
+    readonly harness: Pick<Harness, "abortTask" | "commit" | "getTask">;
+    readonly hidden: Pick<HiddenValues, "replace">;
+    conversation(id: ConversationId): Promise<Conversation>;
+    requireSee(user: User, id: ConversationId): void;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+}
 import { ShellRequestsDoc } from "./docs.ts";
 import { SHELL_ENTRY, type ShellData } from "./entry-format.ts";
 import { AppError, describe } from "./errors.ts";
@@ -69,12 +79,12 @@ function shellMessage(data: ShellData): string {
 const KEEP_REQUESTS = 100;
 
 export class Shell {
-    readonly #app: PocketApp;
+    readonly #app: ShellDeps;
     readonly task: Task<ShellInput, { phase: "run" }, null, object>;
     /** What each running command printed so far, so a stopped one keeps it. Lost with a restart, as the command is. */
     readonly #tails = new Map<number, { output: string; clipped: boolean }>();
 
-    constructor(app: PocketApp) {
+    constructor(app: ShellDeps) {
         this.#app = app;
         this.task = defineTask<ShellInput, { phase: "run" }, null>({
             name: TASK,

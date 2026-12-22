@@ -70,7 +70,7 @@ class Activity {
     }
 }
 
-// The host's classifier function identifies one PocketApp. A reload can overlap two versions of the Hub.
+// The host's classifier function identifies one app instance. A reload can overlap two versions of the Hub.
 const active = new WeakMap<Classify, Activity>();
 
 export function trackClassifier(classify: Classify) {

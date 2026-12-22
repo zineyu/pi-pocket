@@ -5,11 +5,12 @@
  */
 import type { JsonValue } from "@earendil-works/chord/json";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { User } from "./config.ts";
 import { ArtifactStateDoc, ArtifactsDoc } from "./docs.ts";
 import { AppError } from "./errors.ts";
+
+export type ArtifactStateDeps = { readonly harness: Pick<Harness, "snapshot" | "commit"> };
 
 /** The most one value may take, as JSON. */
 export const STATE_BYTES = 16 * 1024;
@@ -40,7 +41,7 @@ function schemaOf(schema: unknown): string | undefined {
 }
 
 /** The artifact must be one of the session's own: an id names no other session's, nor `__proto__`. */
-async function requireArtifact(app: PocketApp, id: ConversationId, artifact: string) {
+async function requireArtifact(app: ArtifactStateDeps, id: ConversationId, artifact: string) {
     const index = await app.harness.snapshot(ArtifactsDoc, id, BACKGROUND_CONTEXT);
 
     if (index === undefined || !Object.hasOwn(index.items, artifact)) {
@@ -50,7 +51,7 @@ async function requireArtifact(app: PocketApp, id: ConversationId, artifact: str
 
 /** What this person saved for the artifact, or null: none, or saved under another schema. */
 export async function readState(
-    app: PocketApp,
+    app: ArtifactStateDeps,
     id: ConversationId,
     user: User,
     artifact: string,
@@ -78,7 +79,7 @@ export async function readState(
  * `WINDOW_MS`, and 409 when the session keeps `MAX_VALUES` already.
  */
 export async function writeState(
-    app: PocketApp,
+    app: ArtifactStateDeps,
     id: ConversationId,
     user: User,
     artifact: string,

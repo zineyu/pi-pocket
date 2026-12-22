@@ -3,17 +3,19 @@
  *
  * - `ask`: a question for the person Pi works for, on a card in the session, through `Approvals` (it waits, notifies,
  *   and shows as an approval does). What they type goes back to the asker alone: the request that tabs see has the
- *   fields, never the values, and the answer route checks them (`PocketApp.answerApproval`).
+ *   fields, never the values, and the answer route checks them (`answerApproval`).
  * - `browser`: a session's browser page (`browser.ts`), with the actions an extension needs and nothing of the page's
  *   internals: no script to run in it, and a `fill` for a person's value that core never shows.
  */
 import type { Context } from "@earendil-works/chord/context";
-import { defineDoc } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import { type ConversationId, defineDoc, type Harness } from "@earendil-works/pi-durable";
+import type { User } from "./config.ts";
 import type { Browsers } from "./browser.ts";
 import type { BrowserPage, Target } from "./browser/page.ts";
 import { normalizeUrl } from "./browser/urls.ts";
 import type {
+    ApprovalAnswer,
+    ApprovalRequest,
     AskAnswer,
     AskChoice,
     AskField,
@@ -70,8 +72,17 @@ const AskRequester = defineDoc<{ by?: string | null; at?: number }>({
     checkpointWhen: () => false,
 });
 
+export interface AskDeps {
+    readonly harness: Pick<Harness, "commit">;
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly approvals: {
+        request(request: ApprovalRequest, context: Context): Promise<ApprovalAnswer>;
+    };
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+}
+
 export async function ask(
-    app: PocketApp,
+    app: AskDeps,
     request: AskRequest,
     context: Context,
     restoredThrough: number,

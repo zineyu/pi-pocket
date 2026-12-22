@@ -5,11 +5,25 @@ import {
     type CompactionInput,
     type CompactionResult,
     CompactionTask,
+    type Conversation,
     type ConversationId,
+    type Harness,
     LiveDoc,
     type TaskId,
+    type Tx,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { User } from "./config.ts";
+
+export interface ExtensionCompactionDeps {
+    readonly harness: Pick<Harness, "snapshot">;
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly commands: {
+        compacting(id: ConversationId, user: User, taskId: TaskId<CompactionResult>): Promise<void>;
+        mayCompact(id: ConversationId, user: User, tx: Tx): Promise<void>;
+    };
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    conversation(id: ConversationId): Promise<Conversation>;
+}
 import { LinkedSessionCallsDoc } from "./docs.ts";
 import { AppError } from "./errors.ts";
 import type { CompactionApi } from "./host.ts";
@@ -41,9 +55,9 @@ function recorded(result: unknown): Started | undefined {
 }
 
 export class ExtensionCompaction implements CompactionApi {
-    readonly #app: PocketApp;
+    readonly #app: ExtensionCompactionDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: ExtensionCompactionDeps) {
         this.#app = app;
     }
 

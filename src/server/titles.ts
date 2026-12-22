@@ -7,8 +7,22 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Usage } from "@earendil-works/pi-ai";
-import { type ConversationId, ProviderDoc, UsageDoc } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import {
+    type AgentState,
+    type ConversationId,
+    type Harness,
+    ProviderDoc,
+    UsageDoc,
+} from "@earendil-works/pi-durable";
+
+export interface TitlesDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly models: Pick<ModelRuntime, "completeSimple" | "getModel">;
+    readonly spend: { heldBack(id: ConversationId): string | undefined };
+    agentState(id: ConversationId): Promise<AgentState | undefined>;
+    log(line: string): void;
+}
 import { SessionsDoc } from "./docs.ts";
 import { describe } from "./errors.ts";
 import { noWait } from "./limit-gate.ts";
@@ -85,7 +99,7 @@ function addUsage(total: Usage, usage: Usage): void {
  * place.
  */
 export async function writeTitle(
-    app: PocketApp,
+    app: TitlesDeps,
     id: ConversationId,
     text: string,
     provisional: string,

@@ -12,13 +12,20 @@ import type {
     Storage,
     SubmissionId,
     SubmissionRecord,
+    Harness,
     TaskId,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { User } from "./config.ts";
 import { AuthorsDoc } from "./docs.ts";
 import { describe } from "./errors.ts";
 import { requestPerson } from "./requests.ts";
 import type { Room } from "./room.ts";
+
+export interface AttributionDeps {
+    readonly harness: Pick<Harness, "commit" | "submission">;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    log(line: string): void;
+}
 
 const context = BACKGROUND_CONTEXT;
 
@@ -41,7 +48,7 @@ function noteAuthor(
 }
 
 export class Attribution {
-    readonly #app: PocketApp;
+    readonly #app: AttributionDeps;
     /** The messages (`conversation:entry`) whose person is noted already: each is noted once. */
     readonly #authored = new Set<string>();
     /** Who wrote to Pi last in each conversation: whoever asked for what Pi is doing there now. */
@@ -56,7 +63,7 @@ export class Attribution {
     /** The submissions whose sender was looked up already, found or not. */
     readonly #lookups = new Set<number>();
 
-    constructor(app: PocketApp) {
+    constructor(app: AttributionDeps) {
         this.#app = app;
     }
 

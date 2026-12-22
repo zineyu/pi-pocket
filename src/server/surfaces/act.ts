@@ -8,16 +8,24 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
-import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
-import type { User } from "../config.ts";
+import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
+import type { ConfigStore, User } from "../config.ts";
 import { SurfacesDoc } from "../docs.ts";
 import { AppError, describe } from "../errors.ts";
 import { evaluate, evaluateComputed, pointer, readPath } from "../../../web/surfaces-expr.js";
 import { bindingFor, InputError, mayAct, whoOf } from "./bindings.ts";
 import { keepFallbacks } from "./components.ts";
 import { MAX_PAYLOAD } from "../inbox.ts";
-import { deliverPending, MAX_PENDING } from "./pending.ts";
+import { deliverPending, MAX_PENDING, type PendingSurfacesDeps } from "./pending.ts";
+
+export interface ActDeps extends PendingSurfacesDeps {
+    readonly harness: Pick<Harness, "abortTask" | "commit" | "snapshot">;
+    readonly config: Pick<ConfigStore, "userById">;
+    canSee(user: User, id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    log(line: string): void;
+}
 import { SurfaceActed } from "./signal.ts";
 import { ACCESS_ENDED, actedLine, cardAuthorized, endSurface, finalText } from "./store.ts";
 import { type Acted, type ActResult, type JsonObject, LIMITS, type Surface } from "./types.ts";
@@ -103,7 +111,7 @@ function setAt(data: JsonObject, path: string, value: JsonValue): boolean {
 }
 
 /** The name of whoever answered, for the 409 of a second action. */
-function answeredBy(app: PocketApp, surface: Surface): string {
+function answeredBy(app: ActDeps, surface: Surface): string {
     const by =
         surface.last?.by === undefined ? undefined : app.config.userById(surface.last.by)?.name;
 
@@ -115,7 +123,7 @@ export type Actor = { id: string; name: string; role?: string };
 
 /** The action of a surface for a person: see the file's comment. Throws `AppError` for each refusal. */
 export async function actOnSurface(
-    app: PocketApp,
+    app: ActDeps,
     id: ConversationId,
     user: User,
     sid: string,
@@ -150,7 +158,7 @@ type ActOptions = {
  * keeps its result, so the same message tried again (after a restart cut the relay off) returns it and acts no more.
  */
 export async function actAs(
-    app: PocketApp,
+    app: ActDeps,
     id: ConversationId,
     user: Actor,
     sid: string,

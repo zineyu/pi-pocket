@@ -1,8 +1,20 @@
 /** Local downloads for one artifact version: raw native file, or ZIP with bundled local assets. */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
 import type { ArtifactType } from "./docs.ts";
 import { zip } from "./zip.ts";
+
+export interface ArtifactDownloadDeps {
+    artifactBundle(
+        id: ConversationId,
+        artifact: string,
+        version?: number,
+    ): Promise<{
+        meta: { title: string; type: ArtifactType };
+        version: number;
+        content: string;
+        assets: { name: string; type: string; bytes: Buffer }[];
+    }>;
+}
 
 const EXT: Record<ArtifactType, string> = { html: "html", markdown: "md", svg: "svg" };
 const MIME: Record<ArtifactType, string> = {
@@ -65,7 +77,7 @@ export function buildArtifactDownload(
 }
 
 export async function artifactDownload(
-    app: PocketApp,
+    app: ArtifactDownloadDeps,
     conversation: ConversationId,
     artifact: string,
     version?: number,

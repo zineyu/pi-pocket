@@ -4,9 +4,10 @@
  * sweep, after each delete and at start, retires the bytes no artifact names. Pi's own messages stay, as history.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId, Cursor, Tx } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConversationId, Cursor, Harness, Tx } from "@earendil-works/pi-durable";
 import type { User } from "./config.ts";
+
+export type ArtifactsDeps = { readonly harness: Pick<Harness, "snapshot" | "commit"> };
 import {
     ArtifactAssetDoc,
     ArtifactBodyDoc,
@@ -114,7 +115,7 @@ export async function retireArtifacts(
 }
 
 /** After the commit: it reads every conversation's index, and it runs again at start if cut off. */
-export function startAssetSweep(app: PocketApp): void {
+export function startAssetSweep(app: ArtifactsDeps): void {
     sweeping = sweepAssets(app).catch((error: unknown) => {
         console.error("Unused artifact assets could not be removed:", error);
     });
@@ -122,7 +123,7 @@ export function startAssetSweep(app: PocketApp): void {
 
 /** Anyone who sees the session and steers may: the API checked the seeing. */
 export async function deleteArtifact(
-    app: PocketApp,
+    app: ArtifactsDeps,
     conversation: ConversationId,
     user: User,
     artifact: string,
@@ -141,7 +142,7 @@ export async function deleteArtifact(
  * Reads every conversation's index, archived ones and subagents' too. A hash that a commit stored or listed again
  * during this read keeps its bytes, or waits for the next sweep.
  */
-export async function sweepAssets(app: PocketApp): Promise<number> {
+export async function sweepAssets(app: ArtifactsDeps): Promise<number> {
     const listed = { ...((await app.harness.snapshot(ArtifactSweepDoc, context))?.hashes ?? {}) };
 
     if (Object.keys(listed).length === 0) {

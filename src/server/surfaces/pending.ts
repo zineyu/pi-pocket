@@ -5,8 +5,19 @@
  * and when a run ends. The inbox's key (`surface-<id>-<rev>`) makes a second delivery of the same action harmless.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
+import { type ConversationId, type Harness, LiveDoc } from "@earendil-works/pi-durable";
+import type { User } from "../config.ts";
+import type { InboxDelivery } from "../inbox.ts";
+
+export interface PendingSurfacesDeps {
+    readonly harness: Pick<Harness, "abortTask" | "commit" | "snapshot">;
+    readonly inbox: {
+        deliver(target: ConversationId, delivery: InboxDelivery): Promise<{ sent: boolean }>;
+    };
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    now(): number;
+    log(line: string): void;
+}
 import { SurfacesDoc } from "../docs.ts";
 import { AppError, describe } from "../errors.ts";
 import { ACCESS_ENDED, endSurface, waiterOf } from "./store.ts";
@@ -26,7 +37,7 @@ const permanent = (error: unknown): boolean =>
 
 /** Deliver each mark of one surface, oldest first; a mark goes once it is delivered. True when none is left. */
 export async function deliverPending(
-    app: PocketApp,
+    app: PendingSurfacesDeps,
     id: ConversationId,
     sid: string,
 ): Promise<boolean> {
@@ -76,7 +87,7 @@ export async function deliverPending(
 
 /** Keeps trying the marks of every conversation until each is delivered. */
 export class PendingActions {
-    readonly #app: PocketApp;
+    readonly #app: PendingSurfacesDeps;
     readonly #timers = new Map<ConversationId, NodeJS.Timeout>();
     readonly #delays = new Map<ConversationId, number>();
     readonly #running = new Set<ConversationId>();
@@ -84,7 +95,7 @@ export class PendingActions {
     readonly #deferred = new Set<ConversationId>();
     #ready = false;
 
-    constructor(app: PocketApp) {
+    constructor(app: PendingSurfacesDeps) {
         this.#app = app;
     }
 

@@ -3,11 +3,13 @@
  * PiP's answer to it, as the server knows them. A turn's id is its submission's id; everything about it comes from
  * Pi Durable's records (the submission, `pi.live`, and the entries), read in one commit, never from a guess.
  */
+import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
     type ConversationId,
     type EntryId,
     type EntryRecord,
+    type Harness,
     InboxDoc,
     LiveDoc,
     type LiveState,
@@ -15,8 +17,32 @@ import {
     type SubmissionId,
     type SubmissionRecord,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
+
+export interface AssistantTurnsDeps {
+    readonly harness: Pick<Harness, "commit" | "observeDoc">;
+    readonly approvals: {
+        forConversation(id: ConversationId): readonly { id: string; tool: string }[];
+    };
+    readonly pip: {
+        ensure(user: User): Promise<ConversationId>;
+        idOf(userId: string): ConversationId | undefined;
+    };
+    readonly commands: {
+        submit(
+            id: ConversationId,
+            user: User,
+            request: { text: string; requestId: string; mode?: "steer" | "followUp" },
+            via?: string,
+            admission?: {
+                beforeSubmit(): Promise<{ user: User; context: Context }>;
+                afterSubmit(): void;
+                keep?: true;
+            },
+        ): Promise<{ submissionId: SubmissionId }>;
+    };
+    endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined;
+}
 import { UPLOAD_INPUT } from "./entry-format.ts";
 import { AppError } from "./errors.ts";
 import { type ClientBlock, type ClientEntry, projectEntry, projectLive } from "./projection.ts";
@@ -222,7 +248,7 @@ type TurnScan = { from: number; scannedTo: number; rows: ClientEntry[]; runStart
 type Waiter = () => void;
 
 export class AssistantTurns {
-    readonly #app: PocketApp;
+    readonly #app: AssistantTurnsDeps;
     /** Asks on their way, by PiP and request id: a second one with the same id gets the first one's answer. */
     readonly #asking = new Map<string, Promise<TurnSnapshot>>();
     readonly #scans = new Map<number, TurnScan>();
@@ -233,7 +259,7 @@ export class AssistantTurns {
     readonly #following = new Map<string, { openVisible: number; lastVisibleAt: number }>();
     #closed = false;
 
-    constructor(app: PocketApp) {
+    constructor(app: AssistantTurnsDeps) {
         this.#app = app;
     }
 

@@ -5,7 +5,7 @@
  * with the time of the response. On-demand refreshes query read-only subscription usage endpoints with a per-provider
  * cooldown and single-flight deduplication so repeated clicks never spam upstream.
  *
- * Only the owner sees it (`PocketApp.usageFor`): the same people who may open the Providers sheet.
+ * Only the owner sees it (`usageFor`): the same people who may open the Providers sheet.
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { responseFacts, retryAfter } from "./limits.ts";

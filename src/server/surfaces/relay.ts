@@ -8,11 +8,16 @@
 import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { User } from "../config.ts";
 import { SurfacesDoc } from "../docs.ts";
 import { AppError, describe } from "../errors.ts";
-import { type Actor, actAs } from "./act.ts";
+import { type ActDeps, type Actor, actAs } from "./act.ts";
+
+export interface RelayDeps extends ActDeps {
+    readonly harness: Pick<Harness, "abortTask" | "snapshot" | "commit">;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+}
 import { controlsFor } from "./bindings.ts";
 import { cardAuthorized } from "./store.ts";
 import { render } from "./text.ts";
@@ -92,7 +97,7 @@ const ECHOES = 5;
 
 /** Prepare the numbered text. Only the latest preparation can be confirmed; until then the last delivery still stands. */
 export async function prepareRelay(
-    app: PocketApp,
+    app: RelayDeps,
     id: ConversationId,
     sid: string,
     where: SurfaceWhere,
@@ -133,7 +138,7 @@ export async function prepareRelay(
 
 /** Activate the numbering only for the matching complete send, in the destination the connector confirmed. */
 export async function recordSent(
-    app: PocketApp,
+    app: RelayDeps,
     id: ConversationId,
     sid: string,
     prepared: PreparedRelay,
@@ -185,7 +190,7 @@ export async function recordSent(
  * as a reply to the card's own message does. Only the last few are kept.
  */
 export async function recordEcho(
-    app: PocketApp,
+    app: RelayDeps,
     id: ConversationId,
     sid: string,
     msgId: string,
@@ -379,7 +384,7 @@ function plan(
  * at all: the message goes to Pi like any other, and the relay says nothing of the card to them.
  */
 export async function fromRelay(
-    app: PocketApp,
+    app: RelayDeps,
     id: ConversationId,
     message: RelayMessage,
 ): Promise<RelayOutcome> {

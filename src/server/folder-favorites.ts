@@ -1,17 +1,22 @@
 /** Favorite working folders: private to each person, saved in SQLite, and sent to all their connected devices. */
 import { isAbsolute, normalize } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { PocketApp } from "./app.ts";
+import type { Harness } from "@earendil-works/pi-durable";
 import type { User } from "./config.ts";
 import { FolderFavoritesDoc } from "./docs.ts";
 import { AppError } from "./errors.ts";
 
+export interface FolderFavoritesDeps {
+    readonly harness: Pick<Harness, "snapshot" | "commit">;
+    readonly clients: ReadonlySet<{ user: User; send(event: string, data: unknown): void }>;
+}
+
 const MAX_FAVORITES = 100;
 
 export class FolderFavorites {
-    readonly #app: PocketApp;
+    readonly #app: FolderFavoritesDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: FolderFavoritesDeps) {
         this.#app = app;
     }
 

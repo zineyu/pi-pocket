@@ -23,8 +23,18 @@ import {
 import { dirname, join } from "node:path";
 import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
-import type { PocketApp } from "./app.ts";
 import { AppError, describe } from "./errors.ts";
+
+export interface CustomProvidersDeps {
+    readonly models: ModelRuntime;
+    readonly providers: {
+        logout(provider: string): Promise<void>;
+        modelsChanged(): void;
+        restoreApiKey(provider: string, key: string, epoch: number): Promise<void>;
+        signInEpoch(provider: string): number;
+        storeApiKey(provider: string, key: string): Promise<void>;
+    };
+}
 import { MODELS_JSON_REFUSED } from "./model-refresh.ts";
 import { PI_ONLY_PROVIDERS } from "./pi-only-providers.ts";
 
@@ -470,13 +480,13 @@ export function parseModelList(body: unknown): ListedModel[] {
 }
 
 export class CustomProviders {
-    readonly #app: PocketApp;
+    readonly #app: CustomProvidersDeps;
     /** Changes, one after another: each reads the file the one before wrote. */
     #queue: Promise<unknown> = Promise.resolve();
     /** The file's text when the change in progress read it. */
     #seen: string | undefined;
 
-    constructor(app: PocketApp) {
+    constructor(app: CustomProvidersDeps) {
         this.#app = app;
     }
 
