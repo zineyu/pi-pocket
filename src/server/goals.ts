@@ -5,8 +5,25 @@
  */
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
+import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import type { LancetGuard } from "./lancet.ts";
+
+export interface GoalsDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly loader: { extensionNames(): readonly string[] };
+    readonly guard: Pick<LancetGuard, "judge">;
+    readonly spend: { heldBack(id: ConversationId): string | undefined };
+    cwdOf(id: ConversationId): string;
+    envFor(id: ConversationId): ExecutionEnv;
+    guardOn(): boolean;
+    notice(
+        level: "info" | "warning" | "error",
+        message: string,
+        conversationId?: ConversationId,
+    ): void;
+    now(): number;
+}
 import { type Goal, type GoalCheck, GoalDoc } from "./docs.ts";
 import { AppError } from "./errors.ts";
 
@@ -27,9 +44,9 @@ const MAX_COMMAND = 2000;
 const COUNTED = 50;
 
 export class Goals {
-    readonly #app: PocketApp;
+    readonly #app: GoalsDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: GoalsDeps) {
         this.#app = app;
     }
 

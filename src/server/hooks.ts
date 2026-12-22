@@ -11,10 +11,26 @@
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
-import { type Hook, HooksDoc } from "./docs.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { ConfigStore, User } from "./config.ts";
+import { type Hook, HooksDoc, type SessionMeta } from "./docs.ts";
+import type { InboxDelivery } from "./inbox.ts";
+
+export interface HooksDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly loader: { extensionNames(): readonly string[] };
+    readonly pip: { available(user: User): boolean };
+    readonly inbox: {
+        deliver(target: ConversationId, delivery: InboxDelivery): Promise<{ sent: boolean }>;
+    };
+    readonly watches: { readonly gh: Parameters<typeof canWrite>[0] };
+    canSee(user: User, id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    now(): number;
+    log(line: string): void;
+}
 import { AppError } from "./errors.ts";
 import { attribute } from "./fence.ts";
 import { BRANCH_EVENTS, canWrite, MAY_WRITE, parseRepo } from "./github.ts";
@@ -386,9 +402,9 @@ export function screen(
 }
 
 export class Hooks {
-    readonly #app: PocketApp;
+    readonly #app: HooksDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: HooksDeps) {
         this.#app = app;
     }
 

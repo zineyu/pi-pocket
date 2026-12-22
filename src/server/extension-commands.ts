@@ -9,19 +9,33 @@ import {
     withAbortSignal,
 } from "@earendil-works/chord/context";
 import {
+    type Conversation,
     type ConversationId,
     defineTask,
+    type Harness,
     type Task,
     type TaskId,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
 import { CommandRequestsDoc } from "./docs.ts";
 import { COMMAND_ENTRY, type CommandData } from "./entry-format.ts";
 import { AppError, describe } from "./errors.ts";
 import { exposedError, type RegisteredCommand } from "./extension-web.ts";
 import type { CommandResult } from "./host.ts";
+
+export interface ExtensionCommandsDeps {
+    readonly harness: Pick<
+        Harness,
+        "abortTask" | "commit" | "getTask" | "snapshot" | "waitForTask"
+    >;
+    readonly webs: { command(id: string): RegisteredCommand | undefined };
+    conversation(id: ConversationId): Promise<Conversation>;
+    cwdOf(id: ConversationId): string;
+    requireSee(user: User, id: ConversationId): void;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    ownerNotice(level: "info" | "warning" | "error", message: string): void;
+}
 
 const context = BACKGROUND_CONTEXT;
 
@@ -91,14 +105,14 @@ function feedback(result: CommandResult): CommandResult & { clipped?: boolean } 
 }
 
 export class ExtensionCommands {
-    readonly #app: PocketApp;
+    readonly #app: ExtensionCommandsDeps;
     /** Handlers chosen for runs whose task has not started yet, by the run's `selection`. */
     readonly #pending = new Map<string, { command: RegisteredCommand; by: string }>();
     /** Who started each handler still running, by task. */
     readonly #running = new Map<string, string>();
     readonly task: Task<CommandInput, { phase: "run" }, CommandOutcome, object>;
 
-    constructor(app: PocketApp) {
+    constructor(app: ExtensionCommandsDeps) {
         this.#app = app;
         this.task = defineTask<CommandInput, { phase: "run" }, CommandOutcome>({
             name: TASK,

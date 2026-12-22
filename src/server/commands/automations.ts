@@ -1,14 +1,83 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
 import type { User } from "../config.ts";
-import type { Schedule } from "../docs.ts";
+import type { Goal, PrWatch, Schedule, SessionMeta } from "../docs.ts";
+import type { HookView } from "../hooks.ts";
+import type { RepoWatchView } from "../repo-watches.ts";
+
+export interface AutomationsDeps {
+    readonly goals: {
+        clear(id: ConversationId): Promise<unknown>;
+        set(id: ConversationId, by: string, command: string): Promise<Goal>;
+    };
+    readonly hooks: {
+        add(
+            user: User,
+            target: ConversationId,
+            request: { name?: unknown; instructions?: unknown },
+        ): Promise<HookView>;
+        list(user: User): Promise<readonly HookView[]>;
+        remove(user: User, id: string): Promise<unknown>;
+    };
+    readonly pip: {
+        available(user: User): boolean;
+        ensure(user: User): Promise<ConversationId>;
+    };
+    readonly repoWatches: { list(user: User): Promise<readonly RepoWatchView[]> };
+    readonly schedules: {
+        add(
+            id: ConversationId,
+            request: {
+                when: string;
+                by: User;
+                text?: string;
+                at?: { next?: number; every?: Repeat };
+                zone?: string;
+                compactBefore?: boolean;
+            },
+        ): Promise<Schedule>;
+        cancel(id: ConversationId, scheduleId: string): Promise<Schedule | undefined>;
+        readonly limits: { readonly repeatMinutes: number };
+        pause(
+            id: ConversationId,
+            scheduleId: string,
+            paused: boolean,
+            user: User,
+        ): Promise<{ schedule: Schedule }>;
+        update(
+            id: ConversationId,
+            scheduleId: string,
+            patch: {
+                by: User;
+                text: string;
+                next?: number;
+                every?: Repeat;
+                zone?: string;
+                compactBefore?: boolean;
+                version?: string;
+            },
+        ): Promise<Schedule>;
+    };
+    readonly spend: { check(user: User, id: ConversationId): void };
+    readonly watches: {
+        start(
+            id: ConversationId,
+            personId: string | undefined,
+            request?: { pr?: string; byPi?: boolean; key?: string; once?: boolean },
+        ): Promise<PrWatch>;
+        stop(id: ConversationId): Promise<PrWatch | undefined>;
+    };
+    readonly access?: { readonly url?: string };
+    canSee(user: User, id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+}
 import { AppError, describe, optionalFlag, optionalText } from "../errors.ts";
 import { checkRepeat, knownZone, type Repeat } from "../when.ts";
 
 export class Automations {
-    readonly #app: PocketApp;
+    readonly #app: AutomationsDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: AutomationsDeps) {
         this.#app = app;
     }
 

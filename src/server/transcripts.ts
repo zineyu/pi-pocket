@@ -4,17 +4,31 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type {
+    Conversation,
     ConversationId,
     ConversationRecord,
     Cursor,
     EntryId,
     EntryRecord,
+    Harness,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
+import type { ConfigStore, User } from "./config.ts";
+import { type EntryPresentations, presentationOptions } from "./entry-presentation.ts";
+
+export interface TranscriptsDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly webs: { presentations(): EntryPresentations };
+    agentState(
+        id: ConversationId,
+    ): Promise<{ model?: { provider: string; modelId: string } } | undefined>;
+    conversation(id: ConversationId): Promise<Conversation>;
+    conversationTitle(id: ConversationId): Promise<string>;
+    cwdOf(id: ConversationId): string;
+    requireSee(user: User, id: ConversationId): void;
+}
 import { AuthorsDoc } from "./docs.ts";
 import { transcriptMarkdown } from "./export.ts";
-import { presentationOptions } from "./entry-presentation.ts";
 import { homePath } from "./paths.ts";
 import { type ClientEntry, projectEntry } from "./projection.ts";
 
@@ -25,9 +39,9 @@ const HISTORY_JOIN = 400;
 type AuthorMap = Readonly<Record<string, string>>;
 
 export class Transcripts {
-    readonly #app: PocketApp;
+    readonly #app: TranscriptsDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: TranscriptsDeps) {
         this.#app = app;
     }
 

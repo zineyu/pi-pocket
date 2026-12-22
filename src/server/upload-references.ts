@@ -4,8 +4,19 @@ import { linkSync, lstatSync, realpathSync, unlinkSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { User } from "./config.ts";
+import type { ManagedStorage } from "./managed-storage.ts";
+
+export interface UploadReferencesDeps {
+    readonly dataDir: string;
+    readonly canonicalDataDir: string;
+    readonly managedStorage: Pick<ManagedStorage, "uploadFolder">;
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly workspace: { requireLocal(id: ConversationId): void };
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    log(line: string): void;
+}
 import { IssuedUploadsDoc } from "./docs.ts";
 import { UPLOAD_INPUT } from "./entry-format.ts";
 import { AppError } from "./errors.ts";
@@ -41,7 +52,7 @@ function notIssued(): AppError {
     return new AppError("invalid", "Not a file uploaded to this session. Attach the file again.");
 }
 
-type UploadStore = Pick<PocketApp, "dataDir" | "canonicalDataDir" | "managedStorage">;
+type UploadStore = Pick<UploadReferencesDeps, "dataDir" | "canonicalDataDir" | "managedStorage">;
 
 function intact(path: string, expected: string) {
     try {
@@ -72,7 +83,7 @@ export function uploadDirectory(app: UploadStore, id: ConversationId): string {
 }
 
 /** Keep the bytes outside the published upload tree until the receipt admits them. */
-export async function createUpload(app: PocketApp, id: ConversationId, name: string) {
+export async function createUpload(app: UploadReferencesDeps, id: ConversationId, name: string) {
     if (name !== basename(name) || !validRef(String(id) + "/" + name)) {
         throw notIssued();
     }
@@ -292,7 +303,7 @@ async function fileDigest(path: string, target: string, size: number): Promise<s
 
 /** Trusted setup of an existing file. An HTTP upload must go through createUpload().accept(). */
 export async function issueUpload(
-    app: PocketApp,
+    app: UploadReferencesDeps,
     id: ConversationId,
     file: Attachment,
 ): Promise<void> {
@@ -300,7 +311,7 @@ export async function issueUpload(
 }
 
 async function recordUpload(
-    app: PocketApp,
+    app: UploadReferencesDeps,
     id: ConversationId,
     file: Attachment,
     sha256: string,
@@ -323,18 +334,18 @@ async function recordUpload(
 
 /** Submission keeps the receipt for conversion. Editing gets only the public descriptors. */
 export function checkedUploads(
-    app: PocketApp,
+    app: UploadReferencesDeps,
     id: ConversationId,
     request: { attachments: Attachment[] },
 ): Promise<(Attachment & BoundUpload)[]>;
 export function checkedUploads(
-    app: PocketApp,
+    app: UploadReferencesDeps,
     id: ConversationId,
     request: { refs: string[] },
 ): Promise<Attachment[]>;
 
 export async function checkedUploads(
-    app: PocketApp,
+    app: UploadReferencesDeps,
     id: ConversationId,
     request: { attachments: Attachment[] } | { refs: string[] },
 ): Promise<Attachment[]> {

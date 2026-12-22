@@ -1,6 +1,23 @@
 /** Read-only usage for an extension route's source and its visible descendants. */
-import { UsageDoc, type ConversationId, type Cursor } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import {
+    UsageDoc,
+    type ConversationId,
+    type Cursor,
+    type Harness,
+} from "@earendil-works/pi-durable";
+import type { User } from "./config.ts";
+import type { SessionMeta } from "./docs.ts";
+
+export interface ConversationUsageDeps {
+    readonly harness: Pick<Harness, "conversation" | "snapshot">;
+    canSee(user: User, id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    conversationsOf(id: ConversationId): ConversationId[];
+    parentOf(id: ConversationId): ConversationId | undefined;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    sessionCatalogue(): Readonly<Record<string, SessionMeta>>;
+}
 import type { ExtensionRequest } from "./extension-request.ts";
 import { AppError } from "./errors.ts";
 import type { ConversationUsage, UsageTotals } from "./host.ts";
@@ -43,7 +60,7 @@ const counted = new Map<ConversationId, { newest: number; requests: number; last
  * linked sessions it started, which are sessions of their own. Only the sessions the walk reaches are listed, so a
  * server with many sessions and subagents does not pay for all of them.
  */
-function descendantsOf(app: PocketApp, source: ConversationId): Set<ConversationId> {
+function descendantsOf(app: ConversationUsageDeps, source: ConversationId): Set<ConversationId> {
     const linked = new Map<ConversationId, ConversationId[]>();
 
     for (const [key, meta] of Object.entries(app.sessionCatalogue())) {
@@ -95,7 +112,7 @@ function descendantsOf(app: PocketApp, source: ConversationId): Set<Conversation
  * usage leaves the one before). Entries come newest first: those up to the newest one read last time are not read again.
  */
 async function requestsOf(
-    app: PocketApp,
+    app: ConversationUsageDeps,
     id: ConversationId,
     scope: ExtensionRequest,
     check: () => unknown,
@@ -161,7 +178,7 @@ async function requestsOf(
 }
 
 export async function conversationUsage(
-    app: PocketApp,
+    app: ConversationUsageDeps,
     source: ConversationId,
     scope: ExtensionRequest,
 ): Promise<ConversationUsage> {

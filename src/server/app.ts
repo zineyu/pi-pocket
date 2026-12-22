@@ -365,10 +365,10 @@ export class PocketApp {
     readonly cacheKeeper: CacheKeeper;
     readonly schedules = new Schedules(this);
     /** Commands Pi runs in the background, watched until they end (`background.ts`). */
-    readonly background = new BackgroundTasks(this);
+    readonly background: BackgroundTasks = new BackgroundTasks(this);
     readonly goals = new Goals(this);
     readonly shell = new Shell(this);
-    readonly spend = new Spend(this);
+    readonly spend: Spend = new Spend(this);
     /** Who Pi works for in each conversation, and who wrote and queued each message. */
     readonly attribution = new Attribution(this);
     /** The conversation's folder: files, the viewer, changes, and uploads. */

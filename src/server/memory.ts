@@ -13,10 +13,21 @@ import { realpath } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId, Tx } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
-import { type Lesson, MemoryDoc } from "./docs.ts";
+import type { ConversationId, Harness, Tx } from "@earendil-works/pi-durable";
+import type { ConfigStore, User } from "./config.ts";
+import { type Lesson, MemoryDoc, type SessionMeta } from "./docs.ts";
+
+export interface MemoryDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly clients: ReadonlySet<{ user: User; send(event: string, data: unknown): void }>;
+    canSee(user: User, id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    cwdOf(id: ConversationId): string;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    now(): number;
+}
 import { AppError } from "./errors.ts";
 import { INVISIBLE_CLASS } from "./fence.ts";
 import { git } from "./git.ts";
@@ -219,13 +230,13 @@ async function projectOf(cwd: string): Promise<Project> {
 }
 
 export class Memory {
-    readonly #app: PocketApp;
+    readonly #app: MemoryDeps;
     readonly #projects = new Map<string, { at: number; project: Promise<Project> }>();
     #timer: NodeJS.Timeout | undefined;
     /** The scopes this server keeps: a memory extension newer than the running server checks it. */
     readonly scopes: readonly LessonScope[] = ["project", "everywhere", "session"];
 
-    constructor(app: PocketApp) {
+    constructor(app: MemoryDeps) {
         this.#app = app;
     }
 

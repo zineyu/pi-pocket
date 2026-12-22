@@ -7,10 +7,33 @@ import { statSync } from "node:fs";
 import { extname } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import type { ConversationId, UserInput } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import type { AgentState, ConversationId, Harness, UserInput } from "@earendil-works/pi-durable";
 import type { User } from "../config.ts";
-import { SessionsDoc } from "../docs.ts";
+import { type SessionMeta, SessionsDoc } from "../docs.ts";
+import type { HiddenValues } from "../hidden.ts";
+import type { TitlesDeps } from "../titles.ts";
+import type { UploadReferencesDeps } from "../upload-references.ts";
+
+export interface MessagePrepDeps extends TitlesDeps, UploadReferencesDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly models: Pick<ModelRuntime, "completeSimple" | "getModel">;
+    readonly hidden: Pick<HiddenValues, "replace">;
+    readonly pip: { ownerOf(id: ConversationId): string | undefined };
+    readonly workspace: {
+        requireLocal(id: ConversationId): void;
+        readableFile(user: User, id: ConversationId, path: string): ReadableFile;
+    };
+    agentState(id: ConversationId): Promise<AgentState | undefined>;
+    isClosingError(error: unknown): boolean;
+    notice(
+        level: "info" | "warning" | "error",
+        message: string,
+        conversationId?: ConversationId,
+    ): void;
+    requireSee(user: User, id: ConversationId): void;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+}
 import {
     ATTACHMENTS_HEADING,
     CONTEXT_BLOCK,
@@ -56,7 +79,7 @@ export function attachmentLine(file: Attachment): string {
 
 /** Do not withdraw what the composer cannot represent, including images with no uploaded original. */
 export async function editableInput(
-    app: PocketApp,
+    app: MessagePrepDeps,
     id: ConversationId,
     content: UserInput,
     entry: unknown,
@@ -150,9 +173,9 @@ const IMAGE_MIME: Record<string, string> = {
 };
 
 export class MessagePrep {
-    readonly #app: PocketApp;
+    readonly #app: MessagePrepDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: MessagePrepDeps) {
         this.#app = app;
     }
 

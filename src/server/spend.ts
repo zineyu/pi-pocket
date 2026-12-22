@@ -1,10 +1,39 @@
 import { copyJson } from "@earendil-works/chord/json";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
-import { type ConversationId, UsageDoc, type UsageState } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
-import type { User } from "./config.ts";
-import { SessionsDoc, SpendDoc } from "./docs.ts";
+import {
+    type Conversation,
+    type ConversationId,
+    type Harness,
+    UsageDoc,
+    type UsageState,
+} from "@earendil-works/pi-durable";
+import type { ConfigStore, User } from "./config.ts";
+import { type SessionMeta, SessionsDoc, SpendDoc } from "./docs.ts";
+
+export interface SpendDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly config: Pick<ConfigStore, "owner">;
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly pip: { idOf(userId: string): ConversationId | undefined };
+    busyConversations(): ConversationId[];
+    conversation(id: ConversationId): Promise<Conversation>;
+    log(line: string): void;
+    notice(
+        level: "info" | "warning" | "error",
+        message: string,
+        conversationId?: ConversationId,
+    ): void;
+    noteStop(id: ConversationId, stop: { by: "spend"; note?: string }): Promise<void>;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    sessions(): readonly {
+        id: number;
+        title?: string;
+        budget?: number;
+        linkedFrom?: { id: number };
+    }[];
+}
 import { AppError, describe } from "./errors.ts";
 import { usageCost } from "./projection.ts";
 
@@ -25,7 +54,7 @@ export type SpendSummary = {
 };
 
 export class Spend {
-    readonly #app: PocketApp;
+    readonly #app: SpendDeps;
     /** Each conversation's spend so far. */
     readonly #costs = new Map<ConversationId, number>();
     readonly #owed = new Map<ConversationId, number>();
@@ -35,7 +64,7 @@ export class Spend {
     /** Told when the owner changes a limit: work held back by one may go now. */
     readonly #limits = new Set<() => void>();
 
-    constructor(app: PocketApp) {
+    constructor(app: SpendDeps) {
         this.#app = app;
     }
 

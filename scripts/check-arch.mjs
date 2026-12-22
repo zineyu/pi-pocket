@@ -16,10 +16,10 @@ const LARGE_FILE_THRESHOLD = 1500;
  */
 export const ARCH_BASELINE = {
     serverRootFiles: 126,
-    serverCycleCount: 31,
+    serverCycleCount: 15,
     serverSccCount: 1,
     appLines: 4467,
-    pocketAppRefs: 42,
+    pocketAppRefs: 25,
     httpErrorOutsideHttp: 0,
     largeServerFileCount: 14,
     webRootFiles: 121,

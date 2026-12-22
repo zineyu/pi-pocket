@@ -2,10 +2,47 @@
 import { createHash } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { AgentDoc, type ConversationId, type ModelRef, type Tx } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import {
+    AgentDoc,
+    type ConversationId,
+    type Harness,
+    type ModelRef,
+    type Tx,
+} from "@earendil-works/pi-durable";
 import type { User } from "./config.ts";
-import { LinkedSessionCallsDoc } from "./docs.ts";
+import { LinkedSessionCallsDoc, type SessionMeta } from "./docs.ts";
+
+export interface ExtensionSessionsDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot">;
+    readonly models: ModelRuntime;
+    readonly signInNeeded: (provider: string) => boolean;
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly providers: { problem(ref: ModelRef, fresh?: boolean): Promise<string | undefined> };
+    readonly spend: { check(user: User, id: ConversationId): void };
+    readonly commands: {
+        createSession(
+            user: User,
+            request: { cwd?: string; title?: string },
+            options?: {
+                agent?: Record<string, unknown>;
+                init?: (tx: Tx, id: ConversationId) => Promise<void>;
+            },
+        ): Promise<{ id: ConversationId }>;
+        submit(
+            id: ConversationId,
+            user: User,
+            request: { text: string; requestId: string; mode?: "steer" | "followUp" },
+            via?: string,
+            admission?: undefined,
+            checkCurrent?: () => void,
+            checkPolicy?: (tx: Tx) => Promise<void>,
+        ): Promise<unknown>;
+    };
+    requireSee(user: User, id: ConversationId): void;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+}
 import { AppError } from "./errors.ts";
 import type { SessionsApi } from "./host.ts";
 import { recordOf } from "./linked-sessions.ts";
@@ -33,9 +70,9 @@ class AlreadyStarted extends Error {
 }
 
 export class ExtensionSessions implements SessionsApi {
-    readonly #app: PocketApp;
+    readonly #app: ExtensionSessionsDeps;
 
-    constructor(app: PocketApp) {
+    constructor(app: ExtensionSessionsDeps) {
         this.#app = app;
     }
 

@@ -1,7 +1,22 @@
 /** Read-only approval observations, filtered for the person and the whole audience of a source session. */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConfigStore, User } from "./config.ts";
+import type { SessionMeta } from "./docs.ts";
 import { AppError } from "./errors.ts";
+
+export interface PendingApprovalsDeps {
+    readonly approvals: {
+        all(): readonly ApprovalRequestLike[];
+        observe(listener: (change: ApprovalTransition) => void): () => void;
+    };
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly config: Pick<ConfigStore, "userById">;
+    canSee(user: User, id: ConversationId): boolean;
+    requireSee(user: User, id: ConversationId): void;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    log(line: string): void;
+}
 
 /** Minimal approval request fields needed for redaction and visibility checks without importing `host.ts`. */
 export interface ApprovalRequestLike {
@@ -55,7 +70,7 @@ const summaries = {
     tool: "Run a tool (arguments redacted)",
 } as const;
 
-function describe(app: PocketApp, request: ApprovalRequestLike): PendingApproval {
+function describe(app: PendingApprovalsDeps, request: ApprovalRequestLike): PendingApproval {
     // Do not try to recognize secrets in arbitrary shell commands, paths, or prose. Withhold all such text.
     const tool =
         request.form !== undefined
@@ -75,7 +90,7 @@ function describe(app: PocketApp, request: ApprovalRequestLike): PendingApproval
     });
 }
 
-export function pendingApprovalsFor(app: PocketApp): PendingApprovalsApi {
+export function pendingApprovalsFor(app: PendingApprovalsDeps): PendingApprovalsApi {
     function person(source: ConversationId): string {
         const meta = app.sessionMeta(source);
         const by = app.attribution.requesterOf(source);

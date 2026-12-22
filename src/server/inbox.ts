@@ -1,8 +1,28 @@
 /** The one path by which outside data (a webhook's post, a relay's message) reaches a session as a person's message. */
 import { createHash } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import type { User } from "./config.ts";
+import type { SessionMeta } from "./docs.ts";
+
+export interface InboxDeps {
+    readonly harness: Pick<Harness, "commit">;
+    readonly pip: { available(user: User): boolean };
+    readonly commands: {
+        submit(
+            id: ConversationId,
+            user: User,
+            request: { text: string; requestId: string; mode?: "steer" | "followUp" },
+            via?: string,
+            admission?: undefined,
+            checkCurrent?: () => void,
+        ): Promise<unknown>;
+    };
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    now(): number;
+    log(line: string): void;
+}
 import { AppError } from "./errors.ts";
 import { attribute, clip, defang } from "./fence.ts";
 import { requestFor } from "./requests.ts";
@@ -171,11 +191,11 @@ function check(delivery: InboxDelivery): void {
 }
 
 export class Inbox {
-    readonly #app: PocketApp;
+    readonly #app: InboxDeps;
     /** When each bucket's recent messages went, for its hourly limit. Memory only: a restart forgives. */
     readonly #sent = new Map<string, number[]>();
 
-    constructor(app: PocketApp) {
+    constructor(app: InboxDeps) {
         this.#app = app;
     }
 

@@ -33,9 +33,38 @@ import type {
     Usage,
 } from "@earendil-works/pi-ai";
 import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
-import type { EntryId, EntryRecord, TaskId } from "@earendil-works/pi-durable";
+import type { SettingsManager } from "@earendil-works/pi-coding-agent";
+import type {
+    Conversation,
+    ConversationId,
+    EntryId,
+    EntryRecord,
+    Harness,
+    TaskId,
+} from "@earendil-works/pi-durable";
 import type { TelemetryContext, TelemetrySpan } from "@earendil-works/pi-telemetry";
-import type { PocketApp } from "./app.ts";
+import type { ConfigStore } from "./config.ts";
+import type { SessionMeta } from "./docs.ts";
+
+export interface SessionCompactionDeps {
+    readonly harness: Pick<Harness, "commit" | "getTask" | "snapshot">;
+    readonly config: Pick<ConfigStore, "modelAutoCompactAt">;
+    readonly settings: SettingsManager;
+    readonly pip: { ownerOf(id: ConversationId): string | undefined };
+    readonly transcriptRecall: {
+        compactionCitationsEnabled(): boolean;
+        verifyCompactionSources(
+            id: ConversationId,
+            refs: readonly number[],
+            options: { at?: EntryId; signal?: AbortSignal },
+        ): Promise<VerifiedCompactionSources>;
+    };
+    conversation(id: ConversationId): Promise<Conversation>;
+    parentOf(id: ConversationId): ConversationId | undefined;
+    rootOf(id: ConversationId): ConversationId;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    now(): number;
+}
 import {
     detectClippedSource,
     extractInlineSourceRefs,
@@ -1214,7 +1243,7 @@ const NOOP_SPAN: TelemetrySpan = {
 };
 
 export class SessionCompaction {
-    readonly #app: PocketApp;
+    readonly #app: SessionCompactionDeps;
     readonly #spans = new WeakMap<object, CompactionPhaseSpan>();
 
     /**
@@ -1223,7 +1252,7 @@ export class SessionCompaction {
      */
     readonly telemetry: TelemetryContext;
 
-    constructor(app: PocketApp) {
+    constructor(app: SessionCompactionDeps) {
         this.#app = app;
         this.telemetry = {
             startSpan: async (options, callback) => {

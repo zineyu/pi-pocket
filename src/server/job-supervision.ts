@@ -1,10 +1,26 @@
 /** One read-only view of a session's jobs and the jobs of workers it directly leads. */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { BackgroundJobView } from "./background.ts";
-import type { User } from "./config.ts";
-import { LinkedSessionPeersDoc } from "./docs.ts";
+import type { ConfigStore, User } from "./config.ts";
+import { type SessionMeta, LinkedSessionPeersDoc } from "./docs.ts";
+
+export interface JobSupervisionDeps {
+    readonly harness: Pick<Harness, "snapshot">;
+    readonly config: Pick<ConfigStore, "userById">;
+    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
+    readonly background: {
+        jobs(id: ConversationId): Promise<{
+            jobs: readonly BackgroundJobView[];
+            recentAdverse: readonly BackgroundJobView[];
+            truncated: boolean;
+        }>;
+    };
+    canSee(user: User, id: ConversationId): boolean;
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    now(): number;
+}
 import { AppError } from "./errors.ts";
 
 const MAX_WORKERS = 3;
@@ -50,7 +66,7 @@ function row(worker: string, item: BackgroundJobView, now: number): Row {
 
 /** The HTTP route supplies the signed-in person. A tool call must use the session's live requester. */
 export async function readJobSupervision(
-    app: PocketApp,
+    app: JobSupervisionDeps,
     source: ConversationId,
     human?: User,
     after?: string,

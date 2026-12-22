@@ -23,16 +23,41 @@ import {
     calculateContextTokens,
     estimateMessageTokens,
 } from "@earendil-works/pi-ai/utils/estimate";
+import type { SettingsManager } from "@earendil-works/pi-coding-agent";
 import {
+    type AgentState,
     type ContextView,
+    type Conversation,
     type ConversationId,
     DEFAULT_COMPACTION_POLICY,
+    type Harness,
     type HookApi,
     LiveDoc,
     ProviderDoc,
     UsageDoc,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
+import type { ConfigStore, User } from "./config.ts";
+
+export interface PipCompactionDeps {
+    readonly harness: Pick<Harness, "commit" | "snapshot" | "waitForTask">;
+    readonly config: Pick<ConfigStore, "pipCompactAt" | "userById">;
+    readonly settings: Pick<
+        SettingsManager,
+        "getCompactionReserveTokens" | "getCompactionSettings"
+    >;
+    readonly pip: {
+        available(user: User): boolean;
+        ownerName(id: ConversationId): string | undefined;
+        ownerOf(id: ConversationId): string | undefined;
+    };
+    readonly spend: { check(user: User, id: ConversationId): void };
+    agentState(id: ConversationId): Promise<AgentState | undefined>;
+    conversation(id: ConversationId): Promise<Conversation>;
+    isBusy(id: ConversationId): boolean;
+    streamSettings(): { timeoutMs: number; maxRetryDelayMs?: number; maxRetries?: number };
+    now(): number;
+    log(line: string): void;
+}
 import { PipCompactionDoc } from "./docs.ts";
 import { CONTEXT_BLOCK } from "./entry-format.ts";
 import { describe } from "./errors.ts";
@@ -321,7 +346,7 @@ const summaryOf = (message: AssistantMessage): string | undefined => {
 };
 
 export class PipCompaction {
-    readonly #app: PocketApp;
+    readonly #app: PipCompactionDeps;
     /** PiPs being looked at after a run, so two runs ending together ask once. */
     readonly #checking = new Set<ConversationId>();
     /** Why the newest summaries that could not be written were not, by compaction task. */
@@ -329,7 +354,7 @@ export class PipCompaction {
     /** When PiP's own compaction last failed, and how full it was then, by PiP: it waits before it tries again. */
     readonly #failed = new Map<ConversationId, { at: number; tokens: number }>();
 
-    constructor(app: PocketApp) {
+    constructor(app: PipCompactionDeps) {
         this.#app = app;
     }
 

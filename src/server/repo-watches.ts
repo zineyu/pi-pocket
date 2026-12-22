@@ -19,12 +19,30 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
     type ConversationId,
     defineTask,
+    type Harness,
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { PocketApp } from "./app.ts";
 import type { User } from "./config.ts";
-import { type RepoEvent, type RepoWatch, RepoWatchesDoc } from "./docs.ts";
+import { type RepoEvent, type RepoWatch, RepoWatchesDoc, type SessionMeta } from "./docs.ts";
+
+export interface RepoWatchesDeps {
+    readonly harness: Pick<Harness, "abortTask" | "commit" | "snapshot">;
+    readonly loader: { extensionNames(): readonly string[] };
+    readonly pip: { available(user: User): boolean };
+    readonly watches: { readonly gh: Gh };
+    readonly commands: {
+        submit(
+            id: ConversationId,
+            user: User,
+            request: { text: string; requestId: string; mode?: "steer" | "followUp" },
+            via?: string,
+        ): Promise<unknown>;
+    };
+    sessionMeta(id: ConversationId): SessionMeta | undefined;
+    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    now(): number;
+}
 import { AppError, describe } from "./errors.ts";
 import { attribute, clip, defang, quoted } from "./fence.ts";
 import {
@@ -181,7 +199,7 @@ function keepSeen(seen: readonly string[]): string[] {
 }
 
 export class RepoWatches {
-    readonly #app: PocketApp;
+    readonly #app: RepoWatchesDeps;
     timing = { poll: POLL_MS, soon: SOON_MS, retry: RETRY_MS };
     /** When each watch's recent messages went, for the hourly limit. Memory only: a restart forgives. */
     readonly #sent = new Map<string, number[]>();
@@ -189,7 +207,7 @@ export class RepoWatches {
     readonly #viewers = new GhViewers();
     readonly task: Task<WatchInput, WatchState, null, object>;
 
-    constructor(app: PocketApp) {
+    constructor(app: RepoWatchesDeps) {
         this.#app = app;
         this.task = defineTask<WatchInput, WatchState, null>({
             name: "pocket.repo-watch",
