@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { afterAll, test } from "vitest";
 
-const { PocketApp } = await import("../src/server/app.ts");
+const { PocketApp } = await import("../src/server/kernel/app.ts");
 
 const bodies: { tools?: { name: string }[]; messages: unknown[] }[] = [];
 

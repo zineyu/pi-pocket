@@ -7,7 +7,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { ApprovalRequest, Approvals } from "../extension-host/host.ts";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { AuthorsDoc, type SessionMeta } from "../docs.ts";
 import type { PushStore } from "../infra/push.ts";
 
@@ -35,7 +35,7 @@ export interface AlertsDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     watching(userId: string, id: ConversationId): boolean;
 }
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { entryText, projectEntry, snippet } from "./projection.ts";
 import { span, type WaitView } from "../models/limit-gate.ts";
 import { controlsFor } from "../surfaces/bindings.ts";

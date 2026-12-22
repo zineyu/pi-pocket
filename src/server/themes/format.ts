@@ -4,7 +4,7 @@
  */
 import { extname } from "node:path";
 import { INVISIBLE_CLASS } from "../infra/fence.ts";
-import { atLeast } from "../versions.ts";
+import { atLeast } from "../kernel/versions.ts";
 import { THEME_API } from "../../../web/theme-surface.js";
 
 /** A color as colors.toml writes one: `#rrggbb`, `rgb(…)` or `rgba(…)`, a gradient of those with an angle, or a mode. */

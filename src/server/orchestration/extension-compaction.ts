@@ -12,7 +12,7 @@ import {
     type TaskId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 
 export interface ExtensionCompactionDeps {
     readonly harness: Pick<Harness, "snapshot">;
@@ -25,7 +25,7 @@ export interface ExtensionCompactionDeps {
     conversation(id: ConversationId): Promise<Conversation>;
 }
 import { LinkedSessionCallsDoc } from "../docs.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import type { CompactionApi } from "../extension-host/host.ts";
 import { recordOf } from "./linked-sessions.ts";
 

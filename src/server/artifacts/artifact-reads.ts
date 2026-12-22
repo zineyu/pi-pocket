@@ -4,7 +4,7 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 
 export interface ArtifactReadsDeps {
     readonly harness: Pick<Harness, "snapshot">;
@@ -24,7 +24,7 @@ import {
     type ArtifactType,
     type SessionMeta,
 } from "../docs.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 

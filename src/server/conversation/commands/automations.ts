@@ -1,5 +1,5 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "../../config.ts";
+import type { User } from "../../kernel/config.ts";
 import type { Goal, PrWatch, Schedule, SessionMeta } from "../../docs.ts";
 import type { HookView } from "../../execution/hooks.ts";
 import type { RepoWatchView } from "../../execution/repo-watches.ts";
@@ -71,7 +71,7 @@ export interface AutomationsDeps {
     requireSee(user: User, id: ConversationId): void;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
 }
-import { AppError, describe, optionalFlag, optionalText } from "../../errors.ts";
+import { AppError, describe, optionalFlag, optionalText } from "../../kernel/errors.ts";
 import { checkRepeat, knownZone, type Repeat } from "../../execution/when.ts";
 
 export class Automations {

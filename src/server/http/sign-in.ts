@@ -1,7 +1,7 @@
 /** The pages outside the app: signing in with a link, joining with an invite, and a share that arrived too early. */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type Auth, setAuthCookie } from "../auth.ts";
-import { HttpError } from "../errors.ts";
+import { type Auth, setAuthCookie } from "../kernel/auth.ts";
+import { HttpError } from "../kernel/errors.ts";
 import { escapeHtml, readBody, send } from "./io.ts";
 
 /** A form posted from another site, as browsers report it. Such a post must not sign this browser in or out. */

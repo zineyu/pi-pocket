@@ -27,7 +27,7 @@ import {
     type RegisteredPresentation,
 } from "./entry-presentation.ts";
 import type { WaitView } from "../models/limit-gate.ts";
-import type { StreamTiming } from "../timing.ts";
+import type { StreamTiming } from "../kernel/timing.ts";
 
 /** Shortest first-to-last-token window, in ms, that reads as a genuine stream rather than one buffered flush. */
 const MIN_STREAM_WINDOW_MS = 250;

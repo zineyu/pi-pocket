@@ -37,7 +37,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { TOOL_SEARCH_TOOL_NAME } from "@earendil-works/pi-durable/tool-search";
 import { CodemodeStoreDoc } from "../docs.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 
 export const CODEMODE_TOOL = "codemode";

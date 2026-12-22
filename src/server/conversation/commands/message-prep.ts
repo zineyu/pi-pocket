@@ -9,7 +9,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AgentState, ConversationId, Harness, UserInput } from "@earendil-works/pi-durable";
-import type { User } from "../../config.ts";
+import type { User } from "../../kernel/config.ts";
 import { type SessionMeta, SessionsDoc } from "../../docs.ts";
 import type { HiddenValues } from "../hidden.ts";
 import type { TitlesDeps } from "../titles.ts";
@@ -45,7 +45,7 @@ import {
     FROM_PREFIX,
     splitAttachments,
 } from "../entry-format.ts";
-import { AppError, describe } from "../../errors.ts";
+import { AppError, describe } from "../../kernel/errors.ts";
 import { attribute } from "../../infra/fence.ts";
 import { mentionedPaths, viewFile } from "../../workspace/files.ts";
 import { forModel, MAX_INLINE_IMAGE, modelImage } from "../../models/model-images.ts";

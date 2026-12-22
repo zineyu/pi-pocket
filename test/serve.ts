@@ -13,7 +13,7 @@
 import { cleanUp, newSession, openApp, root, say, scriptedModel } from "./helpers.ts";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { APP_ROOT } from "../src/server/config.ts";
+import { APP_ROOT } from "../src/server/kernel/config.ts";
 import { createHandler } from "../src/server/http.ts";
 import { watchTree } from "../src/server/extension-host/reload.ts";
 

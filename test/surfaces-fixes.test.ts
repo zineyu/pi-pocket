@@ -22,7 +22,7 @@ import { mock } from "./mocks.ts";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { SurfacesDoc } from "../src/server/docs.ts";
-import { HttpError } from "../src/server/errors.ts";
+import { HttpError } from "../src/server/kernel/errors.ts";
 import { fromRelay, prepareRelay, recordSent } from "../src/server/surfaces/relay.ts";
 import { applyOps } from "../src/server/surfaces/patch.ts";
 import type { Surface } from "../src/server/surfaces/types.ts";

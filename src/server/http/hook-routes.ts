@@ -3,8 +3,8 @@
  * into messages to Pi. No sign-in and no `X-Pocket` header: the secret is what lets a post in.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PocketApp } from "../app.ts";
-import { HttpError } from "../errors.ts";
+import type { PocketApp } from "../kernel/app.ts";
+import { HttpError } from "../kernel/errors.ts";
 import { MAX_POST } from "../execution/hooks.ts";
 import { httpErrorOf } from "./errors.ts";
 import { json, readBody } from "./io.ts";

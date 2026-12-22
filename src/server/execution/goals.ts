@@ -25,7 +25,7 @@ export interface GoalsDeps {
     now(): number;
 }
 import { type Goal, type GoalCheck, GoalDoc } from "../docs.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 

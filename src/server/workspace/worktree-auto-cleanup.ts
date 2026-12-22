@@ -13,12 +13,12 @@ import {
     MIN_WORKTREE_AUTO_CLEANUP_DAYS,
     type User,
     type WorktreeAutoCleanupConfig,
-} from "../config.ts";
+} from "../kernel/config.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "../docs.ts";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { git } from "./git.ts";
 import type { ManagedStorage } from "../infra/managed-storage.ts";
-import { workspaceScheme } from "../paths.ts";
+import { workspaceScheme } from "../kernel/paths.ts";
 import {
     boundedSizeOf,
     canonicalOrResolved,

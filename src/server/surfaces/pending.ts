@@ -6,7 +6,7 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type ConversationId, type Harness, LiveDoc } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import type { InboxDelivery } from "../conversation/inbox.ts";
 
 export interface PendingSurfacesDeps {
@@ -19,7 +19,7 @@ export interface PendingSurfacesDeps {
     log(line: string): void;
 }
 import { SurfacesDoc } from "../docs.ts";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { ACCESS_ENDED, endSurface, waiterOf } from "./store.ts";
 import type { Surface } from "./types.ts";
 

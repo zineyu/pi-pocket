@@ -9,9 +9,9 @@ import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import { SurfacesDoc } from "../docs.ts";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { type ActDeps, type Actor, actAs } from "./act.ts";
 
 export interface RelayDeps extends ActDeps {

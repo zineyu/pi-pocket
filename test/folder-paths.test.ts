@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { expandHome } from "../src/server/paths.ts";
+import { expandHome } from "../src/server/kernel/paths.ts";
 import { crumbsOf, joined, nameOf, notThere, typedPath, whole } from "../web/sheets/paths.js";
 
 test("a path is whole when it starts at a root, home, a drive, or a UNC share", () => {

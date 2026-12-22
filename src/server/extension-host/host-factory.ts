@@ -11,11 +11,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ConversationId, Registry, Tx } from "@earendil-works/pi-durable";
 import type { Alerts } from "../conversation/alerts.ts";
-import type { AppEventBus } from "../app-events.ts";
+import type { AppEventBus } from "../kernel/app-events.ts";
 import type { BackgroundTasks } from "../execution/background.ts";
 import type { Browsers } from "../browser.ts";
 import { classifyThrough } from "../models/classify.ts";
-import type { ConfigStore } from "../config.ts";
+import type { ConfigStore } from "../kernel/config.ts";
 import type { ExtensionCompaction } from "../orchestration/extension-compaction.ts";
 import { ask, type AskDeps, browserFor } from "./extension-points.ts";
 import type { ExtensionSessions } from "../orchestration/extension-sessions.ts";
@@ -57,7 +57,7 @@ import {
 } from "../surfaces/relay.ts";
 import type { TranscriptRecall } from "../assistant/transcript-recall.ts";
 import type { TurnNotes } from "../conversation/turn-notes.ts";
-import { pocketVersion } from "../versions.ts";
+import { pocketVersion } from "../kernel/versions.ts";
 import type { Watches } from "../execution/watches.ts";
 
 export type HostFactoryDeps = AskDeps &

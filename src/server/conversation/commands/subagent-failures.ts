@@ -14,7 +14,7 @@ import {
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { User } from "../../config.ts";
+import type { User } from "../../kernel/config.ts";
 
 export interface SubagentFailuresDeps {
     readonly harness: Pick<Harness, "snapshot" | "commit">;
@@ -24,7 +24,7 @@ export interface SubagentFailuresDeps {
     log(line: string): void;
 }
 import { STOPPED, type SubagentRecord, SubagentsDoc } from "../../docs.ts";
-import { AppError, describe } from "../../errors.ts";
+import { AppError, describe } from "../../kernel/errors.ts";
 import { snippet } from "../projection.ts";
 import { newestOf } from "../room.ts";
 import { whyUnanswered } from "../../orchestration/subagent-runs.ts";

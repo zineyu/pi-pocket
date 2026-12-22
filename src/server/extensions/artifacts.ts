@@ -24,11 +24,11 @@ import {
     type ArtifactVersion,
 } from "../docs.ts";
 import { keepAssets, nextVersion } from "../artifacts/artifacts.ts";
-import { APP_ROOT } from "../config.ts";
+import { APP_ROOT } from "../kernel/config.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
 import type { PocketHost } from "../extension-host/host.ts";
 import { assetName, assetType } from "../http/artifact-assets.ts";
-import { expandHome, workspaceScheme } from "../paths.ts";
+import { expandHome, workspaceScheme } from "../kernel/paths.ts";
 
 export const MAX_BYTES = 2_000_000;
 export const MAX_ASSET_BYTES = 5_000_000;

@@ -7,11 +7,17 @@ import { access } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { MAX_PEEKS } from "../app.ts";
+import { MAX_PEEKS } from "../kernel/app.ts";
 import { MAX_SEEN_ITEMS } from "../conversation/seen.ts";
-import { type Auth, COOKIE, clearAuthCookie, parseCookies, SIGN_IN_LINK_MS } from "../auth.ts";
-import type { User } from "../config.ts";
-import { HttpError } from "../errors.ts";
+import {
+    type Auth,
+    COOKIE,
+    clearAuthCookie,
+    parseCookies,
+    SIGN_IN_LINK_MS,
+} from "../kernel/auth.ts";
+import type { User } from "../kernel/config.ts";
+import { HttpError } from "../kernel/errors.ts";
 import { runningBoard, runningNow } from "../execution/running.ts";
 import { browserRoutes } from "./browser-routes.ts";
 import { conversationRoutes } from "./conversation-routes.ts";

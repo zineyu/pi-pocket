@@ -9,9 +9,9 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { SurfacesDoc } from "../docs.ts";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { evaluate, evaluateComputed, pointer, readPath } from "../../../web/surfaces-expr.js";
 import { bindingFor, InputError, mayAct, whoOf } from "./bindings.ts";
 import { keepFallbacks } from "./components.ts";

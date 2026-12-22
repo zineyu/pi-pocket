@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "vitest";
-import { APP_ROOT } from "../src/server/config.ts";
+import { APP_ROOT } from "../src/server/kernel/config.ts";
 import {
     ADDRESS,
     FAILED,
@@ -421,7 +421,7 @@ test("the server's source still holds the words these envelopes rely on", () => 
     const read = (file: string) => readFileSync(join(APP_ROOT, "src", "server", file), "utf8");
     const linked = read("orchestration/linked-sessions.ts");
     const subagents = read("extensions/subagents.ts");
-    const inboxSource = read("inbox.ts");
+    const inboxSource = read("conversation/inbox.ts");
 
     for (const words of [
         "finished its run. Below is its final answer",
@@ -447,7 +447,9 @@ test("the server's source still holds the words these envelopes rely on", () => 
         ),
     );
     assert.ok(inboxSource.includes("is one the owner marked as trusted."));
-    assert.ok(read("commands/queue.ts").includes('" Held report, delivered late (held at "'));
+    assert.ok(
+        read("conversation/commands/queue.ts").includes('" Held report, delivered late (held at "'),
+    );
     assert.ok(
         read("execution/background.ts").includes(
             "${BACKGROUND_PREFIX}Task ${item.id} ${outcome(item)} after ${took}.",

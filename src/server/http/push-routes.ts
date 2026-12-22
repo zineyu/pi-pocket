@@ -1,6 +1,6 @@
 /** `/api/push`: phone notifications. */
-import { pushDevice, setPushCookie } from "../auth.ts";
-import { describe, HttpError } from "../errors.ts";
+import { pushDevice, setPushCookie } from "../kernel/auth.ts";
+import { describe, HttpError } from "../kernel/errors.ts";
 import { DEFAULT_PREFS, type PushStore } from "../infra/push.ts";
 import { type ApiRequest, readJson } from "./io.ts";
 import { ApiRouter } from "./router.ts";

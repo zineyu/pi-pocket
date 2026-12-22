@@ -18,7 +18,7 @@ import {
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import { type PrWatch, type SessionMeta, type WatchStatus, WatchDoc } from "../docs.ts";
 import type { PushMessage, PushPrefs } from "../infra/push.ts";
 import type { SubmitRequest } from "../conversation/commands/message-prep.ts";
@@ -60,7 +60,7 @@ export interface WatchesDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     workspaceScheme(cwd: string): string | undefined;
 }
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { attribute, clip, defang, quoted } from "../infra/fence.ts";
 import {
     fromWriter,

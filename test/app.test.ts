@@ -1019,7 +1019,7 @@ test("a tab that kept a session gets only what came after, and the end of the or
 });
 
 test("hello names the server's build, the same for the same code, and whether browsers may keep sessions on the device", async () => {
-    const { serverBuild } = await import("../src/server/build.ts");
+    const { serverBuild } = await import("../src/server/kernel/build.ts");
     const hello = await app.hello(owner());
 
     assert.match(app.build, /^[0-9a-f]{16}$/);

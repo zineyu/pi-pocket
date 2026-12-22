@@ -27,7 +27,7 @@ import {
     liveBackgroundTaskState,
     type LiveBackgroundTaskStateDeps,
 } from "../../execution/background.ts";
-import type { ConfigStore, User } from "../../config.ts";
+import type { ConfigStore, User } from "../../kernel/config.ts";
 import { DeletedDoc, type Schedule, type SessionMeta, SessionsDoc } from "../../docs.ts";
 import type { ManagedStorage } from "../../infra/managed-storage.ts";
 
@@ -49,8 +49,12 @@ export interface SessionCommandsDeps extends LiveBackgroundTaskStateDeps {
     sessions(): readonly { id: number; title?: string }[];
     workspaceScheme(cwd: string): string | undefined;
 }
-import { AppError, describe, optionalText } from "../../errors.ts";
-import { globalModelSettings, projectModelDefault, rememberedLevel } from "../../project-model.ts";
+import { AppError, describe, optionalText } from "../../kernel/errors.ts";
+import {
+    globalModelSettings,
+    projectModelDefault,
+    rememberedLevel,
+} from "../../kernel/project-model.ts";
 import {
     createWorktree,
     discardHalfMade,

@@ -15,7 +15,7 @@ import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqli
 import { retireArtifacts, startAssetSweep } from "../artifacts/artifacts.ts";
 import { type BackgroundTasks, isLiveBackgroundTask } from "../execution/background.ts";
 import type { Browsers } from "../browser.ts";
-import type { ConfigStore } from "../config.ts";
+import type { ConfigStore } from "../kernel/config.ts";
 import {
     ArtifactSharesDoc,
     DeletedDoc,
@@ -29,11 +29,11 @@ import {
     type SessionMeta,
     SessionsDoc,
 } from "../docs.ts";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { git } from "../workspace/git.ts";
 import type { ManagedFolderProof, ManagedStorage } from "../infra/managed-storage.ts";
 import { sessionKey } from "../assistant/memory.ts";
-import { isEnvFile } from "../secrets.ts";
+import { isEnvFile } from "../kernel/secrets.ts";
 import {
     checkCompactSpace,
     clearPendingPurge,

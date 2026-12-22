@@ -290,4 +290,20 @@ export default [
             ],
         },
     },
+    {
+        files: ["src/server/kernel/**/*.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    patterns: [
+                        {
+                            group: ["../http/*", "../http.ts"],
+                            message: "src/server/kernel/ must not import HTTP layer.",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
 ];

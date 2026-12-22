@@ -38,7 +38,7 @@ import {
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId, EntryId, EntryRecord } from "@earendil-works/pi-durable";
-import { PocketApp } from "../src/server/app.ts";
+import { PocketApp } from "../src/server/kernel/app.ts";
 import { CompactionAnchorsDoc, RecallIndexDoc, SubagentsDoc } from "../src/server/docs.ts";
 import { COMMAND_ENTRY } from "../src/server/conversation/entry-format.ts";
 import { serializeSessionEntriesWithSources } from "../src/server/conversation/session-compact.ts";

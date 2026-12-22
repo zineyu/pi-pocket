@@ -26,7 +26,7 @@ import type {
     WebRequest,
 } from "../src/server/extension-host/host.ts";
 import { AgentDoc, defineDoc, type ConversationId } from "@earendil-works/pi-durable";
-import { pocketVersion } from "../src/server/versions.ts";
+import { pocketVersion } from "../src/server/kernel/versions.ts";
 import { ExtensionWebs } from "../src/server/extension-host/extension-web.ts";
 import { PlanDoc } from "../src/server/docs.ts";
 import { createHandler } from "../src/server/http.ts";

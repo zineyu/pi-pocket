@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
 
 export interface InboxDeps {
@@ -23,7 +23,7 @@ export interface InboxDeps {
     now(): number;
     log(line: string): void;
 }
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import { attribute, clip, defang } from "../infra/fence.ts";
 import { requestFor } from "./requests.ts";
 

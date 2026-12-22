@@ -10,7 +10,7 @@ import {
     type ModelRef,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import { LinkedSessionCallsDoc, type SessionMeta } from "../docs.ts";
 
 export interface ExtensionSessionsDeps {
@@ -43,7 +43,7 @@ export interface ExtensionSessionsDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import type { SessionsApi } from "../extension-host/host.ts";
 import { recordOf } from "./linked-sessions.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";

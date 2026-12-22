@@ -1,7 +1,12 @@
 // `AppError` maps semantic core error codes to HTTP status codes in `http/errors.ts`, keeping legacy `HttpError` working.
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { AppError, type AppErrorCode, ChooseModelError, HttpError } from "../src/server/errors.ts";
+import {
+    AppError,
+    type AppErrorCode,
+    ChooseModelError,
+    HttpError,
+} from "../src/server/kernel/errors.ts";
 import { APP_ERROR_STATUS, httpErrorOf, httpStatusFor } from "../src/server/http/errors.ts";
 
 test("every AppErrorCode maps to its expected HTTP status code", () => {

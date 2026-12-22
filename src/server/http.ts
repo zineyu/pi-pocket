@@ -6,9 +6,9 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join, normalize, sep } from "node:path";
-import { Auth } from "./auth.ts";
-import { helloUser } from "./config.ts";
-import { describe, HttpError } from "./errors.ts";
+import { Auth } from "./kernel/auth.ts";
+import { helloUser } from "./kernel/config.ts";
+import { describe, HttpError } from "./kernel/errors.ts";
 import { createApi } from "./http/api.ts";
 import { httpStatusFor } from "./http/errors.ts";
 import { artifact, artifactErrorPage } from "./http/artifacts.ts";

@@ -6,7 +6,7 @@
  * would let them hand Pi work.
  */
 import { execFile } from "node:child_process";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { git } from "./git.ts";
 import { snippet } from "../conversation/projection.ts";
 

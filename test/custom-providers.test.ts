@@ -17,7 +17,7 @@ import {
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
-import { AppError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/kernel/errors.ts";
 import {
     DEFAULT_TIERS,
     THINKING_LEVELS,

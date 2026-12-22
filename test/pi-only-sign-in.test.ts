@@ -20,7 +20,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { Browsers } from "../src/server/browser.ts";
 import { findBrowser } from "../src/server/browser/discovery.ts";
 import { VIEWPORTS } from "../src/server/browser/viewport.ts";
-import { AppError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/kernel/errors.ts";
 import { createHandler } from "../src/server/http.ts";
 import {
     PI_ONLY_PROVIDERS,

@@ -8,8 +8,8 @@ import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-
 import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { Browsers } from "../browser.ts";
 import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../conversation/compaction.ts";
-import type { ConfigStore, User } from "../config.ts";
-import { AppError, describe } from "../errors.ts";
+import type { ConfigStore, User } from "./config.ts";
+import { AppError, describe } from "./errors.ts";
 import {
     changeSettings,
     type SettingField,
@@ -25,7 +25,7 @@ import {
 import { isThinkingLevel, THINKING_LEVELS } from "../models/models.ts";
 import { PIP_COMPACT_CHOICES, type PipCompaction } from "../assistant/pip-compact.ts";
 import type { ExtensionInfo } from "../extension-host/reload.ts";
-import type { CoreSecrets } from "../secrets.ts";
+import type { CoreSecrets } from "./secrets.ts";
 import { BASE_THEME, DEFAULT_COLORS, type Themes } from "../themes.ts";
 import { THEME_ID } from "../themes/format.ts";
 import { TRANSCRIPT_RECALL_FILE } from "../assistant/transcript-recall.ts";

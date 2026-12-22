@@ -40,7 +40,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Commands } from "../conversation/commands.ts";
 import { normalCompactionReserve } from "../conversation/compaction.ts";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { AuthorsDoc, FollowsDoc, PipAskedDoc, type SessionMeta, SessionsDoc } from "../docs.ts";
 import type { EntryPresentations } from "../conversation/entry-presentation.ts";
 import type { HookView } from "../execution/hooks.ts";
@@ -136,13 +136,13 @@ export interface PipDeps {
 }
 import { presentationOptions, presentationPip } from "../conversation/entry-presentation.ts";
 import { NOTE_ENTRY } from "../conversation/entry-format.ts";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { clip, defang, quoted } from "../infra/fence.ts";
 import { git } from "../workspace/git.ts";
 import { originRepo, parseRepo, requirePush, sameRepo } from "../workspace/github.ts";
 import { indexed, modelsNamed, personNamed, sharePhrase, words } from "../models/model-names.ts";
 import { findModel } from "../models/models.ts";
-import { homePath } from "../paths.ts";
+import { homePath } from "../kernel/paths.ts";
 import { type ClientEntry, projectEntry, snippet } from "../conversation/projection.ts";
 import type { RepoWatchRequest, RepoWatchView } from "../execution/repo-watches.ts";
 import { clientKey, requestFor, waitOrWithdrawWhenIdle } from "../conversation/requests.ts";

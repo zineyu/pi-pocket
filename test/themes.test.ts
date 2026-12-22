@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, test } from "vitest";
-import { APP_ROOT } from "../src/server/config.ts";
+import { APP_ROOT } from "../src/server/kernel/config.ts";
 import { readTheme, Themes } from "../src/server/themes.ts";
 import { cssReferences } from "../src/server/themes/css.ts";
 import { ThemeProblem } from "../src/server/themes/format.ts";

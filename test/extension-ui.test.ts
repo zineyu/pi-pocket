@@ -24,7 +24,7 @@ import type { BrowserPage } from "../src/server/browser/page.ts";
 import type { ExtensionWeb } from "../src/server/extension-host/host.ts";
 import { createHandler } from "../src/server/http.ts";
 import type { Pocket } from "../types/pocket.d.ts";
-import { pocketVersion } from "../src/server/versions.ts";
+import { pocketVersion } from "../src/server/kernel/versions.ts";
 
 const chromium = findBrowser();
 const real = {

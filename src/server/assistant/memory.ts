@@ -14,7 +14,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness, Tx } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { type Lesson, MemoryDoc, type SessionMeta } from "../docs.ts";
 
 export interface MemoryDeps {
@@ -28,10 +28,10 @@ export interface MemoryDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     now(): number;
 }
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import { INVISIBLE_CLASS } from "../infra/fence.ts";
 import { git } from "../workspace/git.ts";
-import { workspaceScheme } from "../paths.ts";
+import { workspaceScheme } from "../kernel/paths.ts";
 
 const context: Context = BACKGROUND_CONTEXT;
 

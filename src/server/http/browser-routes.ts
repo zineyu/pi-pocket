@@ -4,7 +4,7 @@ import { BrowserError } from "../browser/cdp.ts";
 import { localServers } from "../browser/local-servers.ts";
 import { normalizeUrl, REMOTE_FILES } from "../browser/urls.ts";
 import { viewportFrom } from "../browser/viewport.ts";
-import { HttpError } from "../errors.ts";
+import { HttpError } from "../kernel/errors.ts";
 import { type ApiRequest, json, readJson } from "./io.ts";
 
 /** What people may do to a conversation's browser page. */

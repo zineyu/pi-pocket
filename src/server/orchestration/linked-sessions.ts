@@ -24,8 +24,8 @@ import {
     type SubmissionId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { AppEventBus } from "../app-events.ts";
-import type { ConfigStore, User } from "../config.ts";
+import type { AppEventBus } from "../kernel/app-events.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import type { HiddenValues } from "../conversation/hidden.ts";
 import type {
     HumanLinkedSessions,
@@ -44,7 +44,7 @@ import {
     type SessionMeta,
     SessionsDoc,
 } from "../docs.ts";
-import { AppError, ChooseModelError, describe } from "../errors.ts";
+import { AppError, ChooseModelError, describe } from "../kernel/errors.ts";
 import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
 import { defang, INVISIBLE_CLASS, quoted } from "../infra/fence.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../models/models.ts";

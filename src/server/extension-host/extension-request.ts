@@ -8,9 +8,9 @@ import type {
     Harness,
     Tx,
 } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import type { WebRequest } from "./host.ts";
 
 export interface ExtensionRequestDeps {

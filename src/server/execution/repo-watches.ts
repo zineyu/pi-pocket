@@ -23,7 +23,7 @@ import {
     type Task,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import { type RepoEvent, type RepoWatch, RepoWatchesDoc, type SessionMeta } from "../docs.ts";
 
 export interface RepoWatchesDeps {
@@ -43,7 +43,7 @@ export interface RepoWatchesDeps {
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
     now(): number;
 }
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { attribute, clip, defang, quoted } from "../infra/fence.ts";
 import {
     apiArgs,

@@ -8,7 +8,7 @@ import {
     UsageDoc,
     type UsageState,
 } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { type SessionMeta, SessionsDoc, SpendDoc } from "../docs.ts";
 
 export interface SpendDeps {
@@ -34,7 +34,7 @@ export interface SpendDeps {
         linkedFrom?: { id: number };
     }[];
 }
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { usageCost } from "../conversation/projection.ts";
 
 const context = BACKGROUND_CONTEXT;

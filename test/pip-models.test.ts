@@ -76,7 +76,7 @@ const hub = {
     name: "Hub Copilot",
 };
 
-const { PocketApp } = await import("../src/server/app.ts");
+const { PocketApp } = await import("../src/server/kernel/app.ts");
 
 let app: App;
 

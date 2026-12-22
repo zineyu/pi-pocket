@@ -17,7 +17,7 @@ import {
     type SubmissionId,
     type SubmissionRecord,
 } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 
 export interface AssistantTurnsDeps {
     readonly harness: Pick<Harness, "commit" | "observeDoc">;
@@ -44,7 +44,7 @@ export interface AssistantTurnsDeps {
     endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined;
 }
 import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import {
     type ClientBlock,
     type ClientEntry,

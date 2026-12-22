@@ -20,7 +20,7 @@ import { presetOf, viewportFrom, VIEWPORTS, type ViewportPreset } from "../brows
 import { classifierFor, type ClassifyRequest } from "../models/classify.ts";
 import { classifyFor } from "../models/classifier-activity.ts";
 import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
-import { workspaceScheme } from "../paths.ts";
+import { workspaceScheme } from "../kernel/paths.ts";
 
 const ACTIONS = [
     "navigate",

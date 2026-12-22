@@ -18,7 +18,7 @@ import {
     type TaskId,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import type { HiddenValues } from "../conversation/hidden.ts";
 
 export interface ShellDeps {
@@ -30,7 +30,7 @@ export interface ShellDeps {
 }
 import { ShellRequestsDoc } from "../docs.ts";
 import { SHELL_ENTRY, type ShellData } from "../conversation/entry-format.ts";
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { ownRequest } from "../conversation/requests.ts";
 
 const TASK = "pocket.shell";

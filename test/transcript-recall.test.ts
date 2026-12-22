@@ -733,7 +733,7 @@ test("with crossProviderRecall turned off, a provider switch withholds earlier-p
     fauxA.setResponses(Array.from({ length: 40 }, () => respond));
     fauxB.setResponses(Array.from({ length: 40 }, () => respond));
 
-    const { PocketApp } = await import("../src/server/app.ts");
+    const { PocketApp } = await import("../src/server/kernel/app.ts");
     const app = await PocketApp.open({
         dataDir: join(root, "recall-provider-switch"),
         defaultCwd: work,

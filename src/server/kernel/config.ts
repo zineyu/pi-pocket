@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The repository root: `web/` and `src/` live here, and `node_modules/` too, except in an npx or local install. */
-export const APP_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+export const APP_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 /**
  * The node_modules folder with the package `name`, as Node looks for it from `from`: Pi Pocket's own, or one above

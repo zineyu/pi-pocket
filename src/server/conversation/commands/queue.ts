@@ -21,7 +21,7 @@ import {
     type UserInput,
 } from "@earendil-works/pi-durable";
 import type { Attribution } from "../attribution.ts";
-import type { ConfigStore, User } from "../../config.ts";
+import type { ConfigStore, User } from "../../kernel/config.ts";
 import {
     HeldDoc,
     type HeldMessage,
@@ -57,7 +57,7 @@ export interface RunQueueDeps extends EditableInputDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
-import { AppError, describe } from "../../errors.ts";
+import { AppError, describe } from "../../kernel/errors.ts";
 import { ownRequest, requestPerson } from "../requests.ts";
 import {
     afterStops,

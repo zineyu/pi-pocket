@@ -22,7 +22,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import { MAX_PEEKS } from "../src/server/app.ts";
+import { MAX_PEEKS } from "../src/server/kernel/app.ts";
 import { createHandler } from "../src/server/http.ts";
 import type { PeekSummary } from "../src/server/conversation/room.ts";
 

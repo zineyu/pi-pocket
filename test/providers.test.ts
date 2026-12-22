@@ -2,7 +2,7 @@
 import { cleanUp, fakeTab, openApp, owner, scriptedModel, until } from "./helpers.ts";
 import assert from "node:assert/strict";
 import { afterAll, test } from "vitest";
-import { AppError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/kernel/errors.ts";
 
 afterAll(cleanUp);
 

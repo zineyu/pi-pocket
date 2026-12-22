@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../src/server/app.ts";
+import type { PocketApp } from "../src/server/kernel/app.ts";
 import {
     fromRelay,
     prepareRelay,

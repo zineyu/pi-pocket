@@ -27,7 +27,7 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { type Schedule, ScheduleDoc, type SessionMeta } from "../docs.ts";
 import type { Spend } from "../models/spend.ts";
 
@@ -48,7 +48,7 @@ export interface SchedulesDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
 }
-import { AppError, describe } from "../errors.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import { FROM_PREFIX } from "../conversation/entry-format.ts";
 import { ownRequest, requestFor } from "../conversation/requests.ts";
 import { afterStops } from "../conversation/resend.ts";

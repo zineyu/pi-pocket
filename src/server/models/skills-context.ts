@@ -5,9 +5,9 @@
 import { isAbsolute } from "node:path";
 import { getAgentDir, type SettingsManager, type Skill } from "@earendil-works/pi-coding-agent";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
-import { AppError } from "../errors.ts";
-import { expandHome } from "../paths.ts";
+import type { User } from "../kernel/config.ts";
+import { AppError } from "../kernel/errors.ts";
+import { expandHome } from "../kernel/paths.ts";
 import { loadPromptTemplates, type PromptTemplate, type SkillCommand } from "./prompts.ts";
 import {
     loadSessionSkills,

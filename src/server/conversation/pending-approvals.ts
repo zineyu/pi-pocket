@@ -1,8 +1,8 @@
 /** Read-only approval observations, filtered for the person and the whole audience of a source session. */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 
 export interface PendingApprovalsDeps {
     readonly approvals: {

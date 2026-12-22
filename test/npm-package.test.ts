@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
 import { pathToFileURL } from "node:url";
-import { modulesWith } from "../src/server/config.ts";
+import { modulesWith } from "../src/server/kernel/config.ts";
 import { prepareDropInFolder } from "../src/server/extension-host/reload.ts";
 
 const ROOT = new URL("..", import.meta.url);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "vitest";
-import { APP_ROOT } from "../src/server/config.ts";
+import { APP_ROOT } from "../src/server/kernel/config.ts";
 
 const web = join(APP_ROOT, "web");
 const { PARTS, TOKENS } = (await import(join(web, "theme-surface.js"))) as {

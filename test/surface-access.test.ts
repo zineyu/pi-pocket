@@ -6,9 +6,9 @@ import {
     type Storage,
     type TaskId,
 } from "@earendil-works/pi-durable";
-import { PocketApp } from "../src/server/app.ts";
+import { PocketApp } from "../src/server/kernel/app.ts";
 import { Attribution } from "../src/server/conversation/attribution.ts";
-import { AppError } from "../src/server/errors.ts";
+import { AppError } from "../src/server/kernel/errors.ts";
 import createSurfaces from "../src/server/extensions/surfaces.ts";
 import { actAs } from "../src/server/surfaces/act.ts";
 import { deliverPending, PendingActions } from "../src/server/surfaces/pending.ts";

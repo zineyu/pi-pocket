@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { InterruptsDoc, SessionsDoc, type SessionMeta } from "../docs.ts";
 import { CONTEXT_BLOCK, FILE_BLOCK } from "./entry-format.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { ownRequest, requestPerson } from "./requests.ts";
 import { sameContent, uploadContent, type UploadContent } from "../artifacts/upload-content.ts";
 import { uploadInput } from "../artifacts/upload-references.ts";

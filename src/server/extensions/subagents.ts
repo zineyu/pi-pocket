@@ -52,7 +52,7 @@ import {
     type SubagentRecord,
     SubagentsDoc,
 } from "../docs.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { defang } from "../infra/fence.ts";
 import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import { levelFor, sameModel } from "../models/models.ts";

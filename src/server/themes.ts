@@ -23,13 +23,13 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { APP_ROOT } from "./config.ts";
-import { AppError, describe } from "./errors.ts";
+import { APP_ROOT } from "./kernel/config.ts";
+import { AppError, describe } from "./kernel/errors.ts";
 import { openNoFollowSync, opened } from "./infra/no-follow.ts";
 import { watchTree } from "./extension-host/reload.ts";
 import { cssReferences, themeFile, tokenize } from "./themes/css.ts";
 import { reservedThemeIds } from "./themes/reserved.ts";
-import { pocketVersion } from "./versions.ts";
+import { pocketVersion } from "./kernel/versions.ts";
 import {
     assetType,
     colorsToml,

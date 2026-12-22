@@ -43,8 +43,8 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { AppEventBus } from "../app-events.ts";
-import type { ConfigStore, User } from "../config.ts";
+import type { AppEventBus } from "../kernel/app-events.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { DEFAULT_QUIET_MINUTES, DEFAULT_TASK_QUIET_MINUTES } from "./deadline.ts";
 import {
     BackgroundCallDoc,
@@ -54,7 +54,7 @@ import {
     type BackgroundTask,
     type SessionMeta,
 } from "../docs.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import { defang, quoted } from "../infra/fence.ts";
 import type { CommandEnvs, HiddenValues } from "../conversation/hidden.ts";
 import type { ManagedStorage } from "../infra/managed-storage.ts";

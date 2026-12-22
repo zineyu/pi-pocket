@@ -14,7 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import {
     installStagedNpmPackages,
     loadSharedOnnxRuntime,

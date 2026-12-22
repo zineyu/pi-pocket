@@ -13,7 +13,7 @@ import type {
     UsageState,
 } from "@earendil-works/pi-durable";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import type { Head } from "../workspace/branches.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { SignInNeeded } from "../models/models.ts";
@@ -78,7 +78,7 @@ import {
     WatchDoc,
 } from "../docs.ts";
 import { COMMAND_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { presentationOptions, queuePresentation } from "./entry-presentation.ts";
 import { agentInfo } from "../models/models.ts";
 import {

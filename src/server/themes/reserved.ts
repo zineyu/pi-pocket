@@ -6,7 +6,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { APP_ROOT } from "../config.ts";
+import { APP_ROOT } from "../kernel/config.ts";
 
 export async function reservedThemeIds(appRoot = APP_ROOT): Promise<Set<string>> {
     const ids = new Set(["pocket", "desktop"]);

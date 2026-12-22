@@ -1,4 +1,4 @@
-import { type ManagedFolderProof, ManagedStorage } from "./infra/managed-storage.ts";
+import { type ManagedFolderProof, ManagedStorage } from "../infra/managed-storage.ts";
 import { createRequire } from "node:module";
 import { cpus, homedir, loadavg } from "node:os";
 import { join } from "node:path";
@@ -46,17 +46,17 @@ import {
 } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { CodingTools, createCodingTools } from "@earendil-works/pi-durable/tools";
-import { Alerts } from "./conversation/alerts.ts";
-import { AssistantTurns } from "./assistant/assistant-turns.ts";
-import { sweepAssets } from "./artifacts/artifacts.ts";
-import { Attribution, type Missing } from "./conversation/attribution.ts";
-import { Browsers } from "./browser.ts";
-import type { BrowserState } from "./browser/page.ts";
-import { Commands } from "./conversation/commands.ts";
-import { ExtensionCompaction } from "./orchestration/extension-compaction.ts";
-import { ExtensionSessions } from "./orchestration/extension-sessions.ts";
-import { isolatedToolBlock } from "./workspace/isolated-workspace.ts";
-import { LinkedSessions } from "./orchestration/linked-sessions.ts";
+import { Alerts } from "../conversation/alerts.ts";
+import { AssistantTurns } from "../assistant/assistant-turns.ts";
+import { sweepAssets } from "../artifacts/artifacts.ts";
+import { Attribution, type Missing } from "../conversation/attribution.ts";
+import { Browsers } from "../browser.ts";
+import type { BrowserState } from "../browser/page.ts";
+import { Commands } from "../conversation/commands.ts";
+import { ExtensionCompaction } from "../orchestration/extension-compaction.ts";
+import { ExtensionSessions } from "../orchestration/extension-sessions.ts";
+import { isolatedToolBlock } from "../workspace/isolated-workspace.ts";
+import { LinkedSessions } from "../orchestration/linked-sessions.ts";
 import { APP_ROOT, ConfigStore, helloUser, modulesWith, type User } from "./config.ts";
 import {
     ArtifactsDoc,
@@ -77,46 +77,46 @@ import {
     type SubagentRecord,
     SubagentsDoc,
     SurfacesDoc,
-} from "./docs.ts";
+} from "../docs.ts";
 import { AppError, describe } from "./errors.ts";
-import { ExtensionCommands } from "./extension-host/extension-commands.ts";
-import { ExtensionWebs } from "./extension-host/extension-web.ts";
+import { ExtensionCommands } from "../extension-host/extension-commands.ts";
+import { ExtensionWebs } from "../extension-host/extension-web.ts";
 import { FolderFavorites } from "./folder-favorites.ts";
-import { Goals } from "./execution/goals.ts";
+import { Goals } from "../execution/goals.ts";
 import {
     type ApprovalRequest,
     Approvals,
     type ModelRequestShaper,
     type WorkspaceProvider,
-} from "./extension-host/host.ts";
-import { type GuardStatus, LancetGuard } from "./models/lancet.ts";
+} from "../extension-host/host.ts";
+import { type GuardStatus, LancetGuard } from "../models/lancet.ts";
 import {
     LOCAL_CLASSIFIER_SPEC,
     LocalClassifier,
     type LocalClassifierStatus,
-} from "./models/local-classifier.ts";
-import { takeLock } from "./infra/lock.ts";
-import { Memory } from "./assistant/memory.ts";
-import type { RunOutcomes } from "./extensions/run-outcomes.ts";
-import { modelList } from "./models/models.ts";
+} from "../models/local-classifier.ts";
+import { takeLock } from "../infra/lock.ts";
+import { Memory } from "../assistant/memory.ts";
+import type { RunOutcomes } from "../extensions/run-outcomes.ts";
+import { modelList } from "../models/models.ts";
 import { pocketPackage, pocketVersion } from "./versions.ts";
 import { serverBuild } from "./build.ts";
-import { presentedBuild } from "./conversation/entry-presentation.ts";
-import { compactionReader, type ReserveModel } from "./conversation/compaction.ts";
-import { configureHttp } from "./infra/net.ts";
+import { presentedBuild } from "../conversation/entry-presentation.ts";
+import { compactionReader, type ReserveModel } from "../conversation/compaction.ts";
+import { configureHttp } from "../infra/net.ts";
 import { workspaceScheme } from "./paths.ts";
-import { Hooks } from "./execution/hooks.ts";
-import { Inbox } from "./conversation/inbox.ts";
-import { Pip, PIP_EXTENSION } from "./assistant/pip.ts";
-import { setComponentSource } from "./surfaces/components.ts";
-import { PendingActions } from "./surfaces/pending.ts";
-import type { Surface } from "./surfaces/types.ts";
-import { PipCompaction } from "./assistant/pip-compact.ts";
-import { SessionCompaction } from "./conversation/session-compact.ts";
-import { RepoWatches } from "./execution/repo-watches.ts";
-import type { PromptTemplate, SkillCommand } from "./models/prompts.ts";
-import { Themes } from "./themes.ts";
-import { LimitGate, type LimitTuning } from "./models/limit-gate.ts";
+import { Hooks } from "../execution/hooks.ts";
+import { Inbox } from "../conversation/inbox.ts";
+import { Pip, PIP_EXTENSION } from "../assistant/pip.ts";
+import { setComponentSource } from "../surfaces/components.ts";
+import { PendingActions } from "../surfaces/pending.ts";
+import type { Surface } from "../surfaces/types.ts";
+import { PipCompaction } from "../assistant/pip-compact.ts";
+import { SessionCompaction } from "../conversation/session-compact.ts";
+import { RepoWatches } from "../execution/repo-watches.ts";
+import type { PromptTemplate, SkillCommand } from "../models/prompts.ts";
+import { Themes } from "../themes.ts";
+import { LimitGate, type LimitTuning } from "../models/limit-gate.ts";
 import {
     canRefreshUsage,
     UsageRefresher,
@@ -124,21 +124,21 @@ import {
     type UsageProvider,
     type UsageRefreshResult,
     type UsageSnapshot,
-} from "./models/usage.ts";
-import { CacheKeeper } from "./models/cache-keeper.ts";
+} from "../models/usage.ts";
+import { CacheKeeper } from "../models/cache-keeper.ts";
 import { measureModelStreams } from "./timing.ts";
-import { createModelRuntime } from "./models/pi-only-providers.ts";
-import { Providers } from "./models/providers.ts";
-import { CustomProviders } from "./models/custom-providers.ts";
-import { type EmbedderMessage, PushStore } from "./infra/push.ts";
-import { writeDropInConfig } from "./extension-host/dropin-config.ts";
+import { createModelRuntime } from "../models/pi-only-providers.ts";
+import { Providers } from "../models/providers.ts";
+import { CustomProviders } from "../models/custom-providers.ts";
+import { type EmbedderMessage, PushStore } from "../infra/push.ts";
+import { writeDropInConfig } from "../extension-host/dropin-config.ts";
 import {
     type ExtensionInfo,
     ExtensionLoader,
     linkTypes,
     prepareDropInFolder,
     watchTree,
-} from "./extension-host/reload.ts";
+} from "../extension-host/reload.ts";
 import {
     type Client,
     reportingOf,
@@ -146,8 +146,8 @@ import {
     ROOM_DOCS,
     type SubagentModel,
     subagentView,
-} from "./conversation/room.ts";
-import { readGitHeadSync } from "./workspace/git.ts";
+} from "../conversation/room.ts";
+import { readGitHeadSync } from "../workspace/git.ts";
 import {
     boardSubagents,
     countSubagents,
@@ -155,33 +155,33 @@ import {
     subagentState,
     type SubagentState,
     whyUnanswered,
-} from "./orchestration/subagent-runs.ts";
-import { Schedules } from "./execution/schedules.ts";
+} from "../orchestration/subagent-runs.ts";
+import { Schedules } from "../execution/schedules.ts";
 import { CoreSecrets } from "./secrets.ts";
-import { SeenLooks } from "./conversation/seen.ts";
-import { BackgroundTasks } from "./execution/background.ts";
-import { SessionCleanup } from "./conversation/session-cleanup.ts";
-import { runStartupPurgeIfScheduled } from "./infra/sqlite-purge.ts";
-import { CommandEnvs, HiddenValues, wrapEnv } from "./conversation/hidden.ts";
-import { TurnNotes } from "./conversation/turn-notes.ts";
-import { withQuietLimit } from "./execution/deadline.ts";
+import { SeenLooks } from "../conversation/seen.ts";
+import { BackgroundTasks } from "../execution/background.ts";
+import { SessionCleanup } from "../conversation/session-cleanup.ts";
+import { runStartupPurgeIfScheduled } from "../infra/sqlite-purge.ts";
+import { CommandEnvs, HiddenValues, wrapEnv } from "../conversation/hidden.ts";
+import { TurnNotes } from "../conversation/turn-notes.ts";
+import { withQuietLimit } from "../execution/deadline.ts";
 import { AppEventBus } from "./app-events.ts";
-import { checkValues } from "./extension-host/extension-points.ts";
-import { Shell } from "./execution/shell.ts";
-import type { ProjectTrust, TrustChoice } from "./models/skills.ts";
-import { Spend } from "./models/spend.ts";
-import { Transcripts } from "./conversation/transcripts.ts";
-import { TranscriptRecall } from "./assistant/transcript-recall.ts";
-import { Watches } from "./execution/watches.ts";
-import { Workspace } from "./workspace/workspace.ts";
+import { checkValues } from "../extension-host/extension-points.ts";
+import { Shell } from "../execution/shell.ts";
+import type { ProjectTrust, TrustChoice } from "../models/skills.ts";
+import { Spend } from "../models/spend.ts";
+import { Transcripts } from "../conversation/transcripts.ts";
+import { TranscriptRecall } from "../assistant/transcript-recall.ts";
+import { Watches } from "../execution/watches.ts";
+import { Workspace } from "../workspace/workspace.ts";
 import {
     artifactAsset,
     artifactBody,
     artifactBundle,
     artifactOverview,
     type ArtifactOverviewEntry,
-} from "./artifacts/artifact-reads.ts";
-import { createPocketHost } from "./extension-host/host-factory.ts";
+} from "../artifacts/artifact-reads.ts";
+import { createPocketHost } from "../extension-host/host-factory.ts";
 import {
     allowSubagentModel,
     classifierModels,
@@ -205,8 +205,8 @@ import {
     setupGuardModel,
     setupLocalClassifier,
     themeDefaultStillHere,
-} from "./app/owner-settings.ts";
-import { SkillsContext } from "./models/skills-context.ts";
+} from "./owner-settings.ts";
+import { SkillsContext } from "../models/skills-context.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -274,7 +274,7 @@ type SubagentsValue = {
 
 type SubagentsOf = { agents: Record<string, SubagentRecord>; reporting: Set<string> };
 
-export type { ArtifactOverviewEntry } from "./artifacts/artifact-reads.ts";
+export type { ArtifactOverviewEntry } from "../artifacts/artifact-reads.ts";
 export { subagentState, type SubagentState };
 
 /** One subagent on the subagents board: the subagents bar's view, the session it works in, and the call it waits on. */

@@ -15,7 +15,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "../src/server/config.ts";
+import type { User } from "../src/server/kernel/config.ts";
 
 /** Asked to, Pi starts a helper subagent, which takes two seconds over its work; anything else is echoed. */
 const route: FauxResponseStep = (request) => {

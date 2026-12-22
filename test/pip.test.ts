@@ -25,7 +25,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { FauxResponseStep, Message } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { AgentDoc, type ConversationId, type TaskId } from "@earendil-works/pi-durable";
-import type { User } from "../src/server/config.ts";
+import type { User } from "../src/server/kernel/config.ts";
 import { AuthorsDoc, type PrWatch, ScheduleDoc, SessionsDoc } from "../src/server/docs.ts";
 import { prWatchLine, repoWatchLine } from "../src/server/extensions/pip.ts";
 import { CONTEXT_BLOCK } from "../src/server/conversation/entry-format.ts";

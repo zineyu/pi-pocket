@@ -9,8 +9,8 @@ import {
     watch,
 } from "node:fs";
 import { extname, join } from "node:path";
-import type { User } from "../config.ts";
-import { describe } from "../errors.ts";
+import type { User } from "../kernel/config.ts";
+import { describe } from "../kernel/errors.ts";
 import type {
     CommandInfo,
     ConversationWebRequest,

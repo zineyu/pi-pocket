@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Approvals } from "../extension-host/host.ts";
 import type { BackgroundTasks } from "./background.ts";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import {
     FollowsDoc,
     RepoWatchesDoc,

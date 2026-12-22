@@ -14,7 +14,7 @@ import {
     minAutoCompactThreshold,
     summaryReserve,
 } from "../src/server/conversation/compaction.ts";
-import { ConfigStore } from "../src/server/config.ts";
+import { ConfigStore } from "../src/server/kernel/config.ts";
 import { SUMMARY_SYSTEM } from "../src/server/assistant/pip-compact.ts";
 
 let app: App | undefined;

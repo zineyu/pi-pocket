@@ -1,5 +1,5 @@
 /** Maps transport-agnostic `AppError` codes and legacy `HttpError` instances to HTTP status codes. */
-import { AppError, type AppErrorCode, HttpError } from "../errors.ts";
+import { AppError, type AppErrorCode, HttpError } from "../kernel/errors.ts";
 
 export const APP_ERROR_STATUS: Readonly<Record<AppErrorCode, number>> = {
     invalid: 400,

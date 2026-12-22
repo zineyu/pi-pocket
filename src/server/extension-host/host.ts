@@ -29,7 +29,7 @@ import type { FetchPublic } from "../infra/public-fetch.ts";
 import type { BrowserControl } from "../browser/page.ts";
 import type { CommandEnvProvider, HiddenValue } from "../conversation/hidden.ts";
 import type { TurnAnnotator } from "../conversation/turn-notes.ts";
-import type { AppEventName, AppEvents } from "../app-events.ts";
+import type { AppEventName, AppEvents } from "../kernel/app-events.ts";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { SettingField, SettingValue } from "./extension-settings.ts";
 import type { ApprovalTransition, PendingApprovalsApi } from "../conversation/pending-approvals.ts";
@@ -41,7 +41,7 @@ export type { SettingField, SettingValue } from "./extension-settings.ts";
 /** Public extension API shape for a person's role: the app has one owner, so the value is always "owner". */
 export type Role = "owner";
 
-export type { AppEventName, AppEvents } from "../app-events.ts";
+export type { AppEventName, AppEvents } from "../kernel/app-events.ts";
 
 export type { BrowserControl } from "../browser/page.ts";
 export type { CommandEnvProvider, CommandRun, HiddenValue } from "../conversation/hidden.ts";

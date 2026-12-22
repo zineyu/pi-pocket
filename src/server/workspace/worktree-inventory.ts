@@ -3,18 +3,18 @@ import { lstat, opendir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { ConfigStore } from "../config.ts";
+import type { ConfigStore } from "../kernel/config.ts";
 import {
     liveBackgroundTaskState,
     type LiveBackgroundTaskStateDeps,
 } from "../execution/background.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "../docs.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { git } from "./git.ts";
 import type { ManagedStorage } from "../infra/managed-storage.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
-import { workspaceScheme } from "../paths.ts";
-import { isEnvFile } from "../secrets.ts";
+import { workspaceScheme } from "../kernel/paths.ts";
+import { isEnvFile } from "../kernel/secrets.ts";
 import { inWorktree, type Worktree } from "./worktrees.ts";
 
 const context = BACKGROUND_CONTEXT;

@@ -31,8 +31,8 @@ import {
     type TaskId,
     type Tx,
 } from "@earendil-works/pi-durable";
-import type { AppEventBus } from "../app-events.ts";
-import type { ConfigStore, User } from "../config.ts";
+import type { AppEventBus } from "../kernel/app-events.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 import { PlanDoc, type Schedule, SessionsDoc, SubagentsDoc } from "../docs.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import { Automations, type AutomationsDeps } from "./commands/automations.ts";
@@ -92,12 +92,12 @@ export type CommandsDeps = AutomationsDeps &
         workspaceUnavailable(cwd: string): string | undefined;
     };
 import { ATTACHMENTS_HEADING, NOTE_ENTRY } from "./entry-format.ts";
-import { AppError, describe, optionalText } from "../errors.ts";
+import { AppError, describe, optionalText } from "../kernel/errors.ts";
 import { type Attachment, checkedUploads, uploadInput } from "../artifacts/upload-references.ts";
 import type { Worktree } from "../workspace/worktrees.ts";
 import { forModel, issuedModelImage } from "../models/model-images.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "../models/models.ts";
-import { piGlobalSettings, rememberedLevel } from "../project-model.ts";
+import { piGlobalSettings, rememberedLevel } from "../kernel/project-model.ts";
 import { expandPromptTemplate, expandSkillCommand } from "../models/prompts.ts";
 import { clientKey, ownRequest, requestFor } from "./requests.ts";
 import { afterStops, type CanSteer, type Interrupt, interruptTask, resendTask } from "./resend.ts";

@@ -3,7 +3,7 @@
  * run ends it is compared with (`endedAt`): a restart forgets both, so nothing is saved.
  */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
 
 export interface SeenLooksDeps {

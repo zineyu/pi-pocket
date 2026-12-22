@@ -5,7 +5,7 @@ import {
     type Cursor,
     type Harness,
 } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
 
 export interface ConversationUsageDeps {
@@ -19,7 +19,7 @@ export interface ConversationUsageDeps {
     sessionCatalogue(): Readonly<Record<string, SessionMeta>>;
 }
 import type { ExtensionRequest } from "../extension-host/extension-request.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import type { ConversationUsage, UsageTotals } from "../extension-host/host.ts";
 
 function emptyTotals(): UsageTotals {

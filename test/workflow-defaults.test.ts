@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { afterAll, test } from "vitest";
 import { createProvider } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { ConfigStore } from "../src/server/config.ts";
+import { ConfigStore } from "../src/server/kernel/config.ts";
 
 const workflows = ["agent-teams.ts", "run-outcomes.ts"];
 const alreadyOn = ["background.ts", "subagents.ts", "schedules.ts", "triggers.ts", "pip.ts"];

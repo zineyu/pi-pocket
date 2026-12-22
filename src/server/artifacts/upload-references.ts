@@ -5,7 +5,7 @@ import { open, realpath } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import type { ManagedStorage } from "../infra/managed-storage.ts";
 
 export interface UploadReferencesDeps {
@@ -19,7 +19,7 @@ export interface UploadReferencesDeps {
 }
 import { IssuedUploadsDoc } from "../docs.ts";
 import { UPLOAD_INPUT } from "../conversation/entry-format.ts";
-import { AppError } from "../errors.ts";
+import { AppError } from "../kernel/errors.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
 import type { BoundUpload } from "./upload-content.ts";
 

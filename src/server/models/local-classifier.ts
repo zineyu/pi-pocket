@@ -24,8 +24,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ClassifierAnswer } from "@earendil-works/pi-ai";
 import { type ClassifyRequest, LOCAL_CLASSIFIER_SPEC } from "./classify.ts";
-import { APP_ROOT } from "../config.ts";
-import { describe } from "../errors.ts";
+import { APP_ROOT } from "../kernel/config.ts";
+import { describe } from "../kernel/errors.ts";
 import {
     evaluateLocalHead,
     type LocalHeadsIndex,
@@ -45,7 +45,7 @@ import {
     ONNX_RUNTIME_NODE_VERSION,
     onnxPlatformUnsupportedReason,
 } from "../infra/onnx-runtime.ts";
-import { compareReleases } from "../versions.ts";
+import { compareReleases } from "../kernel/versions.ts";
 
 export { LOCAL_CLASSIFIER_SPEC };
 

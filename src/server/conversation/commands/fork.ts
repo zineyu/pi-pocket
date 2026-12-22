@@ -18,7 +18,7 @@ import type {
     EntryId,
     Harness,
 } from "@earendil-works/pi-durable";
-import type { User } from "../../config.ts";
+import type { User } from "../../kernel/config.ts";
 import {
     AuthorsDoc,
     CompactionAnchorsDoc,
@@ -61,7 +61,7 @@ import {
     splitAttachments,
     UPLOAD_INPUT,
 } from "../entry-format.ts";
-import { AppError, optionalText } from "../../errors.ts";
+import { AppError, optionalText } from "../../kernel/errors.ts";
 import { type Resend, resendDraft, type resendTask, userContent } from "../resend.ts";
 import { sameContent, uploadContent } from "../../artifacts/upload-content.ts";
 import { uploadRefs } from "../../artifacts/upload-references.ts";

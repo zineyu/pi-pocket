@@ -16,7 +16,7 @@ import {
 import type { Harness } from "@earendil-works/pi-durable";
 import type { HiddenValues } from "./hidden.ts";
 import { TURN_NOTE_ENTRY, type TurnNoteData } from "./entry-format.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { afterStops } from "./resend.ts";
 
 export type Turn = {

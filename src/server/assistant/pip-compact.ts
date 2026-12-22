@@ -36,7 +36,7 @@ import {
     ProviderDoc,
     UsageDoc,
 } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../config.ts";
+import type { ConfigStore, User } from "../kernel/config.ts";
 
 export interface PipCompactionDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot" | "waitForTask">;
@@ -60,7 +60,7 @@ export interface PipCompactionDeps {
 }
 import { PipCompactionDoc } from "../docs.ts";
 import { CONTEXT_BLOCK } from "../conversation/entry-format.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { noWait } from "../models/limit-gate.ts";
 import { clip, defang } from "../infra/fence.ts";
 

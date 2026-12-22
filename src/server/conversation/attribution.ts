@@ -15,9 +15,9 @@ import type {
     Harness,
     TaskId,
 } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import { AuthorsDoc } from "../docs.ts";
-import { describe } from "../errors.ts";
+import { describe } from "../kernel/errors.ts";
 import { requestPerson } from "./requests.ts";
 import type { Room } from "./room.ts";
 

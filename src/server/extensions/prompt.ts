@@ -16,9 +16,9 @@ import {
     section,
     type ToolExecutionApi,
 } from "@earendil-works/pi-durable";
-import { APP_ROOT } from "../config.ts";
+import { APP_ROOT } from "../kernel/config.ts";
 import type { PocketHost } from "../extension-host/host.ts";
-import { workspaceScheme } from "../paths.ts";
+import { workspaceScheme } from "../kernel/paths.ts";
 import { compactSystemReplays } from "../models/prompt-replay.ts";
 
 const PREAMBLE = `You are Pi, a coding agent in Pi Pocket, a durable, multiplayer web app. People talk to you from a browser, often a phone, and several can share one conversation. When more than one person uses this server, each message starts with [from: Name].

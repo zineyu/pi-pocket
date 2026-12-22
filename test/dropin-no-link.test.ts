@@ -9,7 +9,7 @@ import { afterAll, test } from "vitest";
 import { mock } from "./mocks.ts";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { modulesWith } from "../src/server/config.ts";
+import { modulesWith } from "../src/server/kernel/config.ts";
 import { writeDropInConfig } from "../src/server/extension-host/dropin-config.ts";
 import { linkTypes, prepareDropInFolder } from "../src/server/extension-host/reload.ts";
 

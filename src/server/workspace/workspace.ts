@@ -40,13 +40,13 @@ import {
     validBranchName,
 } from "./branches.ts";
 import { type Changes, changesIn, diffOf, editFacts, revertFile } from "./changes.ts";
-import type { User } from "../config.ts";
-import { AppError, describe } from "../errors.ts";
+import type { User } from "../kernel/config.ts";
+import { AppError, describe } from "../kernel/errors.ts";
 import type { ReadableFile, UploadContent } from "../artifacts/upload-content.ts";
 import { uploadDirectory } from "../artifacts/upload-references.ts";
 import { filePolicy } from "./file-policy.ts";
 import { FileLists, type FileListing, type FileView, viewFile } from "./files.ts";
-import { displayPath, expandHome } from "../paths.ts";
+import { displayPath, expandHome } from "../kernel/paths.ts";
 import type { ClientEntry } from "../conversation/projection.ts";
 
 /** How many sessions' Pi edits are kept between looks at Changes (`#edits`). */

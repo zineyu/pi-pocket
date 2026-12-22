@@ -3,9 +3,9 @@
  * sign-in, and with the `X-Pocket` header on every method), and `/x/:module/:rev/…`, the files of its browser module.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PocketApp } from "../app.ts";
-import type { User } from "../config.ts";
-import { describe, HttpError } from "../errors.ts";
+import type { PocketApp } from "../kernel/app.ts";
+import type { User } from "../kernel/config.ts";
+import { describe, HttpError } from "../kernel/errors.ts";
 import { exposedError, MAX_FILE_BYTES } from "../extension-host/extension-web.ts";
 import { ExtensionRequest } from "../extension-host/extension-request.ts";
 import { conversationUsage } from "../conversation/conversation-usage.ts";

@@ -7,7 +7,7 @@ import type { ServerResponse } from "node:http";
 import { LinearRouter } from "hono/router/linear-router";
 import { RegExpRouter } from "hono/router/reg-exp-router";
 import { SmartRouter } from "hono/router/smart-router";
-import { HttpError } from "../errors.ts";
+import { HttpError } from "../kernel/errors.ts";
 import { json } from "./io.ts";
 
 export type RouteContext<TContext> = TContext & {

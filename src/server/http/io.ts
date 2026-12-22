@@ -2,9 +2,9 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../app.ts";
-import type { User } from "../config.ts";
-import { HttpError } from "../errors.ts";
+import type { PocketApp } from "../kernel/app.ts";
+import type { User } from "../kernel/config.ts";
+import { HttpError } from "../kernel/errors.ts";
 import { accepted, compressed, compressible, MIN_COMPRESS_BYTES } from "./compress.ts";
 import { httpErrorOf } from "./errors.ts";
 import { opened } from "../infra/no-follow.ts";

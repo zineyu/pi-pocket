@@ -6,7 +6,7 @@ import {
     type AssistantMessageEventStream,
     createAssistantMessageEventStream,
 } from "@earendil-works/pi-ai";
-import { measureModelStreams } from "../src/server/timing.ts";
+import { measureModelStreams } from "../src/server/kernel/timing.ts";
 
 function message(text: string): AssistantMessage {
     return {

@@ -16,8 +16,8 @@ import { join } from "node:path";
 import { afterAll, test } from "vitest";
 import { mock } from "./mocks.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Auth, SIGN_IN_LINK_MS } from "../src/server/auth.ts";
-import { ConfigStore } from "../src/server/config.ts";
+import { Auth, SIGN_IN_LINK_MS } from "../src/server/kernel/auth.ts";
+import { ConfigStore } from "../src/server/kernel/config.ts";
 import { readRunning, removeRunning, RUNNING_FILE, writeRunning } from "../src/launcher/desktop.ts";
 import { parseArgs } from "../src/launcher/options.ts";
 

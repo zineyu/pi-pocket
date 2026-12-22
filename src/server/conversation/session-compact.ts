@@ -43,7 +43,7 @@ import type {
     TaskId,
 } from "@earendil-works/pi-durable";
 import type { TelemetryContext, TelemetrySpan } from "@earendil-works/pi-telemetry";
-import type { ConfigStore } from "../config.ts";
+import type { ConfigStore } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
 
 export interface SessionCompactionDeps {

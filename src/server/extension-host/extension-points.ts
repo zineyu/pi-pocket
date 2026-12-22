@@ -9,7 +9,7 @@
  */
 import type { Context } from "@earendil-works/chord/context";
 import { type ConversationId, defineDoc, type Harness } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
+import type { User } from "../kernel/config.ts";
 import type { Browsers } from "../browser.ts";
 import type { BrowserPage, Target } from "../browser/page.ts";
 import { normalizeUrl } from "../browser/urls.ts";

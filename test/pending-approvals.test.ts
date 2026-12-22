@@ -18,7 +18,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { withCancel } from "@earendil-works/chord/context";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "../src/server/config.ts";
+import type { User } from "../src/server/kernel/config.ts";
 import type { ApprovalRequest } from "../src/server/extension-host/host.ts";
 import type { PendingApproval, PendingApprovals, ResolvedApproval } from "../types/pocket.d.ts";
 
