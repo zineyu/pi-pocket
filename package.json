@@ -24,7 +24,6 @@
         "dev": "node bin/pi-pocket.js --cwd .",
         "build": "node scripts/build.mjs",
         "check": "tsc --noEmit -p . && node test/types-file.ts && npm run build",
-        "check:arch": "node scripts/check-arch.mjs --check",
         "test": "node scripts/test.mjs ci",
         "test:unit": "node scripts/test.mjs unit",
         "test:changed": "node scripts/test.mjs changed",
