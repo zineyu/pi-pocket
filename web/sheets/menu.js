@@ -908,8 +908,7 @@ function settings() {
 function extensionGroup() {
     return menuGroup("Application", [
         item("Extensions", () => openSheet({ type: "extensions" }), extensionsHint()),
-        triggersOn() &&
-            item("Webhooks and watches", () => openSheet({ type: "hooks" })),
+        triggersOn() && item("Webhooks and watches", () => openSheet({ type: "hooks" })),
         extensionMenuItems().map((each) => item(each.label, each.run, each.hint)),
     ]);
 }

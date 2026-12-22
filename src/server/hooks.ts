@@ -477,7 +477,6 @@ export class Hooks {
     }
 
     async update(user: User, id: string, instructions: unknown): Promise<HookView> {
-
         if (typeof instructions !== "string") {
             throw new HttpError(400, "instructions must be a string.");
         }
@@ -637,11 +636,7 @@ export class Hooks {
         const person = app.config.userById(hook.by);
         const meta = app.sessionMeta(target);
 
-        if (
-            person === undefined ||
-            meta === undefined ||
-            !app.canSee(person, target)
-        ) {
+        if (person === undefined || meta === undefined || !app.canSee(person, target)) {
             throw new HttpError(
                 410,
                 "This webhook's session is gone, or its person cannot reach it.",

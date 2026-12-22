@@ -56,7 +56,6 @@ export class Shares {
 
     /** Refuse someone who may not publish or end a share (`mayManage`). */
     #requireManage(user: User, message: string): void {
-
         if (!this.mayManage(user)) {
             throw new HttpError(403, message);
         }

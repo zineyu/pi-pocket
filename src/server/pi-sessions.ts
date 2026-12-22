@@ -724,7 +724,6 @@ export class PiSessions {
 
     /** What Pi lists of one of its sessions: only a file Pi lists is read, so nothing else can be read through this. */
     async #listed(user: User, path: string): Promise<SessionInfo> {
-
         const find = async (fresh: boolean) =>
             (await this.#find(fresh)).find((each) => each.info.path === path)?.info;
         // The list the sheet just showed, or, for a session new since, the list as it is now.

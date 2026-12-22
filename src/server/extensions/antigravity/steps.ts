@@ -778,5 +778,3 @@ export function foldSummary(steps: readonly AgyStep[]): string {
         .map(([word, count]) => `${count} ${word}`)
         .join(", ");
 }
-
-

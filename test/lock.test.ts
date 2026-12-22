@@ -60,7 +60,12 @@ function fixture(t: TestContext) {
     return { lock, child };
 }
 
-function identity(lock: string): { version: number; pid: number; startTime?: string; bootId?: string } {
+function identity(lock: string): {
+    version: number;
+    pid: number;
+    startTime?: string;
+    bootId?: string;
+} {
     return JSON.parse(readFileSync(lock, "utf8"));
 }
 

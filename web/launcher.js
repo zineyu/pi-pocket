@@ -506,13 +506,12 @@ function actionItems() {
             icon: "pulse",
             run: () => openSheet({ type: "notifications" }),
         },
-        triggersOn() &&
-            {
-                label: "Webhooks and watches",
-                keywords: "github hooks triggers watch pull request",
-                icon: "external",
-                run: () => openSheet({ type: "hooks" }),
-            },
+        triggersOn() && {
+            label: "Webhooks and watches",
+            keywords: "github hooks triggers watch pull request",
+            icon: "external",
+            run: () => openSheet({ type: "hooks" }),
+        },
         me != null && {
             label: "Providers",
             keywords: "sign in api key models",

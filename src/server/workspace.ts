@@ -137,7 +137,6 @@ export class Workspace {
         this.#app.requireSee(user, id);
         this.requireLocal(id);
 
-
         const track = typeof request.track === "string" ? request.track : undefined;
         const name =
             typeof request.name === "string" ? request.name.trim() : track && localName(track);
@@ -234,7 +233,6 @@ export class Workspace {
      * one asked for. Returns its path.
      */
     makeFolder(user: User, path: string): string {
-
         const written = path.trim();
 
         if (written === "" || written.includes("\0")) {
@@ -423,11 +421,9 @@ export class Workspace {
             );
         }
 
-        const kind = await revertFile(this.#app.cwdOf(id), path, false).catch(
-            (error: unknown) => {
-                throw new HttpError(409, describe(error));
-            },
-        );
+        const kind = await revertFile(this.#app.cwdOf(id), path, false).catch((error: unknown) => {
+            throw new HttpError(409, describe(error));
+        });
         const what =
             kind === "new" || kind === "added"
                 ? `deleted ${path}, which was new since the last commit`

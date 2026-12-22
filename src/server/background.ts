@@ -2173,8 +2173,7 @@ export class BackgroundTasks {
             if (same !== undefined) {
                 if (
                     same.resumedFrom !== request.expectedAttempt ||
-                    (request.jobId !== undefined &&
-                        same.jobId !== request.jobId)
+                    (request.jobId !== undefined && same.jobId !== request.jobId)
                 ) {
                     throw new HttpError(409, "This launch key belongs to a different attempt.");
                 }
@@ -2192,11 +2191,7 @@ export class BackgroundTasks {
             const previous =
                 request.jobId === undefined
                     ? undefined
-                    : currentAttempt(
-                          doc.items,
-                          request.jobId,
-                          request.expectedAttempt!,
-                      );
+                    : currentAttempt(doc.items, request.jobId, request.expectedAttempt!);
 
             if (previous !== undefined && previous.requestedBy !== request.requestedBy) {
                 throw new HttpError(403, "Only the original requester can resume this job.");
@@ -2499,10 +2494,7 @@ export class BackgroundTasks {
 
                 if (stored.resumedFrom === undefined && observation.processAlive === false) {
                     // Only a proved-empty initial failure can give up its stop handle.
-                    doc.adverse = recentAdverse([
-                        summary(stored),
-                        ...(doc.adverse ?? []),
-                    ]);
+                    doc.adverse = recentAdverse([summary(stored), ...(doc.adverse ?? [])]);
                     delete doc.items[item.id];
                 }
             }
@@ -3011,10 +3003,9 @@ export class BackgroundTasks {
             ...summary(item),
             ...(this.#queued(conversationId, item) ? { queued: true as const } : {}),
         }));
-        const adverse = [
-            ...items.map((item) => summary(item)),
-            ...(doc?.adverse ?? []),
-        ].filter((item) => item.outcome !== undefined && item.outcome !== "exited");
+        const adverse = [...items.map((item) => summary(item)), ...(doc?.adverse ?? [])].filter(
+            (item) => item.outcome !== undefined && item.outcome !== "exited",
+        );
 
         return {
             jobs,

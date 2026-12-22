@@ -25,7 +25,6 @@ export class FolderFavorites {
     async set(user: User, request: { path?: unknown; starred?: unknown }): Promise<void> {
         const app = this.#app;
 
-
         if (
             typeof request.path !== "string" ||
             !isAbsolute(request.path) ||

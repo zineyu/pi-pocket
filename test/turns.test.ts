@@ -121,10 +121,7 @@ test("an artifact call with inline: true is an inline item; without it, a step",
 });
 
 test("a jump to an answer lands on its words, or on its card when it has none", () => {
-    const talking = turns.itemsOf(
-        [user(1), answer(2, [inline("p"), said("Hi")], "stop")],
-        null,
-    );
+    const talking = turns.itemsOf([user(1), answer(2, [inline("p"), said("Hi")], "stop")], null);
     const silent = turns.itemsOf([user(1), answer(2, [inline("p")])], null);
 
     assert.deepEqual(talking[1]!.anchors, [], "the words take it");
@@ -133,10 +130,7 @@ test("a jump to an answer lands on its words, or on its card when it has none", 
 });
 
 test("two inline calls with one id get keys of their own", () => {
-    const items = turns.itemsOf(
-        [user(1), answer(2, [inline("same"), inline("same")])],
-        null,
-    );
+    const items = turns.itemsOf([user(1), answer(2, [inline("same"), inline("same")])], null);
     const keys = items.filter((item) => item.type === "inline").map((item) => item.key);
 
     assert.equal(keys.length, 2);
