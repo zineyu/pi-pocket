@@ -366,8 +366,7 @@ function actionItems() {
                 run: () => openSheet({ type: "trust" }),
             },
         session &&
-            steer &&
-            driving && {
+            steer && {
                 label: "Instructions for Pi",
                 detail: view.agent?.instructions ? "on" : "none",
                 keywords: "prompt system",
@@ -375,16 +374,14 @@ function actionItems() {
                 run: () => openSheet({ type: "instructions" }),
             },
         conversation &&
-            steer &&
-            driving && {
+            steer && {
                 label: "Compact context",
                 detail: "summarize older messages",
                 icon: "sparkle",
                 run: () => openSheet({ type: "compact" }),
             },
         conversation &&
-            steer &&
-            driving && {
+            steer && {
                 label: "New context",
                 detail: "Pi starts fresh; history stays",
                 keywords: "reset clear",

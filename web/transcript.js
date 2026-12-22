@@ -41,7 +41,7 @@ function History({ firstId, results, keepPlace, conversationId }) {
     const history = store.state.history;
     const historyMeta = store.state.historyMeta;
     const { entries } = store.state.view;
-    const talk = false;
+    const talk = true;
     const [loadingMore, setLoadingMore] = useState(false);
     // Built again only when the history or the entries change, not on each draw of the transcript.
     const items = useMemo(
@@ -956,7 +956,7 @@ export function Transcript() {
     // updates bring no new entries (`mergeView`).
     const rows = useMemo(() => entries.filter(isRow), [entries]);
     const start = useMemo(() => windowStart(rows, transcriptFrom), [rows, transcriptFrom]);
-    const talk = false;
+    const talk = true;
     const from = useMemo(() => rowsBefore(rows, start, talk), [rows, start, talk]);
     const partial = partialEntry(view.live.generation?.message?.blocks ?? []);
     const items = useMemo(

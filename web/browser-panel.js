@@ -1088,7 +1088,7 @@ export function BrowserPanel({ leaving = false }) {
             />`
         }
         ${
-            me &&
+            store.state.me &&
             !steer &&
             open &&
             html`<div class="browser-foot muted small">
