@@ -1,179 +1,23 @@
-import { type ManagedFolderProof, ManagedStorage } from "../infra/managed-storage.ts";
-import { createRequire } from "node:module";
-import { cpus, homedir, loadavg } from "node:os";
+/**
+ * Thin `PocketApp` composition root delegating lifecycle, commit projection, client streaming, and session views.
+ */
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import {
-    getAgentDir,
-    ModelRuntime,
-    resolveModelScopeWithDiagnostics,
-    type ProviderConfig,
-    SettingsManager,
-    type Skill,
-} from "@earendil-works/pi-coding-agent";
-import {
-    AgentDoc,
-    type AgentState,
-    type CommitPublication,
-    type Conversation,
-    type ConversationId,
-    type Cursor,
-    createRegistry,
-    defineExtension,
-    type DocumentCommitChange,
-    type EntryId,
-    hook,
-    ToolTask,
+import type { ModelRuntime, SettingsManager, Skill } from "@earendil-works/pi-coding-agent";
+import type {
+    AgentState,
+    Conversation,
+    ConversationId,
     Harness,
-    type HarnessSettings,
-    InboxDoc,
-    type InboxState,
-    LiveDoc,
-    type LiveState,
-    ProviderDoc,
-    type Registry,
-    type Storage,
-    type SubmissionRecord,
-    UsageDoc,
-    type UsageState,
+    LiveState,
+    Storage,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
-import {
-    type NodeSqliteDatabase,
-    openNodeSqliteDatabase,
-} from "@earendil-works/pi-durable/storage/sqlite/node";
-import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
-import { CodingTools, createCodingTools } from "@earendil-works/pi-durable/tools";
+import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { ManagedStorage } from "../infra/managed-storage.ts";
+import type { EmbedderMessage, PushStore } from "../infra/push.ts";
 import { Alerts } from "../conversation/alerts.ts";
 import { AssistantTurns } from "../assistant/assistant-turns.ts";
-import { sweepAssets } from "../artifacts/artifacts.ts";
-import { Attribution, type Missing } from "../conversation/attribution.ts";
-import { Browsers } from "../browser.ts";
-import type { BrowserState } from "../browser/page.ts";
-import { Commands } from "../conversation/commands.ts";
-import { ExtensionCompaction } from "../orchestration/extension-compaction.ts";
-import { ExtensionSessions } from "../orchestration/extension-sessions.ts";
-import { isolatedToolBlock } from "../workspace/isolated-workspace.ts";
-import { LinkedSessions } from "../orchestration/linked-sessions.ts";
-import { APP_ROOT, ConfigStore, helloUser, modulesWith, type User } from "./config.ts";
-import {
-    ArtifactsDoc,
-    AuthorsDoc,
-    BackgroundDoc,
-    type BackgroundTask,
-    BrowserDoc,
-    DecisionsDoc,
-    DeletedDoc,
-    FolderFavoritesDoc,
-    MemoryDoc,
-    RunFailureDoc,
-    type RunStop,
-    type RemovedSession,
-    type SessionMeta,
-    SessionsDoc,
-    SpendDoc,
-    type SubagentRecord,
-    SubagentsDoc,
-    SurfacesDoc,
-} from "../docs.ts";
-import { AppError, describe } from "./errors.ts";
-import { ExtensionCommands } from "../extension-host/extension-commands.ts";
-import { ExtensionWebs } from "../extension-host/extension-web.ts";
-import { FolderFavorites } from "./folder-favorites.ts";
-import { Goals } from "../execution/goals.ts";
-import {
-    type ApprovalRequest,
-    Approvals,
-    type ModelRequestShaper,
-    type WorkspaceProvider,
-} from "../extension-host/host.ts";
-import { type GuardStatus, LancetGuard } from "../models/lancet.ts";
-import {
-    LOCAL_CLASSIFIER_SPEC,
-    LocalClassifier,
-    type LocalClassifierStatus,
-} from "../models/local-classifier.ts";
-import { takeLock } from "../infra/lock.ts";
-import { Memory } from "../assistant/memory.ts";
-import type { RunOutcomes } from "../extensions/run-outcomes.ts";
-import { modelList } from "../models/models.ts";
-import { pocketPackage, pocketVersion } from "./versions.ts";
-import { serverBuild } from "./build.ts";
-import { presentedBuild } from "../conversation/entry-presentation.ts";
-import { compactionReader, type ReserveModel } from "../conversation/compaction.ts";
-import { configureHttp } from "../infra/net.ts";
-import { workspaceScheme } from "./paths.ts";
-import { Hooks } from "../execution/hooks.ts";
-import { Inbox } from "../conversation/inbox.ts";
-import { Pip, PIP_EXTENSION } from "../assistant/pip.ts";
-import { setComponentSource } from "../surfaces/components.ts";
-import { PendingActions } from "../surfaces/pending.ts";
-import type { Surface } from "../surfaces/types.ts";
-import { PipCompaction } from "../assistant/pip-compact.ts";
-import { SessionCompaction } from "../conversation/session-compact.ts";
-import { RepoWatches } from "../execution/repo-watches.ts";
-import type { PromptTemplate, SkillCommand } from "../models/prompts.ts";
-import { Themes } from "../themes.ts";
-import { LimitGate, type LimitTuning } from "../models/limit-gate.ts";
-import {
-    canRefreshUsage,
-    UsageRefresher,
-    UsageStore,
-    type UsageProvider,
-    type UsageRefreshResult,
-    type UsageSnapshot,
-} from "../models/usage.ts";
-import { CacheKeeper } from "../models/cache-keeper.ts";
-import { measureModelStreams } from "./timing.ts";
-import { createModelRuntime } from "../models/pi-only-providers.ts";
-import { Providers } from "../models/providers.ts";
-import { CustomProviders } from "../models/custom-providers.ts";
-import { type EmbedderMessage, PushStore } from "../infra/push.ts";
-import { writeDropInConfig } from "../extension-host/dropin-config.ts";
-import {
-    type ExtensionInfo,
-    ExtensionLoader,
-    linkTypes,
-    prepareDropInFolder,
-    watchTree,
-} from "../extension-host/reload.ts";
-import {
-    type Client,
-    reportingOf,
-    Room,
-    ROOM_DOCS,
-    type SubagentModel,
-    subagentView,
-} from "../conversation/room.ts";
-import { readGitHeadSync } from "../workspace/git.ts";
-import {
-    boardSubagents,
-    countSubagents,
-    failedSubagents,
-    subagentState,
-    type SubagentState,
-    whyUnanswered,
-} from "../orchestration/subagent-runs.ts";
-import { Schedules } from "../execution/schedules.ts";
-import { CoreSecrets } from "./secrets.ts";
-import { SeenLooks } from "../conversation/seen.ts";
-import { BackgroundTasks } from "../execution/background.ts";
-import { SessionCleanup } from "../conversation/session-cleanup.ts";
-import { runStartupPurgeIfScheduled } from "../infra/sqlite-purge.ts";
-import { CommandEnvs, HiddenValues, wrapEnv } from "../conversation/hidden.ts";
-import { TurnNotes } from "../conversation/turn-notes.ts";
-import { withQuietLimit } from "../execution/deadline.ts";
-import { AppEventBus } from "./app-events.ts";
-import { checkValues } from "../extension-host/extension-points.ts";
-import { Shell } from "../execution/shell.ts";
-import type { ProjectTrust, TrustChoice } from "../models/skills.ts";
-import { Spend } from "../models/spend.ts";
-import { Transcripts } from "../conversation/transcripts.ts";
-import { TranscriptRecall } from "../assistant/transcript-recall.ts";
-import { Watches } from "../execution/watches.ts";
-import { Workspace } from "../workspace/workspace.ts";
 import {
     artifactAsset,
     artifactBody,
@@ -181,7 +25,63 @@ import {
     artifactOverview,
     type ArtifactOverviewEntry,
 } from "../artifacts/artifact-reads.ts";
-import { createPocketHost } from "../extension-host/host-factory.ts";
+import { Attribution } from "../conversation/attribution.ts";
+import type { Browsers } from "../browser.ts";
+import { Commands } from "../conversation/commands.ts";
+import { CommandEnvs, HiddenValues } from "../conversation/hidden.ts";
+import { Inbox } from "../conversation/inbox.ts";
+import { type Client, Room, type SubagentModel } from "../conversation/room.ts";
+import { SeenLooks } from "../conversation/seen.ts";
+import { SessionCleanup } from "../conversation/session-cleanup.ts";
+import { SessionCompaction } from "../conversation/session-compact.ts";
+import { Transcripts } from "../conversation/transcripts.ts";
+import { TurnNotes } from "../conversation/turn-notes.ts";
+import { ExtensionCommands } from "../extension-host/extension-commands.ts";
+import type { ExtensionWebs } from "../extension-host/extension-web.ts";
+import { type ApprovalRequest, Approvals, type WorkspaceProvider } from "../extension-host/host.ts";
+import { type ExtensionInfo, ExtensionLoader } from "../extension-host/reload.ts";
+import { BackgroundTasks } from "../execution/background.ts";
+import { Goals } from "../execution/goals.ts";
+import { Hooks } from "../execution/hooks.ts";
+import { RepoWatches } from "../execution/repo-watches.ts";
+import { Schedules } from "../execution/schedules.ts";
+import { Shell } from "../execution/shell.ts";
+import { Watches } from "../execution/watches.ts";
+import type { CacheKeeper } from "../models/cache-keeper.ts";
+import { CustomProviders } from "../models/custom-providers.ts";
+import type { LancetGuard, GuardStatus } from "../models/lancet.ts";
+import type { LimitGate } from "../models/limit-gate.ts";
+import type { LocalClassifier, LocalClassifierStatus } from "../models/local-classifier.ts";
+import type { PromptTemplate, SkillCommand } from "../models/prompts.ts";
+import { Providers } from "../models/providers.ts";
+import type { ProjectTrust, TrustChoice } from "../models/skills.ts";
+import { SkillsContext } from "../models/skills-context.ts";
+import { Spend } from "../models/spend.ts";
+import type {
+    UsageRefresher,
+    UsageRefreshResult,
+    UsageSnapshot,
+    UsageStore,
+} from "../models/usage.ts";
+import { ExtensionCompaction } from "../orchestration/extension-compaction.ts";
+import { ExtensionSessions } from "../orchestration/extension-sessions.ts";
+import { LinkedSessions } from "../orchestration/linked-sessions.ts";
+import { subagentState, type SubagentState } from "../orchestration/subagent-runs.ts";
+import { Memory } from "../assistant/memory.ts";
+import { Pip } from "../assistant/pip.ts";
+import { PipCompaction } from "../assistant/pip-compact.ts";
+import { TranscriptRecall } from "../assistant/transcript-recall.ts";
+import { PendingActions } from "../surfaces/pending.ts";
+import type { Themes } from "../themes.ts";
+import { readGitHeadSync } from "../workspace/git.ts";
+import { Workspace } from "../workspace/workspace.ts";
+import type { RunStop, SessionMeta } from "../docs.ts";
+import { AppEventBus } from "./app-events.ts";
+import { presentedBuild } from "../conversation/entry-presentation.ts";
+import { serverBuild } from "./build.ts";
+import { APP_ROOT, ConfigStore, type User } from "./config.ts";
+import { AppError, describe } from "./errors.ts";
+import { FolderFavorites } from "./folder-favorites.ts";
 import {
     allowSubagentModel,
     classifierModels,
@@ -206,113 +106,86 @@ import {
     setupLocalClassifier,
     themeDefaultStillHere,
 } from "./owner-settings.ts";
-import { SkillsContext } from "../models/skills-context.ts";
+import { workspaceScheme } from "./paths.ts";
+import type { CoreSecrets } from "./secrets.ts";
+import {
+    type AccessInfo,
+    BROWSER_EXTENSION,
+    createAppState,
+    installRequestShaping,
+    MAX_PEEKS,
+    type OpenOptions,
+    type SubagentEntry,
+} from "./app-types.ts";
+import { subagentsBySession } from "./app-commits.ts";
+import {
+    attachClient,
+    buildUsageSnapshot,
+    detachClient,
+    handleLimitsChanged,
+    hasEmbedders,
+    isWatchingClient,
+    notifyEmbedders,
+    refreshClients,
+    refreshUsageSnapshot,
+    refreshUserClients,
+    scheduleSessions,
+    scheduleUsageChanged,
+    sendNotice,
+    sendOwnerNotice,
+    setClientBoard,
+    setClientPeeks,
+    setClientPip,
+    setClientVisible,
+    switchClientTo,
+} from "./app-clients.ts";
+import {
+    answerSessionApproval,
+    buildConversationInfo,
+    buildExecutionEnv,
+    buildHello,
+    buildModelList,
+    buildRuntimeFacts,
+    buildSessions,
+    buildSubagentsBoard,
+    cannotAllowApproval,
+    classifyRunOutcome,
+    conversationOfSession,
+    conversationsOfRoot,
+    isIsolatedWorkspace,
+    isWaitingForPerson,
+    linkedFamilyIds,
+    loadAgentState,
+    noteSessionStop,
+    openConversationOrThrow,
+    openConversationRoom,
+    readStreamSettings,
+    registerWorkspaceProvider,
+    releaseConversationRoom,
+    resolveBackgroundFolder,
+    resolveWorkspaceCwd,
+    rootConversationOf,
+    stopToolCall,
+    subagentModel,
+    workspaceUnavailable,
+} from "./app-sessions.ts";
+import { closePocketApp } from "./app-close.ts";
+import { createAppServices, startLiveWatchers, stopLiveWatchers } from "./app-wiring.ts";
+import { runOpenPocketApp } from "./app-deps.ts";
 
-const context = BACKGROUND_CONTEXT;
-
-/** How other devices reach this server, as reported by the launcher (`bin/pi-pocket.js`). */
-export type AccessInfo = {
-    mode: string;
-    label: string;
-    /** The address other devices should use, such as a tunnel's public https URL. */
-    url?: string;
+export {
+    type AccessInfo,
+    type ArtifactOverviewEntry,
+    installRequestShaping,
+    MAX_PEEKS,
+    type OpenOptions,
+    type SubagentEntry,
+    subagentState,
+    type SubagentState,
 };
-
-/** How long the server waits, when it stops, for extension modules' cleanups that wait. */
-const CLEANUP_LIMIT_MS = 3000;
-const BROWSER_EXTENSION = "pocket-browser";
-
-/**
- * The most conversations a tab gets live peeks for at once: the sessions on its screen, and the subagents working
- * there, each row asking for its own as the tiles do.
- */
-export const MAX_PEEKS = 20;
-/**
- * How a run that failed leaves its messages: the model or its provider answered with an error, no model was there to
- * ask, the run broke, or the server stopped while the model answered and no retry was left (`interrupted`, since Pi
- * Durable 1.5). Stopped (`aborted`), cleared (`reset`), and replaced (`stale`) runs did not fail.
- */
-const FAILED_RUN = new Set(["model_error", "no_model", "faulted", "interrupted"]);
-
-/** The session list goes to every tab on each change: these bound what it carries. */
-const FAILURE_TEXT = 120;
-
-/** The short failure line the session list and extensions share, or none when the run did not fail. */
-function failureText(
-    status: string,
-    reason: string | undefined,
-    detail: unknown,
-): string | undefined {
-    if (status !== "unanswered" || reason === undefined || !FAILED_RUN.has(reason)) {
-        return undefined;
-    }
-
-    return whyUnanswered(reason, detail).slice(0, FAILURE_TEXT);
-}
-
-const ASK_SUBJECT = 200;
-const ASK_REASON = 200;
-
-type SessionAsk = {
-    id: string;
-    conversationId: number;
-    tool: string;
-    subject: string;
-    reason: string;
-    requestedBy?: string;
-    form?: true;
-    at: number;
-    count: number;
-};
-
-/** A conversation's subagents document, as far as the app reads it. */
-type SubagentsValue = {
-    agents?: Record<string, SubagentRecord>;
-    outbox?: readonly { name: string }[];
-    sending?: { reports: readonly { name: string }[] };
-};
-
-type SubagentsOf = { agents: Record<string, SubagentRecord>; reporting: Set<string> };
-
-export type { ArtifactOverviewEntry } from "../artifacts/artifact-reads.ts";
-export { subagentState, type SubagentState };
-
-/** One subagent on the subagents board: the subagents bar's view, the session it works in, and the call it waits on. */
-export type SubagentEntry = ReturnType<typeof subagentView> & {
-    id: number;
-    waiting?: true;
-    approval?: { tool: string; subject: string };
-};
-
-export interface OpenOptions {
-    dataDir: string;
-    defaultCwd: string;
-    supervised: boolean;
-    log?: (line: string) => void;
-    rotateOwnerToken?: boolean;
-    /** Tests register scripted providers here. */
-    configureModels?: (models: ModelRuntime) => void;
-    /** Tests shorten the limit gate's waits (`limit-gate.ts`). */
-    limits?: Partial<LimitTuning>;
-    /** Tests inject a fetch for on-demand subscription usage refreshes (`usage.ts`). */
-    usageFetch?: typeof fetch;
-    /** The clock durable work runs by, such as scheduled messages. Tests move it ahead. */
-    now?: () => number;
-    /** How often to look whether the clock jumped ahead, in milliseconds (`watchClock`). Tests make it short. */
-    clockCheckMs?: number;
-    /** The browser to run for the Browser panel and tool; null for none. Undefined finds one on this machine. */
-    browser?: string | null;
-    /** The home folder, whose `.agents/skills/` every session has. Undefined is Pi's: `$HOME`. Tests use their own. */
-    home?: string;
-    /** Restart the server, as Menu → Restart server does (`main.ts`); undefined where nothing can (tests). */
-    restart?: () => void;
-    /** Where Pi Pocket's own code is, for its updates; tests give a checkout of their own. */
-    appRoot?: string;
-}
 
 export class PocketApp {
     readonly config: ConfigStore;
-    /** Push subscriptions and their keys; undefined until the server opened. */
     pushStore: PushStore | undefined;
     readonly approvals = new Approvals(
         (id) => this.attribution.requesterOf(id),
@@ -321,208 +194,82 @@ export class PocketApp {
     readonly guard: LancetGuard;
     readonly localClassifier: LocalClassifier;
     readonly dataDir: string;
-    /** The data directory this server opened. Do not authorize or collect uploads under a replacement link. */
     readonly canonicalDataDir: string;
     readonly managedStorage: ManagedStorage;
     readonly defaultCwd: string;
     readonly supervised: boolean;
     readonly startedAt = Date.now();
     readonly #code = serverBuild();
-
-    /**
-     * This server's code (`serverBuild`) and how its modules present inputs: sessions a tab keeps, in its memory or on
-     * the device, are good for a server of the same build, so they last across a restart but not across new code.
-     */
-    get build(): string {
-        return presentedBuild(this.#code, this.webs.presentations());
-    }
-    /** Set by the launcher over IPC; undefined when the server runs on its own. */
     access: AccessInfo | undefined;
     harness!: Harness;
     models!: ModelRuntime;
     settings!: SettingsManager;
     loader!: ExtensionLoader;
-    /** Whether a change of the modules that send their extensions to PiP tunes each PiP now: once the harness opened. */
-    #pipTuned = false;
     readonly commands: Commands = new Commands(this);
     readonly extensionCommands: ExtensionCommands = new ExtensionCommands(this);
     readonly linkedSessions: LinkedSessions = new LinkedSessions(this);
     readonly extensionSessions: ExtensionSessions = new ExtensionSessions(this);
     readonly extensionCompaction: ExtensionCompaction = new ExtensionCompaction(this);
     readonly alerts: Alerts = new Alerts(this);
-    /** Surface actions recorded but not yet delivered to their session (`surfaces/pending.ts`). */
     readonly surfacePending: PendingActions = new PendingActions(this);
     readonly providers: Providers = new Providers(this);
-    /** OpenAI-compatible endpoints the owner adds in the Providers sheet, kept in Pi's `models.json`. */
     readonly customProviders: CustomProviders = new CustomProviders(this);
-    /** Model requests that hit a limit wait for it to clear, then go on (`limit-gate.ts`). */
     readonly limits: LimitGate;
-    /** What each provider's last response said about its limits (`usage.ts`); only the owner sees it. */
     readonly usage: UsageStore;
-    /** On-demand subscription usage refresher with per-provider cooldowns (`usage.ts`). */
     readonly usageRefresher: UsageRefresher;
-    /** Keeps the prompt cache warm while a run waits on a tool call (`cache-keeper.ts`). */
     readonly cacheKeeper: CacheKeeper;
     readonly schedules: Schedules = new Schedules(this);
-    /** Commands Pi runs in the background, watched until they end (`background.ts`). */
     readonly background: BackgroundTasks = new BackgroundTasks(this);
     readonly goals: Goals = new Goals(this);
     readonly shell: Shell = new Shell(this);
     readonly spend: Spend = new Spend(this);
-    /** Who Pi works for in each conversation, and who wrote and queued each message. */
     readonly attribution: Attribution = new Attribution(this);
-    /** The conversation's folder: files, the viewer, changes, and uploads. */
     readonly workspace: Workspace = new Workspace(this);
-    /** The conversation's stored history, as people read it. */
     readonly transcripts: Transcripts = new Transcripts(this);
-    /** Authorized current-session pre-compaction recall and compaction source verification (`transcript-recall.ts`). */
     readonly transcriptRecall: TranscriptRecall = new TranscriptRecall(this);
-    /** PiP, the owner's assistant: its conversation, what its tools do, and the follows that report to it. */
     readonly pip: Pip = new Pip(this);
-    /** Assistant mode's turns: a request to PiP and its answer, as the server knows them. */
     readonly assistantTurns: AssistantTurns = new AssistantTurns(this);
-    /** PiP's context kept small: compacted sooner than a session's, with summaries of its own (`pip-compact.ts`). */
     readonly pipCompaction: PipCompaction = new PipCompaction(this);
-    /** Ordinary sessions' compactions: bounded, tail-preserving, tool-labeled serialization (`session-compact.ts`). */
     readonly sessionCompaction: SessionCompaction = new SessionCompaction(this);
-    /** Sessions' watches of their pull requests (`watches.ts`). */
     readonly watches: Watches = new Watches(this);
-    /** PiP's standing orders on GitHub repositories: what happens there goes to PiP or a session (`repo-watches.ts`). */
     readonly repoWatches: RepoWatches = new RepoWatches(this);
-    /** Webhooks: addresses other services post to, each a message to a session or PiP (`hooks.ts`). */
     readonly hooks: Hooks = new Hooks(this);
-    /** Outside data delivered to a session as a person's message: webhooks, and extensions (`inbox.ts`). */
     readonly inbox: Inbox = new Inbox(this);
-    /** Lessons Pi keeps across sessions, for a project or everywhere. */
     readonly memory: Memory = new Memory(this);
-    /** Each person's favorite working folders, shared by their devices. */
     readonly folderFavorites: FolderFavorites = new FolderFavorites(this);
-    /** When each person last looked at each session, shared by their devices, in memory (`seen.ts`). */
     readonly seen: SeenLooks = new SeenLooks(this);
     readonly sessionCleanup: SessionCleanup = new SessionCleanup(this);
-    /** What happens in the app, for extensions (`app-events.ts`, `host.on`). */
     readonly events = new AppEventBus((line) => this.#log(line));
-    /** Values extensions hide from what commands and tools give back (`hidden.ts`, `host.hide`). */
     readonly hidden = new HiddenValues((id) =>
         Number(this.rootOf(id as unknown as ConversationId)),
     );
-    /** What extensions add to the environment of each command (`hidden.ts`, `host.commandEnv`). */
     readonly commandEnvs = new CommandEnvs((line) => this.#log(line));
     readonly turnNotes: TurnNotes = new TurnNotes(this);
-    /** Theme folders: the app's look and layout, built in and the owner's (`themes.ts`). */
     readonly themes: Themes;
-    /** Each conversation's browser page, which Pi and the people in the conversation share. */
     readonly browsers: Browsers;
-    /** What extension modules add to the app: their routes, browser modules, and events (`extension-web.ts`). */
     readonly webs: ExtensionWebs;
-    /** Core's own secrets: hidden in every session, and kept from Pi by Lancet Guard (`secrets.ts`). */
     readonly secrets: CoreSecrets;
-    #websTimer: NodeJS.Timeout | undefined;
-    readonly #clients = new Set<Client>();
-    readonly #rooms = new Map<ConversationId, Promise<Room>>();
-    readonly #envs = new Map<string, ExecutionEnv>();
-    readonly #workspaceProviders = new Map<
-        string,
-        { token: symbol; provider: WorkspaceProvider }[]
-    >();
-    readonly #busy = new Map<ConversationId, NonNullable<LiveState["run"]>["taskId"]>();
-    /** When each conversation's last run ended, since this server started: peek tiles show sessions done since a look. */
-    readonly #endedAt = new Map<ConversationId, number>();
-    /**
-     * For each conversation, its last run's end: the time `#endedAt` got, and the submissions settled in the commit that
-     * ended it. Assistant mode marks PiP's answers seen up to that time only for a turn in that list.
-     */
-    readonly #endedBy = new Map<ConversationId, { at: number; settled: ReadonlySet<number> }>();
-    /**
-     * Conversations whose last run ended because the model or provider failed (not stopped by someone), since this
-     * server started: the session list marks them until their next run starts.
-     */
-    readonly #failed = new Map<ConversationId, string>();
-    /** The newest stop cause recorded in each session (`RunFailureDoc.stop`), before the stop it names. */
-    readonly #stopping = new Map<ConversationId, RunStop>();
-    /** Why each session's last run was stopped, when Pi Pocket knows: until its next run. */
-    readonly #stopped = new Map<ConversationId, RunStop>();
-    /** How many commands each session runs in the background now (`background.ts`): the list and status line show it. */
-    readonly #background = new Map<ConversationId, number>();
-    /** When each busy conversation's run started: its first entry's time, so a restart keeps it. The Team bar shows it. */
-    readonly #runAt = new Map<ConversationId, number>();
-    /** The first entry of each busy conversation's run whose time `#runAt` holds, or is being read. */
-    readonly #runFirst = new Map<ConversationId, EntryId>();
-    /** The oldest card Pi waits on in each conversation (an open `ui` surface with a wait): it needs a person. */
-    readonly #cards = new Map<ConversationId, { title: string; at: number }>();
-    /** How many messages wait in each conversation's queue, for a lead's Team bar. */
-    readonly #inbox = new Map<ConversationId, number>();
-    /** Volatile live step reported by `team step` (kept in memory and cleared on run end, zero `SessionsDoc` writes). */
-    readonly #steps = new Map<ConversationId, NonNullable<SessionMeta["step"]>>();
-    readonly #agents = new Map<ConversationId, AgentState>();
-
-    /** Subagent conversation → the conversation that spawned it. */
-    readonly #parents = new Map<ConversationId, ConversationId>();
-    /** Each conversation's subagents, and those with a report on its way to it: for the board and the session list. */
-    readonly #subagents = new Map<ConversationId, SubagentsOf>();
-    /** Subagent conversation id → its name and stall state, kept in sync with `#subagents` for O(1) board lookups. */
-    readonly #subagentMeta = new Map<
-        ConversationId,
-        { name: string; stall?: { since: number; told?: boolean } }
-    >();
-    /** Linked-session parent id → direct child session ids, kept in sync with `#sessions` for O(team) family lookups. */
-    readonly #linkedChildren = new Map<number, Set<number>>();
-    #sessions: Record<string, SessionMeta> = {};
-    /** Removed conversations and the only background folders their watches or sweeper may still use. */
-    #removed = new Map<string, ManagedFolderProof | undefined>();
-    /** The session each removed session was forked from: a live fork still reads its uploads through it. */
-    #removedForks = new Map<string, SessionMeta["forkedFrom"]>();
-    #sessionsTimer: NodeJS.Timeout | undefined;
-    #usageTimer: NodeJS.Timeout | undefined;
-    #pipTuneTimer: NodeJS.Timeout | undefined;
-    #seenPruneTimer: NodeJS.Timeout | undefined;
-    #clockTimer: NodeJS.Timeout | undefined;
+    readonly #state = createAppState();
     readonly #clockCheckMs: number;
-    /** The harness clock's time of the earliest sleep not yet due, and the timer that resumes the harness then. */
-    #wakeAt: number | undefined;
-    #wakeTimer: NodeJS.Timeout | undefined;
-    /** Whether startup resumed the harness: before, no wake resumes it (`#armWake`). */
-    #resumed = false;
-    #moveUpTimer: NodeJS.Timeout | undefined;
-    readonly #pendingMoveUp = new Map<ConversationId, number>();
-    /** The extensions installed now: every conversation runs with them, except PiP's own, which PiP alone selects. */
-    #registry: Registry | undefined;
-    #unsubscribeCommits: (() => void) | undefined;
-    #unsetComponents: (() => void) | undefined;
-    #unsubscribeRunEnds: (() => void) | undefined;
-    #unsubscribeApprovals: (() => void) | undefined;
-    #unsubscribeBrowsers: (() => void) | undefined;
-    #lockFile: string;
-    #releaseLock: (() => void) | undefined;
-    #db: NodeSqliteDatabase | undefined;
-    #dbPath: string | undefined;
-    #storage: Storage | undefined;
-    #openingStorage: Storage | undefined;
-    #restoredThrough = 0;
-    #closing: Promise<void> | undefined;
+    #limitWaiting = new Set<number>();
+    #watchingLive = false;
+    readonly #lockFile: string;
     readonly #log: (line: string) => void;
     readonly #configureModels: ((models: ModelRuntime) => void) | undefined;
-    /** Request shapers from the extension modules the owner turned on (`host.shapeModelRequests`). */
-    readonly #shapers: ModelRequestShaper[] = [];
-    /** What the owner-settings endpoints (`app/owner-settings.ts`) need of this app's private state. */
     readonly #owner: OwnerSettingsAccess = {
         refreshClients: (to) => this.#refreshClients(to),
         log: (line) => this.#log(line),
     };
-    /** Known models cached briefly for Pi Durable's frequent settings reads (`#harnessSettings`). */
-    #modelCache:
-        { models: readonly ReserveModel[]; providers: readonly unknown[]; at: number } | undefined;
-    /** Short git HEAD commit of `APP_ROOT` captured at server boot, for live `restart needed` runtime facts. */
     readonly #bootHead: string | undefined;
-    /**
-     * Each provider's registrations by extension modules (`host.registerModelProvider`), newest last: the newest is in
-     * Pi's runtime, and removing it puts back the one before.
-     */
-    readonly #modelProviders = new Map<string, { token: symbol; config: ProviderConfig }[]>();
     readonly #appRoot: string;
     readonly #home: string;
-    /** The clock durable work runs by. */
     readonly now: () => number;
+    reloadsPaused = false;
+    readonly #skillsContext: SkillsContext;
+
+    get build(): string {
+        return presentedBuild(this.#code, this.webs.presentations());
+    }
 
     private constructor(options: OpenOptions) {
         this.#configureModels = options.configureModels;
@@ -539,256 +286,77 @@ export class PocketApp {
         this.canonicalDataDir = this.managedStorage.canonicalDataDir;
         this.#lockFile = join(options.dataDir, "harness.lock");
         this.#log = options.log ?? ((line) => console.log(line));
-        this.cacheKeeper = new CacheKeeper({
-            log: (line) => this.#log(line),
-            conversationOf: (sessionId) => this.#conversationOfSession(sessionId),
-            isRunning: (conversationId) => this.#busy.has(conversationId as ConversationId),
-            accountFor: (conversationId) => {
-                const id = conversationId as ConversationId;
-                const payer = this.spend.payer(id);
+        this.#skillsContext = new SkillsContext(this, () => this.#home);
 
-                return {
-                    check: () => {
-                        const person = this.config.userById(payer);
-
-                        if (person === undefined || !this.#busy.has(id)) {
-                            return false;
-                        }
-
-                        try {
-                            this.spend.check(person, id);
-
-                            return true;
-                        } catch {
-                            return false;
-                        }
-                    },
-                    recordUsage: (message) => this.spend.recordModelUsage(id, payer, message),
-                };
-            },
-        });
-        this.usage = new UsageStore({
-            changed: () => this.#usageChanged(),
-            file: join(options.dataDir, "provider-usage.json"),
-            log: (line) => this.#log(line),
-        });
-        this.usageRefresher = new UsageRefresher({
-            store: this.usage,
-            getToken: async (providerId, signal) => {
-                if (!this.models.isUsingOAuth(providerId)) {
-                    return undefined;
-                }
-
-                const resolved = await this.models.getAuth(providerId, { signal });
-
-                return resolved?.auth.apiKey;
-            },
-            ...(options.usageFetch === undefined ? {} : { fetch: options.usageFetch }),
-        });
-        this.limits = new LimitGate({
-            seen: (provider, facts) => this.usage.record(provider, facts),
-            hours: () => this.config.limitWaitHours,
-            epoch: (provider) => this.providers.signInEpoch(provider),
-            conversationOf: (sessionId) => this.#conversationOfSession(sessionId),
-            changed: () => this.#limitsChanged(),
-            started: (conversationId, view) => this.alerts.limitWait(conversationId, view),
-            log: (line) => this.#log(line),
-            file: join(options.dataDir, "provider-limits.json"),
-            ...(options.limits === undefined ? {} : { tuning: options.limits }),
-        });
-        this.browsers = new Browsers({
-            dataDir: options.dataDir,
-            ...(options.browser === undefined ? {} : { executable: options.browser }),
-            log: (line) => this.#log(line),
-            load: async (id) =>
-                (await this.harness.snapshot(
-                    BrowserDoc,
-                    id as unknown as ConversationId,
-                    context,
-                )) ?? undefined,
-            save: (id, saved) => {
-                void this.harness
-                    .commit(async (tx) => {
-                        const doc = await tx.doc(BrowserDoc, id as unknown as ConversationId);
-
-                        if (saved.url !== undefined && doc.url !== saved.url) {
-                            doc.url = saved.url;
-                        }
-
-                        const viewport = saved.viewport;
-
-                        if (
-                            viewport !== undefined &&
-                            JSON.stringify(doc.viewport) !== JSON.stringify(viewport)
-                        ) {
-                            doc.viewport = { ...viewport };
-                        }
-                    }, context)
-                    .catch((error: unknown) =>
-                        this.#log(`browser page not saved: ${describe(error)}`),
-                    );
-            },
-        });
-        this.themes = new Themes({
-            builtIn: join(APP_ROOT, "web", "themes"),
-            dataDir: options.dataDir,
-            notify: (message) => this.ownerNotice("warning", message),
-            changed: () => {
-                const themes = this.themes.list(true);
-
-                for (const client of this.#clients) {
-                    client.send("themes", themes);
-                }
-
-                void this.#themeDefaultStillHere();
-            },
-            log: (line) => this.#log(line),
-        });
-        this.webs = new ExtensionWebs({
-            changed: () => this.#websChanged(),
-            deliver: (part, event, data, to) => {
-                for (const client of this.#clients) {
-                    if (to === undefined || client.user.id === to) {
-                        client.send("ext", { module: part.module, event, data });
-                    }
-                }
-            },
-            commandsChanged: () => this.#websChanged(),
-            presentationsChanged: () => {
-                // A new build in `hello`: what tabs kept shows the inputs as presented before.
-                this.#websChanged();
-
-                for (const pending of this.#rooms.values()) {
-                    void pending.then(
-                        (room) => room.reproject(),
-                        () => {},
-                    );
-                }
-            },
-            log: (line) => this.#log(line),
-            // Something about a module only the owner can mend: their tabs, as what it says can name the server's folders.
-            warn: (message) => this.ownerNotice("warning", message),
-            settings: (module) => this.config.extensionSettings(module),
-        });
-        this.#unsetComponents = setComponentSource(() => this.webs.surfaceComponents());
-        this.secrets = new CoreSecrets({
-            hidden: this.hidden,
+        const services = createAppServices(options, this.#state, {
             config: this.config,
             dataDir: this.dataDir,
-            agentDir: getAgentDir(),
-            settingsOf: (module) => this.webs.settingsOf(module),
+            get harness() {
+                return (servicesHost as { harness: Harness }).harness;
+            },
+            hidden: this.hidden,
+            get models() {
+                return (servicesHost as { models: ModelRuntime }).models;
+            },
+            providers: this.providers,
+            spend: this.spend,
+            alerts: this.alerts,
+            conversationOfSession: (sessionId) =>
+                conversationOfSession(this.#state, this, sessionId),
+            limitsChanged: () => this.#limitsChanged(),
             log: (line) => this.#log(line),
+            ownerNotice: (level, message) => this.ownerNotice(level, message),
+            themeDefaultStillHere: () => this.#themeDefaultStillHere(),
+            usageChanged: () => this.#usageChanged(),
+            websChanged: () => this.#websChanged(),
         });
-        this.guard = new LancetGuard(this.dataDir);
-        this.guard.protect = (tool, args, cwd) => this.secrets.blocked(tool, args, cwd);
-        this.localClassifier = new LocalClassifier(this.dataDir);
+        const servicesHost = this;
+
+        this.cacheKeeper = services.cacheKeeper;
+        this.usage = services.usage;
+        this.usageRefresher = services.usageRefresher;
+        this.limits = services.limits;
+        this.browsers = services.browsers;
+        this.themes = services.themes;
+        this.webs = services.webs;
+        this.secrets = services.secrets;
+        this.guard = services.guard;
+        this.localClassifier = services.localClassifier;
     }
 
-    /**
-     * A module's model provider goes into Pi's runtime in place of the one in force, and stays until its removal. Pi
-     * merges a registration into the one before, so the one before goes first: a new version starts from its own config
-     * alone. When Pi refuses the config, the one before comes back and the registration throws.
-     */
-    #registerModelProvider(provider: string, config: ProviderConfig): () => void {
-        const token = Symbol(provider);
-        const registrations = this.#modelProviders.get(provider) ?? [];
-        const previous = registrations.at(-1);
+    static open(options: OpenOptions): Promise<PocketApp> {
+        const app = new PocketApp(options);
 
-        if (previous !== undefined) {
-            this.models.unregisterProvider(provider);
-        }
-
-        try {
-            this.models.registerProvider(provider, config);
-        } catch (error) {
-            if (previous !== undefined) {
-                this.models.registerProvider(provider, previous.config);
-            }
-
-            throw error;
-        }
-
-        // Only once Pi took it: a registration that failed has no removal, and must not stand in for the one before.
-        registrations.push({ token, config });
-        this.#modelProviders.set(provider, registrations);
-        this.#modelProviderChanged(provider);
-
-        return () => this.#removeModelProvider(provider, token);
-    }
-
-    /** A registration goes. When it was in force, the one before it (another module's, or an older version's) is back. */
-    #removeModelProvider(provider: string, token: symbol): void {
-        const registrations = this.#modelProviders.get(provider);
-        const index =
-            registrations?.findIndex((registration) => registration.token === token) ?? -1;
-
-        if (registrations === undefined || index < 0) {
-            return;
-        }
-
-        const inForce = index === registrations.length - 1;
-
-        registrations.splice(index, 1);
-
-        if (registrations.length === 0) {
-            this.#modelProviders.delete(provider);
-        }
-
-        if (!inForce) {
-            return;
-        }
-
-        this.models.unregisterProvider(provider);
-        const before = registrations.at(-1);
-
-        if (before !== undefined) {
-            try {
-                this.models.registerProvider(provider, before.config);
-            } catch (error) {
-                this.#log(`Model provider ${provider} could not be put back: ${describe(error)}`);
-            }
-        }
-
-        this.#modelProviderChanged(provider);
-    }
-
-    /** Pi refreshes a provider locally once it changes: tabs get the models it has then, and sessions their state. */
-    #modelProviderChanged(provider: string): void {
-        this.#modelCache = undefined;
-
-        if (this.#closing !== undefined) {
-            return;
-        }
-
-        void this.models
-            .refresh({ allowNetwork: false, providers: [provider] })
-            .catch((error: unknown) => {
-                this.#log(`Model provider ${provider} not refreshed: ${describe(error)}`);
-            })
-            .finally(() => {
-                if (this.#closing === undefined) {
-                    this.providers.modelsChanged();
-                }
-            });
+        return runOpenPocketApp(
+            app,
+            app.#state,
+            {
+                appRoot: app.#appRoot,
+                bootHead: app.#bootHead,
+                clockCheckMs: app.#clockCheckMs,
+                configureModels: app.#configureModels,
+                lockFile: app.#lockFile,
+                setHarness: (harness) => (app.harness = harness),
+                setLoader: (loader) => (app.loader = loader),
+                setModels: (models) => (app.models = models),
+                setPushStore: (pushStore) => (app.pushStore = pushStore),
+                setSettings: (settings) => (app.settings = settings),
+                themeDefaultStillHere: () => app.#themeDefaultStillHere(),
+            },
+            options.rotateOwnerToken,
+        );
     }
 
     #websChanged(): void {
-        if (this.#closing !== undefined) {
+        if (this.#state.closing !== undefined || this.#state.websTimer !== undefined) {
             return;
         }
 
-        if (this.#websTimer !== undefined) {
-            return;
-        }
-
-        this.#websTimer = setTimeout(() => {
-            this.#websTimer = undefined;
+        this.#state.websTimer = setTimeout(() => {
+            this.#state.websTimer = undefined;
             void this.#refreshClients(() => true);
         }, 50);
     }
-
-    /** While an update moves Pi Pocket's checkout, edited web files and modules load nothing (`updates.ts`). */
-    reloadsPaused = false;
 
     pauseReloads(paused: boolean): void {
         this.reloadsPaused = paused;
@@ -796,1182 +364,54 @@ export class PocketApp {
         this.themes?.pause(paused);
     }
 
-    /** The stop of the `web/` watcher that `watchLiveFiles` made; the loader, the themes, and the browser modules
-     * hold their own watchers. */
-    #stopWebWatch: (() => void) | undefined;
-
-    /** Whether the live-edit watchers were started (`watchLiveFiles`), so `closeOwnWatchers` makes them again only
-     * then. */
-    #watchingLive = false;
-
-    /**
-     * Start the live-edit watchers: the web files a browser reloads, the extension modules' folder, the themes, and
-     * the browser modules' folders. `main.ts` calls this once the server serves; each watcher's owner is here, so
-     * `closeOwnWatchers` below can close them all.
-     */
     watchLiveFiles(): void {
-        if (this.#stopWebWatch) {
-            return;
-        }
-
-        this.#stopWebWatch = watchTree(
-            join(APP_ROOT, "web"),
-            (file) => {
-                if (!this.reloadsPaused) {
-                    this.reloadClients(file);
-                }
-            },
-            (message) => this.ownerNotice("warning", message),
-        );
-        this.#watchingLive = true;
-        this.loader?.watch();
-        this.themes?.watch();
+        this.#watchingLive = startLiveWatchers(this.#state, {
+            reloadsPaused: () => this.reloadsPaused,
+            loader: this.loader,
+            themes: this.themes,
+            reloadClients: (file) => this.reloadClients(file),
+            ownerNotice: (level, message) => this.ownerNotice(level, message),
+        });
     }
 
-    /** Release handles before the package swap; restore them only if this server watched files before. */
     closeOwnWatchers(closed: boolean): void {
-        if (closed) {
-            this.#stopWebWatch?.();
-            this.#stopWebWatch = undefined;
-            this.webs.stopWatching();
-            this.loader?.stopWatching();
-            this.themes?.close();
-        } else if (this.#watchingLive) {
-            this.watchLiveFiles();
-        }
+        stopLiveWatchers(
+            this.#state,
+            {
+                webs: this.webs,
+                loader: this.loader,
+                themes: this.themes,
+                watchingLive: this.#watchingLive,
+                restart: () => this.watchLiveFiles(),
+            },
+            closed,
+        );
     }
 
-    /** Write a line to the server log. */
     log(line: string): void {
         this.#log(line);
     }
 
-    static async open(options: OpenOptions): Promise<PocketApp> {
-        const app = new PocketApp(options);
-
-        try {
-            await app.#open(options.rotateOwnerToken);
-        } catch (error) {
-            if (app.#releaseLock !== undefined) {
-                await app.close();
-            }
-
-            throw error;
-        }
-
-        return app;
-    }
-
-    async #open(rotateOwnerToken = false): Promise<void> {
-        this.#releaseLock = takeLock(this.#lockFile);
-
-        if (rotateOwnerToken) {
-            this.config.rotateOwnerToken();
-        }
-
-        try {
-            this.pushStore = new PushStore(this.dataDir, (id) => this.config.pushCredential(id));
-        } catch (error) {
-            this.#log(`Push notifications are off: ${describe(error)}`);
-        }
-
-        this.settings = SettingsManager.create(this.defaultCwd);
-
-        try {
-            configureHttp(
-                this.settings.getHttpIdleTimeoutMs() || 2_147_483_647,
-                this.settings.getGlobalSettings().httpProxy,
-            );
-        } catch (error) {
-            this.#log(`HTTP setup failed, using Node defaults: ${describe(error)}`);
-        }
-
-        // Pi's runtime without the sign-ins Pi's own clients hold for Pi alone (`pi-only-providers.ts`).
-        this.models = await createModelRuntime();
-        // Innermost: observe the adapter payload only after the caller and all extension shapers finish.
-        this.cacheKeeper.installPayloadObserver(this.models);
-        installRequestShaping(this.models, this.#shapers, this.#log);
-        this.providers.modelRefresh.watch(this.models);
-        this.#configureModels?.(this.models);
-        measureModelStreams(this.models);
-        // Outside the timing wrapper: each attempt is timed on its own, not the wait before it.
-        this.limits.install(this.models);
-        // Outermost: it sees each real request finish, and replays it through the wrappers below.
-        this.cacheKeeper.install(this.models);
-        // Shapes Pi Durable's ordinary-session `CompactionTask.summarize` input without altering its lifecycle.
-        this.sessionCompaction.install(this.models);
-        await this.models.getAvailable().catch(() => []);
-
-        const registry = createRegistry();
-
-        registry.install(await codingTools(this.#log));
-        // Durable work of the app itself, whatever extension modules are on.
-        registry.install(
-            defineExtension({
-                name: "pocket-core",
-                tasks: [
-                    this.commands.resendTask,
-                    this.commands.interruptTask,
-                    this.shell.task,
-                    this.commands.followTask,
-                    this.extensionCommands.task,
-                ],
-                // Core security hooks: isolate untrusted workspaces before tool execution, and hide secrets on results.
-                hooks: [
-                    hook(ToolTask, {
-                        beforeTool: async (call, api, context) => {
-                            const agent = await api.snapshot(AgentDoc, api.conversationId, context);
-                            const cwd = agent?.cwd ?? this.cwdOf(api.conversationId);
-
-                            if (
-                                this.isIsolatedWorkspace(cwd) ||
-                                this.isIsolatedConversation(api.conversationId)
-                            ) {
-                                const block = isolatedToolBlock(call.name, call.arguments);
-
-                                if (block !== undefined) {
-                                    return { block };
-                                }
-                            }
-
-                            return undefined;
-                        },
-                        afterTool: (_call, result, api) => {
-                            // A secret that changed while the tool ran is hidden from its result too.
-                            this.secrets.sync();
-                            const cleaned = this.hidden.result(result, api.conversationId);
-
-                            return cleaned === result ? undefined : cleaned;
-                        },
-                    }),
-                ],
-            }),
-        );
-        const host = createPocketHost(this, registry, {
-            registerModelProvider: (provider, config) =>
-                this.#registerModelProvider(provider, config),
-            shapers: this.#shapers,
-            restoredThrough: () => this.#restoredThrough,
-        });
-
-        this.#registry = registry;
-        const dropIn = join(this.dataDir, "extensions");
-        const packageModules = Object.fromEntries(
-            Object.keys(pocketPackage.dependencies ?? {}).map((name) => [name, modulesWith(name)]),
-        );
-
-        try {
-            const refused = prepareDropInFolder(
-                dropIn,
-                modulesWith("@earendil-works/pi-durable"),
-                packageModules,
-            );
-
-            // Drop-ins import Pi Pocket's packages without the link: only tools that read the folder miss it.
-            if (refused !== undefined) {
-                this.#log(`The drop-in folder has no node_modules link: ${describe(refused)}`);
-            }
-        } catch (error) {
-            this.#log(`The drop-in folder cannot be made: ${describe(error)}`);
-        }
-
-        try {
-            writeDropInConfig(dropIn, packageModules);
-        } catch (error) {
-            this.#log(`The drop-in folder has no tsconfig.json: ${describe(error)}`);
-        }
-
-        try {
-            linkTypes(dropIn, join(APP_ROOT, "types", "pocket.d.ts"));
-        } catch (error) {
-            this.#log(`The drop-in folder has no _pocket.d.ts: ${describe(error)}`);
-        }
-
-        this.loader = new ExtensionLoader(
-            registry,
-            host,
-            { builtIn: join(APP_ROOT, "src", "server", "extensions"), dropIn },
-            (file) => this.config.extensionChoice(file),
-            {
-                webs: this.webs,
-                // What a module's load says can name the server's folders, or quote a provider: the owner's to read.
-                notify: (level, message) => this.ownerNotice(level, message),
-                // A module that sends its extensions to PiP came or went: each PiP runs with the list now. Before the
-                // harness opens, the start's own tune does it. Debounced so bursty module edits tune once.
-                pipChanged: () => {
-                    if (this.#pipTuned && this.#closing === undefined) {
-                        clearTimeout(this.#pipTuneTimer);
-                        this.#pipTuneTimer = setTimeout(() => {
-                            this.#pipTuneTimer = undefined;
-
-                            if (this.#closing !== undefined) {
-                                return;
-                            }
-
-                            void this.pip
-                                .tuneAll((line) => this.#log(line))
-                                .catch((error: unknown) => {
-                                    if (!this.isClosingError(error)) {
-                                        this.#log(
-                                            `PiP's extensions not updated: ${describe(error)}`,
-                                        );
-                                    }
-                                });
-                        }, 200);
-                    }
-                },
-            },
-        );
-        await this.themes.load().catch((error: unknown) => {
-            this.#log(`Themes could not be read: ${describe(error)}`);
-        });
-        await this.#themeDefaultStillHere();
-        await this.loader.loadAll();
-
-        const dbPath = join(this.dataDir, "pocket.sqlite");
-        const db = await openNodeSqliteDatabase(dbPath);
-
-        // Run any owner-scheduled SQLite purge/compaction BEFORE Pi Durable opens so Harness never holds stale caches.
-        await runStartupPurgeIfScheduled(db, dbPath, this.dataDir, (line) => this.#log(line));
-        const storage = await SqliteStorage.open(db);
-
-        this.#db = db;
-        this.#dbPath = dbPath;
-        this.#storage = storage;
-        this.#openingStorage = storage;
-        this.harness = await Harness.open(
-            storage,
-            {
-                models: this.models,
-                registry,
-                settings: this.#harnessSettings(),
-                telemetry: this.sessionCompaction.telemetry,
-                now: this.now,
-                // Pocket arms the wake for sleeping tasks itself, so a clock jump can arm it again (`#armWake`).
-                onWake: (wake) => this.#armWake(wake.at),
-                env: ({ conversationId, cwd }) =>
-                    this.#wrapped(conversationId, cwd ?? this.defaultCwd),
-                conversationCreated: async (tx, conversation) => {
-                    // Every conversation gets the app's documents up front, so views can read them from the start.
-                    await tx.doc(AuthorsDoc, conversation.id);
-                    await tx.doc(ArtifactsDoc, conversation.id);
-                    await tx.doc(SubagentsDoc, conversation.id);
-                },
-                onReport: (report) => {
-                    if (this.isClosingError(report.error)) {
-                        return;
-                    }
-
-                    this.notice("warning", describe(report.error));
-                },
-            },
-            context,
-        );
-
-        this.#openingStorage = undefined;
-        const conversations = await this.#recover(storage);
-
-        this.background.startSweeping();
-        await this.spend.load(conversations);
-
-        // An observer that throws is detached for good: one commit's error must not stop the app hearing of the rest.
-        const commits = this.harness.observeCommits({
-            advance: (publication) => {
-                try {
-                    this.#committed(publication);
-                } catch (error) {
-                    this.notice("warning", describe(error));
-                }
-            },
-            end: () => {},
-        });
-
-        this.#unsubscribeCommits = () => commits.detach();
-        this.#unsubscribeRunEnds = this.linkedSessions.watch();
-        this.#unsubscribeApprovals = this.approvals.subscribe((id) => {
-            void this.#rooms.get(id)?.then(
-                (room) => room.schedule(),
-                () => {},
-            );
-            const parent = this.parentOf(id);
-
-            // A subagent's waiting state shows in its parent's subagents bar too.
-            if (parent !== undefined) {
-                void this.#rooms.get(parent)?.then(
-                    (room) => room.schedule(),
-                    () => {},
-                );
-            }
-
-            const root = this.rootOf(id);
-
-            // A subagent's call waits on its session's peek tile too.
-            if (root !== id) {
-                void this.#rooms.get(root)?.then(
-                    (room) => room.schedulePeek(),
-                    () => {},
-                );
-            }
-
-            // An assistant mode turn shows the calls its run waits on.
-            this.assistantTurns.notify(id);
-            this.#scheduleSessions();
-            this.alerts.announceApprovals();
-        });
-        // A browser page's address, title, and loading go to the tabs watching its conversation, as they change.
-        this.#unsubscribeBrowsers = this.browsers.subscribe((id, state) => {
-            const conversationId = id as unknown as ConversationId;
-
-            void this.#rooms.get(conversationId)?.then(
-                (room) => {
-                    for (const client of room.clients) {
-                        client.send("browser", this.#browserEvent(conversationId, state));
-                    }
-                },
-                () => {},
-            );
-        });
-
-        if (this.guardOn()) {
-            void this.guard.warm().catch(() => {});
-        }
-
-        if (this.config.classifierModel === LOCAL_CLASSIFIER_SPEC) {
-            void this.localClassifier.warm().catch(() => {});
-        }
-
-        // Core's secrets are hidden before any work goes on, with the settings the modules that loaded declare.
-        this.secrets.sync();
-        this.#pipTuned = true;
-        await this.pip.tuneAll((line) => this.#log(line));
-        // A restart must not resume work for a person who no longer has steering access.
-        await this.#cancelRevoked(conversations);
-        // A worktree that a stop left half made goes first: a session's removed worktree must not look half made.
-        await this.commands
-            .recoverWorktrees()
-            .catch((error: unknown) =>
-                this.#log(`Worktrees could not be recovered: ${describe(error)}`),
-            );
-        // A Remove worktree that a stop cut off goes on before any work can start in the folder that is gone.
-        await this.commands
-            .finishWorktreeRemovals()
-            .catch((error: unknown) =>
-                this.#log(`Worktree removals could not go on: ${describe(error)}`),
-            );
-        this.harness.resume();
-        this.#resumed = true;
-        this.#armWake(this.#wakeAt);
-        this.surfacePending.resume();
-        this.#seenPruneTimer = setInterval(() => this.seen.prune(), 3_600_000);
-        this.#seenPruneTimer.unref();
-        this.#watchClock();
-        void this.linkedSessions
-            .sweep()
-            .catch((error: unknown) =>
-                this.#log(`linked session reports not swept: ${describe(error)}`),
-            );
-        void this.sessionCleanup
-            .resume()
-            .catch((error: unknown) => this.#log(`Removals could not go on: ${describe(error)}`))
-            .finally(() => {
-                if (this.#closing === undefined) {
-                    this.sessionCleanup.autoWorktreeCleanup.start();
-                }
-            });
-        // Asset bytes that a deleted artifact left, if a restart cut its sweep off (`artifacts.ts`).
-        void sweepAssets(this).catch((error: unknown) =>
-            this.#log(`Unused artifact assets could not be removed: ${describe(error)}`),
-        );
-    }
-
-    /**
-     * What this process keeps in memory about every conversation, read back from storage at startup: which are busy,
-     * their agents, chat, subagents, and who Pi works for in each. Authors a crash kept out of the authors documents are
-     * written back, in one commit. Returns every conversation's id.
-     */
-    async #recover(storage: Storage): Promise<ConversationId[]> {
-        const newest = await storage.scanTasks({ order: "descending" }, 1, undefined, context);
-
-        this.#restoredThrough = Number(newest.items[0]?.id ?? 0);
-        this.#noteRemoved((await this.harness.snapshot(DeletedDoc, context))?.items);
-        this.#sessions = { ...((await this.harness.snapshot(SessionsDoc, context))?.items ?? {}) };
-        this.#rebuildLinkedChildren();
-        const conversations: ConversationId[] = [];
-        const unrecorded = new Map<ConversationId, Missing[]>();
-        let cursor: Cursor | undefined;
-
-        do {
-            const page = await this.harness.commit(
-                (tx) => tx.scanConversations({}, 256, cursor),
-                context,
-            );
-
-            for (const { id } of page.items) {
-                conversations.push(id);
-                const live = await this.harness.snapshot(LiveDoc, id, context);
-
-                if (live?.run !== undefined) {
-                    this.#busy.set(id, live.run.taskId);
-                    const started = await this.#storageEntryTime(storage, live.run.first);
-
-                    if (started !== undefined) {
-                        this.#runAt.set(id, started);
-                        this.#runFirst.set(id, live.run.first!);
-                    }
-                }
-
-                if (this.#sessions[String(id)] !== undefined) {
-                    // The settled submission is what lasted. The failure line is written after it, so a crash can leave
-                    // that line missing or stale: this puts it back, or clears it when a run is still going.
-                    const failure = await this.#failureOf(storage, id, live);
-
-                    if (failure !== undefined) {
-                        this.#failed.set(id, failure);
-                    }
-                }
-
-                // A compaction that resumes asks the model too: it may wait for a limit.
-                if ((live?.compactions?.length ?? 0) > 0) {
-                    this.#compacting.add(id);
-                }
-
-                const agent = await this.harness.snapshot(AgentDoc, id, context);
-
-                if (agent !== undefined) {
-                    this.#agents.set(id, agent as AgentState);
-                }
-
-                const missing = await this.attribution.recover(
-                    storage,
-                    id,
-                    await this.harness.snapshot(AuthorsDoc, id, context),
-                );
-
-                if (missing.length > 0) {
-                    unrecorded.set(id, missing);
-                }
-
-                this.#noteSubagents(id, await this.harness.snapshot(SubagentsDoc, id, context));
-                this.#noteBackground(id, await this.harness.snapshot(BackgroundDoc, id, context));
-                const surfaces = (await this.harness.snapshot(SurfacesDoc, id, context))?.items;
-
-                // An action a restart cut off between its record and its delivery.
-                this.surfacePending.note(id, surfaces);
-                this.#noteCards(id, surfaces);
-                this.#noteInbox(id, await this.harness.snapshot(InboxDoc, id, context));
-            }
-
-            cursor = page.next;
-        } while (cursor !== undefined);
-
-        await this.attribution.repair(unrecorded);
-
-        return conversations;
-    }
-
-    /** Every commit, as Pi Durable publishes it: what the app keeps in memory follows it, and so do the open views. */
-    #committed(publication: CommitPublication): void {
-        let sessionsChanged = false;
-        let alreadyPaid = false;
-        // How each run in this commit stopped, read before the live document ends it: both land here, in either order.
-        const failedNow = new Map<ConversationId, string>();
-        const abortedNow = new Set<ConversationId>();
-        // The submissions this commit settled, and the conversations it touched: assistant turns wake after it.
-        const settledNow = new Map<ConversationId, Set<number>>();
-        const entryTimes = new Map<EntryId, number>();
-        const touched = new Set<ConversationId>();
-
-        for (const change of publication.changes) {
-            if (change.type === "entry") {
-                touched.add(change.value.conversationId);
-                const at = (change.value.model?.[0] as { timestamp?: number } | undefined)
-                    ?.timestamp;
-
-                if (typeof at === "number" && Number.isFinite(at)) {
-                    entryTimes.set(change.value.id, at);
-                }
-            } else if (change.type === "document" && change.conversationId !== undefined) {
-                touched.add(change.conversationId);
-            }
-
-            if (change.type !== "submission") {
-                continue;
-            }
-
-            touched.add(change.value.conversationId);
-
-            if (change.value.status === "done" || change.value.status === "unanswered") {
-                const settled = settledNow.get(change.value.conversationId) ?? new Set<number>();
-
-                settled.add(Number(change.value.id));
-                settledNow.set(change.value.conversationId, settled);
-            }
-
-            const text = failureText(change.value.status, change.value.reason, change.value.detail);
-
-            if (text !== undefined) {
-                failedNow.set(change.value.conversationId, text);
-            } else if (change.value.status === "unanswered" && change.value.reason === "aborted") {
-                abortedNow.add(change.value.conversationId);
-            }
-        }
-
-        // Auxiliary requests pay their captured person in the same commit as usage, in either document order.
-        // A commit with both documents must pay every usage change. Normal spend counts never change UsageDoc.
-        for (const change of publication.changes) {
-            if (
-                change.type === "document" &&
-                change.record.kind === SpendDoc.definition.kind &&
-                change.kind === "change"
-            ) {
-                alreadyPaid = true;
-            }
-        }
-
-        // Usage in a commit is from the work that was going on before it: it is counted before a message the same
-        // commit places changes whom Pi works for.
-        for (const change of publication.changes) {
-            if (
-                change.type === "document" &&
-                change.record.kind === UsageDoc.definition.kind &&
-                change.conversationId !== undefined
-            ) {
-                this.spend.usageChanged(
-                    change.conversationId,
-                    change.kind === "change" ? (change.value as UsageState) : null,
-                    alreadyPaid,
-                );
-
-                // A team's top session with a limit shows the team's spend: it follows a linked session's too.
-                const root = this.rootOf(change.conversationId);
-                const top = this.spend.teamRoot(root);
-
-                if (top !== root && this.#sessions[String(top)]?.budget !== undefined) {
-                    void this.#rooms.get(top)?.then(
-                        (room) => room.schedule(),
-                        () => {},
-                    );
-                }
-            }
-        }
-
-        for (const change of publication.changes) {
-            if (change.type === "document") {
-                if (
-                    this.#documentCommitted(change, failedNow, abortedNow, settledNow, entryTimes)
-                ) {
-                    sessionsChanged = true;
-                }
-            } else if (change.type === "submission") {
-                this.attribution.submissionCommitted(change.value);
-
-                // A run that failed because its provider's sign-in could not be renewed marks that provider; one that
-                // was answered shows its provider works, and a mark it had (signed in again in Pi's terminal app, say)
-                // is asked again.
-                if (change.value.status === "unanswered" && change.value.reason === "model_error") {
-                    this.providers.runFailed(change.value.detail);
-                } else if (change.value.status === "done") {
-                    const provider = this.#agents.get(change.value.conversationId)?.model?.provider;
-
-                    if (provider !== undefined) {
-                        this.providers.runAnswered(provider);
-                    }
-                }
-
-                // Its run failed: the commit that settles it ends the run too, so the list hears of both at once.
-                // The line is stored too, so the next process still knows; a new run clears that record.
-                const text = failedNow.get(change.value.conversationId);
-
-                if (
-                    text !== undefined &&
-                    this.#sessions[String(change.value.conversationId)] !== undefined &&
-                    !this.#failed.has(change.value.conversationId)
-                ) {
-                    this.#failed.set(change.value.conversationId, text);
-                    this.#storeRunFailure(change.value.conversationId, text);
-                    sessionsChanged = true;
-                }
-            }
-        }
-
-        if (sessionsChanged) {
-            this.#scheduleSessions();
-        }
-
-        // Keep the in-memory recall control index synchronized with committed entries (zero DB reads/writes).
-        this.transcriptRecall.observeCommit(publication);
-
-        // After `#endedBy` is set above: a turn that wakes for its run's end reads when PiP became idle.
-        for (const id of touched) {
-            if (this.#sessions[String(id)]?.pip !== undefined) {
-                this.assistantTurns.notify(id);
-            }
-        }
-    }
-
-    /**
-     * Pi started work in session `id` at `at`: it moves up the list, as a message sent there does, whatever started it
-     * (a scheduled message, a subagent's report, a message sent again after a restart). One moved up since `at` (a
-     * message through `Commands.submit` moves it too) is left as it is. Coalesced across bursts so parallel worker
-     * starts/resumes share one `SessionsDoc` commit (or zero when `Commands.submit` already moved them up).
-     */
-    #movedUp(id: ConversationId, at: number): void {
-        if (this.#closing !== undefined) {
-            return;
-        }
-
-        const prev = this.#pendingMoveUp.get(id) ?? 0;
-
-        if (at > prev) {
-            this.#pendingMoveUp.set(id, at);
-        }
-
-        if (this.#moveUpTimer !== undefined) {
-            return;
-        }
-
-        this.#moveUpTimer = setTimeout(() => {
-            this.#moveUpTimer = undefined;
-
-            if (this.#closing !== undefined || this.#pendingMoveUp.size === 0) {
-                this.#pendingMoveUp.clear();
-
-                return;
-            }
-
-            const batch = [...this.#pendingMoveUp];
-
-            this.#pendingMoveUp.clear();
-
-            const needed = batch.filter(([cid, when]) => {
-                const meta = this.#sessions[String(cid)];
-
-                return meta !== undefined && meta.updatedAt < when;
-            });
-
-            if (needed.length === 0) {
-                return;
-            }
-
-            void this.harness
-                .commit(async (tx) => {
-                    const items = (await tx.doc(SessionsDoc)).items;
-                    const now = Date.now();
-
-                    for (const [cid, when] of needed) {
-                        const meta = items[String(cid)];
-
-                        if (meta !== undefined && meta.updatedAt < when) {
-                            meta.updatedAt = now;
-                        }
-                    }
-                }, context)
-                .catch((error: unknown) => {
-                    if (!this.isClosingError(error)) {
-                        this.log(`session not moved up: ${describe(error)}`);
-                    }
-                });
-        }, 100);
-    }
-
-    /** A document changed: the views that show it update. True when the session list changed too. */
-    #documentCommitted(
-        change: Extract<DocumentCommitChange, { type: "document" }>,
-        failedNow: ReadonlyMap<ConversationId, string>,
-        abortedNow: ReadonlySet<ConversationId>,
-        settledNow: ReadonlyMap<ConversationId, ReadonlySet<number>>,
-        entryTimes: ReadonlyMap<EntryId, number>,
-    ): boolean {
-        const kind = change.record.kind;
-        const id = change.conversationId;
-        // A retired document reads as none.
-        const value = change.kind === "change" ? change.value : null;
-        let sessionsChanged = false;
-
-        if (
-            kind === BackgroundDoc.definition.kind &&
-            id !== undefined &&
-            this.#noteBackground(id, value as { items: Record<string, BackgroundTask> } | null)
-        ) {
-            sessionsChanged = true;
-        }
-
-        if (
-            kind === InboxDoc.definition.kind &&
-            id !== undefined &&
-            this.#noteInbox(id, value as InboxState | null)
-        ) {
-            sessionsChanged = true;
-        }
-
-        // Why a run stops is stored before the stop, so the run's end below finds it here.
-        if (kind === RunFailureDoc.definition.kind && id !== undefined) {
-            const stop = (value as { stop?: RunStop } | null)?.stop;
-
-            if (stop === undefined) {
-                this.#stopping.delete(id);
-            } else {
-                this.#stopping.set(id, stop);
-            }
-        }
-
-        if (kind === "pi.live" && id !== undefined) {
-            const run = (value as LiveState | null)?.run;
-            const wasBusy = this.#busy.has(id);
-            const busy = run !== undefined;
-
-            if (run !== undefined) {
-                this.#busy.set(id, run.taskId);
-
-                if (!wasBusy) {
-                    this.#runAt.set(id, Date.now());
-                }
-
-                this.#readRunStart(id, run, entryTimes);
-            } else {
-                this.#busy.delete(id);
-                this.#runAt.delete(id);
-                this.#runFirst.delete(id);
-            }
-
-            // A compaction asks the model too (an idle session's manual one has no run): it may wait for a limit.
-            if (((value as LiveState | null)?.compactions?.length ?? 0) > 0) {
-                this.#compacting.add(id);
-            } else {
-                this.#compacting.delete(id);
-            }
-
-            if (busy !== wasBusy) {
-                const session = Number(this.rootOf(id));
-                const failure = busy ? undefined : (failedNow.get(id) ?? this.#failed.get(id));
-                const outcome =
-                    failure !== undefined ? "failed" : abortedNow.has(id) ? "aborted" : "done";
-                // A cause recorded since the last run ended is this run's (none is recorded while idle). A run that
-                // ended by itself after its stop was asked for was not stopped.
-                const recorded = this.#stopping.get(id);
-                const stop =
-                    outcome === "aborted" &&
-                    recorded !== undefined &&
-                    recorded.at >= (this.#endedAt.get(id) ?? 0)
-                        ? recorded
-                        : undefined;
-
-                if (stop === undefined) {
-                    this.#stopped.delete(id);
-                } else {
-                    this.#stopped.set(id, stop);
-                }
-
-                if (!busy && this.#sessions[String(id)] !== undefined) {
-                    const at = Date.now();
-
-                    this.#endedAt.set(id, at);
-                    this.#endedBy.set(id, { at, settled: settledNow.get(id) ?? new Set() });
-                }
-
-                // For extensions (`host.on`): PiP's runs are its person's alone.
-                if (this.#sessions[String(session)]?.pip === undefined) {
-                    this.events.emit(busy ? "run.started" : "run.ended", {
-                        conversationId: Number(id),
-                        session,
-                        ...(busy
-                            ? {}
-                            : {
-                                  outcome,
-                                  ...(failure === undefined ? {} : { failure }),
-                                  ...(stop === undefined ? {} : { stop }),
-                              }),
-                    });
-                }
-
-                if (busy) {
-                    // A new run starts over: whether it fails, why it stops, and its live step are its own to say.
-                    this.#steps.delete(id);
-                    this.#failed.delete(id);
-                    this.#stopped.delete(id);
-                    this.#storeRunFailure(id, undefined, this.now());
-
-                    if (this.#sessions[String(id)] !== undefined) {
-                        this.#movedUp(id, Date.now());
-                    }
-                }
-
-                sessionsChanged = true;
-                this.alerts.runChanged(id, busy, failure, outcome === "aborted");
-
-                if (!busy) {
-                    this.surfacePending.free(id);
-                    this.spend.runEnded(id);
-                    // No request follows the last tool call of a run that ended or was stopped (PiP's runs too).
-                    this.cacheKeeper.runEnded(Number(id));
-                    this.pipCompaction.runEnded(id);
-                }
-
-                // A parent shows its subagents' busy state.
-                for (const pending of this.#rooms.values()) {
-                    void pending.then((room) => {
-                        if (
-                            Object.values(room.subagents).some(
-                                (record) => record.conversationId === id,
-                            )
-                        ) {
-                            room.schedule();
-                        }
-                    });
-                }
-            }
-        } else if (kind === "pi.agent" && id !== undefined) {
-            if (value !== null) {
-                this.#agents.set(id, value as AgentState);
-            }
-
-            const parent = this.#parents.get(id);
-
-            // A subagent's row in its parent's subagents bar shows its model.
-            if (parent !== undefined) {
-                void this.#rooms.get(parent)?.then(
-                    (room) => room.schedule(),
-                    () => {},
-                );
-            }
-
-            sessionsChanged = true;
-        } else if (kind === SessionsDoc.definition.kind) {
-            const before = this.#sessions;
-
-            this.#sessions = {
-                ...((value as { items?: Record<string, SessionMeta> } | null)?.items ?? {}),
-            };
-
-            for (const key of Object.keys(before)) {
-                if (!Object.hasOwn(this.#sessions, key)) {
-                    const num = Number(key);
-
-                    this.#steps.delete(num as unknown as ConversationId);
-                    this.seen.forgetSession(num);
-                }
-            }
-
-            this.#rebuildLinkedChildren();
-            sessionsChanged = true;
-            this.#sessionEvents(before, this.#sessions);
-
-            // Views show a session's title, limit, and worktree from here.
-            for (const pending of this.#rooms.values()) {
-                void pending.then(
-                    (room) => room.schedule(),
-                    () => {},
-                );
-            }
-        } else if (kind === DeletedDoc.definition.kind) {
-            this.#noteRemoved((value as { items?: Record<string, RemovedSession> } | null)?.items);
-
-            for (const client of [...this.#clients]) {
-                if (
-                    client.conversationId !== undefined &&
-                    !this.canSee(client.user, client.conversationId)
-                ) {
-                    this.#evict(client, "This session was removed.");
-                }
-
-                for (const peek of client.peeks ?? []) {
-                    if (!this.canSee(client.user, peek)) {
-                        client.peeks?.delete(peek);
-                        this.#unpeek(client, peek);
-                    }
-                }
-            }
-        } else if (kind === FolderFavoritesDoc.definition.kind) {
-            this.folderFavorites.committed(value as { users: Record<string, string[]> } | null);
-        } else if (kind === MemoryDoc.definition.kind) {
-            this.memory.committed();
-        } else if (ROOM_DOCS.has(kind) && id !== undefined) {
-            if (kind === SurfacesDoc.definition.kind) {
-                const items = (value as { items?: Record<string, Surface> } | null)?.items;
-
-                this.alerts.announceSurfaces(id, items);
-                this.surfacePending.note(id, items);
-
-                // A card Pi waits on needs a person, as a call waiting for approval does.
-                if (this.#noteCards(id, items)) {
-                    sessionsChanged = true;
-                }
-            } else if (kind === SubagentsDoc.definition.kind) {
-                this.#noteSubagents(id, value as SubagentsValue | null);
-                // The list counts each session's subagents, and the board lists them.
-                sessionsChanged = true;
-            }
-
-            void this.#rooms.get(id)?.then(
-                (room) => room.setDoc(kind, value as Record<string, unknown> | null),
-                () => {},
-            );
-        }
-
-        return sessionsChanged;
-    }
-
-    /** How model requests stream here: Pi's timeout and retries. Pi Durable's requests and PiP's summaries use them. */
     streamSettings(): { timeoutMs: number; maxRetryDelayMs?: number; maxRetries?: number } {
-        const read = <T>(get: () => T): T | undefined => {
-            try {
-                return get();
-            } catch {
-                return undefined;
-            }
-        };
-
-        const provider = read(() => this.settings.getProviderRetrySettings());
-        const idle = read(() => this.settings.getHttpIdleTimeoutMs()) ?? 300_000;
-
-        return {
-            timeoutMs: provider?.timeoutMs ?? (idle === 0 ? 2_147_483_647 : idle),
-            ...(provider?.maxRetryDelayMs === undefined
-                ? {}
-                : { maxRetryDelayMs: provider.maxRetryDelayMs }),
-            ...(provider?.maxRetries === undefined ? {} : { maxRetries: provider.maxRetries }),
-        };
-    }
-
-    #harnessSettings(): HarnessSettings {
-        const settings = this.settings;
-
-        const safe = <T>(read: () => T): T | undefined => {
-            try {
-                return read();
-            } catch {
-                return undefined;
-            }
-        };
-
-        const registry = () => this.#registry;
-        const stream = () => this.streamSettings();
-
-        const knownModels = (): readonly ReserveModel[] => {
-            const now = Date.now();
-            const providers = safe(() => this.models.getProviders()) ?? [];
-            const cached = this.#modelCache;
-
-            if (
-                cached === undefined ||
-                now - cached.at >= 5_000 ||
-                providers.length !== cached.providers.length ||
-                providers.some((provider, index) => provider !== cached.providers[index])
-            ) {
-                this.#modelCache = {
-                    models: safe(() => this.models.getModels()) ?? [],
-                    providers,
-                    at: now,
-                };
-            }
-
-            return this.#modelCache!.models;
-        };
-
-        // Every model Pi knows, so each gets room for its summary when Pi's settings set no reserve (`compaction.ts`),
-        // plus any owner-chosen per-model ordinary-session auto-compaction thresholds.
-        const compaction = compactionReader(
-            settings,
-            (line) => this.#log(line),
-            knownModels,
-            () => this.config.modelAutoCompactAt,
-        );
-
-        return {
-            // A phase can wait for hours without changing state; repeated process kills must not park it.
-            restartLimit: Infinity,
-            // Every installed extension, in install order, but PiP's: its tools and prompt are for its conversation only,
-            // which selects it by name (`pip.ts`).
-            get extensions() {
-                return registry()
-                    ?.snapshot()
-                    .installed()
-                    .filter((extension) => extension.name !== PIP_EXTENSION);
-            },
-            get stream() {
-                return stream();
-            },
-            get compaction() {
-                return safe(compaction) ?? {};
-            },
-            get retry() {
-                return safe(() => settings.getRetrySettings()) ?? {};
-            },
-            // Every message that waits goes in at once, so a queue of agents' messages and reports costs one turn, not
-            // one each. Pi's own setting, when the owner set one, still wins.
-            get steeringMode() {
-                return safe(() => settings.getSettings().steeringMode) ?? "all";
-            },
-            get followUpMode() {
-                return safe(() => settings.getSettings().followUpMode) ?? "all";
-            },
-        } as HarnessSettings;
-    }
-
-    /** What changed in the session list, as events for extensions (`host.on`). PiP's conversations send none. */
-    #sessionEvents(before: Record<string, SessionMeta>, after: Record<string, SessionMeta>): void {
-        const deactivated = new Set<string>();
-
-        for (const [key, meta] of Object.entries(before)) {
-            if (after[key] === undefined && meta.pip === undefined) {
-                this.events.emit("session.removed", { conversationId: Number(key) });
-
-                if (meta.cwd !== undefined) {
-                    deactivated.add(meta.cwd);
-                }
-            }
-        }
-
-        for (const [key, meta] of Object.entries(after)) {
-            const was = before[key];
-            const conversationId = Number(key);
-
-            if (meta.pip !== undefined) {
-                continue;
-            }
-
-            if (was === undefined) {
-                this.events.emit("session.created", {
-                    conversationId,
-                    cwd: meta.cwd,
-                    ...(meta.createdBy === undefined ? {} : { createdBy: meta.createdBy }),
-                    ...(meta.forkedFrom === undefined ? {} : { forkedFrom: meta.forkedFrom.id }),
-                    ...(meta.linkedFrom === undefined ? {} : { linkedFrom: meta.linkedFrom.id }),
-                });
-                continue;
-            }
-
-            if ((meta.title ?? "") !== (was.title ?? "") && meta.title !== undefined) {
-                this.events.emit("session.renamed", { conversationId, title: meta.title });
-            }
-
-            if ((meta.archived === true) !== (was.archived === true)) {
-                this.events.emit("session.archived", {
-                    conversationId,
-                    archived: meta.archived === true,
-                });
-
-                if (meta.archived === true && meta.cwd !== undefined) {
-                    deactivated.add(meta.cwd);
-                }
-            }
-        }
-
-        if (deactivated.size > 0) {
-            const activeCwds = new Set(
-                Object.values(after)
-                    .filter((meta) => meta.pip === undefined && meta.archived !== true)
-                    .map((meta) => meta.cwd),
-            );
-
-            for (const cwd of deactivated) {
-                if (!activeCwds.has(cwd)) {
-                    this.#disposeWorkspace(cwd);
-                }
-            }
-        }
-    }
-
-    #disposeWorkspace(cwd: string): void {
-        const scheme = this.workspaceScheme(cwd);
-
-        if (scheme === undefined) {
-            return;
-        }
-
-        const provider = this.#workspaceProviders.get(scheme)?.at(-1)?.provider;
-
-        if (provider?.disposeWorkspace === undefined) {
-            return;
-        }
-
-        void Promise.resolve()
-            .then(() => provider.disposeWorkspace!(cwd))
-            .catch((error: unknown) => {
-                this.#log(`Workspace dispose failed for ${cwd}: ${describe(error)}`);
-            });
+        return readStreamSettings(this.settings);
     }
 
     registerWorkspaceProvider(scheme: string, provider: WorkspaceProvider): () => void {
-        if (
-            !/^[a-z][a-z0-9+.-]+$/i.test(scheme) ||
-            typeof provider?.env !== "function" ||
-            typeof provider?.resolveCwd !== "function" ||
-            (provider.isolated !== undefined && typeof provider.isolated !== "boolean") ||
-            (provider.disposeWorkspace !== undefined &&
-                typeof provider.disposeWorkspace !== "function") ||
-            (provider.unavailable !== undefined && typeof provider.unavailable !== "function")
-        ) {
-            throw new Error("Invalid workspace provider registration");
-        }
-
-        const key = scheme.toLowerCase();
-        const token = Symbol(key);
-        const registrations = this.#workspaceProviders.get(key) ?? [];
-
-        registrations.push({ token, provider });
-        this.#workspaceProviders.set(key, registrations);
-        this.refreshViews();
-
-        return () => {
-            const live = this.#workspaceProviders.get(key);
-            const index = live?.findIndex((entry) => entry.token === token) ?? -1;
-
-            if (index >= 0) {
-                live!.splice(index, 1);
-
-                if (live!.length === 0) {
-                    this.#workspaceProviders.delete(key);
-                }
-
-                this.refreshViews();
-            }
-        };
+        return registerWorkspaceProvider(this.#state, this, scheme, provider);
     }
 
     workspaceScheme(cwd: string): string | undefined {
         return workspaceScheme(cwd);
     }
 
-    /**
-     * Why a session on `cwd` cannot accept new work now (e.g. a deleted sandbox or disabled workspace provider),
-     * or undefined when the workspace is available.
-     */
     workspaceUnavailable(cwd: string): string | undefined {
-        const scheme = this.workspaceScheme(cwd);
-
-        if (scheme === undefined) {
-            return undefined;
-        }
-
-        const provider = this.#workspaceProviders.get(scheme)?.at(-1)?.provider;
-
-        if (provider === undefined) {
-            return scheme === "gondolin"
-                ? "Gondolin sandboxes are turned off in Extensions."
-                : undefined;
-        }
-
-        return typeof provider.unavailable === "function" ? provider.unavailable(cwd) : undefined;
+        return workspaceUnavailable(this.#state, cwd);
     }
 
-    /**
-     * Whether `cwd` belongs to an isolated sandbox workspace. Unregistered URI schemes fail closed as isolated so
-     * disabling or reloading a sandbox provider never exposes host tools.
-     */
     isIsolatedWorkspace(cwd: string): boolean {
-        const scheme = this.workspaceScheme(cwd);
-
-        if (scheme === undefined) {
-            return false;
-        }
-
-        const provider = this.#workspaceProviders.get(scheme)?.at(-1)?.provider;
-
-        return provider === undefined || provider.isolated === true;
+        return isIsolatedWorkspace(this.#state, cwd);
     }
 
-    /** Whether a conversation (or its root session, for subagents) runs in an isolated sandbox workspace. */
     isIsolatedConversation(id: ConversationId): boolean {
         const root = this.rootOf(id);
 
@@ -1981,184 +421,45 @@ export class PocketApp {
         );
     }
 
-    async resolveCwd(cwd: string, signal?: AbortSignal): Promise<string> {
-        const scheme = this.workspaceScheme(cwd);
-
-        if (scheme === undefined) {
-            return this.workspace.checkDirectory(cwd);
-        }
-
-        const registration = this.#workspaceProviders.get(scheme)?.at(-1);
-
-        // 400, not 503: an unknown scheme and a provider module that is off look the same here.
-        // Only the owner can fix either one, and a retry does not help.
-        if (registration === undefined) {
-            throw new AppError(
-                "invalid",
-                `No workspace provider is registered for URI scheme ${scheme}`,
-            );
-        }
-
-        signal?.throwIfAborted();
-        const canonical = await registration.provider.resolveCwd(cwd, signal);
-
-        if (this.#workspaceProviders.get(scheme)?.at(-1)?.token !== registration.token) {
-            throw new AppError(
-                "conflict",
-                `Workspace provider ${scheme} changed while resolving the workspace URI`,
-            );
-        }
-
-        signal?.throwIfAborted();
-
-        if (typeof canonical !== "string" || this.workspaceScheme(canonical) !== scheme) {
-            throw new Error(`Workspace provider ${scheme} returned an invalid canonical URI`);
-        }
-
-        return canonical;
+    resolveCwd(cwd: string, signal?: AbortSignal): Promise<string> {
+        return resolveWorkspaceCwd(this.#state, this, cwd, signal);
     }
 
-    /** Where a conversation's commands run: its folder here, or its workspace provider's env. */
     envFor(id: ConversationId): ExecutionEnv {
-        return this.#wrapped(id, this.cwdOf(id));
+        return buildExecutionEnv(this.#state, this, id);
     }
-
-    /** A folder's environment, with what extensions add to each command and hide from its output in this session. */
-    #wrapped(id: ConversationId, cwd: string): ExecutionEnv {
-        // Each command hides core's secrets as they are now.
-        this.secrets.sync();
-
-        return withQuietLimit(
-            wrapEnv(
-                this.#env(cwd),
-                Number(id),
-                cwd,
-                this.isIsolatedWorkspace(cwd) ? undefined : this.commandEnvs,
-                this.hidden,
-            ),
-            () => this.background.commandQuietMs,
-        );
-    }
-
-    #env(cwd: string): ExecutionEnv {
-        const scheme = this.workspaceScheme(cwd);
-
-        if (scheme !== undefined) {
-            const provider = this.#workspaceProviders.get(scheme)?.at(-1)?.provider;
-
-            if (provider === undefined) {
-                throw new Error(`No workspace provider is registered for URI scheme ${scheme}`);
-            }
-
-            return provider.env(cwd);
-        }
-
-        let env = this.#envs.get(cwd);
-
-        if (env === undefined) {
-            env = new NodeExecutionEnv({ cwd });
-            this.#envs.set(cwd, env);
-        }
-
-        return env;
-    }
-
-    // ─── Clients ────────────────────────────────────────────────────────────
 
     notice(
         level: "info" | "warning" | "error",
         message: string,
         conversationId?: ConversationId,
     ): void {
-        this.#log(`[${level}] ${message}`);
-
-        for (const client of this.#clients) {
-            const reaches =
-                conversationId === undefined
-                    ? true
-                    : (client.conversationId === conversationId ||
-                          client.pip?.conversationId === conversationId) &&
-                      this.canSee(client.user, conversationId);
-
-            if (reaches) {
-                client.send("notice", { level, message });
-            }
-        }
+        sendNotice(this.#state, this, level, message, conversationId);
     }
 
-    /** Stop one running tool call, alone: its task is aborted, and its run goes on with the result that says so. */
-    async stopToolCall(id: ConversationId, callId: string): Promise<boolean> {
-        const live = await this.harness.snapshot(LiveDoc, id, context);
-        const slot = [...(live?.tools ?? []), ...(live?.nestedTools ?? [])].find(
-            (each) => each.callId === callId && each.status === "running",
-        );
-
-        if (slot?.taskId === undefined) {
-            return false;
-        }
-
-        await this.harness.abortTask(slot.taskId, context);
-
-        return true;
+    stopToolCall(id: ConversationId, callId: string): Promise<boolean> {
+        return stopToolCall(this, id, callId);
     }
 
     ownerNotice(level: "info" | "warning" | "error", message: string): void {
-        this.#log(`[${level}] ${message}`);
-
-        for (const client of this.#clients) {
-            client.send("notice", { level, message });
-        }
+        sendOwnerNotice(this.#state, this, level, message);
     }
-
-    /** Conversations with a compaction going: its request may wait for a limit too. */
-    readonly #compacting = new Set<ConversationId>();
-
-    /** The conversation whose generation or compaction sends requests under a provider session id: only those wait. */
-    async #conversationOfSession(sessionId: string): Promise<number | undefined> {
-        for (const id of new Set([...this.#busy.keys(), ...this.#compacting])) {
-            const mine = await this.harness
-                .snapshot(ProviderDoc, id, context)
-                .catch(() => undefined);
-
-            if (mine?.sessionId === sessionId) {
-                return Number(id);
-            }
-        }
-
-        return undefined;
-    }
-
-    /** Conversations that were in a wait for a limit, or are now: their views and the session list show the change. */
-    #limitWaiting = new Set<number>();
 
     #limitsChanged(): void {
-        this.#usageChanged();
-
-        const now = new Set(this.limits.waits().map((wait) => wait.conversationId));
-        const changed = new Set([...this.#limitWaiting, ...now]);
-
-        this.#limitWaiting = now;
-
-        for (const id of changed) {
-            const conversation = id as unknown as ConversationId;
-
-            // A subagent's wait shows in its session's subagents bar too.
-            for (const room of new Set([conversation, this.rootOf(conversation)])) {
-                void this.#rooms.get(room)?.then(
-                    (open) => open.schedule(),
-                    () => {},
-                );
-            }
-        }
-
-        if (changed.size > 0) {
-            this.#scheduleSessions();
-        }
+        this.#limitWaiting = handleLimitsChanged(
+            this.#state,
+            {
+                limits: this.limits,
+                rootOf: (id) => this.rootOf(id),
+                scheduleSessions: () => this.#scheduleSessions(),
+                usageChanged: () => this.#usageChanged(),
+            },
+            this.#limitWaiting,
+        );
     }
 
-    /** Every open view builds itself again: what it shows from outside its documents changed (a model's sign-in). */
     refreshViews(): void {
-        for (const pending of this.#rooms.values()) {
+        for (const pending of this.#state.rooms.values()) {
             void pending.then(
                 (room) => room.schedule(),
                 () => {},
@@ -2166,56 +467,24 @@ export class PocketApp {
         }
     }
 
-    /** A provider came or went, or its sign-in changed: the owner's tabs get the usage list again. */
     providersChanged(): void {
         this.#usageChanged();
     }
 
-    /** Every connected tab. */
     get clients(): ReadonlySet<Client> {
-        return this.#clients;
+        return this.#state.clients;
     }
 
-    /** Tell every browser to reload, after a web file changed. */
     reloadClients(file: string): void {
-        for (const client of this.#clients) {
+        for (const client of this.#state.clients) {
             client.send("reload", { file });
         }
     }
 
-    /**
-     * Start sending a tab its events. The tab may close during the waits here (opening a room, or the guard's status
-     * right after a restart, when every browser reconnects at once): `detach` has then run, and the tab must not be added.
-     */
-    async attach(client: Client): Promise<void> {
-        this.#clients.add(client);
-        const hello = await this.hello(client.user);
-
-        if (!this.#clients.has(client)) {
-            return;
-        }
-
-        client.send("hello", this.#helloFor(client, hello));
-        this.#sendSessions(client, this.sessions());
-        this.seen.attached(client);
-        this.#sendPip(client);
-        this.#sendUsage(client);
-
-        if (this.themes.failure !== undefined) {
-            client.send("notice", { level: "warning", message: this.themes.failure });
-        }
-
-        await this.#enter(client);
+    attach(client: Client): Promise<void> {
+        return attachClient(this.#state, this, client);
     }
 
-    /**
-     * Show a tab another session, or none (the list), on the connection it has (`connection`, the id its `hello`
-     * carried): it leaves the room of the one it showed, and gets what the new one has as a new connection would, with
-     * what it kept of it (`have`). No new connection means no hello, session list, or PiP state again, and nobody sees
-     * this person leave and come back. `switched` goes first: every event of a session after it is the new one's. A switch
-     * numbered `seq` below one already taken arrived late, and is dropped. False when no such connection is open (it
-     * closed, or the server started again): the tab connects again instead.
-     */
     switchTo(
         user: User,
         connection: string,
@@ -2223,558 +492,74 @@ export class PocketApp {
         have: Client["have"],
         seq: number,
     ): boolean {
-        let found = false;
-
-        for (const client of this.#clients) {
-            if (client.user.id !== user.id || client.connection !== connection) {
-                continue;
-            }
-
-            found = true;
-
-            if (seq <= (client.switchSeq ?? -Infinity)) {
-                continue;
-            }
-
-            client.switchSeq = seq;
-            const previous = client.conversationId;
-
-            if (previous !== undefined) {
-                this.#leaveRoom(client, previous);
-            }
-
-            client.conversationId = id;
-
-            if (have === undefined) {
-                delete client.have;
-            } else {
-                client.have = have;
-            }
-
-            client.send("switched", { seq, conversationId: id ?? null });
-            void this.#enter(client);
-
-            if (id === undefined) {
-                this.#scheduleSessions();
-            }
-        }
-
-        return found;
-    }
-
-    /**
-     * Put a tab in the room of the session it shows (`client.conversationId`), and send it what that session has: its
-     * view, chat, notes, and browser. A later switch while the room opens wins: this one then leaves nothing behind.
-     */
-    async #enter(client: Client): Promise<void> {
-        const visit = (client.visit = (client.visit ?? 0) + 1);
-        const id = client.conversationId;
-
-        if (id === undefined) {
-            return;
-        }
-
-        if (!this.canSee(client.user, id)) {
-            client.send("missing", {
-                conversationId: id,
-                message: "This session is not shared with you.",
-            });
-            // Keep the tab for app-wide events only: nothing about that conversation reaches it, and it is not "there".
-            client.conversationId = undefined;
-
-            return;
-        }
-
-        try {
-            const room = await this.room(id);
-
-            if (!this.#clients.has(client) || client.visit !== visit) {
-                this.releaseRoom(room);
-
-                return;
-            }
-
-            if (!this.canSee(client.user, id)) {
-                this.releaseRoom(room);
-                client.conversationId = undefined;
-                client.send("missing", {
-                    conversationId: id,
-                    message: "This session is no longer shared with you.",
-                });
-
-                return;
-            }
-
-            room.keepOpen();
-            room.clients.add(client);
-            room.push(client, true);
-            // Also while the browser is off: turned on later, the panel has its state at once.
-            client.send(
-                "browser",
-                this.#browserEvent(room.id, this.browsers.state(Number(room.id))),
-            );
-
-            for (const other of room.clients) {
-                if (other !== client) {
-                    room.push(other, false);
-                }
-            }
-
-            this.#scheduleSessions();
-        } catch (error) {
-            if (client.visit === visit) {
-                client.send("missing", { conversationId: id, message: describe(error) });
-            }
-        }
+        return switchClientTo(this.#state, this, user, connection, id, have, seq);
     }
 
     detach(client: Client): void {
-        if (!this.#clients.delete(client)) {
-            return;
-        }
-
-        for (const id of client.peeks ?? []) {
-            this.#unpeek(client, id);
-        }
-
-        client.peeks = undefined;
-        this.#closePip(client);
-
-        if (client.conversationId === undefined) {
-            return;
-        }
-
-        this.#leaveRoom(client, client.conversationId);
+        detachClient(this.#state, this, client);
     }
 
-    /** Take a tab out of a conversation's room: the others see it go, and the room closes once no tab is left. */
-    #leaveRoom(client: Client, id: ConversationId): void {
-        void this.#rooms.get(id)?.then(
-            (room) => {
-                if (!room.clients.delete(client)) {
-                    return;
-                }
-
-                room.schedule();
-                this.#scheduleSessions();
-                this.releaseRoom(room);
-            },
-            () => {},
-        );
-    }
-
-    /**
-     * The sessions a connection shows as peek tiles on its screen now, and the subagents its subagents bar shows. Each
-     * gets short `peek` updates while it stays there; the rest stop, and their views close as they do when the last tab
-     * leaves. Conversations this person may not see are left out. `connection` is the id its `hello` carried. A list
-     * numbered `seq` below one already taken arrived late, and is dropped.
-     */
     setPeeks(user: User, connection: string, ids: readonly ConversationId[], seq?: number): void {
-        // Sessions, and the subagents of sessions: the subagents bar shows what each does now.
-        const wanted = new Set(
-            ids
-                .filter(
-                    (id) =>
-                        this.#sessions[String(this.rootOf(id))] !== undefined &&
-                        this.canSee(user, id),
-                )
-                .slice(0, MAX_PEEKS),
-        );
-
-        for (const client of this.#clients) {
-            if (client.user.id !== user.id || client.connection !== connection) {
-                continue;
-            }
-
-            if (seq !== undefined) {
-                if (seq <= (client.peekSeq ?? -Infinity)) {
-                    continue;
-                }
-
-                client.peekSeq = seq;
-            }
-
-            const had = client.peeks ?? new Set<ConversationId>();
-
-            client.peeks = new Set(wanted);
-
-            for (const id of had) {
-                if (!wanted.has(id)) {
-                    this.#unpeek(client, id);
-                }
-            }
-
-            for (const id of wanted) {
-                if (!had.has(id)) {
-                    void this.#peek(client, id);
-                }
-            }
-        }
+        setClientPeeks(this.#state, this, user, connection, ids, seq);
     }
 
-    async #peek(client: Client, id: ConversationId): Promise<void> {
-        let room: Room;
-
-        try {
-            room = await this.room(id);
-        } catch {
-            // A session that is gone has no tile to show.
-            return;
-        }
-
-        // The tab left, or scrolled the tile away, while the view opened.
-        if (!this.#clients.has(client) || client.peeks?.has(id) !== true) {
-            this.releaseRoom(room);
-
-            return;
-        }
-
-        // Scrolled away and back while the view opened: the first of the two calls added it already.
-        if (room.peekers.has(client)) {
-            return;
-        }
-
-        room.keepOpen();
-        room.peekers.add(client);
-        room.pushPeek(client);
+    setPip(user: User, connection: string, on: boolean, seq?: number): Promise<void> {
+        return setClientPip(this.#state, this, user, connection, on, seq);
     }
 
-    #unpeek(client: Client, id: ConversationId): void {
-        void this.#rooms.get(id)?.then(
-            (room) => {
-                if (room.peekers.delete(client)) {
-                    this.releaseRoom(room);
-                }
-            },
-            () => {},
-        );
-    }
-
-    /**
-     * A tab opened or closed its PiP panel. While it is open, the tab gets PiP's conversation as `pipview` events, from a
-     * view of its own beside the one the tab shows, and counts as looking at PiP, so its answers push nothing. Opening
-     * makes this person's PiP the first time. A request numbered `seq` below one already taken arrived late, and is
-     * dropped.
-     */
-    async setPip(user: User, connection: string, on: boolean, seq?: number): Promise<void> {
-        const id = on ? await this.pip.ensure(user) : undefined;
-
-        for (const client of this.#clients) {
-            if (client.user.id !== user.id || client.connection !== connection) {
-                continue;
-            }
-
-            if (seq !== undefined) {
-                if (seq <= (client.pipSeq ?? -Infinity)) {
-                    continue;
-                }
-
-                client.pipSeq = seq;
-            }
-
-            if (client.pip !== undefined && client.pip.conversationId !== id) {
-                this.#closePip(client);
-            }
-
-            if (id !== undefined && client.pip === undefined) {
-                void this.#openPip(client, id);
-            }
-        }
-
-        // Made just now: the tab learns its id from the PiP state.
-        this.#scheduleSessions();
-    }
-
-    async #openPip(tab: Client, id: ConversationId): Promise<void> {
-        const panel: Client = {
-            id: tab.id,
-            user: tab.user,
-            connection: tab.connection,
-            conversationId: id,
-            get visible() {
-                return tab.visible;
-            },
-            sentEntries: new Set<number>(),
-            orderKey: "",
-            // Only the view: the panel has no chat, notes, or browser of its own.
-            send: (event, data) => {
-                if (event === "view") {
-                    tab.send("pipview", data);
-                }
-            },
-        };
-
-        tab.pip = panel;
-        let room: Room;
-
-        try {
-            room = await this.room(id);
-        } catch (error) {
-            if (tab.pip === panel) {
-                tab.pip = undefined;
-            }
-
-            this.#log(`PiP's view did not open: ${describe(error)}`);
-
-            return;
-        }
-
-        // The tab left, or closed the panel, while the view opened.
-        if (!this.#clients.has(tab) || tab.pip !== panel) {
-            this.releaseRoom(room);
-
-            return;
-        }
-
-        room.keepOpen();
-        room.clients.add(panel);
-        room.push(panel, true);
-    }
-
-    #closePip(tab: Client): void {
-        const panel = tab.pip;
-
-        tab.pip = undefined;
-
-        if (panel?.conversationId !== undefined) {
-            this.#leaveRoom(panel, panel.conversationId);
-        }
-    }
-
-    /**
-     * The usage the owner sees: each connected provider (a sign-in or a key) with what its last response said about its
-     * limits, and whether the limit gate holds it. Nothing is asked of any provider.
-     */
     usageSnapshot(): UsageSnapshot {
-        const now = Date.now();
-        const known = new Map<
-            string,
-            { id: string; name: string; kind: UsageProvider["kind"]; refreshable?: true }
-        >();
-        const kindOf = (id: string): UsageProvider["kind"] =>
-            this.models.isUsingOAuth(id) ? "subscription" : "key";
-
-        const entryOf = (id: string, name: string) => {
-            const kind = kindOf(id);
-
-            return {
-                id,
-                name,
-                kind,
-                ...(canRefreshUsage(id, kind) ? { refreshable: true as const } : {}),
-            };
-        };
-
-        for (const provider of this.providers.list(true)) {
-            if (provider.configured) {
-                known.set(provider.id, entryOf(provider.id, provider.name));
-            }
-        }
-
-        // A provider that answered but is not listed as signed in (a key in the environment) still has numbers.
-        for (const id of this.usage.seen()) {
-            if (!known.has(id)) {
-                known.set(id, entryOf(id, this.models.getProvider(id)?.name ?? id));
-            }
-        }
-
-        const gates = this.limits.gates().filter((gate) => gate.scope !== "request");
-
-        return {
-            at: now,
-            providers: [...known.values()].map((provider) => {
-                const mine = gates.filter((gate) => gate.provider === provider.id);
-                const reach = (gate: (typeof mine)[number]) => gate.resetAt ?? gate.until;
-                const whole = mine
-                    .filter((gate) => gate.scope !== "model" || gate.modelId === undefined)
-                    .sort((a, b) => b.until - a.until)[0];
-                const single = new Map<
-                    string,
-                    { modelId: string; until: number; reason: string }
-                >();
-
-                for (const gate of mine) {
-                    if (gate.scope === "model" && gate.modelId !== undefined) {
-                        const before = single.get(gate.modelId);
-
-                        if (before === undefined || reach(gate) > before.until) {
-                            single.set(gate.modelId, {
-                                modelId: gate.modelId,
-                                until: reach(gate),
-                                reason: gate.reason,
-                            });
-                        }
-                    }
-                }
-
-                return this.usage.view(
-                    provider,
-                    whole === undefined ? undefined : { until: reach(whole), reason: whole.reason },
-                    [...single.values()],
-                );
-            }),
-        };
+        return buildUsageSnapshot(this);
     }
 
     usageFor(_user: User): UsageSnapshot {
         return this.usageSnapshot();
     }
 
-    /** Fetch fresh usage on demand for configured subscription providers (or one named provider), subject to cooldown. */
-    async refreshUsage(providerId?: string, signal?: AbortSignal): Promise<UsageRefreshResult> {
-        const refreshable = this.usageSnapshot()
-            .providers.filter((provider) => provider.refreshable === true)
-            .map((provider) => provider.id);
-        const targets =
-            providerId === undefined ? refreshable : refreshable.filter((id) => id === providerId);
-        const outcome = await this.usageRefresher.refresh(targets, signal);
-
-        return { ...this.usageSnapshot(), ...outcome };
+    refreshUsage(providerId?: string, signal?: AbortSignal): Promise<UsageRefreshResult> {
+        return refreshUsageSnapshot(this, providerId, signal);
     }
 
-    /** Something about usage changed: the owner's tabs get it, at most once each 1.5 seconds. */
     #usageChanged(): void {
-        if (this.#usageTimer !== undefined || this.#closing !== undefined) {
-            return;
-        }
-
-        this.#usageTimer = setTimeout(() => {
-            this.#usageTimer = undefined;
-            const snapshot = this.usageSnapshot();
-
-            for (const client of this.#clients) {
-                this.#sendUsage(client, snapshot);
-            }
-        }, 1_500);
-        this.#usageTimer.unref();
-    }
-
-    /** Send an owner's tab the usage, unless it is what the tab last got (apart from the time). */
-    #sendUsage(client: Client, snapshot: UsageSnapshot = this.usageFor(client.user)): void {
-        const json = JSON.stringify(snapshot.providers);
-
-        if (json !== client.usageSent) {
-            client.usageSent = json;
-            client.send("usage", snapshot);
-        }
-    }
-
-    /** Send a tab its person's PiP state, unless it is what the tab last got. */
-    #sendPip(client: Client): void {
-        const json = JSON.stringify(this.pip.state(client.user));
-
-        if (json !== client.pipSent) {
-            client.pipSent = json;
-            client.send("pip", JSON.parse(json) as unknown);
-        }
+        scheduleUsageChanged(this.#state, this);
     }
 
     setVisible(user: User, tab: string, visible: boolean): void {
-        for (const client of this.#clients) {
-            if (client.user.id !== user.id || client.id !== tab || client.visible === visible) {
-                continue;
-            }
-
-            client.visible = visible;
-        }
+        setClientVisible(this.#state, user, tab, visible);
     }
 
-    /**
-     * Send a notification to this person's embedders (apps that show Pi Pocket and its notifications
-     * themselves), over their live connections: Web Push cannot reach them. Each connected one gets
-     * it; the embedder shows one per tag. Returns how many got it.
-     */
     notifyEmbedders(userId: string, message: EmbedderMessage): number {
-        // Web Push clips; an embedder takes the same, and the whole call for an approval.
-        message = {
-            ...message,
-            title: message.title.slice(0, 200),
-            body: message.body.slice(0, 1000),
-        };
-        let sent = 0;
-
-        for (const client of this.#clients) {
-            if (client.user.id === userId && client.embedder !== undefined) {
-                client.send(client.embedder, message);
-                sent += 1;
-            }
-        }
-
-        return sent;
+        return notifyEmbedders(this.#state, userId, message);
     }
 
-    /** Whether an embedder that shows notifications is connected, optionally for one person. */
     hasEmbedders(userId?: string): boolean {
-        for (const client of this.#clients) {
-            if (
-                client.embedder !== undefined &&
-                (userId === undefined || client.user.id === userId)
-            ) {
-                return true;
-            }
-        }
-
-        return false;
+        return hasEmbedders(this.#state, userId);
     }
 
     rename(user: User, name: string): void {
         this.config.setName(name);
-        void this.#refreshUser(user.id);
+        void refreshUserClients(this.#state, this, user.id);
     }
 
     watching(userId: string, id: ConversationId): boolean {
-        for (const client of this.#clients) {
-            if (
-                client.user.id === userId &&
-                (client.conversationId === id || client.pip?.conversationId === id) &&
-                client.visible !== false
-            ) {
-                return true;
-            }
-        }
-
-        // Assistant mode shows PiP's answer to a turn without its panel.
-        return this.assistantTurns.following(userId, id);
+        return isWatchingClient(this.#state, this.assistantTurns, userId, id);
     }
 
-    // ─── Access ─────────────────────────────────────────────────────────────
-
-    /** A session's conversations: itself and the subagents under it that are known here. */
     conversationsOf(root: ConversationId): ConversationId[] {
-        return [
-            ...new Set([
-                root,
-                ...[...this.#agents.keys()].filter((id) => this.rootOf(id) === root),
-            ]),
-        ];
+        return conversationsOfRoot(this.#state, root);
     }
 
-    /** The conversation that spawned a subagent's; undefined for any other conversation. */
     parentOf(id: ConversationId): ConversationId | undefined {
-        return this.#parents.get(id);
+        return this.#state.parents.get(id);
     }
 
-    /** The session a conversation belongs to: itself, or the session its subagent chain started from. */
     rootOf(id: ConversationId): ConversationId {
-        let current = id;
-
-        for (let depth = 0; depth < 32; depth++) {
-            const parent = this.#parents.get(current);
-
-            if (parent === undefined) {
-                return current;
-            }
-
-            current = parent;
-        }
-
-        return current;
+        return rootConversationOf(this.#state, id);
     }
 
     canSee(_user: User, id: ConversationId): boolean {
         const root = this.rootOf(id);
 
-        return !this.#removed.has(String(root)) && !this.#removed.has(String(id));
+        return !this.#state.removed.has(String(root)) && !this.#state.removed.has(String(id));
     }
 
     steeringUser(id: ConversationId, personId: string | undefined): User | undefined {
@@ -2793,1270 +578,220 @@ export class PocketApp {
         }
     }
 
-    /**
-     * Count the commands a session runs in the background, starting ones too. While their extension is off no watch
-     * settles a task whose process died, so only a task with a live process counts. True when the count changed.
-     */
-    #noteBackground(
-        id: ConversationId,
-        doc: { items: Record<string, BackgroundTask> } | null | undefined,
-    ): boolean {
-        const watched = this.background.running;
-        const running = Object.values(doc?.items ?? {}).filter(
-            (item) =>
-                (item.status === "running" || item.status === "starting") &&
-                (watched || this.background.alive(id, item)),
-        ).length;
-
-        if (running === (this.#background.get(id) ?? 0)) {
-            return false;
-        }
-
-        if (running === 0) {
-            this.#background.delete(id);
-        } else {
-            this.#background.set(id, running);
-        }
-
-        return true;
-    }
-
-    /** Keep the oldest card Pi waits on in a conversation. True when what the list shows changed. */
-    #noteCards(id: ConversationId, items: Record<string, Surface> | undefined): boolean {
-        let oldest: { title: string; at: number } | undefined;
-
-        for (const surface of Object.values(items ?? {})) {
-            if (
-                surface.status === "open" &&
-                surface.wait !== undefined &&
-                (oldest === undefined || surface.createdAt < oldest.at)
-            ) {
-                oldest = { title: surface.title, at: surface.createdAt };
-            }
-        }
-
-        const kept = this.#cards.get(id);
-
-        if (kept?.title === oldest?.title && kept?.at === oldest?.at) {
-            return false;
-        }
-
-        if (oldest === undefined) {
-            this.#cards.delete(id);
-        } else {
-            this.#cards.set(id, oldest);
-        }
-
-        return true;
-    }
-
-    /** Count the messages that wait in a conversation's queue, as `team list` does. True when the count changed. */
-    #noteInbox(id: ConversationId, doc: InboxState | null | undefined): boolean {
-        const count = (doc?.items ?? []).filter((item) => item.mode !== "write").length;
-
-        if (count === (this.#inbox.get(id) ?? 0)) {
-            return false;
-        }
-
-        if (count === 0) {
-            this.#inbox.delete(id);
-        } else {
-            this.#inbox.set(id, count);
-        }
-
-        return true;
-    }
-
-    /**
-     * Take a run's start from its first entry, once it has one: the time a restart reads back too. Until then, the moment
-     * this server saw it start stands.
-     */
-    #readRunStart(
-        id: ConversationId,
-        run: NonNullable<LiveState["run"]>,
-        entryTimes: ReadonlyMap<EntryId, number>,
-    ): void {
-        const first = run.first;
-
-        if (first === undefined || this.#runFirst.get(id) === first) {
-            return;
-        }
-
-        this.#runFirst.set(id, first);
-        const committedAt = entryTimes.get(first);
-
-        if (committedAt !== undefined) {
-            this.#runAt.set(id, committedAt);
-
-            return;
-        }
-
-        // After the commit that called it: no commit starts while one is published.
-        setImmediate(() => {
-            if (this.#closing !== undefined) {
-                return;
-            }
-
-            void this.#entryTime(first).then((at) => {
-                if (
-                    at !== undefined &&
-                    this.#closing === undefined &&
-                    this.#runFirst.get(id) === first &&
-                    this.#busy.has(id)
-                ) {
-                    this.#runAt.set(id, at);
-                    this.#scheduleSessions();
-                }
-            });
-        });
-    }
-
     get closing(): boolean {
-        return this.#closing !== undefined;
+        return this.#state.closing !== undefined;
     }
 
     isClosingError(error: unknown): boolean {
         return (
-            this.#closing !== undefined && /(?:Harness|Session) is closed\b/.test(describe(error))
+            this.#state.closing !== undefined &&
+            /(?:Harness|Session) is closed\b/.test(describe(error))
         );
     }
 
     runAt(id: ConversationId): number | undefined {
-        return this.#busy.has(id) ? this.#runAt.get(id) : undefined;
+        return this.#state.busy.has(id) ? this.#state.runAt.get(id) : undefined;
     }
 
     inboxCount(id: ConversationId): number {
-        return this.#inbox.get(id) ?? 0;
+        return this.#state.inbox.get(id) ?? 0;
     }
 
     backgroundCount(id: ConversationId): number {
-        return this.#background.get(id) ?? 0;
+        return this.#state.background.get(id) ?? 0;
     }
 
-    /** Whether a session (or any of its subagents) currently waits on a tool approval or an open waiting card. */
     waitingForPerson(id: ConversationId): boolean {
-        for (const approval of this.approvals.all()) {
-            if (this.rootOf(approval.conversationId) === id) {
-                return true;
-            }
-        }
-
-        for (const conversation of this.#cards.keys()) {
-            if (this.rootOf(conversation) === id) {
-                return true;
-            }
-        }
-
-        return false;
+        return isWaitingForPerson(this.#state, this.approvals, id);
     }
 
-    /** A subagent's name and stall record from the in-memory subagents index, in O(1) without reading storage. */
     subagentInfo(
         conversationId: ConversationId,
     ): { name: string; stall?: { since: number; told?: boolean } } | undefined {
-        return this.#subagentMeta.get(conversationId);
+        return this.#state.subagentMeta.get(conversationId);
     }
 
-    /** Session ids in the same linked-session family as `source`, walked in O(team size). */
     linkedFamilyIds(source: ConversationId, _user: User): number[] {
-        const start = Number(source);
-        const startMeta = this.#sessions[String(start)];
-
-        if (startMeta === undefined || startMeta.pip !== undefined) {
-            return [];
-        }
-
-        const visible = (id: number): boolean => {
-            const meta = this.#sessions[String(id)];
-
-            return meta !== undefined && meta.pip === undefined;
-        };
-
-        const found = new Set<number>([start]);
-        const queue: number[] = [start];
-
-        for (let at = 0; at < queue.length; at++) {
-            const current = queue[at]!;
-            const origin = this.#sessions[String(current)]?.linkedFrom?.id;
-
-            if (origin !== undefined && !found.has(origin) && visible(origin)) {
-                found.add(origin);
-                queue.push(origin);
-            }
-
-            const children = this.#linkedChildren.get(current);
-
-            if (children !== undefined) {
-                for (const child of children) {
-                    if (!found.has(child) && visible(child)) {
-                        found.add(child);
-                        queue.push(child);
-                    }
-                }
-            }
-        }
-
-        return [...found];
+        return linkedFamilyIds(this.#state, source);
     }
 
-    #rebuildLinkedChildren(): void {
-        this.#linkedChildren.clear();
-
-        for (const [key, meta] of Object.entries(this.#sessions)) {
-            if (meta.pip !== undefined || meta.linkedFrom === undefined) {
-                continue;
-            }
-
-            const parent = meta.linkedFrom.id;
-            let children = this.#linkedChildren.get(parent);
-
-            if (children === undefined) {
-                children = new Set<number>();
-                this.#linkedChildren.set(parent, children);
-            }
-
-            children.add(Number(key));
-        }
-    }
-
-    /** When an entry was written, read directly from `storage` during startup recovery without a commit. */
-    async #storageEntryTime(
-        storage: Storage,
-        entry: EntryId | undefined,
-    ): Promise<number | undefined> {
-        if (entry === undefined) {
-            return undefined;
-        }
-
-        const at = await storage.entry(entry, context).then(
-            (record) => (record?.entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp,
-            () => undefined,
-        );
-
-        return typeof at === "number" && Number.isFinite(at) ? at : undefined;
-    }
-
-    /** When an entry was written, from its first model message; undefined when unknown. */
-    async #entryTime(entry: EntryId | undefined): Promise<number | undefined> {
-        if (entry === undefined) {
-            return undefined;
-        }
-
-        const at = await this.harness
-            .commit(
-                async (tx) =>
-                    ((await tx.entry(entry))?.model?.[0] as { timestamp?: number } | undefined)
-                        ?.timestamp,
-                context,
-            )
-            .catch(() => undefined);
-
-        return typeof at === "number" && Number.isFinite(at) ? at : undefined;
-    }
-
-    #noteSubagents(id: ConversationId, doc: SubagentsValue | null | undefined): void {
-        const previous = this.#subagents.get(id)?.agents;
-
-        if (previous !== undefined) {
-            for (const record of Object.values(previous)) {
-                this.#subagentMeta.delete(record.conversationId);
-            }
-        }
-
-        const agents = doc?.agents ?? {};
-
-        for (const [name, record] of Object.entries(agents)) {
-            this.#parents.set(record.conversationId, id);
-            this.#subagentMeta.set(record.conversationId, {
-                name,
-                ...(record.stall === undefined ? {} : { stall: record.stall }),
-            });
-        }
-
-        if (Object.keys(agents).length === 0) {
-            this.#subagents.delete(id);
-        } else {
-            this.#subagents.set(id, { agents: { ...agents }, reporting: reportingOf(doc) });
-        }
-    }
-
-    /**
-     * Every subagent, by the session it works in (its parent's, or the session its parent's chain started from), as the
-     * subagents board shows it: the subagents bar's view, with the session and the call it waits on, if any.
-     */
-    #subagentsBySession(): Map<string, SubagentEntry[]> {
-        const asks = new Map<ConversationId, ApprovalRequest>();
-
-        for (const approval of this.approvals.all()) {
-            if (!asks.has(approval.conversationId)) {
-                asks.set(approval.conversationId, approval);
-            }
-        }
-
-        const sessions = new Map<string, SubagentEntry[]>();
-        const limited = new Map(
-            this.limits.waits().map((wait) => [wait.conversationId, wait.view.until]),
-        );
-
-        for (const [parent, { agents, reporting }] of this.#subagents) {
-            const session = String(this.rootOf(parent));
-
-            if (this.#sessions[session] === undefined) {
-                continue;
-            }
-
-            const list = sessions.get(session) ?? [];
-
-            for (const [name, record] of Object.entries(agents)) {
-                const ask = asks.get(record.conversationId);
-
-                list.push({
-                    id: Number(session),
-                    ...subagentView(
-                        name,
-                        record,
-                        this.#busy.has(record.conversationId),
-                        reporting.has(name),
-                        limited.get(Number(record.conversationId)),
-                        this.subagentModel(record.conversationId),
-                    ),
-                    ...(ask === undefined
-                        ? {}
-                        : {
-                              waiting: true,
-                              approval: { tool: ask.tool, subject: ask.subject.slice(0, 200) },
-                          }),
-                });
-            }
-
-            sessions.set(session, list);
-        }
-
-        return sessions;
-    }
-
-    /**
-     * Every subagent for the subagents board, but a session's oldest finished ones past `BOARD_FINISHED`. Archived
-     * sessions are left out, unless one of their subagents works or waits there.
-     */
     subagents(_user?: User): SubagentEntry[] {
-        const all: SubagentEntry[] = [];
-
-        for (const [id, list] of this.#subagentsBySession()) {
-            if (this.#sessions[id]?.archived === true && !list.some((entry) => entry.busy)) {
-                continue;
-            }
-
-            all.push(...boardSubagents(list));
-        }
-
-        return all;
+        return buildSubagentsBoard(this.#state, subagentsBySession(this.#state, this));
     }
 
-    /**
-     * A tab opened or closed the subagents board: while open, it gets every subagent with each session list. A request
-     * numbered `seq` below one already taken arrived late, and is dropped.
-     */
     setBoard(user: User, connection: string, on: boolean, seq?: number): void {
-        for (const client of this.#clients) {
-            if (client.user.id !== user.id || client.connection !== connection) {
-                continue;
-            }
-
-            if (seq !== undefined) {
-                if (seq <= (client.boardSeq ?? -Infinity)) {
-                    continue;
-                }
-
-                client.boardSeq = seq;
-            }
-
-            client.board = on;
-            client.boardSent = undefined;
-
-            if (on) {
-                this.#sendBoard(client, this.subagents());
-            }
-        }
+        setClientBoard(this.#state, this, user, connection, on, seq);
     }
 
-    /** Send a tab's board its subagents, unless they are what it last got. */
-    #sendBoard(client: Client, entries: SubagentEntry[]): void {
-        const json = JSON.stringify(entries);
-
-        if (json !== client.boardSent) {
-            client.boardSent = json;
-            client.send("subagents", entries);
-        }
+    room(id: ConversationId): Promise<Room> {
+        return openConversationRoom(this.#state, this.harness, id, (cid) => new Room(this, cid));
     }
 
-    /** A conversation's shared view, opened when no tab has it open. Hand it to `releaseRoom` when done with it. */
-    async room(id: ConversationId): Promise<Room> {
-        let pending = this.#rooms.get(id);
-
-        if (pending === undefined) {
-            pending = (async () => {
-                const conversation = await this.harness.conversation(id, context);
-
-                if (conversation === undefined) {
-                    throw new AppError("not_found", `Conversation ${String(id)} does not exist`);
-                }
-
-                const room = new Room(this, id);
-
-                await room.open(conversation);
-
-                return room;
-            })();
-            this.#rooms.set(id, pending);
-            pending.catch(() => this.#rooms.delete(id));
-        }
-
-        return pending;
-    }
-
-    /** A conversation's shared view if it is open now; undefined otherwise, without opening it. */
     openRoom(id: ConversationId): Promise<Room> | undefined {
-        return this.#rooms.get(id);
+        return this.#state.rooms.get(id);
     }
 
-    /** Close a room shortly after its last tab (or peek tile) left, unless one comes back first. */
     releaseRoom(room: Room): void {
-        if (room.clients.size === 0 && room.peekers.size === 0) {
-            room.closeLater(() => this.#rooms.delete(room.id));
-        }
+        releaseConversationRoom(this.#state, room);
     }
 
-    /** All signed-in models, with Pi's enabledModels scope marked for the picker. */
-    async modelList() {
-        // Pi settings are read from JSON; the SDK expects an array of strings.
-        const configured = this.settings.getEnabledModels();
-        const patterns = Array.isArray(configured)
-            ? configured.filter((pattern): pattern is string => typeof pattern === "string")
-            : [];
-        // The scope asks Pi which models are available, which reads its sign-ins: one that cannot be read leaves the
-        // scope out, as in a picker without one, rather than failing `hello` and with it every tab.
-        const { scopedModels } =
-            patterns.length > 0
-                ? await resolveModelScopeWithDiagnostics(patterns, this.models).catch(() => ({
-                      scopedModels: [],
-                  }))
-                : { scopedModels: [] };
-
-        return modelList(this.models, this.signInNeeded, scopedModels);
+    modelList() {
+        return buildModelList(this);
     }
 
-    async hello(user: User) {
-        return {
-            user: helloUser(user),
-            models: await this.modelList(),
-            guard: await this.guardStatus(),
-            server: {
-                pocketVersion: pocketVersion(),
-                supervised: this.supervised,
-                startedAt: this.startedAt,
-                home: homedir(),
-                defaultCwd: this.defaultCwd,
-                extensions: this.loader.extensionNames(),
-                // The shortest repeat, so the Schedules sheet's editor keeps Save off for one the server refuses.
-                scheduleRepeatMinutes: this.schedules.limits.repeatMinutes,
-                // The browser modules this person's tabs load (`extension-ui.js`), each with the tools its module
-                // installs: the only ones whose calls it may describe (`pocket.toolCall`).
-                ui: this.#browserModules(user),
-                extensionCommands: this.webs.commands(),
-                refreshModels: true,
-                // Tells the web app this server sends peek tiles (`POST /api/peeks`, `peek` events).
-                peeks: true,
-                // Tells the web app it may show another session on the connection it has (`POST /api/switch`).
-                switches: true,
-                // Sessions tabs keep are good for servers of this build (`have`).
-                build: this.build,
-                // Whether a browser may keep sessions on the device (IndexedDB), for every tab and across reloads:
-                // `PI_POCKET_SESSION_CACHE=off` keeps them in each tab's memory only, and has browsers drop what they
-                // kept on the device.
-                deviceCache: process.env.PI_POCKET_SESSION_CACHE !== "off",
-                // This server's clock: peek tiles compare the browser's looks with when runs ended here.
-                now: Date.now(),
-                // The model and thinking level new sessions start with, or null for the last one picked.
-                defaultModel: this.config.defaultModel ?? null,
-                // The theme and colors of browsers that have not chosen their own, or null for the app's own.
-                themeDefault: this.config.themeDefault ?? null,
-                subagentModels: [...this.config.subagentModels],
-                classifierModel: this.config.classifierModel ?? null,
-                localClassifier: this.localClassifier.status(),
-                // This person may have a PiP, the assistant over every screen (`pip.ts`).
-                pip: this.pip.available(user),
-                // Tokens of context above which PiP compacts itself once idle; 0: only as sessions do.
-                pipCompactAt: this.pipCompaction.compactAt,
-                // Optional per-model auto-compaction thresholds for ordinary sessions (`provider/modelId` → tokens).
-                modelAutoCompactAt: { ...this.config.modelAutoCompactAt },
-                // The most hours a run waits for a provider's limit to clear; 0: it does not wait (`limit-gate.ts`).
-                limitWaitHours: this.config.limitWaitHours,
-            },
-            // Read after the guard's wait, so a connecting device does not replace a live update with an older list.
-            folderFavorites: await this.folderFavorites.list(user),
-            // Every theme folder, for Appearance and for the look this tab uses (`theme.js`).
-            themes: this.themes.list(true),
-        };
-    }
-
-    #browserModules(user: User) {
-        const tools = new Map(
-            this.loader
-                .list()
-                .map((each) => [
-                    each.file.replace(/\.ts$/, ""),
-                    each.extensions.flatMap((extension) => extension.tools),
-                ]),
-        );
-
-        return this.webs
-            .clients()
-            .map((each) => ({ ...each, tools: tools.get(each.module) ?? [] }));
-    }
-
-    /** A tab's hello: what everyone gets, and the id of its own connection, which its peek lists name. */
-    #helloFor(client: Client, hello: Awaited<ReturnType<PocketApp["hello"]>>) {
-        return { ...hello, connection: client.connection };
+    hello(user: User) {
+        return buildHello(this, user);
     }
 
     #scheduleSessions(): void {
-        if (this.#closing !== undefined || this.#sessionsTimer !== undefined) {
-            return;
-        }
-
-        this.#sessionsTimer = setTimeout(() => {
-            this.#sessionsTimer = undefined;
-
-            if (this.#closing !== undefined) {
-                return;
-            }
-
-            const all = this.sessions();
-            const allJson = JSON.stringify(all);
-            let board: SubagentEntry[] | undefined;
-
-            for (const client of this.#clients) {
-                this.#sendSessions(client, all, allJson);
-                this.#sendPip(client);
-
-                if (client.board === true) {
-                    board ??= this.subagents();
-                    this.#sendBoard(client, board);
-                }
-            }
-        }, 400);
+        scheduleSessions(this.#state, this);
     }
 
-    /** Send a tab its session list, unless it is what the tab last got: the list is large, and changes come often. */
-    #sendSessions(
-        client: Client,
-        sessions: ReturnType<PocketApp["sessions"]>,
-        json = JSON.stringify(sessions),
-    ): void {
-        if (json !== client.sessionsSent) {
-            client.sessionsSent = json;
-            client.send("sessions", sessions);
-        }
-    }
-
-    #oldestAsks(): Map<string, SessionAsk> {
-        const asks = new Map<string, SessionAsk>();
-
-        for (const request of this.approvals.all()) {
-            const session = String(this.rootOf(request.conversationId));
-            const kept = asks.get(session);
-
-            if (kept !== undefined && kept.at <= request.createdAt) {
-                kept.count++;
-
-                continue;
-            }
-
-            asks.set(session, {
-                id: request.id,
-                conversationId: Number(request.conversationId),
-                tool: request.tool,
-                subject: request.subject.slice(0, ASK_SUBJECT),
-                reason: request.reason.slice(0, ASK_REASON),
-                ...(request.requestedBy === undefined ? {} : { requestedBy: request.requestedBy }),
-                ...(request.form === undefined ? {} : { form: true as const }),
-                at: request.createdAt,
-                count: (kept?.count ?? 0) + 1,
-            });
-        }
-
-        return asks;
-    }
-
-    /**
-     * Fresh on-demand runtime facts line: boot time (minute precision), running build vs git HEAD
-     * (`restart needed: yes/no`), and threshold-bucketed host load / active heavy jobs. Zero subprocesses; kept out
-     * of the system prompt so volatile values never rewrite a reusable prompt prefix.
-     */
     runtimeFacts(): string {
-        const boot = new Date(this.startedAt).toISOString().slice(0, 16).replace("T", " ") + "Z";
-        const currentHead = readGitHeadSync(this.#appRoot);
-        const buildPart =
-            this.#bootHead === undefined
-                ? `build ${this.build.slice(0, 7)}`
-                : `build ${this.#bootHead} (restart needed: ${currentHead !== undefined && currentHead !== this.#bootHead ? "yes" : "no"})`;
-        const cores = Math.max(1, cpus().length);
-        const load1 = loadavg()[0] ?? 0;
-        const pressure = load1 > cores * 0.75 ? "high" : "normal";
-        const heavy = this.background.activeHeavyTurns();
-        const heavyPart = heavy > 0 ? `, heavy jobs active` : "";
-
-        return `Runtime: up since ${boot}, ${buildPart}; host load ${pressure}${heavyPart}.`;
+        return buildRuntimeFacts(this, { appRoot: this.#appRoot, bootHead: this.#bootHead });
     }
 
-    /** Schedule a debounced session-list broadcast (e.g. when a heavy job changes queued status). */
     scheduleSessions(): void {
         this.#scheduleSessions();
     }
 
-    /** Schedule a room update for `id` when open (e.g. when linked-session reports become held or clear). */
     scheduleRoom(id: ConversationId): void {
-        if (this.#closing !== undefined) {
+        if (this.#state.closing !== undefined) {
             return;
         }
 
-        void this.#rooms.get(id)?.then(
+        void this.#state.rooms.get(id)?.then(
             (room) => room.schedule(),
             () => {},
         );
     }
 
-    /** Whether `id` currently has any live background task tracked in memory. */
     hasRunningBackground(id: ConversationId): boolean {
-        return (this.#background.get(id) ?? 0) > 0;
+        return (this.#state.background.get(id) ?? 0) > 0;
     }
 
-    /** Set or clear a session's volatile `team step` status in memory without writing `SessionsDoc`. */
     setStep(id: ConversationId, step: SessionMeta["step"]): void {
         if (step === undefined) {
-            this.#steps.delete(id);
+            this.#state.steps.delete(id);
         } else {
-            this.#steps.set(id, step);
+            this.#state.steps.set(id, step);
         }
 
         this.#scheduleSessions();
     }
 
     sessions() {
-        const waiting = new Set(
-            this.approvals.all().map((approval) => String(this.rootOf(approval.conversationId))),
-        );
-        // The oldest card Pi waits on in each session, its subagents' included: it needs a person, as an approval does.
-        const cards = new Map<string, { title: string; at: number; conversationId: number }>();
-
-        for (const [conversation, card] of this.#cards) {
-            const session = String(this.rootOf(conversation));
-            const kept = cards.get(session);
-
-            if (kept === undefined || card.at < kept.at) {
-                cards.set(session, { ...card, conversationId: Number(conversation) });
-            }
-        }
-
-        const subagents = this.#subagentsBySession();
-        const asks = this.#oldestAsks();
-        const spentBySession = this.spend.spentBySession();
-        // The sessions in a wait for a provider's limit, their subagents' included: when the next request goes out.
-        const limited = new Map<string, number>();
-
-        for (const wait of this.limits.waits()) {
-            const session = String(this.rootOf(wait.conversationId as unknown as ConversationId));
-
-            limited.set(session, Math.min(limited.get(session) ?? Infinity, wait.view.until));
-        }
-
-        return Object.entries(this.#sessions)
-            .filter(
-                ([, meta]) =>
-                    // PiP is not a session people pick: it shows in its own panel (`pip.ts`).
-                    meta.pip === undefined,
-            )
-            .map(([id, meta]) => {
-                const model = this.#agents.get(Number(id) as unknown as ConversationId)?.model;
-                const busy = this.#busy.has(Number(id) as unknown as ConversationId);
-                const endedAt = this.#endedAt.get(Number(id) as unknown as ConversationId);
-                const counts = countSubagents(subagents.get(id) ?? []);
-                const background = this.#background.get(Number(id) as unknown as ConversationId);
-                const backgroundQueued =
-                    background !== undefined && background > 0
-                        ? this.background.queuedCount(Number(id) as unknown as ConversationId)
-                        : 0;
-                const spent = spentBySession.get(Number(id) as unknown as ConversationId) ?? 0;
-                const failure = this.#failed.get(Number(id) as unknown as ConversationId);
-                const failedAgents = failedSubagents(subagents.get(id) ?? []);
-                const ask = asks.get(id);
-                const card = cards.get(id);
-                const runAt = busy
-                    ? this.#runAt.get(Number(id) as unknown as ConversationId)
-                    : undefined;
-                const stopped = this.runStop(Number(id) as unknown as ConversationId);
-                const queued = this.#inbox.get(Number(id) as unknown as ConversationId);
-                const step = this.#steps.get(Number(id) as unknown as ConversationId);
-                const { linkedFrom, step: _step, ...shown } = meta;
-                // Linking does not share the origin: do not leak its id to someone who only sees the new chat.
-                const origin =
-                    linkedFrom === undefined ? undefined : this.#sessions[String(linkedFrom.id)];
-                const visibleOrigin = origin !== undefined && origin.pip === undefined;
-
-                const linkage: { linkedFrom?: SessionMeta["linkedFrom"]; linkedOrigin?: true } =
-                    linkedFrom === undefined
-                        ? {}
-                        : visibleOrigin
-                          ? { linkedFrom }
-                          : { linkedOrigin: true };
-
-                return {
-                    id: Number(id),
-                    ...shown,
-                    ...linkage,
-                    ...(step === undefined ? {} : { step }),
-                    busy,
-                    waiting: waiting.has(id) || card !== undefined,
-                    ...(card === undefined ? {} : { card }),
-                    ...(runAt === undefined ? {} : { runAt }),
-                    ...(stopped === undefined ? {} : { stopped }),
-                    ...(queued === undefined ? {} : { queued }),
-                    ...(limited.has(id) ? { limited: limited.get(id)! } : {}),
-                    ...(endedAt === undefined ? {} : { endedAt }),
-                    ...(failure === undefined ? {} : { failed: true, failure }),
-                    ...(failedAgents.length === 0 ? {} : { failedAgents }),
-                    ...(ask === undefined ? {} : { approval: ask }),
-                    ...(model === undefined ? {} : { model: model.modelId }),
-                    ...(counts === undefined ? {} : { subagents: counts }),
-                    ...(background === undefined ? {} : { background }),
-                    ...(backgroundQueued > 0 ? { backgroundQueued } : {}),
-                    ...(spent >= 0.01 ? { spend: Math.round(spent * 100) / 100 } : {}),
-                };
-            })
-            .sort((a, b) => b.updatedAt - a.updatedAt);
+        return buildSessions(this.#state, this, () => subagentsBySession(this.#state, this));
     }
 
-    /**
-     * The model a subagent runs on, for its row in the subagents bar and on the board, and whether it is another model
-     * than its parent's; none before its agent is known.
-     */
     subagentModel(id: ConversationId): SubagentModel | undefined {
-        const agent = this.#agents.get(id);
-        const ref = agent?.model;
-
-        if (ref === undefined) {
-            return undefined;
-        }
-
-        const parent = this.#parents.get(id);
-        const theirs = parent === undefined ? undefined : this.#agents.get(parent)?.model;
-
-        return {
-            name: this.models.getModel(ref.provider, ref.modelId)?.name ?? ref.modelId,
-            ...(agent?.thinkingLevel === undefined ? {} : { thinking: agent.thinkingLevel }),
-            ...(theirs !== undefined &&
-            (theirs.provider !== ref.provider || theirs.modelId !== ref.modelId)
-                ? { other: true as const }
-                : {}),
-        };
+        return subagentModel(this.#state, this, id);
     }
 
     isBusy(id: ConversationId): boolean {
-        return this.#busy.has(id);
+        return this.#state.busy.has(id);
     }
 
-    /**
-     * Why the session's last run failed, while it is idle after it: also a failure that left no failed answer, such as
-     * a compaction that could not be written. Undefined once a run starts again.
-     */
     runFailure(id: ConversationId): string | undefined {
-        return this.#busy.has(id) ? undefined : this.#failed.get(id);
+        return this.#state.busy.has(id) ? undefined : this.#state.failed.get(id);
     }
 
-    /** Why the session's last run was stopped, while it is idle after it, when Pi Pocket knows. */
     runStop(id: ConversationId): RunStop | undefined {
-        return this.#busy.has(id) ? undefined : this.#stopped.get(id);
+        return this.#state.busy.has(id) ? undefined : this.#state.stopped.get(id);
     }
 
-    /**
-     * Record why session `id`'s run stops, before it is stopped: its end says so to extensions (`run.ended`), and to its
-     * lead. Only while a run goes (and its task is `task`, when given), and only for a session.
-     */
-    async noteStop(
+    noteStop(
         id: ConversationId,
         stop: Omit<RunStop, "at">,
         task?: NonNullable<LiveState["run"]>["taskId"],
     ): Promise<void> {
-        if (this.#sessions[String(id)] === undefined) {
-            return;
-        }
-
-        await this.harness.commit(async (tx) => {
-            const run = (await tx.doc(LiveDoc, id)).run;
-
-            if (run !== undefined && (task === undefined || run.taskId === task)) {
-                const record = await tx.doc(RunFailureDoc, id);
-
-                record.stop = { ...stop, at: this.now() };
-
-                if (stop.by === "lead") {
-                    const inputs: number[] = [];
-
-                    for (const subId of run.inputs) {
-                        const entry = (await tx.submission(subId))?.entry;
-
-                        if (entry !== undefined) {
-                            inputs.push(Number(entry));
-                        }
-                    }
-
-                    if (inputs.length > 0) {
-                        const kept = new Set(record.suppressed ?? []);
-
-                        for (const entry of inputs) {
-                            kept.add(entry);
-                        }
-
-                        record.suppressed = [...kept].slice(-20);
-                    }
-                }
-            }
-        }, context);
+        return noteSessionStop(this.#state, this, id, stop, task);
     }
 
-    async classifyRunOutcome(id: ConversationId, answerId: number, answer: string) {
-        const service = this.webs.serviceOf("run-outcomes") as RunOutcomes | undefined;
-
-        if (service === undefined) {
-            return undefined;
-        }
-
-        try {
-            return await service.label(
-                `${String(id)}:${answerId}`,
-                this.hidden.replace(answer, id),
-            );
-        } catch {
-            return undefined;
-        }
+    classifyRunOutcome(id: ConversationId, answerId: number, answer: string) {
+        return classifyRunOutcome(this.webs, this.hidden, id, answerId, answer);
     }
 
-    /** The conversations with a run going. */
     busyConversations(): ConversationId[] {
-        return [...this.#busy.keys()];
+        return [...this.#state.busy.keys()];
     }
 
-    /** Whether a fork parent has a catalogue entry or a removal record. A missing link cannot grant file access. */
     knownForkParent(id: ConversationId): boolean {
-        return this.#sessions[String(id)] !== undefined || this.#removedForks.has(String(id));
-    }
-
-    /** The session this one was forked from: also for a session removed from the app, whose forks still read it. */
-    forkedFrom(id: ConversationId): SessionMeta["forkedFrom"] {
-        return this.#sessions[String(id)]?.forkedFrom ?? this.#removedForks.get(String(id));
-    }
-
-    #noteRemoved(items: Record<string, RemovedSession> | undefined): void {
-        this.#removed = new Map();
-        this.#removedForks = new Map();
-
-        for (const [key, record] of Object.entries(items ?? {})) {
-            this.#removed.set(key, record.folders?.background?.[key]);
-
-            for (const each of record.conversations) {
-                this.#removed.set(String(each), record.folders?.background?.[String(each)]);
-            }
-
-            this.#removedForks.set(key, record.forkedFrom);
-        }
-    }
-
-    /** Removed conversations never create log folders. A missing catalogue entry grants no access before recovery. */
-    backgroundFolder(id: ConversationId, create = false): string | undefined {
-        const name = String(id);
-
-        if (this.#removed.has(name)) {
-            return create
-                ? undefined
-                : this.managedStorage.verifiedFolder("background", name, this.#removed.get(name));
-        }
-
-        const meta = this.sessionMeta(id);
-
-        return meta !== undefined && meta.pip === undefined
-            ? this.managedStorage.folder("background", name, create)
-            : undefined;
-    }
-
-    /** Internal read-only SQLite handle shared with `SqliteStorage` (for `SessionCleanup` size & disk-space queries). */
-    sqliteDatabase(): { db: NodeSqliteDatabase; path: string } | undefined {
-        return this.#db !== undefined && this.#dbPath !== undefined
-            ? { db: this.#db, path: this.#dbPath }
-            : undefined;
-    }
-
-    /** Internal read-only reference to the official Durable `Storage` handle (for `findLatestHeadMarker` / `entry`). */
-    durableStorage(): Storage | undefined {
-        return this.#storage;
-    }
-
-    /** The catalogue entry of a session; undefined for subagents and other conversations. */
-    sessionMeta(id: ConversationId): SessionMeta | undefined {
-        return this.#sessions[String(id)];
-    }
-
-    /** Every session's catalogue entry, PiP's included, by id. */
-    sessionCatalogue(): Readonly<Record<string, SessionMeta>> {
-        return this.#sessions;
-    }
-
-    /** When a session's last run ended, since this server started. */
-    endedAt(id: ConversationId): number | undefined {
-        return this.#endedAt.get(id);
-    }
-
-    /** The last run end of a conversation since this server started: its time, and the submissions it settled. */
-    endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined {
-        return this.#endedBy.get(id);
-    }
-
-    /**
-     * The failure line a session should show after a restart. A run still going clears a line a crash left behind. An
-     * idle session takes the line of its run's newest settled input, which the run's own commit stored, and writes a line
-     * that disagrees back. Undefined when there is nothing to show.
-     */
-    async #failureOf(
-        storage: Storage,
-        id: ConversationId,
-        live: { run?: { taskId: unknown } } | null | undefined,
-    ): Promise<string | undefined> {
-        const failure = await this.harness.snapshot(RunFailureDoc, id, context);
-        const stored = failure?.text;
-        const stop = failure?.stop;
-
-        if (live?.run !== undefined) {
-            // A stop that a crash cut off (an Interrupt's) still holds: the recovered task stops the run.
-            if (stop !== undefined) {
-                this.#stopping.set(id, stop);
-            }
-
-            if (stored !== undefined) {
-                this.#storeRunFailure(id, undefined);
-            }
-
-            return undefined;
-        }
-
-        // The newest settled input is the last run's: submission ids grow with each commit. Notes and other writes
-        // after it are skipped. A run that gave up leaves every one of its inputs unanswered, so that input still says so.
-        let record: SubmissionRecord | undefined;
-        let cursor: Cursor | undefined;
-
-        do {
-            const page = await storage.scanSubmissions(
-                { conversationId: id, order: "descending" },
-                64,
-                cursor,
-                context,
-            );
-
-            // A queued input, or one withdrawn from the queue, never joined a run. One a run gave up on may have no entry.
-            record = page.items.find(
-                (each) =>
-                    each.type === "input" &&
-                    (each.entry !== undefined ||
-                        (each.status === "unanswered" && FAILED_RUN.has(each.reason))),
-            );
-            cursor = record === undefined ? page.next : undefined;
-        } while (cursor !== undefined);
-
-        const text =
-            record?.status === "unanswered"
-                ? failureText(record.status, record.reason, record.detail)
-                : undefined;
-        // Why it stopped holds only when its last run was stopped, after that run took its input: a crash may have kept
-        // the cause of an earlier run.
-        const taken =
-            stop === undefined || record?.entry === undefined
-                ? undefined
-                : await this.#storageEntryTime(storage, record.entry);
-
-        if (
-            stop !== undefined &&
-            record?.status === "unanswered" &&
-            record.reason === "aborted" &&
-            stop.at >= (taken ?? 0)
-        ) {
-            this.#stopping.set(id, stop);
-            this.#stopped.set(id, stop);
-        }
-
-        if (text !== stored) {
-            this.#storeRunFailure(id, text);
-        }
-
-        return text;
-    }
-
-    /**
-     * Keep or clear a session's failure line, so the next process still knows. With `startedAt`, a run started then:
-     * also clear a stop cause recorded before it. A listener may not commit.
-     */
-    #storeRunFailure(id: ConversationId, text: string | undefined, startedAt?: number): void {
-        if (this.#sessions[String(id)] === undefined) {
-            return;
-        }
-
-        setImmediate(() => {
-            this.harness
-                .commit(async (tx) => {
-                    const record = await tx.doc(RunFailureDoc, id);
-
-                    if (text === undefined) {
-                        delete record.text;
-                    } else {
-                        record.text = text;
-                    }
-
-                    if (
-                        startedAt !== undefined &&
-                        record.stop !== undefined &&
-                        record.stop.at < startedAt
-                    ) {
-                        delete record.stop;
-                    }
-                }, context)
-                .catch((error: unknown) => this.log(`run failure not stored: ${describe(error)}`));
-        });
-    }
-
-    async conversationTitle(id: ConversationId): Promise<string> {
-        const meta = this.#sessions[String(id)];
-
-        if (meta !== undefined) {
-            return meta.title ?? "New session";
-        }
-
-        return `Conversation ${String(id)}`;
-    }
-
-    conversationInfo(room: Room) {
-        const meta = this.#sessions[String(room.id)];
-        const agent = (room.value?.docs["pi.agent"] ?? {}) as AgentState;
-        const forkedFrom = meta?.forkedFrom;
-        const root = this.rootOf(room.id);
-        const subagent = meta === undefined && room.parent !== undefined;
-        // A subagent shows what it cost itself: the session's spend and limit are on the session.
-        const budget = subagent ? undefined : this.#sessions[String(root)]?.budget;
-
-        return {
-            id: room.id,
-            kind:
-                meta === undefined
-                    ? room.parent === undefined
-                        ? "conversation"
-                        : "subagent"
-                    : "session",
-            title:
-                meta?.title ??
-                room.subagentName ??
-                (meta === undefined ? `Conversation ${String(room.id)}` : "New session"),
-            cwd: agent.cwd ?? meta?.cwd ?? this.defaultCwd,
-            archived: meta?.archived === true,
-            // PiP's own conversation, opened as a page: some session things (a PR to watch) are not for it.
-            ...(meta?.pip === undefined ? {} : { pip: true }),
-            ...(room.parent === undefined ? {} : { parent: room.parent }),
-            ...(room.subagentName === undefined ? {} : { subagentName: room.subagentName }),
-            // Each browser finds the source's title in its own session list, so only people who can open it get a link.
-            ...(forkedFrom === undefined ? {} : { forkedFrom }),
-            // The session's spend with its subagents', and its limit, with what counts against it.
-            spend: {
-                spent: subagent
-                    ? this.spend.conversationSpent(room.id)
-                    : budget === undefined
-                      ? this.spend.sessionSpent(root)
-                      : this.spend.budgetSpent(root),
-                ...(budget === undefined ? {} : { budget }),
-            },
-            ...(meta?.worktree === undefined
-                ? {}
-                : { worktree: { branch: meta.worktree.branch, source: meta.worktree.source } }),
-            // Whether a fork could get a worktree of its own.
-            ...(meta === undefined
-                ? {}
-                : { inRepository: this.workspace.inRepository(agent.cwd ?? meta.cwd) }),
-        };
-    }
-
-    /** What a conversation runs with: its model, thinking level, folder, and instructions. */
-    async agentState(id: ConversationId): Promise<AgentState | undefined> {
         return (
-            this.#agents.get(id) ??
-            ((await this.harness.snapshot(AgentDoc, id, context)) as AgentState | undefined)
+            this.#state.sessions[String(id)] !== undefined ||
+            this.#state.removedForks.has(String(id))
         );
     }
 
-    /** A conversation's handle; 404 when it does not exist. */
-    async conversation(id: ConversationId): Promise<Conversation> {
-        const conversation = await this.harness.conversation(id, context);
-
-        if (conversation === undefined) {
-            throw new AppError("not_found", `Conversation ${String(id)} does not exist`);
-        }
-
-        return conversation;
+    forkedFrom(id: ConversationId): SessionMeta["forkedFrom"] {
+        return (
+            this.#state.sessions[String(id)]?.forkedFrom ?? this.#state.removedForks.get(String(id))
+        );
     }
 
-    /**
-     * Why the owner may not allow a call, or undefined when they may. Denying is always open.
-     */
+    backgroundFolder(id: ConversationId, create = false): string | undefined {
+        return resolveBackgroundFolder(this.#state, this.managedStorage, id, create);
+    }
+
+    sqliteDatabase(): { db: NodeSqliteDatabase; path: string } | undefined {
+        return this.#state.db !== undefined && this.#state.dbPath !== undefined
+            ? { db: this.#state.db, path: this.#state.dbPath }
+            : undefined;
+    }
+
+    durableStorage(): Storage | undefined {
+        return this.#state.storage;
+    }
+
+    sessionMeta(id: ConversationId): SessionMeta | undefined {
+        return this.#state.sessions[String(id)];
+    }
+
+    sessionCatalogue(): Readonly<Record<string, SessionMeta>> {
+        return this.#state.sessions;
+    }
+
+    endedAt(id: ConversationId): number | undefined {
+        return this.#state.endedAt.get(id);
+    }
+
+    endedBy(id: ConversationId): { at: number; settled: ReadonlySet<number> } | undefined {
+        return this.#state.endedBy.get(id);
+    }
+
+    async conversationTitle(id: ConversationId): Promise<string> {
+        return (
+            this.#state.sessions[String(id)]?.title ??
+            (this.#state.sessions[String(id)] ? "New session" : `Conversation ${String(id)}`)
+        );
+    }
+
+    conversationInfo(room: Room) {
+        return buildConversationInfo(this.#state, this, room);
+    }
+
+    agentState(id: ConversationId): Promise<AgentState | undefined> {
+        return loadAgentState(this.#state, this.harness, id);
+    }
+
+    conversation(id: ConversationId): Promise<Conversation> {
+        return openConversationOrThrow(this.harness, id);
+    }
+
     cannotAllow(user: User, request: ApprovalRequest): string | undefined {
-        if (request.requestedBy === undefined) {
-            return "Nobody is known to have asked for this call. It can only be declined.";
-        }
-
-        if (this.steeringUser(request.conversationId, request.requestedBy) === undefined) {
-            return "The person who requested this call can no longer steer here.";
-        }
-
-        if (request.form !== undefined && request.requestedBy !== user.id) {
-            return "Only the person Pi works for here can answer this.";
-        }
-
-        return undefined;
+        return cannotAllowApproval(this, user, request);
     }
 
-    async answerApproval(
-        id: string,
-        allow: boolean,
-        user: User,
-        values?: unknown,
-    ): Promise<boolean> {
-        const current = this.config.userById(user.id);
-
-        if (current === undefined) {
-            return false;
-        }
-
-        const request = this.approvals.all().find((each) => each.id === id);
-
-        if (request === undefined || !this.canSee(current, request.conversationId)) {
-            return false;
-        }
-
-        const refused = allow ? this.cannotAllow(current, request) : undefined;
-
-        if (refused !== undefined) {
-            throw new AppError("forbidden", refused);
-        }
-
-        let given: Record<string, string> | undefined;
-
-        // An ask's answer is what was typed, each field filled in: a plain Allow (from a notification, say) is not one.
-        if (allow && request.form !== undefined) {
-            try {
-                given = checkValues(request.form.fields, values);
-            } catch (error) {
-                throw new AppError("invalid", describe(error));
-            }
-        }
-
-        if (
-            !this.approvals.answer(id, {
-                allow,
-                by: user.name,
-                ...(given === undefined ? {} : { values: given }),
-            })
-        ) {
-            return false;
-        }
-
-        const conversationId = request.conversationId;
-
-        if (request.callId !== undefined) {
-            const callId = request.callId;
-
-            await this.harness
-                .commit(async (tx) => {
-                    (await tx.doc(DecisionsDoc, conversationId)).calls[callId] = {
-                        allow,
-                        by: user.name,
-                        userId: user.id,
-                        at: Date.now(),
-                        ...(request.form === undefined ? {} : { ask: true as const }),
-                    };
-                }, context)
-                .catch((error: unknown) => this.#log(`decision not recorded: ${describe(error)}`));
-        }
-
-        return true;
+    answerApproval(id: string, allow: boolean, user: User, values?: unknown): Promise<boolean> {
+        return answerSessionApproval(this, id, allow, user, values);
     }
 
-    /** Abort only the captured task: a later authorized run in the same session must not be stopped. */
-    async #cancelRevoked(
-        conversations: Iterable<ConversationId>,
-        personId?: string,
-    ): Promise<void> {
-        const queues = this.commands.pruneQueued(conversations, personId);
-        const revoked = new Set(this.attribution.revokedRuns(this.#busy, personId));
-        const who = personId === undefined ? undefined : this.config.userById(personId)?.name;
-        const stops = [...this.#busy]
-            .filter(([, task]) => revoked.has(task))
-            .map(async ([id, task]) => {
-                // The stop's reason goes first, as it is kept only while the run goes; the abort follows at once, not
-                // after that commit, so a call that the run starts meanwhile does not run for a person who lost access.
-                const noted = this.noteStop(
-                    id,
-                    { by: "access", ...(who === undefined ? {} : { who }) },
-                    task,
-                );
-
-                await Promise.all([noted, this.harness.abortTask(task, context)]);
-            });
-
-        await Promise.all([queues, this.surfacePending.cancelRevoked(personId), ...stops]);
+    async #refreshClients(to: (user: User) => boolean = () => true): Promise<void> {
+        await refreshClients(this.#state, this, to);
     }
-
-    /** Take a tab out of a conversation it may no longer see; it keeps app-wide events. */
-    #evict(client: Client, message: string): void {
-        const id = client.conversationId;
-
-        if (id === undefined) {
-            return;
-        }
-
-        client.conversationId = undefined;
-        client.send("missing", { conversationId: id, message });
-        this.#leaveRoom(client, id);
-    }
-
-    async #refreshUser(userId: string): Promise<void> {
-        const user = this.config.userById(userId);
-
-        if (user === undefined) {
-            return;
-        }
-
-        for (const client of this.#clients) {
-            if (client.user.id !== userId) {
-                continue;
-            }
-
-            client.send("hello", this.#helloFor(client, await this.hello(user)));
-            this.#sendSessions(client, this.sessions());
-
-            if (client.board === true) {
-                client.boardSent = undefined;
-                this.#sendBoard(client, this.subagents());
-            }
-        }
-    }
-
-    // ─── Artifacts (`app/artifact-reads.ts`) ────────────────────────────────
 
     artifactOverview(user: User): Promise<ArtifactOverviewEntry[]> {
-        return artifactOverview(this, this.#sessions, user);
+        return artifactOverview(this, this.#state.sessions, user);
     }
 
     artifactBody(id: ConversationId, artifact: string, version?: number) {
@@ -4071,13 +806,13 @@ export class PocketApp {
         return artifactBundle(this, id, artifact, version);
     }
 
-    /** The folder a conversation works in. */
     cwdOf(id: ConversationId): string {
-        return this.#agents.get(id)?.cwd ?? this.#sessions[String(id)]?.cwd ?? this.defaultCwd;
+        return (
+            this.#state.agents.get(id)?.cwd ??
+            this.#state.sessions[String(id)]?.cwd ??
+            this.defaultCwd
+        );
     }
-
-    /** Pi's skills, prompt templates, and project trust (`app/skills-context.ts`). */
-    readonly #skillsContext = new SkillsContext(this, () => this.#home);
 
     skills(cwd: string): Skill[] {
         return this.#skillsContext.skills(cwd);
@@ -4099,9 +834,6 @@ export class PocketApp {
         return this.#skillsContext.promptTemplates(id);
     }
 
-    // ─── Extensions and owner settings (`app/owner-settings.ts`) ─────────────
-
-    /** Whether Lancet Guard's module is on here; Pi's own setting may still turn the guard off. */
     guardOn(): boolean {
         return this.loader.enabled(GUARD_FILE);
     }
@@ -4164,10 +896,6 @@ export class PocketApp {
         return setDefaultModel(this, this.#owner, user, choice);
     }
 
-    /**
-     * Whether a provider's sign-in expired and needs a person to sign in again: the model menu and a session's model chip
-     * mark its models, and subagents on another model are refused them (`resolveModel`). A session's own run still tries.
-     */
     readonly signInNeeded = (provider: string): boolean =>
         this.providers.needsSignIn(provider) !== undefined;
 
@@ -4199,269 +927,11 @@ export class PocketApp {
         return allowSubagentModel(this, this.#owner, user, model, allowed);
     }
 
-    /** Send clients a fresh hello, every one or those of the people `to` names: what it carries changed. */
-    async #refreshClients(to: (user: User) => boolean = () => true): Promise<void> {
-        for (const client of this.#clients) {
-            if (to(client.user)) {
-                client.send("hello", this.#helloFor(client, await this.hello(client.user)));
-            }
-        }
-    }
-
-    // ─── Browser ────────────────────────────────────────────────────────────
-
-    /** The browser is on while its extension module is: the owner turns both off together in Extensions. */
     browserOn(): boolean {
         return this.loader.extensionNames().includes(BROWSER_EXTENSION);
     }
 
-    #browserEvent(conversationId: ConversationId, state: BrowserState) {
-        return { conversationId: Number(conversationId), ...state };
-    }
-
-    /**
-     * Resume the harness at `at`, its earliest sleep not yet due. The delay is counted on the monotonic clock, so a
-     * clock jump makes it wrong: `#watchClock` arms it again.
-     */
-    #armWake(at: number | undefined): void {
-        clearTimeout(this.#wakeTimer);
-        this.#wakeTimer = undefined;
-        this.#wakeAt = at;
-
-        // The harness calls `onWake` from its open on: startup's work (revoked people, secrets, PiP) comes before any
-        // sleep runs, and startup's own resume arms the wake.
-        if (at === undefined || this.#closing !== undefined || !this.#resumed) {
-            return;
-        }
-
-        // A delay longer than a timer holds is waited for in steps.
-        const delay = Math.min(Math.max(0, at - this.now()), 2_147_483_647);
-
-        this.#wakeTimer = setTimeout(() => {
-            this.#wakeTimer = undefined;
-
-            if (this.now() < at) {
-                this.#armWake(at);
-
-                return;
-            }
-
-            this.#resumeHarness();
-        }, delay);
-    }
-
-    #resumeHarness(): void {
-        if (this.#closing !== undefined || !this.#resumed) {
-            return;
-        }
-
-        try {
-            this.harness.resume();
-        } catch (error) {
-            this.#log(`Sleeping work could not be resumed: ${describe(error)}`);
-        }
-    }
-
-    /**
-     * Wake durable work whose time came while the machine slept, and keep the wake for the rest on time. Timers run on
-     * the monotonic clock, which stops during a suspend on Linux: a sleep's timer fires that much later than its
-     * wall-clock time, so a scheduled message due during or after a night's suspend would wait for hours. When the
-     * clock moved further than the timers did, the harness looks again for sleeps that are due, and the wake for the
-     * next one is armed again from the clock. On macOS and Windows the monotonic clock goes on in a suspend, but a
-     * wait for events does not: this check, every 30 seconds, also ends such a wait.
-     */
-    #watchClock(): void {
-        let wall = this.now();
-        let monotonic = performance.now();
-
-        this.#clockTimer = setInterval(() => {
-            const jumped = this.now() - wall - (performance.now() - monotonic) > 1_000;
-
-            wall = this.now();
-            monotonic = performance.now();
-
-            if (jumped) {
-                this.#armWake(this.#wakeAt);
-                this.#resumeHarness();
-            }
-        }, this.#clockCheckMs);
-        this.#clockTimer.unref();
-    }
-
-    // ─── Shutdown ───────────────────────────────────────────────────────────
-
     close(): Promise<void> {
-        this.#closing ??= (async () => {
-            // First, while everything still works: stop automatic housekeeping and let in-flight worktree
-            // removals finish their commits. Not for long: the rest must close too, and the next start finishes
-            // any removal cut off after git.
-            let removalsLimit: NodeJS.Timeout | undefined;
-
-            await Promise.race([
-                Promise.allSettled([this.sessionCleanup.close(), this.commands.removalsSettled()]),
-                new Promise<void>((resolve) => {
-                    removalsLimit = setTimeout(resolve, CLEANUP_LIMIT_MS);
-                }),
-            ]);
-            clearTimeout(removalsLimit);
-            clearTimeout(this.#sessionsTimer);
-            clearTimeout(this.#usageTimer);
-            clearTimeout(this.#pipTuneTimer);
-            clearTimeout(this.#moveUpTimer);
-            this.#pendingMoveUp.clear();
-            clearInterval(this.#seenPruneTimer);
-            clearInterval(this.#clockTimer);
-            clearTimeout(this.#wakeTimer);
-            this.#stopWebWatch?.();
-            this.alerts.close();
-            this.assistantTurns.close();
-            this.surfacePending.close();
-            this.themes.close();
-            await this.cacheKeeper.close();
-            this.spend.close();
-            this.limits.close();
-            this.background.close();
-            this.#unsetComponents?.();
-            this.#unsubscribeApprovals?.();
-            this.#unsubscribeBrowsers?.();
-            this.guard.close();
-            this.localClassifier.close();
-
-            // Modules' cleanups may wait (closing a connection), but not for long: the rest must close too.
-            const cleaned = this.loader?.close();
-
-            // After the loader: its last changes could set it again.
-            clearTimeout(this.#websTimer);
-
-            for (const client of this.#clients) {
-                client.send("closing", {});
-            }
-
-            for (const pending of this.#rooms.values()) {
-                void pending.then(
-                    (room) => room.close(),
-                    () => {},
-                );
-            }
-
-            this.providers.close();
-
-            // A timer that holds the process: with nothing else to do, Node would end it here, before the rest closed.
-            let limit: NodeJS.Timeout | undefined;
-
-            await Promise.race([
-                cleaned,
-                new Promise<void>((resolve) => {
-                    limit = setTimeout(resolve, CLEANUP_LIMIT_MS);
-                }),
-            ]);
-            clearTimeout(limit);
-            let storageClosed = false;
-
-            try {
-                // Persist any dirty compact recall control checkpoints before closing storage.
-                if (this.harness !== undefined && this.transcriptRecall.enabled()) {
-                    let flushLimit: NodeJS.Timeout | undefined;
-
-                    await Promise.race([
-                        this.transcriptRecall.flushDirty().catch(() => {}),
-                        new Promise<void>((resolve) => {
-                            flushLimit = setTimeout(resolve, 1_500);
-                        }),
-                    ]);
-                    clearTimeout(flushLimit);
-                }
-
-                // Close writes no outcome: running work resumes when the next process opens the storage.
-                if (this.harness !== undefined) {
-                    await this.harness.close(context);
-                } else {
-                    await this.#openingStorage?.close(context);
-                }
-
-                // Unsubscribe commit & run-end listeners only after storage stops accepting commits so no late
-                // commit during shutdown slips through unobserved.
-                this.#unsubscribeCommits?.();
-                this.#unsubscribeRunEnds?.();
-                storageClosed = true;
-
-                for (const env of this.#envs.values()) {
-                    await env.cleanup(context);
-                }
-            } finally {
-                // After the harness: a browser call cut off by the stop resumes as interrupted, not as failed.
-                await this.browsers.closeAll({ final: true }).catch(() => {});
-
-                if (storageClosed) {
-                    this.#releaseLock?.();
-                }
-            }
-        })();
-
-        return this.#closing;
-    }
-}
-
-/**
- * Continue on the runtime's calls: after Pi and the caller shaped a request, each shaper may replace the payload, the
- * last one closest to the wire. With no shaper, the call goes on untouched. A shaper may answer with a promise. One
- * that throws is logged and skipped: a faulty module must not fail the model call. A shaped call sends its whole
- * request: an Anthropic thread continuation would leave out the system blocks and tools a shaper may have changed.
- */
-export function installRequestShaping(
-    models: { streamSimple: ModelRuntime["streamSimple"] },
-    shapers: readonly ModelRequestShaper[],
-    log: (line: string) => void,
-): void {
-    const stream = models.streamSimple.bind(models);
-
-    models.streamSimple = (model, context, options) => {
-        if (shapers.length === 0) {
-            return stream(model, context, options);
-        }
-
-        return stream(model, context, {
-            ...options,
-            disableContinuation: true,
-            onPayload: async (payload, payloadModel) => {
-                const asked = await options?.onPayload?.(payload, payloadModel);
-                let next = asked ?? payload;
-                let shaped = asked;
-
-                for (const shape of [...shapers]) {
-                    try {
-                        const replaced = await shape(next, model);
-
-                        if (replaced !== undefined) {
-                            next = replaced;
-                            shaped = replaced;
-                        }
-                    } catch (error) {
-                        log(`A model request shaper failed and was skipped: ${describe(error)}`);
-                    }
-                }
-
-                return shaped;
-            },
-        });
-    };
-}
-
-/**
- * Pi Durable's coding tools, whose `read` shrinks and converts images with Photon, in a worker thread that exits when
- * idle. Without Photon's WebAssembly, `read` sends only images that fit the model's limits as they are.
- */
-async function codingTools(log: (line: string) => void) {
-    try {
-        const node = import.meta.resolve("@earendil-works/pi-durable/images/node");
-
-        // Where Pi Durable loads it from, so a missing package shows now and not on the first image.
-        createRequire(node).resolve("@silvia-odwyer/photon/photon_rs_bg.wasm");
-
-        return createCodingTools({ images: await createNodePhotonImages() });
-    } catch (error) {
-        log(`read cannot shrink images, Photon is missing: ${describe(error)}`);
-
-        return CodingTools;
+        return closePocketApp(this.#state, this);
     }
 }

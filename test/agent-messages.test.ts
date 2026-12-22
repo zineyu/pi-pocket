@@ -419,8 +419,14 @@ test("a person who types what looks like an envelope gets their own message", ()
 
 test("the server's source still holds the words these envelopes rely on", () => {
     const read = (file: string) => readFileSync(join(APP_ROOT, "src", "server", file), "utf8");
-    const linked = read("orchestration/linked-sessions.ts");
-    const subagents = read("extensions/subagents.ts");
+    const linked =
+        read("orchestration/linked-sessions.ts") +
+        "\n" +
+        read("orchestration/linked-sessions-delivery.ts") +
+        "\n" +
+        read("orchestration/linked-sessions-core.ts");
+    const subagents =
+        read("extensions/subagents.ts") + "\n" + read("extensions/subagents/reporter.ts");
     const inboxSource = read("conversation/inbox.ts");
 
     for (const words of [
@@ -451,7 +457,7 @@ test("the server's source still holds the words these envelopes rely on", () => 
         read("conversation/commands/queue.ts").includes('" Held report, delivered late (held at "'),
     );
     assert.ok(
-        read("execution/background.ts").includes(
+        (read("execution/background.ts") + "\n" + read("execution/background-tell.ts")).includes(
             "${BACKGROUND_PREFIX}Task ${item.id} ${outcome(item)} after ${took}.",
         ),
     );
@@ -460,7 +466,9 @@ test("the server's source still holds the words these envelopes rely on", () => 
             "still fails (exit code ${check.code}, check ${now.tries} of ${now.max}). ${output}",
         ),
     );
-    assert.ok(read("assistant/pip.ts").includes("\\nReported outcome: ${label}."));
-    assert.ok(read("assistant/pip.ts").includes('SESSION_OPEN = "<session-output>"'));
+    const pipSource = read("assistant/pip.ts") + "\n" + read("assistant/pip-format.ts");
+
+    assert.ok(pipSource.includes("\\nReported outcome: ${label}."));
+    assert.ok(pipSource.includes('SESSION_OPEN = "<session-output>"'));
     assert.ok(read("execution/schedules.ts").includes('SCHEDULED_PREFIX = "[scheduled] "'));
 });
