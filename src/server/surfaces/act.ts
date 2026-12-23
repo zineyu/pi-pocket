@@ -7,6 +7,7 @@
  * delivery clears it, or is tried again.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { allowInWindow } from "../kernel/cache.ts";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import type { ConfigStore, User } from "../kernel/config.ts";
@@ -168,20 +169,9 @@ export async function actAs(
     const body = readBody(raw);
     const now = Date.now();
     const key = `${id}\n${user.id}\n${sid}`;
-    const acts = (recent.get(key) ?? []).filter((at) => at > now - WINDOW_MS);
 
-    if (acts.length >= ACTS) {
+    if (!allowInWindow(recent, key, ACTS, WINDOW_MS, now)) {
         throw new AppError("rate_limited", "Too many actions at once: wait a moment");
-    }
-
-    recent.set(key, [...acts, now]);
-
-    if (recent.size > 5000) {
-        for (const [each, times] of recent) {
-            if (times.at(-1)! <= now - WINDOW_MS) {
-                recent.delete(each);
-            }
-        }
     }
 
     let queued = false;

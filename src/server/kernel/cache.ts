@@ -105,3 +105,32 @@ export class BoundedCache<K, V> {
         this.#entries.clear();
     }
 }
+
+/** Record a hit if fewer than `limit` occurred within `windowMs`; lazily prunes idle keys past `maxKeys`. */
+export function allowInWindow(
+    hits: Map<string, number[]>,
+    key: string,
+    limit: number,
+    windowMs: number,
+    now = Date.now(),
+    maxKeys = 5000,
+): boolean {
+    const cutoff = now - windowMs;
+    const recent = (hits.get(key) ?? []).filter((at) => at > cutoff);
+
+    if (recent.length >= limit) {
+        return false;
+    }
+
+    hits.set(key, [...recent, now]);
+
+    if (hits.size > maxKeys) {
+        for (const [each, times] of hits) {
+            if (times.at(-1)! <= cutoff) {
+                hits.delete(each);
+            }
+        }
+    }
+
+    return true;
+}

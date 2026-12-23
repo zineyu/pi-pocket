@@ -18,6 +18,7 @@ import {
     type SubmissionRecord,
 } from "@earendil-works/pi-durable";
 import type { User } from "../kernel/config.ts";
+import { BoundedCache } from "../kernel/cache.ts";
 
 export interface AssistantTurnsDeps {
     readonly harness: Pick<Harness, "commit" | "observeDoc">;
@@ -256,7 +257,7 @@ export class AssistantTurns {
     readonly #app: AssistantTurnsDeps;
     /** Asks on their way, by PiP and request id: a second one with the same id gets the first one's answer. */
     readonly #asking = new Map<string, Promise<TurnSnapshot>>();
-    readonly #scans = new Map<number, TurnScan>();
+    readonly #scans = new BoundedCache<number, TurnScan>({ maxSize: CACHE_TURNS, lru: false });
     readonly #waiters = new Map<ConversationId, Set<Waiter>>();
     /** One observer of `pi.live` for each PiP conversation that polls wait on: partials are not stored commits. */
     readonly #live = new Map<ConversationId, Promise<Observation<LiveState> | undefined>>();
@@ -517,12 +518,7 @@ export class AssistantTurns {
         }
 
         // The newest read last; the oldest goes past the bound.
-        this.#scans.delete(turn);
         this.#scans.set(turn, scan);
-
-        if (this.#scans.size > CACHE_TURNS) {
-            this.#scans.delete(this.#scans.keys().next().value!);
-        }
 
         return scan;
     }

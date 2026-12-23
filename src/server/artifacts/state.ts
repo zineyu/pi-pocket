@@ -6,6 +6,7 @@
 import type { JsonValue } from "@earendil-works/chord/json";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type ConversationId, defineDoc, type Harness } from "@earendil-works/pi-durable";
+import { allowInWindow } from "../kernel/cache.ts";
 import { REBASED_ON_DELETE } from "../kernel/durable.ts";
 import type { User } from "../kernel/config.ts";
 import { ArtifactsDoc } from "../docs.ts";
@@ -118,21 +119,9 @@ export async function writeState(
 
     const now = Date.now();
     const key = `${id}\n${user.id}\n${artifact}`;
-    const saves = (recent.get(key) ?? []).filter((at) => at > now - WINDOW_MS);
 
-    if (saves.length >= SAVES) {
+    if (!allowInWindow(recent, key, SAVES, WINDOW_MS, now)) {
         throw new AppError("rate_limited", "The page saves too often: wait a moment");
-    }
-
-    recent.set(key, [...saves, now]);
-
-    // Keep the memory small: forget those with no save in the window.
-    if (recent.size > 5000) {
-        for (const [each, times] of recent) {
-            if (times.at(-1)! <= now - WINDOW_MS) {
-                recent.delete(each);
-            }
-        }
     }
 
     return app.harness.commit(async (tx) => {

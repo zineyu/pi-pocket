@@ -22,6 +22,7 @@ import {
     duration,
     outcome,
 } from "../execution/background/index.ts";
+import { BoundedCache } from "../kernel/cache.ts";
 import { defang } from "../infra/fence.ts";
 import { writeFileAtomic, writeJsonAtomic } from "../kernel/json-file.ts";
 import type { ApprovalAnswer, ExtensionWeb, PocketHost } from "../extension-host/host.ts";
@@ -420,7 +421,10 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
     };
 
     const TITLE_CACHE_MAX = 64;
-    const titleCache = new Map<string, string | null>();
+    const titleCache = new BoundedCache<string, string | null>({
+        maxSize: TITLE_CACHE_MAX,
+        lru: true,
+    });
 
     const taskTitleOf = async (
         conversationId: ConversationId,
@@ -434,9 +438,6 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
         const cached = titleCache.get(cacheKey);
 
         if (cached !== undefined) {
-            titleCache.delete(cacheKey);
-            titleCache.set(cacheKey, cached);
-
             return cached ?? undefined;
         }
 
@@ -456,14 +457,6 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
             cleaned === "" ? null : cleaned.length > 400 ? `${cleaned.slice(0, 399)}…` : cleaned;
 
         titleCache.set(cacheKey, title);
-
-        if (titleCache.size > TITLE_CACHE_MAX) {
-            const oldest = titleCache.keys().next().value;
-
-            if (oldest !== undefined) {
-                titleCache.delete(oldest);
-            }
-        }
 
         return title ?? undefined;
     };
@@ -495,7 +488,7 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
 
     /** Bounded cache of terminal run summaries so refreshing a session list does not re-read ended logs from disk. */
     const SUMMARY_CACHE_MAX = 64;
-    const terminalSummaryCache = new Map<
+    const terminalSummaryCache = new BoundedCache<
         string,
         {
             status: string;
@@ -503,7 +496,7 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
             lastOutputAt: number | undefined;
             run: RunSummary;
         }
-    >();
+    >({ maxSize: SUMMARY_CACHE_MAX, lru: true });
 
     const summarizeRun = async (
         conversationId: ConversationId,
@@ -521,9 +514,6 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
                 cached.endedAt === item.endedAt &&
                 cached.lastOutputAt === item.lastOutputAt
             ) {
-                terminalSummaryCache.delete(cacheKey);
-                terminalSummaryCache.set(cacheKey, cached);
-
                 return cached.run;
             }
         }
@@ -586,14 +576,6 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
                 lastOutputAt: item.lastOutputAt,
                 run: summary,
             });
-
-            if (terminalSummaryCache.size > SUMMARY_CACHE_MAX) {
-                const oldest = terminalSummaryCache.keys().next().value;
-
-                if (oldest !== undefined) {
-                    terminalSummaryCache.delete(oldest);
-                }
-            }
         }
 
         return summary;

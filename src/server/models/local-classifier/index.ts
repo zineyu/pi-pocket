@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import type { ClassifierAnswer } from "@earendil-works/pi-ai";
 import { type ClassifyRequest, LOCAL_CLASSIFIER_SPEC } from "../classify.ts";
 import { swapDirectory } from "../../infra/staged-swap.ts";
+import { BoundedCache } from "../../kernel/cache.ts";
 import { APP_ROOT } from "../../kernel/config.ts";
 import { describe } from "../../kernel/errors.ts";
 import { evaluateLocalHead, type LocalHeadsIndex, validateLocalHeadsIndex } from "./heads.ts";
@@ -383,7 +384,10 @@ export class LocalClassifier {
     readonly #installRuntime: (runtimeDir: string, signal: AbortSignal) => Promise<void>;
     readonly #platform: NodeJS.Platform;
     readonly #arch: string;
-    readonly #cache = new Map<string, ClassifierAnswer>();
+    readonly #cache = new BoundedCache<string, ClassifierAnswer>({
+        maxSize: MAX_CACHE,
+        lru: false,
+    });
     #loaded: Promise<LoadedRuntime | undefined> | undefined;
     #generation = 0;
     #swapping: Promise<void> | undefined;
@@ -1287,14 +1291,6 @@ export class LocalClassifier {
 
             results[index] = answer;
             this.#cache.set(key, answer);
-
-            if (this.#cache.size > MAX_CACHE) {
-                const oldest = this.#cache.keys().next().value;
-
-                if (oldest !== undefined) {
-                    this.#cache.delete(oldest);
-                }
-            }
         }
 
         return results as ClassifierAnswer[];

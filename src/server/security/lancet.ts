@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { createJiti } from "jiti";
+import { BoundedCache } from "../kernel/cache.ts";
 import { describe } from "../kernel/errors.ts";
 import {
     installStagedNpmPackages,
@@ -152,7 +153,10 @@ export class LancetGuard {
     #step: string | undefined;
     #failure: string | undefined;
     readonly #abort = new AbortController();
-    readonly #verdicts = new Map<string, Awaited<ReturnType<Scorer>>>();
+    readonly #verdicts = new BoundedCache<string, Awaited<ReturnType<Scorer>>>({
+        maxSize: 200,
+        lru: false,
+    });
 
     /**
      * Core's rule, judged before the guard's own (`secrets.ts`): why a call would read a file that holds Pi Pocket's
@@ -624,10 +628,6 @@ export class LancetGuard {
                 const verdict = await (await modules.classifier()).score(text, shell);
 
                 this.#verdicts.set(key, verdict);
-
-                if (this.#verdicts.size > 200) {
-                    this.#verdicts.delete(this.#verdicts.keys().next().value!);
-                }
 
                 return verdict;
             };

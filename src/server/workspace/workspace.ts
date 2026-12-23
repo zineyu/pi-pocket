@@ -9,6 +9,7 @@ import { isAbsolute, resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { Conversation, ConversationId } from "@earendil-works/pi-durable";
 import type { SessionMeta } from "../docs.ts";
+import { BoundedCache } from "../kernel/cache.ts";
 import type { ManagedStorage } from "../infra/managed-storage.ts";
 import type { Transcripts } from "../conversation/transcripts.ts";
 
@@ -84,7 +85,10 @@ export class Workspace {
      * What Changes needs of each session's history (`editFacts`) and the newest entry it read, for the sessions looked
      * at last: entries never change, so a look reads only those added since, not the whole history each time.
      */
-    readonly #edits = new Map<ConversationId, { last: number; entries: ClientEntry[] }>();
+    readonly #edits = new BoundedCache<ConversationId, { last: number; entries: ClientEntry[] }>({
+        maxSize: EDITS_KEPT,
+        lru: false,
+    });
 
     /**
      * Where each folder's repository keeps its files, for a minute: views ask on every update. A folder in none is
@@ -474,12 +478,7 @@ export class Workspace {
             entries: added.length === 0 ? known.entries : [...known.entries, ...added],
         };
 
-        this.#edits.delete(id);
         this.#edits.set(id, next);
-
-        if (this.#edits.size > EDITS_KEPT) {
-            this.#edits.delete(this.#edits.keys().next().value!);
-        }
 
         return next.entries;
     }

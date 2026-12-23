@@ -6,6 +6,7 @@
  * would let them hand Pi work.
  */
 import { execFile } from "node:child_process";
+import { BoundedCache } from "../kernel/cache.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import { git } from "./git.ts";
 import { snippet } from "../conversation/projection.ts";
@@ -312,7 +313,7 @@ export const MAY_WRITE: ReadonlySet<string> = new Set(["MEMBER", "COLLABORATOR"]
 /** A login GitHub could have given: no `/`, `.`, or `?` to steer the address it goes in. Bots' (`…[bot]`) are not. */
 const LOGIN = /^[A-Za-z0-9][\w-]{0,38}$/;
 /** What GitHub said of who can write where, by the `gh` that asked: an answer for ten minutes, "could not tell" for one. */
-const writing = new WeakMap<Gh, Map<string, { write: boolean | undefined; at: number }>>();
+const writing = new WeakMap<Gh, BoundedCache<string, { write: boolean | undefined; at: number }>>();
 const WRITE_MS = 10 * 60_000;
 const UNTOLD_MS = 60_000;
 const MAX_WRITING = 2_000;
@@ -327,7 +328,12 @@ export async function canWrite(gh: Gh, repo: string, login: string): Promise<boo
         return false;
     }
 
-    const known = writing.get(gh) ?? new Map<string, { write: boolean | undefined; at: number }>();
+    const known =
+        writing.get(gh) ??
+        new BoundedCache<string, { write: boolean | undefined; at: number }>({
+            maxSize: MAX_WRITING,
+            lru: false,
+        });
     const key = `${repo.toLowerCase()} ${login.toLowerCase()}`;
     const had = known.get(key);
     const now = Date.now();
@@ -357,12 +363,7 @@ export async function canWrite(gh: Gh, repo: string, login: string): Promise<boo
     }
 
     // Newest last, so the oldest goes first when there are too many.
-    known.delete(key);
     known.set(key, { write, at: now });
-
-    if (known.size > MAX_WRITING) {
-        known.delete(known.keys().next().value!);
-    }
 
     return write;
 }
