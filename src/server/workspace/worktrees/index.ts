@@ -16,12 +16,8 @@ import type { Worktree } from "../../docs.ts";
 
 export type { Worktree };
 
-let git = runGit;
-
-/** Test-only hook to observe or pause git calls around the per-repo gate. */
-export function setWorktreeGitForTest(runner?: typeof runGit): void {
-    git = runner ?? runGit;
-}
+export type WorktreeGitRunner = typeof runGit;
+export type WorktreeGit = { run: WorktreeGitRunner };
 
 /** How many bytes of new files a new worktree gets, all together; any file that would go past it is left out. */
 const MAX_COPIED_BYTES = 50 * 1024 * 1024;
@@ -134,6 +130,7 @@ async function readSourceSnapshot(
     within: string,
     gitDir: string,
     head: string,
+    git: WorktreeGitRunner,
 ): Promise<SourceSnapshot> {
     try {
         // Uncommitted changes to tracked files (as a commit object) and untracked file list, read once per concurrent wave.
@@ -155,7 +152,7 @@ async function readSourceSnapshot(
     }
 }
 
-function snapshotSource(cwd: string): Promise<SourceSnapshot> {
+function snapshotSource(cwd: string, git: WorktreeGitRunner): Promise<SourceSnapshot> {
     const existing = sourceSnapshots.get(cwd);
 
     if (existing !== undefined) {
@@ -167,7 +164,7 @@ function snapshotSource(cwd: string): Promise<SourceSnapshot> {
 
         if (preKey !== undefined) {
             const result = await withRepoRead(preKey, async () => {
-                const inspected = await inspectRepo(cwd);
+                const inspected = await inspectRepo(cwd, git);
 
                 if (inspected.gitDir === preKey) {
                     return {
@@ -177,6 +174,7 @@ function snapshotSource(cwd: string): Promise<SourceSnapshot> {
                             inspected.within,
                             inspected.gitDir,
                             inspected.head,
+                            git,
                         ),
                     };
                 }
@@ -190,12 +188,16 @@ function snapshotSource(cwd: string): Promise<SourceSnapshot> {
 
             const { root, within, gitDir, head } = result.inspected;
 
-            return await withRepoRead(gitDir, () => readSourceSnapshot(root, within, gitDir, head));
+            return await withRepoRead(gitDir, () =>
+                readSourceSnapshot(root, within, gitDir, head, git),
+            );
         }
 
-        const { root, within, gitDir, head } = await inspectRepo(cwd);
+        const { root, within, gitDir, head } = await inspectRepo(cwd, git);
 
-        return await withRepoRead(gitDir, () => readSourceSnapshot(root, within, gitDir, head));
+        return await withRepoRead(gitDir, () =>
+            readSourceSnapshot(root, within, gitDir, head, git),
+        );
     })().finally(() => {
         if (sourceSnapshots.get(cwd) === promise) {
             sourceSnapshots.delete(cwd);
@@ -273,7 +275,7 @@ function findGitCommonDirSync(dir: string): string | undefined {
 }
 
 /** The common `.git` folder of the repository `cwd` is in, or undefined when it is in none. */
-async function gitCommonDirOf(cwd: string): Promise<string | undefined> {
+async function gitCommonDirOf(cwd: string, git: WorktreeGitRunner): Promise<string | undefined> {
     return git(cwd, ["rev-parse", "--git-common-dir"]).then(
         (dir) => (dir.trim() === "" ? undefined : real(resolve(cwd, dir.trim()))),
         () => undefined,
@@ -422,7 +424,7 @@ function readRepoHeadSync(dir: string, gitCommonDir: string): string | undefined
 }
 
 /** The top folder of the repository `cwd` is in, or undefined when it is in none. */
-async function repositoryOf(cwd: string): Promise<string | undefined> {
+async function repositoryOf(cwd: string, git: WorktreeGitRunner): Promise<string | undefined> {
     return git(cwd, ["rev-parse", "--show-toplevel"]).then(
         (root) => root.trim(),
         () => undefined,
@@ -432,6 +434,7 @@ async function repositoryOf(cwd: string): Promise<string | undefined> {
 /** Inspect repository root, subdir prefix, common git dir, and HEAD in one git invocation. */
 async function inspectRepo(
     cwd: string,
+    git: WorktreeGitRunner,
 ): Promise<{ root: string; within: string; gitDir: string; head: string }> {
     try {
         const out = await git(cwd, [
@@ -456,7 +459,7 @@ async function inspectRepo(
         // Fall through to distinguish "not a git repository" from "no commits yet".
     }
 
-    const root = await repositoryOf(cwd);
+    const root = await repositoryOf(cwd, git);
 
     if (root === undefined) {
         throw new AppError(
@@ -764,12 +767,13 @@ export async function createWorktree(
         /** Why a failed setup could not be undone. */
         log?(line: string): void;
     },
+    git: WorktreeGitRunner = runGit,
 ): Promise<{ worktree: Worktree; cwd: string; skipped: string[] }> {
     if (workspaceScheme(cwd) !== undefined) {
         throw new AppError("invalid", "Remote workspaces do not support worktrees.");
     }
 
-    const { root, within, gitDir, head, changes, untracked } = await snapshotSource(cwd);
+    const { root, within, gitDir, head, changes, untracked } = await snapshotSource(cwd, git);
     const slug =
         label
             .toLowerCase()
@@ -815,7 +819,7 @@ export async function createWorktree(
             }
 
             await withRepoLock(gitDir, async () => {
-                await dropNewBranch(root, worktree.branch, head);
+                await dropNewBranch(root, worktree.branch, head, git);
                 await add();
             });
         }
@@ -832,15 +836,16 @@ export async function createWorktree(
     } catch (error) {
         if (!added) {
             // Git can make the branch and then fail: that branch, still where it started, goes too.
-            await withRepoLock(gitDir, () => dropNewBranch(root, worktree.branch, head)).catch(
+            await withRepoLock(gitDir, () => dropNewBranch(root, worktree.branch, head, git)).catch(
                 () => undefined,
             );
 
             throw error;
         }
 
-        await discardWorktree(worktree, () => guard?.check(worktree)).catch((cleanup: unknown) =>
-            guard?.log?.(`worktree ${worktree.path} left behind: ${describe(cleanup)}`),
+        await discardWorktree(worktree, () => guard?.check(worktree), git).catch(
+            (cleanup: unknown) =>
+                guard?.log?.(`worktree ${worktree.path} left behind: ${describe(cleanup)}`),
         );
 
         throw new AppError("internal", `The worktree could not be set up: ${describe(error)}`);
@@ -881,8 +886,8 @@ export function inWorktree(worktree: Worktree, cwd: string): boolean {
  * was removed since falls back to the repository's main checkout, found from the worktree itself, when both share the
  * recorded git directory.
  */
-async function liveSource(worktree: Worktree): Promise<string | undefined> {
-    if ((await repositoryOf(worktree.source)) !== undefined) {
+async function liveSource(worktree: Worktree, git: WorktreeGitRunner): Promise<string | undefined> {
+    if ((await repositoryOf(worktree.source, git)) !== undefined) {
         return worktree.source;
     }
 
@@ -906,14 +911,17 @@ async function liveSource(worktree: Worktree): Promise<string | undefined> {
     const list = await git(from, ["worktree", "list", "--porcelain"]).catch(() => "");
     const main = /^worktree (.+)$/m.exec(list)?.[1];
 
-    return main !== undefined && existsSync(main) && (await repositoryOf(main)) !== undefined
+    return main !== undefined && existsSync(main) && (await repositoryOf(main, git)) !== undefined
         ? main
         : undefined;
 }
 
-export async function sourceFolders(worktree: Worktree): Promise<(cwd: string) => string> {
-    const source = (await liveSource(worktree)) ?? worktree.source;
-    const root = await repositoryOf(source);
+export async function sourceFolders(
+    worktree: Worktree,
+    git: WorktreeGitRunner = runGit,
+): Promise<(cwd: string) => string> {
+    const source = (await liveSource(worktree, git)) ?? worktree.source;
+    const root = await repositoryOf(source, git);
     const original = existsSync(source) ? real(source) : undefined;
 
     return (cwd) => {
@@ -931,6 +939,7 @@ async function removeWorktreeLocked(
     root: string,
     worktree: Worktree,
     force: boolean,
+    git: WorktreeGitRunner,
 ): Promise<void> {
     try {
         await git(root, ["worktree", "remove", ...(force ? ["--force"] : []), worktree.path]);
@@ -955,6 +964,7 @@ export async function removeWorktree(
     force: boolean,
     check?: () => void,
     beforeRemove?: () => Promise<void>,
+    git: WorktreeGitRunner = runGit,
 ): Promise<void> {
     check?.();
 
@@ -975,8 +985,8 @@ export async function removeWorktree(
                 return;
             }
 
-            const source = await liveSource(worktree);
-            const root = source === undefined ? undefined : await repositoryOf(source);
+            const source = await liveSource(worktree, git);
+            const root = source === undefined ? undefined : await repositoryOf(source, git);
 
             if (root === undefined) {
                 throw new AppError(
@@ -990,13 +1000,13 @@ export async function removeWorktree(
             }
 
             check?.();
-            await removeWorktreeLocked(root, worktree, force);
+            await removeWorktreeLocked(root, worktree, force, git);
         });
 
         return;
     }
 
-    const root = await repositoryOf(worktree.source);
+    const root = await repositoryOf(worktree.source, git);
 
     if (root === undefined) {
         throw new AppError("conflict", `${worktree.source} is not in a git repository anymore.`);
@@ -1004,7 +1014,7 @@ export async function removeWorktree(
 
     check?.();
 
-    const lockKey = (await gitCommonDirOf(root)) ?? real(root);
+    const lockKey = (await gitCommonDirOf(root, git)) ?? real(root);
 
     await withRepoLock(lockKey, async () => {
         check?.();
@@ -1018,12 +1028,16 @@ export async function removeWorktree(
             check?.();
         }
 
-        await removeWorktreeLocked(root, worktree, force);
+        await removeWorktreeLocked(root, worktree, force, git);
     });
 }
 
 /** Undo a worktree that a session never got: its folder and its branch. */
-export async function discardWorktree(worktree: Worktree, check?: () => void): Promise<void> {
+export async function discardWorktree(
+    worktree: Worktree,
+    check?: () => void,
+    git: WorktreeGitRunner = runGit,
+): Promise<void> {
     check?.();
 
     const knownKey =
@@ -1035,7 +1049,7 @@ export async function discardWorktree(worktree: Worktree, check?: () => void): P
         await withRepoLock(knownKey, async () => {
             check?.();
 
-            const root = await repositoryOf(worktree.source);
+            const root = await repositoryOf(worktree.source, git);
 
             if (existsSync(worktree.path)) {
                 if (root === undefined) {
@@ -1046,7 +1060,7 @@ export async function discardWorktree(worktree: Worktree, check?: () => void): P
                 }
 
                 check?.();
-                await removeWorktreeLocked(root, worktree, true);
+                await removeWorktreeLocked(root, worktree, true, git);
             }
 
             if (root !== undefined) {
@@ -1057,19 +1071,24 @@ export async function discardWorktree(worktree: Worktree, check?: () => void): P
         return;
     }
 
-    await removeWorktree(worktree, true, check);
-    const root = await repositoryOf(worktree.source);
+    await removeWorktree(worktree, true, check, undefined, git);
+    const root = await repositoryOf(worktree.source, git);
 
     if (root !== undefined) {
-        const lockKey = (await gitCommonDirOf(root)) ?? real(root);
+        const lockKey = (await gitCommonDirOf(root, git)) ?? real(root);
 
         await withRepoLock(lockKey, () => git(root, ["branch", "-D", worktree.branch]));
     }
 }
 
 /** Delete `branch` only when it exists and is still at `at`: a branch Pocket just made, with no work on it. */
-async function dropNewBranch(root: string, branch: string, at: string): Promise<boolean> {
-    const tip = await branchTipIn(root, branch);
+async function dropNewBranch(
+    root: string,
+    branch: string,
+    at: string,
+    git: WorktreeGitRunner,
+): Promise<boolean> {
+    const tip = await branchTipIn(root, branch, git);
 
     if (tip === undefined || tip !== at) {
         return false;
@@ -1080,7 +1099,11 @@ async function dropNewBranch(root: string, branch: string, at: string): Promise<
     return true;
 }
 
-async function branchTipIn(root: string, branch: string): Promise<string | undefined> {
+async function branchTipIn(
+    root: string,
+    branch: string,
+    git: WorktreeGitRunner,
+): Promise<string | undefined> {
     const out = await git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], {
         allowExit: [1],
     });
@@ -1089,18 +1112,21 @@ async function branchTipIn(root: string, branch: string): Promise<string | undef
 }
 
 /** Whether anything of a worktree is left: its folder, or its branch. When unsure, it says yes. */
-export async function worktreeLeftovers(worktree: Worktree): Promise<boolean> {
+export async function worktreeLeftovers(
+    worktree: Worktree,
+    git: WorktreeGitRunner = runGit,
+): Promise<boolean> {
     if (existsSync(worktree.path)) {
         return true;
     }
 
-    const root = await repositoryOf(worktree.source);
+    const root = await repositoryOf(worktree.source, git);
 
     if (root === undefined) {
         return true;
     }
 
-    return (await branchTipIn(root, worktree.branch).catch(() => "unknown")) !== undefined;
+    return (await branchTipIn(root, worktree.branch, git).catch(() => "unknown")) !== undefined;
 }
 
 /**
@@ -1110,19 +1136,20 @@ export async function worktreeLeftovers(worktree: Worktree): Promise<boolean> {
 export async function discardHalfMade(
     worktree: Worktree,
     check: () => void,
+    git: WorktreeGitRunner = runGit,
 ): Promise<string | undefined> {
     check();
-    const root = await repositoryOf(worktree.source);
+    const root = await repositoryOf(worktree.source, git);
 
     if (root === undefined) {
         return `${worktree.source} is not in a git repository anymore`;
     }
 
-    const key = (await gitCommonDirOf(root)) ?? real(root);
+    const key = (await gitCommonDirOf(root, git)) ?? real(root);
 
     return withRepoLock(key, async () => {
         check();
-        const tip = await branchTipIn(root, worktree.branch);
+        const tip = await branchTipIn(root, worktree.branch, git);
 
         if (tip !== undefined && tip !== worktree.base) {
             return `its branch ${worktree.branch} has commits`;
@@ -1150,7 +1177,7 @@ export async function discardHalfMade(
             }
 
             check();
-            await removeWorktreeLocked(root, worktree, false);
+            await removeWorktreeLocked(root, worktree, false, git);
         }
 
         if (tip !== undefined) {
@@ -1169,6 +1196,7 @@ export async function discardHalfMade(
  */
 export async function worktreeReportFacts(
     worktree: Worktree,
+    git: WorktreeGitRunner = runGit,
 ): Promise<{ files: string[]; mergeNote?: string } | undefined> {
     if (worktree.gitDir === undefined || !existsSync(worktree.path)) {
         return undefined;

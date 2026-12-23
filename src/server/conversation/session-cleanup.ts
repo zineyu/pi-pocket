@@ -28,7 +28,6 @@ import {
     SessionsDoc,
 } from "../docs.ts";
 import { AppError, describe } from "../kernel/errors.ts";
-import { git } from "../workspace/git.ts";
 import type { ManagedFolderProof, ManagedStorage } from "../infra/managed-storage.ts";
 import { sessionKey } from "../kernel/session-key.ts";
 import {
@@ -49,6 +48,9 @@ import {
     WorktreeAutoCleanup,
     type WorktreeAutoCleanupDeps,
 } from "../workspace/worktrees/auto-cleanup.ts";
+import type { WorktreeProbes } from "../workspace/worktrees/probes.ts";
+import type { WorktreeRuntime } from "../workspace/worktrees/runtime.ts";
+import { createWorktreeProbes } from "../workspace/worktree-probes.ts";
 import {
     scanWorktreeInventory,
     type WorktreeInventory,
@@ -59,6 +61,7 @@ import { inWorktree, removeWorktree, type Worktree } from "../workspace/worktree
 export type SessionCleanupDeps = WorktreeAutoCleanupDeps &
     WorktreeInventoryDeps & {
         readonly background: Pick<BackgroundTasks, "list" | "stop">;
+        readonly worktreeRuntime: WorktreeRuntime;
         readonly browsers: Pick<Browsers, "close">;
         readonly commands: {
             readonly stopping: boolean;
@@ -132,6 +135,7 @@ export {
 
 export class SessionCleanup {
     readonly #app: SessionCleanupDeps;
+    readonly #worktreeProbes: WorktreeProbes;
     #resuming: Promise<void> | undefined;
     #job: CleanupJob | undefined;
     #manualOps = 0;
@@ -139,9 +143,27 @@ export class SessionCleanup {
 
     constructor(app: SessionCleanupDeps) {
         this.#app = app;
+        const runtime = app.worktreeRuntime;
+        const defaults = createWorktreeProbes({
+            dataDir: app.dataDir,
+            conversationsOf: (id) => app.conversationsOf(id),
+            background: { list: (id) => app.background.list(id) },
+        });
+        const injected = runtime.probes ?? {};
+
+        this.#worktreeProbes = {
+            backgroundState: (id, options) =>
+                (injected.backgroundState ?? defaults.backgroundState)(id, options),
+            hasPendingWorktree: (name) =>
+                (injected.hasPendingWorktree ?? defaults.hasPendingWorktree)(name),
+            readPendingWorktrees: (maxRecords) =>
+                (injected.readPendingWorktrees ?? defaults.readPendingWorktrees)(maxRecords),
+        };
         this.autoWorktreeCleanup = new WorktreeAutoCleanup(
             app,
             () => this.#isJobRunning() || this.#manualOps > 0,
+            this.#worktreeProbes,
+            runtime.cleanup ?? {},
         );
     }
 
@@ -149,7 +171,7 @@ export class SessionCleanup {
         this.#requireOwner(userId);
         await this.#resuming?.catch(() => undefined);
 
-        return scanWorktreeInventory(this.#app, { signal });
+        return scanWorktreeInventory(this.#app, this.#worktreeProbes, { signal });
     }
 
     autoWorktreeCleanupStatus(userId: string): AutoCleanupStatus {
@@ -390,7 +412,10 @@ export class SessionCleanup {
         ) {
             state = "shared";
         } else {
-            const status = await git(worktree.path, ["status", "--porcelain"]);
+            const status = await app.worktreeRuntime.git.run(worktree.path, [
+                "status",
+                "--porcelain",
+            ]);
 
             if (status.trim() !== "") {
                 state = "changes";
@@ -1162,20 +1187,26 @@ export class SessionCleanup {
                             return;
                         }
 
-                        await removeWorktree(tree, false, () => {
-                            if (checkedFolder() === folder) {
-                                return;
-                            }
+                        await removeWorktree(
+                            tree,
+                            false,
+                            () => {
+                                if (checkedFolder() === folder) {
+                                    return;
+                                }
 
-                            // Gone, with nothing in its place: another removal (Remove worktree) took it first.
-                            if (!present(tree.path)) {
-                                gone = true;
+                                // Gone, with nothing in its place: another removal (Remove worktree) took it first.
+                                if (!present(tree.path)) {
+                                    gone = true;
 
-                                return;
-                            }
+                                    return;
+                                }
 
-                            throw new Error("The worktree changed during cleanup.");
-                        });
+                                throw new Error("The worktree changed during cleanup.");
+                            },
+                            undefined,
+                            app.worktreeRuntime.git.run,
+                        );
                     },
                     { again: true },
                 );

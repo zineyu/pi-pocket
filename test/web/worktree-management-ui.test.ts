@@ -7,6 +7,7 @@ import {
     root,
     scriptedModel,
     until,
+    worktreeTest,
 } from "../support/helpers.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -20,6 +21,11 @@ import { findBrowser } from "../../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../../src/server/browser/page.ts";
 import { SessionsDoc } from "../../src/server/docs.ts";
 import { createHandler } from "../../src/server/http/index.ts";
+import type { WorktreeAutoCleanupOptions } from "../../src/server/workspace/worktrees/auto-cleanup.ts";
+
+const setBudget = (overrides?: WorktreeAutoCleanupOptions["budget"]): void => {
+    worktreeTest.cleanup.budget = overrides;
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const chromium = findBrowser();
@@ -130,7 +136,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    app?.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
+    setBudget();
     await browsers?.closeAll().catch(() => undefined);
     server?.closeAllConnections();
     server?.close();
@@ -219,7 +225,7 @@ test(
 
         assert.equal(autoInitial, "off", "auto-cleanup starts disabled");
 
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+        setBudget({
             maxEvaluations: 1,
             maxRunMs: 60_000,
         });
@@ -236,7 +242,7 @@ test(
 
             assert.match(incompleteText, /1 of 3 archived worktrees/i);
         } finally {
-            app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
+            setBudget();
         }
 
         await click('[data-action="start-enable-auto-cleanup"]');

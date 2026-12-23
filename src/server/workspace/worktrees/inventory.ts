@@ -3,7 +3,6 @@ import { lstat, opendir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { liveBackgroundTaskState } from "../../execution/background/index.ts";
 import { DeletedDoc, type RemovedSession, type SessionMeta, SessionsDoc } from "../../docs.ts";
 import { describe } from "../../kernel/errors.ts";
 import { workspaceScheme } from "../../kernel/paths.ts";
@@ -14,17 +13,14 @@ import {
     canonicalOrResolved,
     type GitLockInspection,
     type GitStatusInspection,
-    hasPendingWorktreeFile,
     inspectGitLocks,
     type InspectedRepoSummary,
     inspectKnownRepo,
     inspectWorktreeGitStatus,
     INVENTORY_LIMITS,
     isPathInside,
-    type PendingWorktreeRecord,
     type PorcelainWorktree,
     readDotGitPointerNoFollow,
-    readPendingWorktreeRecords,
     type RepoSnapshot,
     resolveKnownRepo,
     type RetainedBranchEntry,
@@ -38,19 +34,19 @@ import {
     type WorktreeInventoryLimits,
     type WorktreeInventorySummary,
 } from "./inventory-inspect.ts";
+import type { PendingWorktreeRecord, WorktreeProbes } from "./probes.ts";
+
+export type { PendingWorktreeRecord } from "./probes.ts";
 
 export {
     boundedSizeOf,
     canonicalOrResolved,
-    hasPendingWorktreeFile,
     inspectGitLocks,
     inspectWorktreeGitStatus,
     INVENTORY_LIMITS,
-    readPendingWorktreeRecords,
     type GitLockInspection,
     type GitStatusInspection,
     type InspectedRepoSummary,
-    type PendingWorktreeRecord,
     type RetainedBranchEntry,
     type SizeBudget,
     type StaleGitWorktreeEntry,
@@ -67,6 +63,7 @@ const context = BACKGROUND_CONTEXT;
 
 export async function scanWorktreeInventory(
     app: WorktreeInventoryDeps,
+    probes: WorktreeProbes,
     options: { signal?: AbortSignal; maxScanMs?: number } = {},
 ): Promise<WorktreeInventory> {
     const scannedAt = Date.now();
@@ -108,7 +105,7 @@ export async function scanWorktreeInventory(
     const [sessionsDoc, deletedDoc, pendingRecords] = await Promise.all([
         app.harness.snapshot(SessionsDoc, context),
         app.harness.snapshot(DeletedDoc, context),
-        readPendingWorktreeRecords(app.dataDir),
+        probes.readPendingWorktrees(),
     ]);
 
     const sessions = sessionsDoc?.items ?? {};
@@ -435,6 +432,7 @@ export async function scanWorktreeInventory(
                         seenSessionWorktreePaths.add(realPath);
                         const entry = await inspectOwnedSessionFolder({
                             app,
+                            probes,
                             id,
                             meta,
                             worktree,
@@ -829,6 +827,7 @@ export async function scanWorktreeInventory(
 
 async function inspectOwnedSessionFolder(params: {
     app: WorktreeInventoryDeps;
+    probes: WorktreeProbes;
     id: number;
     meta: SessionMeta;
     worktree: Worktree;
@@ -844,6 +843,7 @@ async function inspectOwnedSessionFolder(params: {
 }): Promise<WorktreeFolderEntry> {
     const {
         app,
+        probes,
         id,
         meta,
         worktree,
@@ -907,7 +907,7 @@ async function inspectOwnedSessionFolder(params: {
     const busy = tree.some((each) => app.isBusy(each)) || busyCwds.some(inside);
     const backgroundState =
         meta.archived === true && !busy
-            ? await liveBackgroundTaskState(app, convId, {
+            ? await probes.backgroundState(convId, {
                   interrupted: () => signal?.aborted === true || Date.now() > sizeBudget.deadline,
               })
             : "none";
@@ -951,7 +951,7 @@ async function inspectOwnedSessionFolder(params: {
 
     if (deletedByCanonical.has(fullPath)) {
         protectedReason = "Held by an incomplete removal record.";
-    } else if (pendingByName.has(name) || hasPendingWorktreeFile(app.dataDir, name)) {
+    } else if (pendingByName.has(name) || probes.hasPendingWorktree(name)) {
         protectedReason = "Worktree creation record is still pending.";
     } else if (meta.archived !== true) {
         protectedReason = "Session is active (archive it first).";

@@ -8,7 +8,9 @@ import {
     root,
     say,
     scriptedModel,
+    setWorktreeGitForTest,
     until,
+    worktreeTest,
 } from "../support/helpers.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -25,14 +27,42 @@ import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import type { ConversationId, TaskId } from "@earendil-works/pi-durable";
-import type { BackgroundView } from "../../src/server/execution/background/index.ts";
+import {
+    liveBackgroundTaskState,
+    type BackgroundView,
+} from "../../src/server/execution/background/index.ts";
 import { ConfigStore } from "../../src/server/kernel/config.ts";
 import { DeletedDoc, SessionsDoc } from "../../src/server/docs.ts";
 import { git as runGit } from "../../src/server/workspace/git.ts";
 import { createHandler } from "../../src/server/http/index.ts";
-import type { AutoCleanupStatus } from "../../src/server/workspace/worktrees/auto-cleanup.ts";
+import type {
+    AutoCleanupStatus,
+    WorktreeAutoCleanupOptions,
+} from "../../src/server/workspace/worktrees/auto-cleanup.ts";
 import type { WorktreeInventory } from "../../src/server/workspace/worktrees/inventory.ts";
-import { setWorktreeGitForTest } from "../../src/server/workspace/worktrees/index.ts";
+
+const setBeforeRevalidate = (hook?: WorktreeAutoCleanupOptions["beforeRevalidate"]): void => {
+    worktreeTest.cleanup.beforeRevalidate = hook;
+};
+
+const setBudget = (overrides?: WorktreeAutoCleanupOptions["budget"]): void => {
+    worktreeTest.cleanup.budget = overrides;
+};
+
+const setBackgroundList = (
+    list: (id: ConversationId) => Promise<readonly BackgroundView[]>,
+): void => {
+    worktreeTest.probes.backgroundState = (id, options) =>
+        liveBackgroundTaskState(
+            { conversationsOf: (each) => app.conversationsOf(each), background: { list } },
+            id,
+            options,
+        );
+};
+
+const clearBackgroundList = (): void => {
+    delete worktreeTest.probes.backgroundState;
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dataDir = join(root, "data");
@@ -134,8 +164,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
     setWorktreeGitForTest();
-    app?.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
-    app?.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
+    setBeforeRevalidate();
+    setBudget();
     await stop();
     cleanUp();
 });
@@ -580,7 +610,7 @@ test("activity races: revalidation immediately before removal aborts on dirty wr
         ],
     ]);
 
-    app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest(async (sessionId) => {
+    setBeforeRevalidate(async (sessionId) => {
         await races.get(sessionId)?.();
     });
 
@@ -590,7 +620,7 @@ test("activity races: revalidation immediately before removal aborts on dirty wr
         assert.ok(outcome !== null);
         assert.equal(outcome.removed.length, 0, "all four racing candidates must be skipped");
     } finally {
-        app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
+        setBeforeRevalidate();
     }
 
     assert.equal(existsSync(dirtyPath), true, "dirty race kept worktree");
@@ -730,7 +760,7 @@ test("hardened edge cases: chained worktree, active linked child, foreign branch
     }
 
     await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: true, idleDays: 14 });
-    app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest((sessionId) => {
+    setBeforeRevalidate((sessionId) => {
         if (sessionId === Number(thresholdRaceId)) {
             app.sessionCleanup.setAutoWorktreeCleanup(owner(app).id, { idleDays: 60 });
         }
@@ -741,7 +771,7 @@ test("hardened edge cases: chained worktree, active linked child, foreign branch
     try {
         outcome = await app.sessionCleanup.runAutoWorktreeCleanup("scheduled");
     } finally {
-        app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
+        setBeforeRevalidate();
     }
 
     assert.ok(outcome !== null);
@@ -954,7 +984,7 @@ test("queued removal: final async revalidation runs inside per-repo lock so late
             return result;
         });
 
-        app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest((sessionId) => {
+        setBeforeRevalidate((sessionId) => {
             if (sessionId !== Number(victimId)) {
                 return;
             }
@@ -1004,7 +1034,7 @@ test("queued removal: final async revalidation runs inside per-repo lock so late
         } finally {
             releaseBlocker();
             setWorktreeGitForTest();
-            app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
+            setBeforeRevalidate();
             await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: false });
         }
     }
@@ -1090,7 +1120,7 @@ test("ended background task with live left processes blocks preview, sweep, and 
     let lateLeftLive = false;
     let endedLeftLive = true;
 
-    app.background.list = (async (conversationId: ConversationId) => {
+    setBackgroundList(async (conversationId) => {
         if (Number(conversationId) === Number(endedLeftId)) {
             return endedLeftLive ? [makeEndedWithLeft("ended-left", endedLeftTree.path)] : [];
         }
@@ -1100,7 +1130,7 @@ test("ended background task with live left processes blocks preview, sweep, and 
         }
 
         return origList(conversationId);
-    }) as typeof app.background.list;
+    });
 
     try {
         const preview = await app.sessionCleanup.previewAutoWorktreeCleanup(owner(app).id, 30);
@@ -1120,7 +1150,7 @@ test("ended background task with live left processes blocks preview, sweep, and 
         );
 
         await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: true, idleDays: 30 });
-        app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest((sessionId) => {
+        setBeforeRevalidate((sessionId) => {
             if (sessionId === Number(lateLeftRaceId)) {
                 lateLeftLive = true;
             }
@@ -1150,8 +1180,8 @@ test("ended background task with live left processes blocks preview, sweep, and 
             true,
         );
     } finally {
-        app.background.list = origList;
-        app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
+        clearBackgroundList();
+        setBeforeRevalidate();
         await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: false });
         await app.commands.removeWorktree(endedLeftId, owner(app), true).catch(() => undefined);
         await app.commands.removeWorktree(lateLeftRaceId, owner(app), true).catch(() => undefined);
@@ -1285,7 +1315,7 @@ test("evaluation budget counts protected entries, reports truncated previews, an
     writeFileSync(join(p2Tree.path, "dirty.txt"), "keep 2\n");
     writeFileSync(join(p3Tree.path, "dirty.txt"), "keep 3\n");
 
-    app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+    setBudget({
         maxEvaluations: 2,
         maxRunMs: 60_000,
     });
@@ -1355,7 +1385,7 @@ test("evaluation budget counts protected entries, reports truncated previews, an
         assert.equal(existsSync(p2Tree.path), true);
         assert.equal(existsSync(p3Tree.path), true);
     } finally {
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
+        setBudget();
         await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: false });
 
         for (const id of [p1, p2, p3, e1, e2]) {
@@ -1376,13 +1406,13 @@ test("shared deadline budget prevents removal after expiry, lets started removal
 
     let virtualNow = Date.now();
 
-    app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+    setBudget({
         maxEvaluations: 50,
         maxRunMs: 1_000,
         clock: () => virtualNow,
     });
     await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: true, idleDays: 30 });
-    app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest((sessionId) => {
+    setBeforeRevalidate((sessionId) => {
         if (sessionId === Number(preventId)) {
             virtualNow += 5_000;
         }
@@ -1402,7 +1432,7 @@ test("shared deadline budget prevents removal after expiry, lets started removal
             "worktree must not be removed after budget expires",
         );
 
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+        setBudget({
             maxEvaluations: 50,
             maxRunMs: 0,
             clock: () => virtualNow,
@@ -1421,18 +1451,18 @@ test("shared deadline budget prevents removal after expiry, lets started removal
         const origBgList = app.background.list.bind(app.background);
 
         virtualNow = Date.now();
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+        setBudget({
             maxEvaluations: 50,
             maxRunMs: 1_000,
             clock: () => virtualNow,
         });
-        app.background.list = (async (conversationId: ConversationId) => {
+        setBackgroundList(async (conversationId) => {
             if (Number(conversationId) === Number(preventId)) {
                 virtualNow += 5_000;
             }
 
             return origBgList(conversationId);
-        }) as typeof app.background.list;
+        });
 
         try {
             const midTimeoutPreview = await app.sessionCleanup.previewAutoWorktreeCleanup(
@@ -1449,11 +1479,11 @@ test("shared deadline budget prevents removal after expiry, lets started removal
             assert.equal(midTimeoutPreview.truncated, true);
             assert.equal(midTimeoutPreview.timedOut, true);
         } finally {
-            app.background.list = origBgList;
+            clearBackgroundList();
         }
     } finally {
-        app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
+        setBeforeRevalidate();
+        setBudget();
         await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: false });
         await app.commands.removeWorktree(preventId, owner(app), true).catch(() => undefined);
     }
@@ -1467,7 +1497,7 @@ test("shared deadline budget prevents removal after expiry, lets started removal
     const afterExpiryTree = app.sessionMeta(afterExpiryId)!.worktree!;
 
     virtualNow = Date.now();
-    app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+    setBudget({
         maxEvaluations: 50,
         maxRunMs: 1_000,
         clock: () => virtualNow,
@@ -1504,7 +1534,7 @@ test("shared deadline budget prevents removal after expiry, lets started removal
         assert.equal(outcome.totalCandidates, 2);
     } finally {
         setWorktreeGitForTest();
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
+        setBudget();
         await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: false });
         await app.commands.removeWorktree(afterExpiryId, owner(app), true).catch(() => undefined);
     }
@@ -1532,22 +1562,22 @@ test("repeated sweeps advance past a timed-out candidate without starvation, pre
     let slowInspectTimesOut = true;
     let slowRecheckTimesOut = false;
 
-    app.background.list = (async (conversationId: ConversationId) => {
+    setBackgroundList(async (conversationId) => {
         if (slowInspectTimesOut && Number(conversationId) === Number(slowInspectId)) {
             virtualNow += 5_000;
         }
 
         return origBgList(conversationId);
-    }) as typeof app.background.list;
+    });
 
-    app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest((sessionId) => {
+    setBeforeRevalidate((sessionId) => {
         if (slowRecheckTimesOut && sessionId === Number(slowRecheckId)) {
             virtualNow += 5_000;
         }
     });
 
     try {
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+        setBudget({
             maxEvaluations: 50,
             maxRunMs: 1_000,
             clock: () => virtualNow,
@@ -1567,7 +1597,7 @@ test("repeated sweeps advance past a timed-out candidate without starvation, pre
         assert.equal(existsSync(eligibleTree.path), true);
         assert.equal(existsSync(slowRecheckTree.path), true);
 
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+        setBudget({
             maxEvaluations: 50,
             maxRunMs: 0,
             clock: () => virtualNow,
@@ -1583,7 +1613,7 @@ test("repeated sweeps advance past a timed-out candidate without starvation, pre
 
         slowInspectTimesOut = false;
         slowRecheckTimesOut = true;
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+        setBudget({
             maxEvaluations: 50,
             maxRunMs: 1_000,
             clock: () => virtualNow,
@@ -1608,7 +1638,7 @@ test("repeated sweeps advance past a timed-out candidate without starvation, pre
         assert.equal(existsSync(slowRecheckTree.path), true);
 
         slowRecheckTimesOut = false;
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest({
+        setBudget({
             maxEvaluations: 50,
             maxRunMs: 1_000,
             clock: () => virtualNow,
@@ -1630,9 +1660,9 @@ test("repeated sweeps advance past a timed-out candidate without starvation, pre
         assert.equal(existsSync(slowInspectTree.path), false);
         assert.equal(existsSync(slowRecheckTree.path), false);
     } finally {
-        app.background.list = origBgList;
-        app.sessionCleanup.autoWorktreeCleanup.setBeforeRevalidateHookForTest();
-        app.sessionCleanup.autoWorktreeCleanup.setBudgetForTest();
+        clearBackgroundList();
+        setBeforeRevalidate();
+        setBudget();
         await call("/api/x/session-cleanup/auto-cleanup-config", { enabled: false });
 
         for (const id of [slowInspectId, eligibleId, slowRecheckId]) {

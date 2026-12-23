@@ -2,7 +2,6 @@ import { lstatSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { liveBackgroundTaskState } from "../../execution/background/index.ts";
 import {
     isValidWorktreeAutoCleanupDays,
     MAX_WORKTREE_AUTO_CLEANUP_DAYS,
@@ -15,13 +14,12 @@ import { workspaceScheme } from "../../kernel/paths.ts";
 import {
     boundedSizeOf,
     canonicalOrResolved,
-    hasPendingWorktreeFile,
     inspectGitLocks,
     inspectWorktreeGitStatus,
     INVENTORY_LIMITS,
-    readPendingWorktreeRecords,
     type SizeBudget,
 } from "./inventory.ts";
+import type { WorktreeProbes } from "./probes.ts";
 import { inWorktree, type Worktree } from "./index.ts";
 import {
     AUTO_CLEANUP_STATE_FILE,
@@ -63,9 +61,154 @@ const context = BACKGROUND_CONTEXT;
 
 const yieldTurn = (): Promise<void> => new Promise((resolveTurn) => setImmediate(resolveTurn));
 
+export type WorktreeAutoCleanupOptions = {
+    budget?: Partial<AutoCleanupBudgetOptions>;
+    beforeRevalidate?: (sessionId: number, worktree: Worktree) => Promise<void> | void;
+};
+
+type SessionView = { id: number; meta: SessionMeta | undefined };
+
+function snapshotSessions(snapshot: Record<string, SessionMeta>): SessionView[] {
+    return Object.entries(snapshot).map(([key, meta]) => ({ id: Number(key), meta }));
+}
+
+function appSessions(app: WorktreeAutoCleanupDeps): SessionView[] {
+    return app.sessions().map((session) => ({
+        id: session.id,
+        meta: app.sessionMeta(session.id as unknown as ConversationId),
+    }));
+}
+
+function hasAnotherUserActivity(app: WorktreeAutoCleanupDeps, tree: readonly ConversationId[]) {
+    for (const each of tree) {
+        const requesterId = app.attribution.requesterOf(each);
+
+        if (requesterId !== undefined && app.config.userById(requesterId) === undefined) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function busyWorktreeState(
+    app: WorktreeAutoCleanupDeps,
+    worktree: Worktree,
+    tree: readonly ConversationId[],
+): "none" | "session" | "worktree" {
+    if (tree.some((each) => app.isBusy(each))) {
+        return "session";
+    }
+
+    const inside = (cwd: string) => inWorktree(worktree, cwd);
+
+    if (
+        app.busyConversations().some((busy) => {
+            const cwd = app.cwdOf(busy);
+
+            return workspaceScheme(cwd) === undefined && inside(cwd);
+        })
+    ) {
+        return "worktree";
+    }
+
+    return "none";
+}
+
+function linkedSessionIssue(
+    app: WorktreeAutoCleanupDeps,
+    id: number,
+    meta: SessionMeta,
+    treeIds: ReadonlySet<number>,
+    sessions: readonly SessionView[],
+    mode: "evaluate" | "sync",
+): string | undefined {
+    if (meta.linkedFrom !== undefined) {
+        const leadId = meta.linkedFrom.id as unknown as ConversationId;
+        const lead = sessions.find((session) => session.id === meta.linkedFrom!.id)?.meta;
+
+        if (lead !== undefined && (lead.archived !== true || app.isBusy(leadId))) {
+            return "Linked lead session is still active.";
+        }
+    }
+
+    for (const session of sessions) {
+        if (session.id === id || session.meta?.pip !== undefined) {
+            continue;
+        }
+
+        if (mode === "sync" && treeIds.has(session.id)) {
+            continue;
+        }
+
+        if (
+            session.meta?.linkedFrom?.id === id &&
+            (session.meta.archived !== true || app.isBusy(session.id as unknown as ConversationId))
+        ) {
+            return "Has an active linked session.";
+        }
+    }
+
+    return undefined;
+}
+
+function otherSessionWorktreeIssue(
+    app: WorktreeAutoCleanupDeps,
+    worktree: Worktree,
+    treeIds: ReadonlySet<number>,
+    sessions: readonly SessionView[],
+): string | undefined {
+    const inside = (cwd: string) => inWorktree(worktree, cwd);
+
+    for (const session of sessions) {
+        if (
+            treeIds.has(session.id) ||
+            session.meta === undefined ||
+            session.meta.pip !== undefined
+        ) {
+            continue;
+        }
+
+        const otherId = session.id as unknown as ConversationId;
+        const other = session.meta;
+
+        if (workspaceScheme(other.cwd) === undefined && inside(other.cwd)) {
+            return "Another session works in this worktree.";
+        }
+
+        for (const otherConv of app.conversationsOf(otherId)) {
+            const otherLiveCwd = app.cwdOf(otherConv);
+
+            if (workspaceScheme(otherLiveCwd) === undefined && inside(otherLiveCwd)) {
+                return "Another session works in this worktree.";
+            }
+        }
+
+        if (
+            other.worktree !== undefined &&
+            workspaceScheme(other.worktree.source) === undefined &&
+            inside(other.worktree.source)
+        ) {
+            return "Another session's worktree was created from this worktree.";
+        }
+    }
+
+    return undefined;
+}
+
+function inFlightReason(operation: "removing" | "moving" | "placing"): string {
+    return operation === "removing"
+        ? "Worktree is already being removed."
+        : operation === "moving"
+          ? "A session is moving into this worktree."
+          : "A session is being created in this worktree.";
+}
+
 export class WorktreeAutoCleanup {
     readonly #app: WorktreeAutoCleanupDeps;
     readonly #isManualCleanupBusy: () => boolean;
+    readonly #probes: WorktreeProbes;
+    readonly #options: WorktreeAutoCleanupOptions;
     #timer: NodeJS.Timeout | undefined;
     #running: Promise<AutoCleanupOutcome> | undefined;
     #abort: AbortController | undefined;
@@ -73,31 +216,26 @@ export class WorktreeAutoCleanup {
     #started = false;
     #extensionDisabled = false;
     #lastOutcome: AutoCleanupOutcome | null | undefined;
-    /** Test-only hook invoked inside `withRepoLock` immediately before final async revalidation. */
-    #beforeRevalidateForTest:
-        ((sessionId: number, worktree: Worktree) => Promise<void> | void) | undefined;
-    #budget: AutoCleanupBudgetOptions = {
-        maxEvaluations: MAX_AUTO_EVALUATIONS_PER_RUN,
-        maxRunMs: MAX_AUTO_RUN_MS,
-        clock: () => Date.now(),
-    };
 
-    constructor(app: WorktreeAutoCleanupDeps, isManualCleanupBusy: () => boolean) {
+    constructor(
+        app: WorktreeAutoCleanupDeps,
+        isManualCleanupBusy: () => boolean,
+        probes: WorktreeProbes,
+        options: WorktreeAutoCleanupOptions = {},
+    ) {
         this.#app = app;
         this.#isManualCleanupBusy = isManualCleanupBusy;
+        this.#probes = probes;
+        this.#options = options;
     }
 
-    setBeforeRevalidateHookForTest(
-        hook?: (sessionId: number, worktree: Worktree) => Promise<void> | void,
-    ): void {
-        this.#beforeRevalidateForTest = hook;
-    }
+    get #budget(): AutoCleanupBudgetOptions {
+        const budget = this.#options.budget;
 
-    setBudgetForTest(overrides?: Partial<AutoCleanupBudgetOptions>): void {
-        this.#budget = {
-            maxEvaluations: overrides?.maxEvaluations ?? MAX_AUTO_EVALUATIONS_PER_RUN,
-            maxRunMs: overrides?.maxRunMs ?? MAX_AUTO_RUN_MS,
-            clock: overrides?.clock ?? (() => Date.now()),
+        return {
+            maxEvaluations: budget?.maxEvaluations ?? MAX_AUTO_EVALUATIONS_PER_RUN,
+            maxRunMs: budget?.maxRunMs ?? MAX_AUTO_RUN_MS,
+            clock: budget?.clock ?? (() => Date.now()),
         };
     }
 
@@ -653,7 +791,7 @@ export class WorktreeAutoCleanup {
                     await this.#app.commands.removeWorktree(convId, ownerUser, false, {
                         skipBackgroundCheck: true,
                         beforeRemove: async () => {
-                            await this.#beforeRevalidateForTest?.(id, expectedWorktree);
+                            await this.#options.beforeRevalidate?.(id, expectedWorktree);
 
                             if (isCancelled()) {
                                 cancelled = true;
@@ -823,7 +961,7 @@ export class WorktreeAutoCleanup {
         const [sessionsDoc, deletedDoc, pendingRecords] = await Promise.all([
             this.#app.harness.snapshot(SessionsDoc, context),
             this.#app.harness.snapshot(DeletedDoc, context),
-            readPendingWorktreeRecords(this.#app.dataDir),
+            this.#probes.readPendingWorktrees(),
         ]);
 
         return {
@@ -922,12 +1060,8 @@ export class WorktreeAutoCleanup {
 
         const tree = app.conversationsOf(convId);
 
-        for (const each of tree) {
-            const requesterId = app.attribution.requesterOf(each);
-
-            if (requesterId !== undefined && app.config.userById(requesterId) === undefined) {
-                return { eligible: false, reason: "Another user has activity in this session." };
-            }
+        if (hasAnotherUserActivity(app, tree)) {
+            return { eligible: false, reason: "Another user has activity in this session." };
         }
 
         if (!worktree.branch.startsWith("pocket/")) {
@@ -1000,24 +1134,18 @@ export class WorktreeAutoCleanup {
             }
         }
 
-        if (snapshot.pendingNames.has(name) || hasPendingWorktreeFile(app.dataDir, name)) {
+        if (snapshot.pendingNames.has(name) || this.#probes.hasPendingWorktree(name)) {
             return { eligible: false, reason: "Worktree creation record is still pending." };
         }
 
         const treeIds = new Set(tree.map(Number));
-        const inside = (cwd: string) => inWorktree(worktree, cwd);
+        const busy = busyWorktreeState(app, worktree, tree);
 
-        if (tree.some((each) => app.isBusy(each))) {
+        if (busy === "session") {
             return { eligible: false, reason: "Pi is working in this session." };
         }
 
-        if (
-            app.busyConversations().some((busy) => {
-                const cwd = app.cwdOf(busy);
-
-                return workspaceScheme(cwd) === undefined && inside(cwd);
-            })
-        ) {
+        if (busy === "worktree") {
             return { eligible: false, reason: "Pi is working in this worktree." };
         }
 
@@ -1032,7 +1160,7 @@ export class WorktreeAutoCleanup {
                 ),
             );
 
-        const bgState = await liveBackgroundTaskState(app, convId, { interrupted });
+        const bgState = await this.#probes.backgroundState(convId, { interrupted });
 
         if (bgState === "interrupted") {
             return { eligible: false, reason: "Evaluation interrupted." };
@@ -1046,71 +1174,20 @@ export class WorktreeAutoCleanup {
         const inFlight = app.commands.isWorktreeInFlight(worktree, options);
 
         if (inFlight !== undefined) {
-            return {
-                eligible: false,
-                reason:
-                    inFlight === "removing"
-                        ? "Worktree is already being removed."
-                        : inFlight === "moving"
-                          ? "A session is moving into this worktree."
-                          : "A session is being created in this worktree.",
-            };
+            return { eligible: false, reason: inFlightReason(inFlight) };
         }
 
-        for (const [otherKey, other] of Object.entries(snapshot.sessions)) {
-            const otherId = Number(otherKey);
+        const sessions = snapshotSessions(snapshot.sessions);
+        const otherIssue = otherSessionWorktreeIssue(app, worktree, treeIds, sessions);
 
-            if (treeIds.has(otherId) || other.pip !== undefined) {
-                continue;
-            }
-
-            if (workspaceScheme(other.cwd) === undefined && inside(other.cwd)) {
-                return { eligible: false, reason: "Another session works in this worktree." };
-            }
-
-            for (const otherConv of app.conversationsOf(otherId as unknown as ConversationId)) {
-                const otherLiveCwd = app.cwdOf(otherConv);
-
-                if (workspaceScheme(otherLiveCwd) === undefined && inside(otherLiveCwd)) {
-                    return { eligible: false, reason: "Another session works in this worktree." };
-                }
-            }
-
-            if (
-                other.worktree !== undefined &&
-                workspaceScheme(other.worktree.source) === undefined &&
-                inside(other.worktree.source)
-            ) {
-                return {
-                    eligible: false,
-                    reason: "Another session's worktree was created from this worktree.",
-                };
-            }
+        if (otherIssue !== undefined) {
+            return { eligible: false, reason: otherIssue };
         }
 
-        if (meta.linkedFrom !== undefined) {
-            const leadKey = String(meta.linkedFrom.id);
-            const lead = snapshot.sessions[leadKey];
-            const leadId = meta.linkedFrom.id as unknown as ConversationId;
+        const linkedIssue = linkedSessionIssue(app, id, meta, treeIds, sessions, "evaluate");
 
-            if (lead !== undefined && (lead.archived !== true || app.isBusy(leadId))) {
-                return { eligible: false, reason: "Linked lead session is still active." };
-            }
-        }
-
-        for (const [otherKey, other] of Object.entries(snapshot.sessions)) {
-            const otherId = Number(otherKey);
-
-            if (otherId === id || other.pip !== undefined) {
-                continue;
-            }
-
-            if (
-                other.linkedFrom?.id === id &&
-                (other.archived !== true || app.isBusy(otherId as unknown as ConversationId))
-            ) {
-                return { eligible: false, reason: "Has an active linked session." };
-            }
+        if (linkedIssue !== undefined) {
+            return { eligible: false, reason: linkedIssue };
         }
 
         if (interrupted()) {
@@ -1273,29 +1350,17 @@ export class WorktreeAutoCleanup {
 
         const name = basename(expectedWorktree.path);
 
-        if (hasPendingWorktreeFile(app.dataDir, name)) {
+        if (this.#probes.hasPendingWorktree(name)) {
             throw new AutoCleanupSkipError("Worktree creation record appeared before removal.");
         }
 
-        const inside = (cwd: string) => inWorktree(expectedWorktree, cwd);
         const tree = app.conversationsOf(convId);
 
-        for (const each of tree) {
-            const requesterId = app.attribution.requesterOf(each);
-
-            if (requesterId !== undefined && app.config.userById(requesterId) === undefined) {
-                throw new AutoCleanupSkipError("Another user has activity in this session.");
-            }
+        if (hasAnotherUserActivity(app, tree)) {
+            throw new AutoCleanupSkipError("Another user has activity in this session.");
         }
 
-        if (
-            tree.some((each) => app.isBusy(each)) ||
-            app.busyConversations().some((busy) => {
-                const cwd = app.cwdOf(busy);
-
-                return workspaceScheme(cwd) === undefined && inside(cwd);
-            })
-        ) {
+        if (busyWorktreeState(app, expectedWorktree, tree) !== "none") {
             throw new AutoCleanupSkipError("Pi started working in the worktree.");
         }
 
@@ -1308,50 +1373,17 @@ export class WorktreeAutoCleanup {
         }
 
         const treeIds = new Set(tree.map(Number));
+        const sessions = appSessions(app);
+        const linkedIssue = linkedSessionIssue(app, id, meta, treeIds, sessions, "sync");
 
-        if (meta.linkedFrom !== undefined) {
-            const leadId = meta.linkedFrom.id as unknown as ConversationId;
-            const lead = app.sessionMeta(leadId);
-
-            if (lead !== undefined && (lead.archived !== true || app.isBusy(leadId))) {
-                throw new AutoCleanupSkipError("Linked lead session is still active.");
-            }
+        if (linkedIssue !== undefined) {
+            throw new AutoCleanupSkipError(linkedIssue);
         }
 
-        for (const session of app.sessions()) {
-            if (treeIds.has(session.id)) {
-                continue;
-            }
+        const otherIssue = otherSessionWorktreeIssue(app, expectedWorktree, treeIds, sessions);
 
-            const otherId = session.id as unknown as ConversationId;
-            const otherMeta = app.sessionMeta(otherId);
-
-            if (
-                otherMeta?.linkedFrom?.id === id &&
-                (otherMeta.archived !== true || app.isBusy(otherId))
-            ) {
-                throw new AutoCleanupSkipError("Has an active linked session.");
-            }
-
-            if (
-                otherMeta?.worktree !== undefined &&
-                workspaceScheme(otherMeta.worktree.source) === undefined &&
-                inside(otherMeta.worktree.source)
-            ) {
-                throw new AutoCleanupSkipError(
-                    "Another session's worktree was created from this worktree.",
-                );
-            }
-
-            for (const otherConv of app.conversationsOf(otherId)) {
-                const cwd = app.cwdOf(otherConv);
-
-                if (workspaceScheme(cwd) === undefined && inside(cwd)) {
-                    throw new AutoCleanupSkipError(
-                        "Another session started working in the worktree.",
-                    );
-                }
-            }
+        if (otherIssue !== undefined) {
+            throw new AutoCleanupSkipError(otherIssue);
         }
 
         const folder = app.managedStorage.folder("worktrees", name);

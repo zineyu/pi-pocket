@@ -2,7 +2,6 @@ import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/conte
 import type { Message } from "@earendil-works/pi-ai";
 import type {
     AgentState,
-    CommitPublication,
     ContextEdit,
     Conversation,
     ConversationId,
@@ -21,7 +20,7 @@ import type { CoreSecrets } from "./core-secrets.ts";
 export interface TranscriptRecallDeps {
     readonly attribution: Pick<Attribution, "requesterOf">;
     readonly config: Pick<ConfigStore, "extensionChoice" | "extensionSettings">;
-    readonly harness: Pick<Harness, "commit" | "conversation" | "snapshot">;
+    readonly harness: Pick<Harness, "conversation">;
     readonly hidden: Pick<HiddenValues, "replace">;
     readonly loader: { extensionNames(): readonly string[] } | undefined;
     readonly pip: { ownerOf(id: ConversationId): string | undefined };
@@ -35,23 +34,17 @@ export interface TranscriptRecallDeps {
     activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { isCitableEntry, type VerifiedCompactionSources } from "./compaction-evidence.ts";
-import { SessionsDoc } from "../docs.ts";
-import {
-    type RecallEditRef,
-    RecallIndexDoc,
-    type RecallIndexState,
-} from "./transcript-recall-core.ts";
+import type { RecallEditRef, RecallIndexState } from "./transcript-recall-core.ts";
 import { defang } from "../infra/fence.ts";
 import {
     applyEntryToIndex,
     budgetReached,
-    buildIncompleteReadResult,
-    buildIncompleteSearchResult,
+    buildLimitExceededReadResult,
+    buildLimitExceededSearchResult,
     buildSnippet,
     captureSnapshotTail,
     clampedArg,
     cloneIndexState,
-    type Control,
     type ControlIndexResult,
     effectiveEditMapAt,
     emptyIndexState,
@@ -73,15 +66,10 @@ import {
     normalizeRecallEntry,
     type NormalizedEntry,
     originalIndex,
-    PERSIST_WATERMARK_DELTA,
-    persistControlIndexState,
     PROVIDER_WITHHELD_MESSAGE,
-    pruneRecallIndexAt,
     rawEntryChars,
     RECALL_DEFAULT_READ_CHARS,
     RECALL_DEFAULT_SEARCH_LIMIT,
-    RECALL_INDEX_STEP_CHARS,
-    RECALL_INDEX_STEP_ENTRIES,
     RECALL_MAX_CALLS_PER_TURN,
     RECALL_MAX_CHARS_PER_TURN,
     RECALL_MAX_KEYWORDS,
@@ -119,7 +107,6 @@ import {
 export {
     RECALL_DEFAULT_READ_CHARS,
     RECALL_DEFAULT_SEARCH_LIMIT,
-    RECALL_INDEX_STEP_ENTRIES,
     RECALL_MAX_CALLS_PER_TURN,
     RECALL_MAX_QUERY_CHARS,
     RECALL_MAX_READ_CHARS,
@@ -133,11 +120,16 @@ export {
 
 const background = BACKGROUND_CONTEXT;
 
+type ControlCache = {
+    state: RecallIndexState;
+    editEntryCache: Map<number, EntryRecord | null>;
+};
+
 export class TranscriptRecall {
     readonly #app: TranscriptRecallDeps;
     readonly #budgets = new Map<string, TurnBudget>();
-    readonly #controls = new Map<ConversationId, Control>();
-    readonly #busy = new Map<ConversationId, Promise<void>>();
+    readonly #controls = new Map<ConversationId, ControlCache>();
+    readonly #building = new Map<ConversationId, Promise<void>>();
     #epoch = 0;
 
     constructor(app: TranscriptRecallDeps) {
@@ -154,7 +146,7 @@ export class TranscriptRecall {
     onDisabled(): void {
         this.#epoch++;
         this.#controls.clear();
-        this.#busy.clear();
+        this.#building.clear();
     }
 
     #isEligibleConversation(id: ConversationId): boolean {
@@ -195,127 +187,16 @@ export class TranscriptRecall {
         return storage;
     }
 
-    #track(id: ConversationId, control: Control): void {
+    #remember(id: ConversationId, cache: ControlCache): void {
         this.#controls.delete(id);
-        this.#controls.set(id, control);
+        this.#controls.set(id, cache);
 
         if (this.#controls.size > MAX_INDEX_CACHE_CONVERSATIONS) {
             for (const oldestId of this.#controls.keys()) {
-                if (!this.#busy.has(oldestId) && oldestId !== id) {
+                if (!this.#building.has(oldestId) && oldestId !== id) {
                     this.#controls.delete(oldestId);
                     break;
                 }
-            }
-        }
-    }
-
-    observeCommit(publication: CommitPublication): void {
-        if (!this.enabled()) {
-            if (this.#controls.size > 0) {
-                this.onDisabled();
-            }
-
-            return;
-        }
-
-        const entries: EntryRecord[] = [];
-        let sessionsUpdated = false;
-
-        for (const change of publication.changes) {
-            if (change.type === "conversation") {
-                const { id, parent } = change.value;
-                const source =
-                    parent === undefined ? undefined : this.#controls.get(parent.conversationId);
-                const state =
-                    parent === undefined
-                        ? emptyIndexState(Number(id))
-                        : source?.live === true
-                          ? pruneRecallIndexAt(source.state, Number(parent.at), Number(id))
-                          : undefined;
-
-                // A fork is tracked from its start only when its parent's index covers the fork point.
-                if (
-                    state !== undefined &&
-                    state.watermark === (parent === undefined ? 0 : Number(parent.at)) &&
-                    this.#isEligibleConversation(id) &&
-                    !this.#controls.has(id)
-                ) {
-                    this.#track(id, {
-                        state,
-                        live: true,
-                        buffered: undefined,
-                        persisted: 0,
-                        writing: undefined,
-                    });
-                }
-            } else if (change.type === "entry") {
-                entries.push(change.value);
-            } else if (change.type === "document") {
-                if (change.record.kind === SessionsDoc.definition.kind) {
-                    sessionsUpdated = true;
-                } else if (
-                    change.record.kind === RecallIndexDoc.definition.kind &&
-                    change.conversationId !== undefined
-                ) {
-                    const control = this.#controls.get(change.conversationId);
-
-                    if (control === undefined || change.kind !== "change") {
-                        continue;
-                    }
-
-                    const { watermark } = change.value as unknown as RecallIndexState;
-
-                    // Our own write comes back once; any other writer's makes the index load again.
-                    if (watermark === control.writing) {
-                        control.writing = undefined;
-                    } else {
-                        this.#controls.delete(change.conversationId);
-                    }
-                }
-            }
-        }
-
-        if (sessionsUpdated) {
-            for (const id of [...this.#controls.keys()]) {
-                if (!this.#isEligibleConversation(id)) {
-                    this.#controls.delete(id);
-                }
-            }
-        }
-
-        entries.sort((a, b) => Number(a.id) - Number(b.id));
-
-        for (const entry of entries) {
-            const control = this.#controls.get(entry.conversationId);
-
-            if (control?.live === true) {
-                applyEntryToIndex(control.state, entry);
-            } else {
-                control?.buffered?.push(entry);
-            }
-        }
-    }
-
-    /** Persist the control metadata that changed since its last write, before a graceful shutdown. */
-    async flushDirty(): Promise<void> {
-        if (!this.enabled()) {
-            this.onDisabled();
-
-            return;
-        }
-
-        const epoch = this.#epoch;
-
-        for (const [id, control] of [...this.#controls]) {
-            if (control.live && control.state.watermark > control.persisted) {
-                await persistControlIndexState(
-                    this.#app.harness,
-                    id,
-                    control,
-                    background,
-                    () =>
-                        this.enabled() && this.#epoch === epoch && this.#isEligibleConversation(id),
-                );
             }
         }
     }
@@ -328,42 +209,6 @@ export class TranscriptRecall {
         const stored = await this.#storage().entry(id, entryId as unknown as EntryId, callContext);
 
         return stored?.entry;
-    }
-
-    /** The stored index of `id`; a fork without its own starts from its parent's, cut at the fork point. */
-    async #loadControlState(
-        id: ConversationId,
-        callContext: typeof background,
-    ): Promise<RecallIndexState> {
-        const own = await this.#app.harness.snapshot(RecallIndexDoc, id, callContext);
-
-        if (own !== undefined && own.conversationId === Number(id)) {
-            return cloneIndexState(own);
-        }
-
-        const parent = (await this.#storage().conversation(id, callContext))?.parent;
-
-        if (parent === undefined) {
-            return emptyIndexState(Number(id));
-        }
-
-        const live = this.#controls.get(parent.conversationId);
-        const stored = await this.#app.harness.snapshot(
-            RecallIndexDoc,
-            parent.conversationId,
-            callContext,
-        );
-        const base =
-            live?.live === true &&
-            (stored === undefined || live.state.watermark >= stored.watermark)
-                ? live.state
-                : stored?.conversationId === Number(parent.conversationId)
-                  ? stored
-                  : undefined;
-
-        return base === undefined
-            ? emptyIndexState(Number(id))
-            : pruneRecallIndexAt(base, Number(parent.at), Number(id));
     }
 
     async #effective(
@@ -402,155 +247,97 @@ export class TranscriptRecall {
         snapshotTail: number,
         headInfo: HeadMarkerScanResult,
         callContext: typeof background,
-        options?: { readonly persistOnComplete?: boolean },
     ): Promise<ControlIndexResult> {
-        const epoch = this.#epoch;
-        const active = () =>
-            this.enabled() && this.#epoch === epoch && this.#isEligibleConversation(id);
-        const unavailable: ControlIndexResult = {
-            complete: false,
-            state: emptyIndexState(Number(id)),
-            effectiveResetId: headInfo.latestResetId,
-            indexedThrough: 0,
-        };
-
-        while (this.#busy.has(id)) {
-            await this.#busy.get(id);
-        }
-
-        if (!active()) {
-            return unavailable;
-        }
-
-        let control = this.#controls.get(id);
-        const persist = options?.persistOnComplete !== false;
-        let scanned = 0;
-
-        // A live index can trail the tail by commits not yet published to `observeCommit`.
-        if (control === undefined || !control.live || control.state.watermark < snapshotTail) {
-            const current: Control = control ?? {
-                state: emptyIndexState(Number(id)),
-                live: false,
-                buffered: [],
-                persisted: 0,
-                writing: undefined,
+        for (;;) {
+            const epoch = this.#epoch;
+            const active = () =>
+                this.enabled() && this.#epoch === epoch && this.#isEligibleConversation(id);
+            const unavailable: ControlIndexResult = {
+                complete: false,
+                state: emptyIndexState(),
+                effectiveResetId: headInfo.latestResetId,
             };
 
-            current.live = false;
-            current.buffered = [];
-            this.#track(id, current);
-            control = current;
+            while (this.#building.has(id)) {
+                await this.#building.get(id);
+            }
 
-            const work = (async () => {
-                if (current.state.watermark === 0) {
-                    current.state = await this.#loadControlState(id, callContext);
-                    current.persisted = current.state.watermark;
+            if (!active()) {
+                if (this.enabled() && this.#isEligibleConversation(id)) {
+                    continue;
                 }
 
-                if (headInfo.latestResetId > current.state.latestResetId) {
-                    current.state = {
-                        ...emptyIndexState(Number(id)),
-                        watermark: headInfo.latestResetId,
-                        latestResetId: headInfo.latestResetId,
-                    };
-                }
+                return unavailable;
+            }
 
-                // Commits from now on are buffered; every earlier one is at or below `tail`, so none is missed.
-                const tail = Math.max(
-                    snapshotTail,
-                    await captureSnapshotTail(conversation, undefined, callContext),
-                );
+            let cache = this.#controls.get(id);
 
-                if (headInfo.complete && current.state.overflowed !== true) {
-                    scanned = await this.#scanIntoState(
+            if (cache === undefined) {
+                cache = { state: emptyIndexState(), editEntryCache: new Map() };
+                this.#remember(id, cache);
+            }
+
+            if (
+                cache.state.watermark < snapshotTail ||
+                headInfo.latestResetId > cache.state.latestResetId
+            ) {
+                const current = cache;
+                const work = (async () => {
+                    if (headInfo.latestResetId > current.state.latestResetId) {
+                        current.state = {
+                            ...emptyIndexState(),
+                            watermark: headInfo.latestResetId,
+                            latestResetId: headInfo.latestResetId,
+                        };
+                    }
+
+                    await this.#scanIntoState(
                         conversation,
                         current.state,
-                        tail,
+                        snapshotTail,
                         callContext,
                         active,
                     );
+                })();
+
+                this.#building.set(id, work);
+
+                try {
+                    await work;
+                } finally {
+                    if (this.#building.get(id) === work) {
+                        this.#building.delete(id);
+                    }
                 }
 
-                if (current.state.watermark >= tail && current.state.overflowed !== true) {
-                    for (const entry of current.buffered ?? []) {
-                        applyEntryToIndex(current.state, entry);
+                if (!active()) {
+                    if (this.enabled() && this.#isEligibleConversation(id)) {
+                        continue;
                     }
 
-                    current.live = true;
+                    return unavailable;
                 }
-
-                current.buffered = undefined;
-
-                if (scanned > 0) {
-                    await persistControlIndexState(
-                        this.#app.harness,
-                        id,
-                        current,
-                        callContext,
-                        () =>
-                            this.enabled() &&
-                            this.#epoch === epoch &&
-                            this.#isEligibleConversation(id),
-                    );
-                }
-            })();
-
-            this.#busy.set(id, work);
-
-            try {
-                await work;
-            } finally {
-                this.#busy.delete(id);
-                current.buffered = undefined;
             }
 
-            if (!active() || this.#controls.get(id) !== current) {
-                return unavailable;
+            const state = cache.state;
+            const effectiveResetId = Math.max(headInfo.latestResetId, state.latestResetId);
+
+            if (!headInfo.complete || state.overflowed === true) {
+                return {
+                    complete: false,
+                    limitExceeded: true,
+                    limitReason: headInfo.complete ? inferOverflowReason(state) : "head_markers",
+                    state: cloneIndexState(state),
+                    effectiveResetId,
+                };
             }
-        }
 
-        const { state } = control;
-        const effectiveResetId = Math.max(headInfo.latestResetId, state.latestResetId);
-
-        if (!headInfo.complete || state.overflowed === true) {
             return {
-                complete: false,
-                limitExceeded: true,
-                limitReason: headInfo.complete ? inferOverflowReason(state) : "head_markers",
+                complete: true,
                 state: cloneIndexState(state),
                 effectiveResetId,
-                indexedThrough: state.watermark,
             };
         }
-
-        if (state.watermark < snapshotTail) {
-            return {
-                complete: false,
-                state: cloneIndexState(state),
-                effectiveResetId,
-                indexedThrough: state.watermark,
-            };
-        }
-
-        // Copied with its reset boundary before the await: a reset observed during it clears `state` in place.
-        const result: ControlIndexResult = {
-            complete: true,
-            state: cloneIndexState(state),
-            effectiveResetId,
-            indexedThrough: Math.max(snapshotTail, state.watermark),
-        };
-
-        if (persist && state.watermark - control.persisted >= PERSIST_WATERMARK_DELTA) {
-            await persistControlIndexState(
-                this.#app.harness,
-                id,
-                control,
-                callContext,
-                () => this.enabled() && this.#epoch === epoch && this.#isEligibleConversation(id),
-            );
-        }
-
-        return active() ? result : unavailable;
     }
 
     async #scanIntoState(
@@ -559,14 +346,12 @@ export class TranscriptRecall {
         snapshotTail: number,
         callContext: typeof background,
         active: () => boolean,
-    ): Promise<number> {
+    ): Promise<void> {
         const startId = state.watermark + 1;
         let cursor: Cursor | undefined;
-        let entries = 0;
-        let chars = 0;
 
         if (startId > snapshotTail) {
-            return 0;
+            return;
         }
 
         do {
@@ -584,26 +369,11 @@ export class TranscriptRecall {
             );
 
             if (!active()) {
-                return entries;
+                return;
             }
 
             for (const entry of page.items) {
-                const size = entry.model === undefined ? 0 : rawEntryChars(entry.model);
-
-                if (
-                    entries >= RECALL_INDEX_STEP_ENTRIES ||
-                    (entries > 0 && chars + size > RECALL_INDEX_STEP_CHARS)
-                ) {
-                    return entries;
-                }
-
-                entries++;
-                chars += size;
                 applyEntryToIndex(state, entry);
-
-                if (state.overflowed === true) {
-                    return entries;
-                }
             }
 
             cursor = page.next;
@@ -614,8 +384,6 @@ export class TranscriptRecall {
         } while (cursor !== undefined);
 
         state.watermark = Math.max(state.watermark, snapshotTail);
-
-        return entries;
     }
 
     #assertAuthorized(id: ConversationId, signal?: AbortSignal): void {
@@ -784,19 +552,17 @@ export class TranscriptRecall {
         if (!indexResult.complete) {
             this.#assertAuthorized(id, signal);
 
-            return buildIncompleteSearchResult(budget, {
+            return buildLimitExceededSearchResult(budget, {
                 query,
                 mode,
                 role,
-                beforeEntryId,
                 pageCeiling,
-                controlTail,
                 indexResult,
             });
         }
 
         const editMap = effectiveEditMapAt(indexResult.state.edits, controlTail);
-        const editEntryCache = new Map<number, EntryRecord | null>();
+        const editEntryCache = this.#controls.get(id)?.editEntryCache ?? new Map();
         const minId = Math.max(
             indexResult.effectiveResetId + 1,
             afterEntryId === undefined ? 1 : afterEntryId + 1,
@@ -1173,7 +939,7 @@ export class TranscriptRecall {
         if (!indexResult.complete) {
             this.#assertAuthorized(id, signal);
 
-            return buildIncompleteReadResult(budget, {
+            return buildLimitExceededReadResult(budget, {
                 targetEntryId,
                 controlTail: snapshotTail,
                 indexResult,
@@ -1185,7 +951,7 @@ export class TranscriptRecall {
         }
 
         const editMap = effectiveEditMapAt(indexResult.state.edits, snapshotTail);
-        const editEntryCache = new Map<number, EntryRecord | null>();
+        const editEntryCache = this.#controls.get(id)?.editEntryCache ?? new Map();
         const currentProvider = (await this.#app.agentState(id))?.model?.provider;
 
         this.#app.secrets.sync();
@@ -1477,8 +1243,8 @@ export class TranscriptRecall {
                 isEligible: (cid) => this.#isEligibleConversation(cid),
                 conversation: (cid, ctx) => this.#app.harness.conversation(cid, ctx),
                 storage: () => this.#storage(),
-                ensureControlIndex: (cid, conv, tail, headInfo, ctx, opts) =>
-                    this.#ensureControlIndex(cid, conv, tail, headInfo, ctx, opts),
+                ensureControlIndex: (cid, conv, tail, headInfo, ctx) =>
+                    this.#ensureControlIndex(cid, conv, tail, headInfo, ctx),
                 lookupVisibleEntry: (cid, eid, ctx) => this.#lookupVisibleEntry(cid, eid, ctx),
                 effective: (cid, entry, editMap, cache, ctx) =>
                     this.#effective(cid, entry, editMap, cache, ctx),

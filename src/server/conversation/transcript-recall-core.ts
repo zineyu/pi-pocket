@@ -4,14 +4,11 @@
 import type { Message } from "@earendil-works/pi-ai";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import {
-    type CheckpointInfo,
     type ContextEdit,
     type Conversation,
     type ConversationId,
-    defineDoc,
     type EntryId,
     type EntryRecord,
-    type Harness,
     type Storage,
 } from "@earendil-works/pi-durable";
 import {
@@ -24,11 +21,6 @@ import {
 } from "./compaction-evidence.ts";
 import { FROM_PREFIX } from "./entry-format.ts";
 import { defang } from "../infra/fence.ts";
-
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
 
 /** Reference to one `entry.edits[editIndex]` override without copying any user/replacement text. */
 export type RecallEditRef = {
@@ -51,8 +43,6 @@ export type RecallProviderSpan = {
 };
 
 export type RecallIndexState = {
-    /** Conversation ID this index belongs to (`0` until first written; detects unpruned forks). */
-    conversationId: number;
     /** Highest entry ID completely reflected in `latestResetId`, `edits`, and `providers` (`0` = unindexed). */
     watermark: number;
     /** Newest `pi.reset` entry ID at or below `watermark` (`0` if none). */
@@ -61,29 +51,9 @@ export type RecallIndexState = {
     edits: RecallEditRef[];
     /** Run-length compressed provider spans and compaction barriers in `(latestResetId, watermark]`. */
     providers: RecallProviderSpan[];
-    /** Set if a hard metadata bound was exceeded, forcing bounded re-verification rather than trusting partial data. */
+    /** Set if a hard metadata bound was exceeded, forcing a fail-closed limit result. */
     overflowed?: true;
 };
-
-/**
- * Per-conversation compact, non-text recall control metadata (reset boundary, edit pointers, run-length provider spans).
- * Never stores transcript prose, tool outputs, secrets, or images. Pruned on fork past the fork point.
- */
-export const RecallIndexDoc = defineDoc<RecallIndexState>({
-    kind: "pocket.recall-index",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "current",
-    initial: () => ({
-        conversationId: 0,
-        watermark: 0,
-        latestResetId: 0,
-        edits: [],
-        providers: [],
-    }),
-});
 
 export const TRANSCRIPT_RECALL_FILE = "transcript-recall.ts";
 export const TRANSCRIPT_RECALL_MODULE = "transcript-recall";
@@ -93,9 +63,6 @@ export const RECALL_SCAN_PAGE_SIZE = 64;
 
 export const RECALL_MAX_SCAN_ENTRIES = 2_000;
 export const RECALL_MAX_SCAN_CHARS = 4_000_000;
-
-export const RECALL_INDEX_STEP_ENTRIES = 2_000;
-export const RECALL_INDEX_STEP_CHARS = 4_000_000;
 
 export const RECALL_MAX_QUERY_CHARS = 200;
 export const RECALL_MAX_KEYWORDS = 8;
@@ -154,8 +121,6 @@ export type TranscriptSearchResult = {
         truncated?: boolean;
         nextBeforeEntryId?: number;
         snapshotEntryId?: number;
-        indexingInProgress?: boolean;
-        indexedThrough?: number;
         limitExceeded?: boolean;
         limitReason?: RecallControlLimitReason;
         providerWithheld?: boolean;
@@ -186,8 +151,6 @@ export type TranscriptReadResult = {
         targetEntryId: number;
         hasMore?: boolean;
         nextOffset?: number;
-        incomplete?: boolean;
-        indexedThrough?: number;
         limitExceeded?: boolean;
         limitReason?: RecallControlLimitReason;
         snapshotEntryId?: number;
@@ -237,22 +200,12 @@ export type HeadMarkerScanResult = {
     readonly complete: boolean;
 };
 
-export type Control = {
-    state: RecallIndexState;
-    /** `state` covers every committed entry, and `observeCommit` keeps it current. */
-    live: boolean;
-    buffered: EntryRecord[] | undefined;
-    persisted: number;
-    writing: number | undefined;
-};
-
 export type ControlIndexResult = {
     readonly complete: boolean;
     readonly limitExceeded?: true;
     readonly limitReason?: RecallControlLimitReason;
     readonly state: RecallIndexState;
     readonly effectiveResetId: number;
-    readonly indexedThrough: number;
 };
 
 export const LINE_FROM_PREFIX = /^([ \t]*)\[from:\s*([^\]\n]{1,60})\]/gm;
@@ -290,7 +243,6 @@ export const MAX_INDEXED_EDITS = 2_048;
 export const MAX_INDEXED_PROVIDERS = 1_024;
 export const MAX_INDEX_CACHE_CONVERSATIONS = 256;
 export const MAX_NEIGHBOR_SEEK_ENTRIES = 256;
-export const PERSIST_WATERMARK_DELTA = 64;
 const MAX_TOOL_ARG_VALUE_CHARS = 200;
 const MAX_TOOL_CALL_CHARS = 600;
 const MAX_META_VALUE_CHARS = 80;
@@ -329,9 +281,8 @@ export function formatLimitReason(reason: RecallControlLimitReason): string {
     }
 }
 
-export function emptyIndexState(conversationId: number): RecallIndexState {
+export function emptyIndexState(): RecallIndexState {
     return {
-        conversationId,
         watermark: 0,
         latestResetId: 0,
         edits: [],
@@ -341,51 +292,11 @@ export function emptyIndexState(conversationId: number): RecallIndexState {
 
 export function cloneIndexState(state: RecallIndexState): RecallIndexState {
     return {
-        conversationId: state.conversationId,
         watermark: state.watermark,
         latestResetId: state.latestResetId,
         edits: state.edits.map((edit) => ({ ...edit })),
         providers: state.providers.map((span) => ({ ...span })),
         ...(state.overflowed === true ? { overflowed: true } : {}),
-    };
-}
-
-export function writeRecallIndexState(doc: RecallIndexState, state: RecallIndexState): void {
-    for (const key of Object.keys(doc)) {
-        if (!Object.hasOwn(state, key)) {
-            delete (doc as Partial<RecallIndexState>)[key as keyof RecallIndexState];
-        }
-    }
-
-    Object.assign(doc, state);
-}
-
-export function pruneRecallIndexAt(
-    state: RecallIndexState,
-    at: number,
-    conversationId: number,
-): RecallIndexState {
-    if (
-        !Number.isSafeInteger(at) ||
-        at <= 0 ||
-        state.watermark <= 0 ||
-        state.overflowed === true ||
-        state.latestResetId > at
-    ) {
-        return emptyIndexState(conversationId);
-    }
-
-    const edits = state.edits.filter((edit) => edit.editEntryId <= at).map((edit) => ({ ...edit }));
-    const providers = state.providers
-        .filter((span) => span.startId <= at)
-        .map((span) => ({ ...span, endId: Math.min(span.endId, at) }));
-
-    return {
-        conversationId,
-        watermark: Math.min(state.watermark, at),
-        latestResetId: state.latestResetId,
-        edits,
-        providers,
     };
 }
 
@@ -1053,40 +964,28 @@ export function normalizeRecallEntry(
     };
 }
 
-export function buildIncompleteSearchResult(
+export function buildLimitExceededSearchResult(
     budget: TurnBudget,
     params: {
         readonly query: string;
         readonly mode: RecallSearchMode;
         readonly role: RecallSearchRole;
-        readonly beforeEntryId: number | undefined;
         readonly pageCeiling: number;
-        readonly controlTail: number;
         readonly indexResult: ControlIndexResult;
     },
 ): TranscriptSearchResult {
-    const { query, mode, role, beforeEntryId, pageCeiling, controlTail, indexResult } = params;
+    const { query, mode, role, pageCeiling, indexResult } = params;
     const limitReason = indexResult.limitReason ?? "control_metadata";
-    const limited = indexResult.limitExceeded === true;
-    const continuation = !limited && beforeEntryId !== undefined;
     const header = [
         `Search query=${JSON.stringify(query)}`,
         `mode=${mode}`,
         `role=${role}`,
         "shown=0/0",
-        ...(limited
-            ? ["limitExceeded=true", `limitReason=${limitReason}`]
-            : [
-                  "truncated=true",
-                  "indexingInProgress=true",
-                  `indexedThrough=e#${String(indexResult.indexedThrough)}`,
-              ]),
+        "limitExceeded=true",
+        `limitReason=${limitReason}`,
         `snapshotEntryId=${String(pageCeiling)}`,
-        ...(continuation ? [`nextBeforeEntryId=${String(beforeEntryId)}`] : []),
     ].join(" | ");
-    const body = limited
-        ? `Total Recall is unavailable for this session epoch because its control metadata reached the supported safety ceiling (${formatLimitReason(limitReason)}). Retrying will not advance indexing; do not loop. Recall resumes automatically after a session reset, or verify live state directly.`
-        : `Historical control metadata is still being indexed across a large unindexed gap (through e#${String(indexResult.indexedThrough)} of e#${String(controlTail)}). Call transcript_search again with the same parameters and snapshotEntryId=${String(pageCeiling)} to continue.`;
+    const body = `Total Recall is unavailable for this session epoch because its control metadata reached the supported safety ceiling (${formatLimitReason(limitReason)}). Retrying will not advance indexing; do not loop. Recall resumes automatically after a session reset, or verify live state directly.`;
     const text = wrapEvidence(`${header}\n\n${body}`);
 
     budget.chars += text.length;
@@ -1099,21 +998,15 @@ export function buildIncompleteSearchResult(
             mode,
             role,
             totalHits: 0,
-            ...(limited
-                ? { limitExceeded: true, limitReason }
-                : {
-                      truncated: true,
-                      indexingInProgress: true,
-                      indexedThrough: indexResult.indexedThrough,
-                  }),
+            limitExceeded: true,
+            limitReason,
             snapshotEntryId: pageCeiling,
-            ...(continuation ? { nextBeforeEntryId: beforeEntryId } : {}),
             hits: [],
         },
     };
 }
 
-export function buildIncompleteReadResult(
+export function buildLimitExceededReadResult(
     budget: TurnBudget,
     params: {
         readonly targetEntryId: number;
@@ -1123,11 +1016,8 @@ export function buildIncompleteReadResult(
 ): TranscriptReadResult {
     const { targetEntryId, controlTail, indexResult } = params;
     const limitReason = indexResult.limitReason ?? "control_metadata";
-    const limited = indexResult.limitExceeded === true;
     const text = wrapEvidence(
-        limited
-            ? `--- e#${String(targetEntryId)} [unsupported control limit] ---\nstatus=limit_exceeded | limitReason=${limitReason} | snapshotEntryId=${String(controlTail)}\nTotal Recall is unavailable for this session epoch because its control metadata reached the supported safety ceiling (${formatLimitReason(limitReason)}). Retrying will not advance verification; do not loop. Recall resumes automatically after a session reset, or verify live state directly.`
-            : `--- e#${String(targetEntryId)} [indexing in progress] ---\nstatus=incomplete | indexedThrough=e#${String(indexResult.indexedThrough)} | snapshotEntryId=${String(controlTail)}\nHistorical control metadata (resets, edits, provider boundaries) is still being indexed across a large unindexed gap. Call transcript_read({ entryId: ${String(targetEntryId)} }) again to continue verification.`,
+        `--- e#${String(targetEntryId)} [unsupported control limit] ---\nstatus=limit_exceeded | limitReason=${limitReason} | snapshotEntryId=${String(controlTail)}\nTotal Recall is unavailable for this session epoch because its control metadata reached the supported safety ceiling (${formatLimitReason(limitReason)}). Retrying will not advance verification; do not loop. Recall resumes automatically after a session reset, or verify live state directly.`,
     );
 
     budget.chars += text.length;
@@ -1137,9 +1027,8 @@ export function buildIncompleteReadResult(
         details: {
             kind: "transcript_read",
             targetEntryId,
-            ...(limited
-                ? { limitExceeded: true, limitReason }
-                : { incomplete: true, indexedThrough: indexResult.indexedThrough }),
+            limitExceeded: true,
+            limitReason,
             snapshotEntryId: controlTail,
             entries: [],
         },
@@ -1252,7 +1141,6 @@ export interface VerifyCompactionSourcesDeps {
         snapshotTail: number,
         headInfo: HeadMarkerScanResult,
         callContext: Context,
-        options?: { persistOnComplete?: boolean },
     ): Promise<ControlIndexResult>;
     lookupVisibleEntry(
         id: ConversationId,
@@ -1321,7 +1209,6 @@ export async function verifyCompactionSourcesImpl(
         liveTail,
         headInfo,
         callContext,
-        { persistOnComplete: false },
     );
 
     // Fail closed: incomplete or capped controls never certify a carried citation.
@@ -1394,50 +1281,4 @@ export async function verifyCompactionSourcesImpl(
     }
 
     return { valid, latestResetId: effectiveResetId, epochs };
-}
-
-export async function persistControlIndexState(
-    harness: Pick<Harness, "commit">,
-    id: ConversationId,
-    control: Control,
-    callContext: Context,
-    active: () => boolean,
-): Promise<void> {
-    if (!active() || control.state.watermark <= control.persisted) {
-        return;
-    }
-
-    const snapshot = cloneIndexState(control.state);
-
-    let wrote = false;
-
-    control.writing = snapshot.watermark;
-
-    try {
-        await harness.commit(async (tx) => {
-            // Checked again on Durable's mutation line: a write must never land after an opt-out.
-            if (!active()) {
-                return;
-            }
-
-            const doc = await tx.doc(RecallIndexDoc, id);
-
-            if (!active()) {
-                throw new Error("recall index persist aborted: disabled");
-            }
-
-            if (doc.conversationId !== Number(id) || doc.watermark < snapshot.watermark) {
-                writeRecallIndexState(doc, snapshot);
-                wrote = true;
-            }
-        }, callContext);
-        control.persisted = Math.max(control.persisted, snapshot.watermark);
-    } catch {
-        // The stored index only saves work after a restart; recall works without it.
-        wrote = false;
-    }
-
-    if (!wrote && control.writing === snapshot.watermark) {
-        control.writing = undefined;
-    }
 }

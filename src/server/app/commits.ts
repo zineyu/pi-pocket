@@ -96,7 +96,6 @@ export interface AppCommitsDeps {
         free(id: ConversationId): void;
         note(id: ConversationId, items: Record<string, Surface> | undefined): void;
     };
-    readonly transcriptRecall: { observeCommit(publication: CommitPublication): void };
     isActiveSession(id: ConversationId): boolean;
     disposeWorkspace(cwd: string): void;
     evict(client: Client, message: string): void;
@@ -308,8 +307,6 @@ export function handleCommitted(
     if (sessionsChanged) {
         deps.scheduleSessions();
     }
-
-    deps.transcriptRecall.observeCommit(publication);
 
     for (const id of touched) {
         if (state.sessions[String(id)]?.pip !== undefined) {

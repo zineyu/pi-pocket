@@ -73,7 +73,7 @@ import { PipCompaction } from "../assistant/pip/compact.ts";
 import { TranscriptRecall } from "../conversation/transcript-recall.ts";
 import { PendingActions } from "../surfaces/pending.ts";
 import type { Themes } from "../themes/index.ts";
-import { readGitHeadSync } from "../workspace/git.ts";
+import { git as runGit, readGitHeadSync } from "../workspace/git.ts";
 import { Workspace } from "../workspace/workspace.ts";
 import type { RunStop, SessionMeta } from "../docs.ts";
 import { AppEventBus } from "../kernel/app-events.ts";
@@ -116,6 +116,7 @@ import {
     MAX_PEEKS,
     type OpenOptions,
     type SubagentEntry,
+    type WorktreeRuntime,
 } from "./types.ts";
 import { subagentsBySession } from "./commits.ts";
 import {
@@ -238,7 +239,8 @@ export class PocketApp {
     readonly memory: Memory = new Memory(this);
     readonly folderFavorites: FolderFavorites = new FolderFavorites(this);
     readonly seen: SeenLooks = new SeenLooks(this);
-    readonly sessionCleanup: SessionCleanup = new SessionCleanup(this);
+    readonly sessionCleanup: SessionCleanup;
+    readonly worktreeRuntime: WorktreeRuntime;
     readonly events = new AppEventBus((line) => this.#log(line));
     readonly hidden = new HiddenValues((id) =>
         Number(this.rootOf(id as unknown as ConversationId)),
@@ -289,6 +291,13 @@ export class PocketApp {
         this.#lockFile = join(options.dataDir, "harness.lock");
         this.#log = options.log ?? ((line) => console.log(line));
         this.#skillsContext = new SkillsContext(this, () => this.#home);
+        this.worktreeRuntime = {
+            git: options.worktree?.git ?? { run: runGit },
+            ...(options.worktree?.cleanup === undefined
+                ? {}
+                : { cleanup: options.worktree.cleanup }),
+            ...(options.worktree?.probes === undefined ? {} : { probes: options.worktree.probes }),
+        };
 
         const services = createAppServices(options, this.#state, {
             config: this.config,
@@ -324,6 +333,7 @@ export class PocketApp {
         this.secrets = services.secrets;
         this.guard = services.guard;
         this.localClassifier = services.localClassifier;
+        this.sessionCleanup = new SessionCleanup(this);
     }
 
     static open(options: OpenOptions): Promise<PocketApp> {

@@ -21,6 +21,7 @@ import { describe } from "../kernel/errors.ts";
 import type { ModelRequestShaper, WorkspaceProvider } from "../extension-host/host.ts";
 import type { LimitTuning } from "../limits/limit-gate.ts";
 import type { ReserveModel } from "../conversation/compaction.ts";
+import type { WorktreeInjection, WorktreeRuntime } from "../workspace/worktrees/runtime.ts";
 import type { Client, Room, subagentView } from "../conversation/room.ts";
 import {
     subagentState,
@@ -105,6 +106,8 @@ export type SubagentEntry = ReturnType<typeof subagentView> & {
     approval?: { tool: string; subject: string };
 };
 
+export type { WorktreeInjection, WorktreeRuntime };
+
 export interface OpenOptions {
     dataDir: string;
     defaultCwd: string;
@@ -131,6 +134,8 @@ export interface OpenOptions {
     appRoot?: string;
     /** Tests add synthetic internal modules from here; the app never reads user-supplied modules. */
     extraModuleDir?: string;
+    /** Inject explicit worktree git, cleanup seams, and read-only probes (tests and embedded harnesses). */
+    worktree?: WorktreeInjection;
 }
 
 export interface AppState {

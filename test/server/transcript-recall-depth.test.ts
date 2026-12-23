@@ -40,20 +40,16 @@ import {
 import type { ConversationId, EntryId, EntryRecord } from "@earendil-works/pi-durable";
 import { PocketApp } from "../../src/server/app/index.ts";
 import { SubagentsDoc } from "../../src/server/docs.ts";
-import { RecallIndexDoc } from "../../src/server/conversation/transcript-recall-core.ts";
 import { CompactionAnchorsDoc } from "../../src/server/conversation/compaction-evidence.ts";
 import { COMMAND_ENTRY } from "../../src/server/conversation/entry-format.ts";
 import { serializeSessionEntriesWithSources } from "../../src/server/conversation/session-compact.ts";
 import {
-    RECALL_INDEX_STEP_ENTRIES,
     RECALL_MAX_SCAN_ENTRIES,
     TRANSCRIPT_RECALL_EXTENSION,
     TRANSCRIPT_RECALL_FILE,
 } from "../../src/server/conversation/transcript-recall.ts";
 
 const openApps: App[] = [];
-/** More than the 64 entries `#persist` waits for. */
-const PERSIST_DELTA_FILLER = 80;
 
 afterAll(async () => {
     for (const instance of openApps) {
@@ -169,7 +165,7 @@ test("transcript_read reopens target + neighbors >5,500 entries back in O(1) wor
     );
 
     assert.ok(forkRead.text.includes("DEEP_TARGET_5500"), forkRead.text);
-    assert.notEqual(forkRead.details.incomplete, true);
+    assert.equal(forkRead.details.limitExceeded, undefined);
 
     const t1 = performance.now();
     const afterRestart = await reopened.transcriptRecall.read(
@@ -379,7 +375,7 @@ test("transcript_search paginates strictly forward past 22,500 entries anchored 
     assert.ok(RECALL_MAX_SCAN_ENTRIES === 2_000);
 });
 
-test("cold unindexed legacy gap returns explicit bounded continuation (never false Entry not found) and fails closed on verify until indexed", async () => {
+test("cold unindexed legacy gap scans once without false Entry not found and verifies accurately", async () => {
     const { app, id } = await recallSession(openApps, "depth-legacy-cold");
 
     await say(app, id, "BOOTSTRAP_LEGACY");
@@ -395,7 +391,7 @@ test("cold unindexed legacy gap returns explicit bounded continuation (never fal
         omittedId = Number(o.id);
     }, context);
 
-    await appendSyntheticFiller(app, id, RECALL_INDEX_STEP_ENTRIES * 2 + 400, { prefix: "leg" });
+    await appendSyntheticFiller(app, id, 4_400, { prefix: "leg" });
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
             kind: COMMAND_ENTRY,
@@ -404,56 +400,14 @@ test("cold unindexed legacy gap returns explicit bounded continuation (never fal
         });
     }, context);
 
-    await app.harness.commit(async (tx) => {
-        const doc = await tx.doc(RecallIndexDoc, id);
-
-        doc.conversationId = 0;
-        doc.watermark = 0;
-        doc.latestResetId = 0;
-        doc.edits = [];
-        doc.providers = [];
-        delete doc.overflowed;
-    }, context);
-
-    const partialVerify = await app.transcriptRecall.verifyCompactionSources(id, [
-        targetId,
-        omittedId,
-    ]);
-
-    assert.equal(partialVerify.incomplete, true);
-    assert.equal(partialVerify.valid.size, 0);
-
-    let prevThrough = 0;
-    let finalRead: Awaited<ReturnType<typeof app.transcriptRecall.read>> | undefined;
-    let sawIncomplete = false;
-
-    for (let step = 0; step < 6; step++) {
-        const res = await app.transcriptRecall.read(
-            id,
-            { entryId: targetId, before: 0, after: 0 },
-            { turnKey: "legacy-step" },
-        );
-
-        if (res.details.incomplete === true) {
-            sawIncomplete = true;
-            assert.ok(
-                (res.details.indexedThrough ?? 0) > prevThrough,
-                `indexedThrough must advance: ${String(res.details.indexedThrough)} > ${String(prevThrough)}`,
-            );
-            prevThrough = res.details.indexedThrough ?? 0;
-            continue;
-        }
-
-        finalRead = res;
-        break;
-    }
-
-    assert.equal(
-        sawIncomplete,
-        true,
-        "expected at least one bounded continuation step on cold gap",
+    const finalRead = await app.transcriptRecall.read(
+        id,
+        { entryId: targetId, before: 0, after: 0 },
+        { turnKey: "legacy-step" },
     );
-    assert.ok(finalRead !== undefined && finalRead.text.includes("LEGACY_KEPT_ENTRY"));
+
+    assert.equal(finalRead.details.limitExceeded, undefined);
+    assert.ok(finalRead.text.includes("LEGACY_KEPT_ENTRY"));
 
     await assert.rejects(
         () =>
@@ -771,7 +725,7 @@ function countRecallDocRows(dataDir: string): {
             (
                 db
                     .prepare("SELECT COUNT(*) AS count FROM documents WHERE kind = ?")
-                    .get(RecallIndexDoc.definition.kind) as { count: number }
+                    .get("pocket.recall-index") as { count: number }
             ).count,
         );
         const compactionAnchors = Number(
@@ -787,7 +741,7 @@ function countRecallDocRows(dataDir: string): {
                     .prepare(
                         "SELECT COUNT(*) AS count FROM documents WHERE kind = ? AND retired_at IS NULL",
                     )
-                    .get(RecallIndexDoc.definition.kind) as { count: number }
+                    .get("pocket.recall-index") as { count: number }
             ).count,
         );
         const liveCompactionAnchors = Number(
@@ -869,7 +823,6 @@ test("a profile where the owner turned Total Recall off writes zero recall docs 
     ]);
 
     assert.equal(verifiedWhileOff.valid.size, 0);
-    await app.transcriptRecall.flushDirty();
 
     await app.close();
     openApps.pop();
@@ -921,7 +874,7 @@ test("a profile where the owner turned Total Recall off writes zero recall docs 
     assert.equal(legacySearch.details.totalHits, 1);
 });
 
-test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing while off and converges accurately via bounded catch-up", async () => {
+test("on -> off -> edits, reset, and fork while off write nothing and recall converges after re-enable", async () => {
     const dataDir = join(root, "optin-toggle-cycle");
     const app = await openApp(makeSimpleProvider() as never, dataDir);
 
@@ -952,15 +905,9 @@ test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing 
     const preToggleAssistant = await appendSyntheticFiller(app, id, 80, { prefix: "pre" });
 
     await compactAndWait(app, id);
-    await app.transcriptRecall.flushDirty();
-    const persistedBeforeOff = await app.harness.snapshot(RecallIndexDoc, id, context);
     const anchorsBeforeOff = await app.harness.snapshot(CompactionAnchorsDoc, id, context);
 
-    assert.ok(
-        persistedBeforeOff !== undefined && persistedBeforeOff.watermark >= preToggleAssistant,
-    );
     assert.ok(anchorsBeforeOff !== undefined && anchorsBeforeOff.epochs.length > 0);
-    const watermarkBeforeOff = persistedBeforeOff.watermark;
     const anchorCountBeforeOff = anchorsBeforeOff.epochs.length;
 
     const idReset = await newSession(app, work);
@@ -970,12 +917,7 @@ test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing 
         entryText(entry).includes("RESET_SESSION_BEFORE_OFF"),
     )!;
 
-    assert.equal(await app.harness.snapshot(RecallIndexDoc, idReset, context), undefined);
-
-    const racingFlush = app.transcriptRecall.flushDirty();
-
     await app.setExtensionEnabled(owner(app), TRANSCRIPT_RECALL_FILE, false);
-    await racingFlush;
 
     assert.equal(app.transcriptRecall.enabled(), false);
     assert.equal(app.loader.extensionNames().includes(TRANSCRIPT_RECALL_EXTENSION), false);
@@ -988,29 +930,22 @@ test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing 
         /turned off/,
     );
 
-    const afterOffS = await app.harness.snapshot(RecallIndexDoc, id, context);
     const afterOffAnchors = await app.harness.snapshot(CompactionAnchorsDoc, id, context);
 
-    assert.equal(afterOffS?.watermark, watermarkBeforeOff);
     assert.equal(afterOffAnchors?.epochs.length, anchorCountBeforeOff);
-    assert.equal(await app.harness.snapshot(RecallIndexDoc, idReset, context), undefined);
+    assert.equal(countRecallDocRows(dataDir).recallIndex, 0);
 
     const { id: forkEarlyId } = await app.commands.fork(id, owner(app), {
         entryId: preToggleAssistant,
     });
 
     assert.equal(
-        await app.harness.snapshot(RecallIndexDoc, forkEarlyId, context),
-        undefined,
-        "fork while off must not inherit stale live RecallIndexDoc",
-    );
-    assert.equal(
         await app.harness.snapshot(CompactionAnchorsDoc, forkEarlyId, context),
         undefined,
         "fork while off must not create or inherit live CompactionAnchorsDoc",
     );
 
-    await appendSyntheticFiller(app, id, RECALL_INDEX_STEP_ENTRIES + 300, { prefix: "offgap" });
+    await appendSyntheticFiller(app, id, 400, { prefix: "offgap" });
     await app.harness.commit(async (tx) => {
         await tx.appendEntry(id, {
             kind: COMMAND_ENTRY,
@@ -1036,50 +971,21 @@ test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing 
         entryId: postEditAssistant,
     });
 
-    assert.equal(await app.harness.snapshot(RecallIndexDoc, forkLateId, context), undefined);
-
     await app.commands.reset(idReset, owner(app), "RESET_WHILE_OFF");
     await say(app, idReset, "RESET_SESSION_AFTER_OFF");
 
-    await app.transcriptRecall.flushDirty();
-    assert.equal(
-        (await app.harness.snapshot(RecallIndexDoc, id, context))?.watermark,
-        watermarkBeforeOff,
-    );
-    assert.equal(await app.harness.snapshot(RecallIndexDoc, idReset, context), undefined);
-    assert.equal(await app.harness.snapshot(RecallIndexDoc, forkEarlyId, context), undefined);
-    assert.equal(await app.harness.snapshot(RecallIndexDoc, forkLateId, context), undefined);
+    assert.equal(countRecallDocRows(dataDir).recallIndex, 0);
 
     await app.setExtensionEnabled(owner(app), TRANSCRIPT_RECALL_FILE, true);
     await say(app, id, "POST_REENABLE_TURN");
 
-    let sawIncomplete = false;
-    let prevThrough = watermarkBeforeOff;
-    let finalKeepRead: Awaited<ReturnType<typeof app.transcriptRecall.read>> | undefined;
+    const finalKeepRead = await app.transcriptRecall.read(
+        id,
+        { entryId: keepId, before: 0, after: 0 },
+        { turnKey: "reenable-catchup" },
+    );
 
-    for (let step = 0; step < 5; step++) {
-        const res = await app.transcriptRecall.read(
-            id,
-            { entryId: keepId, before: 0, after: 0 },
-            { turnKey: "reenable-catchup" },
-        );
-
-        if (res.details.incomplete === true) {
-            sawIncomplete = true;
-            assert.ok(
-                (res.details.indexedThrough ?? 0) > prevThrough,
-                `indexedThrough must advance past ${String(prevThrough)}, got ${String(res.details.indexedThrough)}`,
-            );
-            prevThrough = res.details.indexedThrough ?? 0;
-            continue;
-        }
-
-        finalKeepRead = res;
-        break;
-    }
-
-    assert.equal(sawIncomplete, true, "expected bounded catch-up step across disabled gap");
-    assert.ok(finalKeepRead !== undefined && finalKeepRead.text.includes("TOGGLE_KEEP_FACT"));
+    assert.ok(finalKeepRead.text.includes("TOGGLE_KEEP_FACT"));
 
     await assert.rejects(
         () =>
@@ -1127,52 +1033,15 @@ test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing 
 
     assert.ok(earlyForkOmitRead.text.includes("TOGGLE_OMIT_SECRET"), earlyForkOmitRead.text);
 
-    let lateForkRejected = false;
-
-    for (let step = 0; step < 5; step++) {
-        try {
-            const res = await app.transcriptRecall.read(
+    await assert.rejects(
+        () =>
+            app.transcriptRecall.read(
                 forkLateId,
                 { entryId: omitId, before: 0, after: 0 },
                 { turnKey: "reenable-fork-late" },
-            );
-
-            assert.equal(res.details.incomplete, true);
-        } catch (error) {
-            assert.match(String(error), /Entry not found/);
-            lateForkRejected = true;
-            break;
-        }
-    }
-
-    assert.equal(lateForkRejected, true, "late fork must honor omit made before its fork point");
-
-    await app.harness.commit(async (tx) => {
-        const doc = await tx.doc(RecallIndexDoc, forkEarlyId);
-
-        doc.overflowed = true;
-    }, context);
-    const { id: forkFromOverflowId } = await app.commands.fork(forkEarlyId, owner(app), {
-        entryId: preToggleAssistant,
-    });
-    const prunedOverflowDoc = await app.harness.snapshot(
-        RecallIndexDoc,
-        forkFromOverflowId,
-        context,
+            ),
+        /Entry not found/,
     );
-
-    assert.equal(prunedOverflowDoc?.overflowed, undefined);
-    await say(app, forkFromOverflowId, "OVERFLOW_FORK_OWN_TURN");
-    const overflowForkRead = await app.transcriptRecall.read(
-        forkFromOverflowId,
-        { entryId: keepId, before: 0, after: 0 },
-        { turnKey: "overflow-fork-read" },
-    );
-
-    assert.ok(overflowForkRead.text.includes("TOGGLE_KEEP_FACT"), overflowForkRead.text);
-
-    const watermarkBeforeSecondOff = (await app.harness.snapshot(RecallIndexDoc, id, context))!
-        .watermark;
 
     await app.setExtensionEnabled(owner(app), TRANSCRIPT_RECALL_FILE, false);
     await say(app, id, "AFTER_SECOND_OPT_OUT");
@@ -1183,10 +1052,7 @@ test("on -> off -> edits, reset, fork, and scheduled flush -> on writes nothing 
 
     openApps.push(reopenedOff);
     assert.equal(reopenedOff.transcriptRecall.enabled(), false);
-    assert.equal(
-        (await reopenedOff.harness.snapshot(RecallIndexDoc, id, context))?.watermark,
-        watermarkBeforeSecondOff,
-    );
+    assert.equal(countRecallDocRows(dataDir).recallIndex, 0);
 });
 
 test("fresh opt-in profile keeps O(1) deep recall across restart while doing zero recall indexing for PiP and subagents", async () => {
@@ -1282,7 +1148,7 @@ test("fresh opt-in profile keeps O(1) deep recall across restart while doing zer
     );
 
     assert.ok(liveRead.text.includes("OPTIN_DEEP_TARGET_4500"), liveRead.text);
-    assert.notEqual(liveRead.details.incomplete, true);
+    assert.equal(liveRead.details.limitExceeded, undefined);
 
     await app.close();
     openApps.pop();
@@ -1290,13 +1156,6 @@ test("fresh opt-in profile keeps O(1) deep recall across restart while doing zer
     const reopened = await openApp(makeSimpleProvider() as never, dataDir);
 
     openApps.push(reopened);
-    assert.equal(await reopened.harness.snapshot(RecallIndexDoc, pipId, context), undefined);
-    assert.equal(await reopened.harness.snapshot(RecallIndexDoc, subId!, context), undefined);
-    assert.equal(
-        await reopened.harness.snapshot(RecallIndexDoc, workerConv.id, context),
-        undefined,
-    );
-
     const afterRestart = await reopened.transcriptRecall.read(
         id,
         { entryId: targetId, before: 0, after: 0 },
@@ -1304,7 +1163,7 @@ test("fresh opt-in profile keeps O(1) deep recall across restart while doing zer
     );
 
     assert.ok(afterRestart.text.includes("OPTIN_DEEP_TARGET_4500"), afterRestart.text);
-    assert.notEqual(afterRestart.details.incomplete, true);
+    assert.equal(afterRestart.details.limitExceeded, undefined);
 });
 
 test("saved snapshotEntryId and verifyCompactionSources({ at }) enforce later omit, replace, redaction, provider switch, and pi.reset", async () => {
@@ -1711,7 +1570,6 @@ test("control ceilings return truthful terminal limitExceeded without looping or
 
     assert.equal(editsSearch1.details.limitExceeded, true);
     assert.equal(editsSearch1.details.limitReason, "edits");
-    assert.equal(editsSearch1.details.indexingInProgress, undefined);
     assert.equal(editsSearch1.details.nextBeforeEntryId, undefined);
     assert.equal(editsSearch1.details.hits.length, 0);
     assert.ok(!editsSearch1.text.includes("EDITS_BODY_MUST_NOT_LEAK"));
@@ -1735,7 +1593,6 @@ test("control ceilings return truthful terminal limitExceeded without looping or
 
     assert.equal(editsRead.details.limitExceeded, true);
     assert.equal(editsRead.details.limitReason, "edits");
-    assert.equal(editsRead.details.incomplete, undefined);
     assert.equal(editsRead.details.entries.length, 0);
     assert.ok(!editsRead.text.includes("EDITS_BODY_MUST_NOT_LEAK"));
 
@@ -1809,7 +1666,6 @@ test("control ceilings return truthful terminal limitExceeded without looping or
 
     assert.equal(provSearch.details.limitExceeded, true);
     assert.equal(provSearch.details.limitReason, "provider_spans");
-    assert.equal(provSearch.details.indexingInProgress, undefined);
     assert.equal(provSearch.details.nextBeforeEntryId, undefined);
     assert.equal(provSearch.details.hits.length, 0);
 
@@ -1859,7 +1715,6 @@ test("control ceilings return truthful terminal limitExceeded without looping or
 
     assert.equal(markerSearch.details.limitExceeded, true);
     assert.equal(markerSearch.details.limitReason, "head_markers");
-    assert.equal(markerSearch.details.indexingInProgress, undefined);
     assert.equal(markerSearch.details.nextBeforeEntryId, undefined);
     assert.equal(markerSearch.details.hits.length, 0);
     assert.ok(!markerSearch.text.includes("MARKERS_BODY_MUST_NOT_LEAK"));
@@ -1872,7 +1727,6 @@ test("control ceilings return truthful terminal limitExceeded without looping or
 
     assert.equal(markerRead.details.limitExceeded, true);
     assert.equal(markerRead.details.limitReason, "head_markers");
-    assert.equal(markerRead.details.incomplete, undefined);
     assert.equal(markerRead.details.entries.length, 0);
 
     const markerVerify = await app.transcriptRecall.verifyCompactionSources(markersSession, [
@@ -1915,8 +1769,8 @@ test("pi.system omit edits do not count toward the control edit ceiling", async 
     assert.equal(res.details.totalHits, 1);
 });
 
-test("a reset committed while search persists the index keeps that call's omit edits and provider spans", async () => {
-    const { app, id } = await recallSession(openApps, "depth-persist-reset-race");
+test("a reset committed between searches invalidates cached controls and excludes pre-reset entries", async () => {
+    const { app, id } = await recallSession(openApps, "depth-cache-reset");
 
     app.setExtensionSettings(owner(app), "transcript-recall", { crossProviderRecall: false });
     await say(app, id, "RACE_BOOT");
@@ -1938,32 +1792,16 @@ test("a reset committed while search persists the index keeps that call's omit e
         app.transcriptRecall.search(id, { query }, { turnKey });
 
     await search("RACE_BOOT", "race-0");
-    // Past the persist delta, so the next search writes the index and waits for it.
-    await appendTurns(app, id, fillerTurns(PERSIST_DELTA_FILLER, "race"));
-
-    const commit = app.harness.commit.bind(app.harness);
-    let resets = 0;
-
-    app.harness.commit = (async (...args: Parameters<typeof commit>) => {
-        app.harness.commit = commit;
-        resets += 1;
-        await app.commands.reset(id, owner(app), "RACE_RESET");
-
-        return commit(...args);
-    }) as typeof commit;
+    await app.commands.reset(id, owner(app), "RACE_RESET");
+    await say(app, id, "RACE_AFTER_RESET");
 
     const omitted = await search("RACE_OMITTED_SECRET", "race-1");
-    const hits = (text: string) =>
-        text
-            .split("\n")
-            .filter((line) => !line.startsWith("Search query="))
-            .join("\n");
+    const afterReset = await search("RACE_AFTER_RESET", "race-2");
 
-    app.harness.commit = commit;
-    assert.equal(resets, 1, "the reset ran during the call");
-    assert.ok(!hits(omitted.text).includes("RACE_OMITTED_SECRET"), omitted.text);
+    assert.equal(omitted.details.totalHits, 0);
+    assert.equal(afterReset.details.totalHits, 1);
 
-    const { app: app2, id: id2 } = await recallSession(openApps, "depth-persist-reset-race-b");
+    const { app: app2, id: id2 } = await recallSession(openApps, "depth-cache-reset-b");
 
     app2.setExtensionSettings(owner(app2), "transcript-recall", { crossProviderRecall: false });
     await say(app2, id2, "RACE_BOOT");
@@ -1972,26 +1810,22 @@ test("a reset committed while search persists the index keeps that call's omit e
         assistantTurn("RACE_OTHER_PROVIDER_TEXT", { provider: "faux-b" }),
     ]);
     await app2.transcriptRecall.search(id2, { query: "RACE_BOOT" }, { turnKey: "rb-0" });
-    await appendTurns(app2, id2, fillerTurns(PERSIST_DELTA_FILLER, "raceb"));
-
-    const commit2 = app2.harness.commit.bind(app2.harness);
-
-    app2.harness.commit = (async (...args: Parameters<typeof commit2>) => {
-        app2.harness.commit = commit2;
-        await app2.commands.reset(id2, owner(app2), "RACE_RESET_B");
-
-        return commit2(...args);
-    }) as typeof commit2;
+    await app2.commands.reset(id2, owner(app2), "RACE_RESET_B");
+    await say(app2, id2, "RACE_AFTER_RESET_B");
 
     const other = await app2.transcriptRecall.search(
         id2,
         { query: "RACE_QUESTION_ANSWERED_BY_B" },
         { turnKey: "rb-1" },
     );
+    const afterResetB = await app2.transcriptRecall.search(
+        id2,
+        { query: "RACE_AFTER_RESET_B" },
+        { turnKey: "rb-2" },
+    );
 
-    app2.harness.commit = commit2;
-    // The user turn takes the provider of the run that answered it.
-    assert.ok(!hits(other.text).includes("RACE_QUESTION_ANSWERED_BY_B"), other.text);
+    assert.equal(other.details.totalHits, 0);
+    assert.equal(afterResetB.details.totalHits, 1);
 });
 
 test("an empty page that stops at the scan budget says older entries were not searched, and its next call finds the match", async () => {

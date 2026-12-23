@@ -8,6 +8,7 @@ import {
     root,
     say,
     scriptedModel,
+    setWorktreeGitForTest,
     until,
 } from "../support/helpers.ts";
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ import { createHandler } from "../../src/server/http/index.ts";
 import { compactSqliteDatabase, readPendingPurge } from "../../src/server/infra/sqlite-purge.ts";
 import { issueUpload } from "../../src/server/uploads/upload-references.ts";
 import { git as runGit } from "../../src/server/workspace/git.ts";
-import { inWorktree, setWorktreeGitForTest } from "../../src/server/workspace/worktrees/index.ts";
+import { inWorktree } from "../../src/server/workspace/worktrees/index.ts";
 
 const dataDir = join(root, "data");
 const repo = join(root, "repo");

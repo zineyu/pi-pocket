@@ -35,7 +35,6 @@ import { PipCompactionDoc } from "../../src/server/assistant/pip/compact.ts";
 import { PipAskedDoc } from "../../src/server/assistant/pip/model-guard.ts";
 import { BrowserDoc } from "../../src/server/browser/doc.ts";
 import { CompactionAnchorsDoc } from "../../src/server/conversation/compaction-evidence.ts";
-import { RecallIndexDoc } from "../../src/server/conversation/transcript-recall-core.ts";
 import { BackgroundCallDoc } from "../../src/server/execution/background/index.ts";
 import { ShellRequestsDoc } from "../../src/server/execution/shell.ts";
 import { CommandRequestsDoc } from "../../src/server/extension-host/commands.ts";
@@ -133,7 +132,6 @@ const expected = [
     ["RepoWatchesDoc", "pocket.repo-watches", 1, "session", null, null],
     ["SurfacesDoc", "pocket.surfaces", 1, "conversation", "latest", "initial"],
     ["CompactionAnchorsDoc", "pocket.compaction-anchors", 1, "conversation", "latest", "current"],
-    ["RecallIndexDoc", "pocket.recall-index", 1, "conversation", "latest", "current"],
 ] as const;
 
 test("all durable document definitions keep their stored metadata", () => {
@@ -173,7 +171,6 @@ test("all durable document definitions keep their stored metadata", () => {
         RepoWatchesDoc,
         SurfacesDoc,
         CompactionAnchorsDoc,
-        RecallIndexDoc,
     };
 
     assert.equal(Object.keys(docs).length, expected.length);

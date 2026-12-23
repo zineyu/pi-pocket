@@ -37,7 +37,6 @@ import {
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
 import { MemoryDoc } from "../../src/server/docs.ts";
-import { RecallIndexDoc } from "../../src/server/conversation/transcript-recall-core.ts";
 import { CompactionAnchorsDoc } from "../../src/server/conversation/compaction-evidence.ts";
 import { COMMAND_ENTRY } from "../../src/server/conversation/entry-format.ts";
 import {
@@ -883,23 +882,6 @@ test("with crossProviderRecall turned off, a provider switch withholds earlier-p
     assert.equal(afterReplace.details.totalHits, 0);
     assert.equal(afterReplace.details.providerWithheld, true);
 
-    await app.transcriptRecall.flushDirty();
-    await app.harness.commit(async (tx) => {
-        const doc = await tx.doc(RecallIndexDoc, id);
-
-        assert.ok(doc.edits.some((ref) => ref.assistant === true));
-        doc.edits = doc.edits.map(({ assistant: _, ...ref }) => ref);
-    }, context);
-    await new Promise((resolve) => setImmediate(resolve));
-
-    const storedWithoutFlag = await app.transcriptRecall.search(
-        id,
-        { query: "REPLACE_GUARD_FACT" },
-        { turnKey: "prov-guard-3" },
-    );
-
-    assert.equal(storedWithoutFlag.details.totalHits, 0, "a 3e4b02d5 replace row fails closed");
-
     const tailId = await newSession(app, work);
 
     await app.commands.configure(tailId, owner(app), {
@@ -1351,26 +1333,17 @@ test("a small transcript_read keeps its continuation footer, or says the maxChar
     }
 });
 
-test("a live index that trails the tail by an unpublished commit catches up in the same call", async () => {
+test("a live index that trails the tail catches up in the same call", async () => {
     const { app, id } = await recallSession(openApps, "recall-trailing-live");
 
     await say(app, id, "TRAILING_SEED");
     await app.transcriptRecall.search(id, { query: "TRAILING_SEED" }, { turnKey: "trail-0" });
 
     const recall = app.transcriptRecall;
-    const observe = recall.observeCommit.bind(recall);
-    const held: Parameters<typeof observe>[0][] = [];
-
-    recall.observeCommit = (publication) => {
-        held.push(publication);
-    };
-
     const [factId] = await appendTurns(app, id, [userTurn("TRAILING_FACT")]);
     const found = await recall.search(id, { query: "TRAILING_FACT" }, { turnKey: "trail-1" });
 
-    recall.observeCommit = observe;
-    held.forEach(observe);
-    assert.equal(found.details.indexingInProgress, undefined);
+    assert.equal(found.details.limitExceeded, undefined);
     assert.equal(found.details.hits[0]?.entryId, factId);
 
     const [laterId] = await appendTurns(app, id, [userTurn("TRAILING_LATER")]);

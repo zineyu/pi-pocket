@@ -191,7 +191,6 @@ export function buildCommitDeps(state: AppState, app: AppHostAccess): AppCommits
         seen: app.seen,
         spend: app.spend,
         surfacePending: app.surfacePending,
-        transcriptRecall: app.transcriptRecall,
         isActiveSession: (id: ConversationId) => app.isActiveSession(id),
         disposeWorkspace: (cwd: string) => disposeWorkspace(state, app, cwd),
         evict: (client: Client, message: string) => evictClient(state, app, client, message),
@@ -246,7 +245,6 @@ export function buildOpenDeps(
         spend: app.spend,
         surfacePending: app.surfacePending,
         themes: app.themes,
-        transcriptRecall: app.transcriptRecall,
         log: (line: string) => app.log(line),
         now: app.now,
     };

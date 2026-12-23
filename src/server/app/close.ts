@@ -26,7 +26,6 @@ export interface AppCloseDeps {
     readonly spend: { close(): void };
     readonly surfacePending: { close(): void };
     readonly themes: { close(): void };
-    readonly transcriptRecall: { enabled(): boolean; flushDirty(): Promise<void> };
     log(line: string): void;
     now(): number;
 }
@@ -155,18 +154,6 @@ export function closePocketApp(state: AppState, deps: AppCloseDeps): Promise<voi
         let storageClosed = false;
 
         try {
-            if (deps.harness !== undefined && deps.transcriptRecall.enabled()) {
-                let flushLimit: NodeJS.Timeout | undefined;
-
-                await Promise.race([
-                    deps.transcriptRecall.flushDirty().catch(() => {}),
-                    new Promise<void>((resolve) => {
-                        flushLimit = setTimeout(resolve, 1_500);
-                    }),
-                ]);
-                clearTimeout(flushLimit);
-            }
-
             if (deps.harness !== undefined) {
                 await deps.harness.close(context);
             } else {

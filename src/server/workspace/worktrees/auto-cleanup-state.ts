@@ -4,7 +4,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
-import type { LiveBackgroundTaskStateDeps } from "../../execution/background/index.ts";
 import type { ConfigStore, User, WorktreeAutoCleanupConfig } from "../../kernel/config.ts";
 import type { SessionMeta } from "../../docs.ts";
 import type { ManagedStorage } from "../../infra/managed-storage.ts";
@@ -188,7 +187,7 @@ export function readLastOutcome(dataDir: string): AutoCleanupOutcome | null {
     }
 }
 
-export interface WorktreeAutoCleanupDeps extends LiveBackgroundTaskStateDeps {
+export interface WorktreeAutoCleanupDeps {
     readonly dataDir: string;
     readonly managedStorage: Pick<ManagedStorage, "root" | "folder">;
     readonly harness: Pick<Harness, "snapshot">;
@@ -219,6 +218,7 @@ export interface WorktreeAutoCleanupDeps extends LiveBackgroundTaskStateDeps {
     cwdOf(id: ConversationId): string;
     isBusy(id: ConversationId): boolean;
     busyConversations(): ConversationId[];
+    conversationsOf(id: ConversationId): ConversationId[];
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     sessions(): readonly { id: number }[];
     log(line: string): void;

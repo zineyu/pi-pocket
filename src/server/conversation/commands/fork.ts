@@ -29,7 +29,6 @@ import {
     SessionsDoc,
 } from "../../docs.ts";
 import { CompactionAnchorsDoc } from "../compaction-evidence.ts";
-import { RecallIndexDoc } from "../transcript-recall-core.ts";
 import type { HiddenValues } from "../hidden.ts";
 import type { Spend } from "../../billing/spend.ts";
 import type { Transcripts } from "../transcripts.ts";
@@ -580,9 +579,6 @@ export class Forks {
                 // fork-copied docs inherited from an earlier opt-in so stale metadata is never resurrected.
                 await tx.retireDoc(CompactionAnchorsDoc, forked);
             }
-
-            // A fork's recall index starts from its parent's, cut at the fork point, when recall first needs it.
-            await tx.retireDoc(RecallIndexDoc, forked);
         };
 
         const ownership = { kind: "ownerless" } as const;

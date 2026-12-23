@@ -18,34 +18,6 @@
 
 ### Phase 3：收敛核心管道与原语复用
 
-#### 5. [A3 · 抽象尺度] 收敛过度工程子系统（Total Recall、Worktree）并用显式中间件替换 5 层模型调用猴子补丁
-
-```text
-目标：校准三处最明显的「抽象尺度与真实复杂度失配」：(1) 用显式中间件管线替换 5 层 `models.streamSimple`/`completeSimple` 原地猴子补丁；(2) 重评估并收敛 2,876 行的 Total Recall；(3) 瘦身并解耦 4,812 行的 Worktree 清理/盘点子系统。
-
-1. 从最原始材料出发：
-   - 精读 5 处模型调用补丁：`src/server/kernel/timing.ts:29`、`src/server/kernel/app/types.ts:265`、`src/server/models/cache-keeper.ts:248-272`、`src/server/models/limit-gate.ts:118`、`src/server/conversation/session-compact.ts:138-197`，以及其中跨层传递的私有 `Symbol`（`NO_WAIT`、`FINAL_PAYLOAD`）和 `UsageStore` 对 `LimitGate` 的寄生点。
-   - 精读 `src/server/assistant/transcript-recall.ts`（1,489 行）与 `transcript-recall-core.ts`（1,387 行）及 `test/server/transcript-recall*.test.ts`：逐项核实 `RecallIndexDoc` 存了什么、为什么没存文本、哪些复杂性来自 Pi Durable 的 `edits`/reset/provider 切分边界、哪些是过度设计的缓存/步进状态机。
-   - 精读 `src/server/workspace/worktrees/*.ts`（4,812 行）与 `test/server/worktree*.test.ts`：核实哪些复杂度是 git worktree/共享分支/崩溃恢复的真实硬问题，哪些是跨界读取 `execution/background` 和 `worktree-pending` 带来的耦合及测试后门方法（`setBeforeRevalidateHookForTest` 等）。
-
-2. 方法与工具：
-   - 为模型调用链编写显式 `ModelMiddleware` 组合器（显式声明执行序：`timing -> limit-gate -> usage-observer -> cache-keeper -> request-shaping`，并用强类型选项替代私有 `Symbol`）；核查 `@earendil-works/pi-durable` 的 `CompactionTask` / `beforeCompact` 源码或类型，看是否已有原生扩展点可替代 `SessionCompaction` 的假 `TelemetryContext` + `WeakMap` 嗅探。
-   - 用基准脚本在合成的大会话 SQLite 库（如 500 / 2,000 / 10,000 条 entry）上实测 Total Recall 当前实现的搜索延迟、内存占用与索引写入开销，并与简化实现 / SQLite FTS5 原型做定量对比。
-
-3. 先做原型/实验以裁决工程方案，并基于观测结果推荐：
-   - **实验 1（模型管线）**：原型化显式中间件链，实测能否完全解耦 `UsageStore` 与 `LimitGate`（确保关闭 limit-gate 时配额观测仍独立工作），并验证 Pi Durable 是否允许无猴子补丁实现 `SessionCompaction`（若上游限制确实需要包装 `completeSimple`，则将其纳入显式中间件上下文传递而非 `TelemetryContext` 嗅探）。
-   - **实验 2（Total Recall）**：对比三种方案在大/中/小会话下的延迟、代码量与崩溃恢复复杂度：(A) 移除持久化 `RecallIndexDoc` 缓存状态机、改为纯按需倒序流式扫描 + 轻量内存边界缓存；(B) 真正引入 SQLite FTS5 全文索引替代扫描；(C) 仅精简冗余状态机保留现有契约。用实测 p50/p95 延迟与 LOC 对比推荐最优方案。
-   - **实验 3（Worktree 解耦）**：将 `worktrees/` 对 `background` 与 `worktree-pending` 的直接依赖抽象为注入的只读探针（同时移除生产类上的 `*ForTest` 方法，改用构造注入），实测代码精简度与测试隔离性。
-
-4. 留给我拍板的产品/取舍决策：
-   - Total Recall 的产品定位：是否需要支持万条以上超长历史毫秒级全文检索（倾向 FTS5），还是只需覆蓋近期数千条的轻量可靠回查（倾向大幅瘦身）？
-   - Worktree 自动清理的策略范围：当前多阶段重校验 + 预算限制 + 共享 worktree 转移逻辑哪些是不可妥协的数据安全要求，哪些可简化？
-
-5. 外部客观验收标准：
-   - 全仓库不再存在对 `models.streamSimple` / `models.completeSimple` 的原地覆盖赋值（`models.streamSimple =` 计数归零），`NO_WAIT`/`FINAL_PAYLOAD` 隐式 `Symbol` 与伪造 `TelemetryContext` 嗅探被消除（或上游限制有精确源码证据并收敛至显式上下文）。
-   - `worktrees/` 生产代码中 `*ForTest` 后门方法清零，不再直接读取其他领域目录的临时文件。
-   - `test/server/{timing,limit-gate,cache-keeper,usage,compaction-budget,compaction-evidence,transcript-recall,transcript-recall-depth,worktrees,worktree-management}.test.ts` 与 `npm run check && npm run lint` 全绿（注：如遇既有 `test/limit-gate.test.ts` 已知失败，需明确基线对照不引入新回归）。
-```
 
 #### 6. [C1 · 表达一致性] 统一外部事件与自动化任务入站投递通路，解耦 `running.ts` 硬编码任务图
 

@@ -30,8 +30,11 @@ import {
 import type { ConfigStore, User } from "../../kernel/config.ts";
 import { DeletedDoc, type Schedule, type SessionMeta, SessionsDoc } from "../../docs.ts";
 import type { ManagedStorage } from "../../infra/managed-storage.ts";
+import { git as runGit } from "../../workspace/git.ts";
+import type { WorktreeRuntime } from "../../workspace/worktrees/runtime.ts";
 
 export interface SessionCommandsDeps extends LiveBackgroundTaskStateDeps {
+    readonly worktreeRuntime?: WorktreeRuntime;
     readonly config: Pick<ConfigStore, "defaultModel" | "lastModel">;
     readonly dataDir: string;
     readonly defaultCwd: string;
@@ -94,6 +97,10 @@ export class SessionCommands {
 
     constructor(app: SessionCommandsDeps) {
         this.#app = app;
+    }
+
+    get #git() {
+        return this.#app.worktreeRuntime?.git.run ?? runGit;
     }
 
     /** Start a session in a folder; with `worktree`, in a git worktree of its own made from that folder. */
@@ -237,20 +244,29 @@ export class SessionCommands {
         this.#placing.push(cwd);
 
         try {
-            made = await createWorktree(cwd, join(this.#app.dataDir, "worktrees"), label, {
-                root: () => storage.root("worktrees"),
-                adding: (worktree) => {
-                    pending = { file: this.#pending(worktree), tree: worktree };
+            made = await createWorktree(
+                cwd,
+                join(this.#app.dataDir, "worktrees"),
+                label,
+                {
+                    root: () => storage.root("worktrees"),
+                    adding: (worktree) => {
+                        pending = { file: this.#pending(worktree), tree: worktree };
+                    },
+                    created: (worktree) => storage.recordWorktree(basename(worktree.path)),
+                    check: (worktree) => this.#checkWorktree(worktree),
+                    log: (line) => this.#app.log(line),
                 },
-                created: (worktree) => storage.recordWorktree(basename(worktree.path)),
-                check: (worktree) => this.#checkWorktree(worktree),
-                log: (line) => this.#app.log(line),
-            });
+                this.#git,
+            );
         } catch (error) {
             // createWorktree undid its work, or tried: the record stays while anything of it is left.
             const left = pending;
 
-            if (left !== undefined && !(await worktreeLeftovers(left.tree).catch(() => true))) {
+            if (
+                left !== undefined &&
+                !(await worktreeLeftovers(left.tree, this.#git).catch(() => true))
+            ) {
                 this.#settled(left.file);
             }
 
@@ -264,7 +280,11 @@ export class SessionCommands {
         try {
             result = await create(made);
         } catch (error) {
-            await discardWorktree(made.worktree, () => this.#checkWorktree(made.worktree)).then(
+            await discardWorktree(
+                made.worktree,
+                () => this.#checkWorktree(made.worktree),
+                this.#git,
+            ).then(
                 () => this.#settled(pending?.file),
                 (cleanup: unknown) =>
                     this.#app.log(
@@ -387,7 +407,12 @@ export class SessionCommands {
                 this.#checkWorktree(worktree);
                 const owner = await this.#ownerOf(worktree);
                 const stays =
-                    owner ?? (await discardHalfMade(worktree, () => this.#checkWorktree(worktree)));
+                    owner ??
+                    (await discardHalfMade(
+                        worktree,
+                        () => this.#checkWorktree(worktree),
+                        this.#git,
+                    ));
 
                 if (stays === undefined) {
                     app.log(`removed worktree ${worktree.path}, left half made by a stop`);
@@ -523,7 +548,7 @@ export class SessionCommands {
                 await assertNoLiveBackground();
             }
 
-            const back = await sourceFolders(worktree);
+            const back = await sourceFolders(worktree, this.#git);
             const moves = app
                 .conversationsOf(id)
                 .filter((each) => inside(app.cwdOf(each)))
@@ -545,6 +570,7 @@ export class SessionCommands {
                     options?.check?.();
                 },
                 beforeRemove,
+                this.#git,
             );
 
             return this.#forget(id, moves);
@@ -717,7 +743,7 @@ export class SessionCommands {
             try {
                 this.#checkWorktree(worktree);
                 const inside = (cwd: string) => inWorktree(worktree, cwd);
-                const back = await sourceFolders(worktree);
+                const back = await sourceFolders(worktree, this.#git);
                 // A folder that is gone counts as in it, too: one spelled through another link never stays behind.
                 const moves = app
                     .conversationsOf(id)

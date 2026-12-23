@@ -11,8 +11,10 @@ import {
     root,
     say,
     scriptedModel,
+    setWorktreeGitForTest,
     until,
     offerSubagents,
+    worktreeTest,
 } from "../support/helpers.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -34,13 +36,21 @@ import { SubagentsDoc } from "../../src/server/docs.ts";
 import { git as runGit, GitError } from "../../src/server/workspace/git.ts";
 import {
     checkWorktreeDestination,
-    createWorktree,
-    discardWorktree,
+    createWorktree as createWorktreeWithGit,
+    discardWorktree as discardWorktreeWithGit,
     inWorktree,
-    setWorktreeGitForTest,
     type WorktreeDestProbe,
-    worktreeReportFacts,
+    worktreeReportFacts as worktreeReportFactsWithGit,
 } from "../../src/server/workspace/worktrees/index.ts";
+
+const createWorktree: typeof createWorktreeWithGit = (cwd, folder, label, guard) =>
+    createWorktreeWithGit(cwd, folder, label, guard, worktreeTest.git.run);
+const discardWorktree = (
+    worktree: Parameters<typeof discardWorktreeWithGit>[0],
+    check?: () => void,
+) => discardWorktreeWithGit(worktree, check, worktreeTest.git.run);
+const worktreeReportFacts = (worktree: Parameters<typeof worktreeReportFactsWithGit>[0]) =>
+    worktreeReportFactsWithGit(worktree, worktreeTest.git.run);
 
 /** Asked to, the model writes a file in its folder. */
 const route: FauxResponseStep = (request) => {

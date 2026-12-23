@@ -28,6 +28,7 @@ import { AppError, describe } from "../../kernel/errors.ts";
 import { requestFor, requestPerson } from "../../conversation/requests.ts";
 import { afterStops } from "../../conversation/resend.ts";
 import { worktreeReportFacts } from "../../workspace/worktrees/index.ts";
+import type { WorktreeRuntime } from "../../workspace/worktrees/runtime.ts";
 import {
     callKey,
     endOf,
@@ -48,6 +49,7 @@ import {
 const context = BACKGROUND_CONTEXT;
 
 export interface LinkedSessionsDeliveryDeps {
+    readonly worktreeRuntime?: WorktreeRuntime;
     readonly background: {
         list(id: ConversationId): Promise<readonly BackgroundTask[]>;
     };
@@ -494,7 +496,7 @@ export class LinkedSessionsDelivery {
                 : `Its work is on branch ${worktree.branch} in ${worktree.path}.`;
 
         if (worktree !== undefined && end.outcome === "done") {
-            const facts = await worktreeReportFacts(worktree);
+            const facts = await worktreeReportFacts(worktree, app.worktreeRuntime?.git.run);
 
             if (facts !== undefined) {
                 for (const file of facts.files) {

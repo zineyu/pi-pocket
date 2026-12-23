@@ -12,8 +12,23 @@ import type { Attachment } from "../../src/server/conversation/commands/index.ts
 import type { User } from "../../src/server/kernel/config.ts";
 import type { LimitTuning } from "../../src/server/limits/limit-gate.ts";
 import type { Client } from "../../src/server/conversation/room.ts";
+import type { WorktreeAutoCleanupOptions } from "../../src/server/workspace/worktrees/auto-cleanup.ts";
+import type { WorktreeProbes } from "../../src/server/workspace/worktrees/probes.ts";
+import { git as runGit } from "../../src/server/workspace/git.ts";
+import type { WorktreeGitRunner } from "../../src/server/workspace/worktrees/index.ts";
 
 export const context = BACKGROUND_CONTEXT;
+
+/** Mutable explicit worktree injection shared by test helpers and openApp; tests change fields instead of backdoors. */
+export const worktreeTest = {
+    git: { run: runGit as WorktreeGitRunner },
+    cleanup: {} as WorktreeAutoCleanupOptions,
+    probes: {} as Partial<WorktreeProbes>,
+};
+
+export function setWorktreeGitForTest(runner?: WorktreeGitRunner): void {
+    worktreeTest.git.run = runner ?? runGit;
+}
 
 // Its real path: on macOS the temporary folder is under `/var`, a link to `/private/var`, and the app gives the real path
 // of the folders it works in.
@@ -115,6 +130,7 @@ export async function openApp(
         configureModels: (models) => models.registerNativeProvider(model.provider),
         home,
         extraModuleDir,
+        worktree: worktreeTest,
         ...(now === undefined ? {} : { now }),
         ...(limits === undefined ? {} : { limits }),
     });
