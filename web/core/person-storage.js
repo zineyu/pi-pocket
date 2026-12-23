@@ -109,10 +109,45 @@ export function createPersonStorage(storage = () => localStorage) {
                 return false;
             }
         },
+        /** Read and parse a JSON value while signed in, returning `fallback` if missing, locked, corrupt, or rejected. */
+        getJson(key, fallback = null, validate) {
+            const resolve = () => (typeof fallback === "function" ? fallback() : fallback);
+            const raw = self.get(key);
+
+            if (raw === null) {
+                return resolve();
+            }
+
+            try {
+                const parsed = JSON.parse(raw);
+
+                if (validate && !validate(parsed)) {
+                    return resolve();
+                }
+
+                return parsed;
+            } catch {
+                return resolve();
+            }
+        },
+        /** Serialize `value` as JSON while signed in; `null` or `undefined` removes the key. */
+        setJson(key, value) {
+            if (value === null || value === undefined) {
+                return self.set(key, null);
+            }
+
+            return self.set(key, JSON.stringify(value));
+        },
         clear() {
             locked = true;
             pending.clear();
-            removeMatching((key) => key.startsWith(PREFIX));
+            removeMatching(
+                (key) =>
+                    key.startsWith(PREFIX) ||
+                    key.startsWith("pocket.peekSeen.") ||
+                    key === "pocket.peekSince" ||
+                    key.startsWith("pocket.modelFavorites."),
+            );
         },
     };
 

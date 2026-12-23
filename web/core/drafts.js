@@ -41,26 +41,20 @@ const pasteKey = (id) => `pastes.${id ?? "home"}`;
 
 /** Each conversation's pastes by number, kept with its draft so a reload keeps them. */
 export function loadPastes(id) {
-    try {
-        return JSON.parse(personStorage.get(pasteKey(id)) ?? "{}");
-    } catch {
-        return {};
-    }
+    return personStorage.getJson(
+        pasteKey(id),
+        () => ({}),
+        (value) => value !== null && typeof value === "object" && !Array.isArray(value),
+    );
 }
 
 /** A list of strings kept in the person's storage under `key`: none when it is missing or not one. */
 function loadList(key) {
-    try {
-        const list = JSON.parse(personStorage.get(key) ?? "[]");
-
-        return Array.isArray(list) ? list.filter((each) => typeof each === "string") : [];
-    } catch {
-        return [];
-    }
+    return personStorage.getJson(key, [], Array.isArray).filter((each) => typeof each === "string");
 }
 
 function saveList(key, list) {
-    personStorage.set(key, list.length === 0 ? null : JSON.stringify(list));
+    personStorage.setJson(key, list.length === 0 ? null : list);
 }
 
 /**
@@ -68,27 +62,18 @@ function saveList(key, list) {
  * with it, so that a reload still draws them and keeps each one a piece. A quote typed by hand is plain text.
  */
 export function loadPieces(id) {
-    try {
-        const list = JSON.parse(personStorage.get(`quotes.${id ?? "home"}`) ?? "[]");
-
-        return Array.isArray(list)
-            ? list.filter(
-                  (each) =>
-                      Number.isInteger(each?.start) &&
-                      Number.isInteger(each?.end) &&
-                      typeof each?.text === "string",
-              )
-            : [];
-    } catch {
-        return [];
-    }
+    return personStorage
+        .getJson(`quotes.${id ?? "home"}`, [], Array.isArray)
+        .filter(
+            (each) =>
+                Number.isInteger(each?.start) &&
+                Number.isInteger(each?.end) &&
+                typeof each?.text === "string",
+        );
 }
 
 export const savePieces = (id, pieces) =>
-    personStorage.set(
-        `quotes.${id ?? "home"}`,
-        pieces.length === 0 ? null : JSON.stringify(pieces),
-    );
+    personStorage.setJson(`quotes.${id ?? "home"}`, pieces.length === 0 ? null : pieces);
 /**
  * Each conversation's passages that Reply put in strips over its box (Appearance → Quotes in the message box →
  * Separate), in order: kept with its draft, so that a reload keeps them. They go first in the next message.
@@ -138,13 +123,7 @@ export function loadAttached(id) {
         return [];
     }
 
-    try {
-        const list = JSON.parse(personStorage.get(attachedKey(id)) ?? "[]");
-
-        return list.map(chipOf);
-    } catch {
-        return [];
-    }
+    return personStorage.getJson(attachedKey(id), [], Array.isArray).map(chipOf);
 }
 
 /** The box's chip of a file uploaded before. */
@@ -164,14 +143,14 @@ export function saveAttached(id, files) {
 
     const list = files.filter((file) => file.state === "done").map((file) => file.attachment);
 
-    personStorage.set(attachedKey(id), list.length === 0 ? null : JSON.stringify(list));
+    personStorage.setJson(attachedKey(id), list.length === 0 ? null : list);
     draftChanged(id);
 }
 
 export function savePastes(id, pastes) {
-    const saved = personStorage.set(
+    const saved = personStorage.setJson(
         pasteKey(id),
-        Object.keys(pastes).length === 0 ? null : JSON.stringify(pastes),
+        Object.keys(pastes).length === 0 ? null : pastes,
     );
 
     if (!saved) {
@@ -205,13 +184,7 @@ export const backKey = (id) => `takenBack.${id}`;
 
 /** The queued messages of conversation `id` taken back that no box took yet, oldest first. */
 export function keptBack(id) {
-    try {
-        const list = JSON.parse(personStorage.get(backKey(id)) ?? "[]");
-
-        return Array.isArray(list) ? list : [];
-    } catch {
-        return [];
-    }
+    return personStorage.getJson(backKey(id), [], Array.isArray);
 }
 
 /**
@@ -225,21 +198,18 @@ export function keepBack(id, back) {
     const after = onTheWay.get(id)?.requestId ?? null;
     const kept = { text: back.text, attachments: back.attachments, after };
 
-    personStorage.set(backKey(id), JSON.stringify([...keptBack(id), kept]));
+    personStorage.setJson(backKey(id), [...keptBack(id), kept]);
     takenBack += 1;
     store.set({});
 }
 
 /** The request id kept for conversation `id`, `{ what, requestId }`, or null. */
 export function keptRequest(id) {
-    try {
-        const kept = JSON.parse(personStorage.get(requestKey(id)) ?? "null");
-
-        return typeof kept?.requestId === "string" ? kept : null;
-    } catch {
-        // A damaged value is no request id: a new one replaces it.
-        return null;
-    }
+    return personStorage.getJson(
+        requestKey(id),
+        null,
+        (value) => typeof value?.requestId === "string",
+    );
 }
 
 /**
@@ -259,7 +229,7 @@ function requestFor(id, message) {
 
     const requestId = uid();
 
-    personStorage.set(requestKey(id), JSON.stringify({ what, requestId }));
+    personStorage.setJson(requestKey(id), { what, requestId });
 
     return requestId;
 }

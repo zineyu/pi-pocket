@@ -3,7 +3,9 @@
 // screens show it as a window beside the conversation; phones show it full screen.
 
 import { useEffect, useRef, useState } from "preact/hooks";
+import { apiRequest } from "../core/api-client.js";
 import { useBack } from "../core/back.js";
+import { deviceStorage } from "../core/storage.js";
 import { screenPaste } from "../lib/browser-paste.js";
 import {
     browserApi,
@@ -91,9 +93,10 @@ function useFrames(conversationId, active) {
                 request = new AbortController();
 
                 try {
-                    const response = await fetch(
-                        `/api/c/${conversationId}/browser/frame?after=${seq}`,
-                        { signal: request.signal, cache: "no-store" },
+                    const response = await apiRequest(
+                        `c/${conversationId}/browser/frame?after=${seq}`,
+                        undefined,
+                        { signal: request.signal, cache: "no-store", responseType: "response" },
                     );
 
                     if (stopped) {
@@ -690,13 +693,13 @@ function ResizeEdge() {
                 Math.round(Math.min(innerWidth - 420, Math.max(360, right - each.clientX))),
             done: (width) => {
                 document.documentElement.style.setProperty("--browser-w", `${width}px`);
-                localStorage.setItem(WIDTH_KEY, String(width));
+                deviceStorage.set(WIDTH_KEY, String(width));
             },
         });
     };
 
     const reset = () => {
-        localStorage.removeItem(WIDTH_KEY);
+        deviceStorage.remove(WIDTH_KEY);
         document.documentElement.style.removeProperty("--browser-w");
     };
 
@@ -710,7 +713,7 @@ function ResizeEdge() {
     ></div>`;
 }
 
-const savedWidth = Number(localStorage.getItem(WIDTH_KEY));
+const savedWidth = deviceStorage.getNumber(WIDTH_KEY, 0);
 
 if (savedWidth > 0) {
     document.documentElement.style.setProperty("--browser-w", `${savedWidth}px`);

@@ -1,7 +1,7 @@
 // Every artifact in every session, one row each, with the number of its current (latest) version.
 import { folderColor } from "../core/avatar.js";
-import { useEffect, useState } from "preact/hooks";
-import { api, closeSheet, navigate, notify, store } from "../core/store.js";
+import { useApiQuery } from "../core/query.js";
+import { closeSheet, navigate, notify, store } from "../core/store.js";
 import { formatBytes, html, Icon, Loader, Sheet, timeAgo } from "../core/ui.js";
 
 /** The entries (newest first) in groups by session, in the order the sessions first appear. */
@@ -64,26 +64,10 @@ function Group({ group, open }) {
 
 /** All artifacts, across sessions: a tap opens the current version in its session. */
 export function AllArtifactsSheet() {
-    const [entries, setEntries] = useState(null);
-    const [failed, setFailed] = useState(null);
-
-    useEffect(() => {
-        let open = true;
-
-        api("artifacts").then(
-            (list) => open && setEntries(list),
-            (error) => {
-                if (open) {
-                    setFailed(error.message);
-                    notify("error", error.message);
-                }
-            },
-        );
-
-        return () => {
-            open = false;
-        };
-    }, []);
+    const { data: entries, error } = useApiQuery("artifacts", {
+        onError: (failure) => notify("error", failure.message),
+    });
+    const failed = error?.message ?? null;
 
     const open = (entry) => {
         closeSheet();

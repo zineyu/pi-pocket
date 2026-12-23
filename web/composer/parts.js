@@ -1,5 +1,6 @@
 // Presentational sub-components and composer slot registrations for the message box.
 import { QuoteLayer } from "./quote-box.js";
+import { deviceStorage } from "../core/storage.js";
 import { actions, attempt, openSheet, onItsWay } from "../core/store.js";
 import { defineItem } from "../core/slots.js";
 import { TeamBar } from "../sessions/team-bar.js";
@@ -282,7 +283,7 @@ export function ComposerSuggestions({
                             class="link small"
                             onMouseDown=${(event) => event.preventDefault()}
                             onClick=${() => {
-                                localStorage.setItem(INLINE_KEY, inlineFiles ? "0" : "1");
+                                deviceStorage.setBool(INLINE_KEY, !inlineFiles);
                                 setInlineFiles(!inlineFiles);
                             }}
                         >

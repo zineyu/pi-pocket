@@ -1,16 +1,17 @@
 // Model favorites belong to this person in this browser, independently of subagent permissions.
+import { personStorage } from "../core/person-storage.js";
+import { deviceStorage } from "../core/storage.js";
 import { store } from "../core/store.js";
 
-const key = () => `pocket.modelFavorites.${store.state.me?.id ?? ""}`;
+const FAV_KEY = "modelFavorites";
+const legacyKey = () => `pocket.modelFavorites.${store.state.me?.id ?? ""}`;
 
 export function favoriteModels() {
-    try {
-        const saved = JSON.parse(localStorage.getItem(key()) ?? "[]");
+    const saved =
+        personStorage.getJson(FAV_KEY, null, Array.isArray) ??
+        deviceStorage.getJson(legacyKey(), [], Array.isArray);
 
-        return Array.isArray(saved) ? saved.filter((spec) => typeof spec === "string") : [];
-    } catch {
-        return [];
-    }
+    return saved.filter((spec) => typeof spec === "string");
 }
 
 export function setModelFavorite(spec, starred) {
@@ -22,6 +23,7 @@ export function setModelFavorite(spec, starred) {
         favorites.delete(spec);
     }
 
-    localStorage.setItem(key(), JSON.stringify([...favorites]));
+    personStorage.setJson(FAV_KEY, favorites.size > 0 ? [...favorites] : null);
+    deviceStorage.remove(legacyKey());
     store.set({});
 }

@@ -2,6 +2,7 @@
 // which iOS and Android's "add to home screen" shortcut read; the server draws its PNG). The files in this folder
 // (`icon.svg` and its PNGs) are the first load's icons, and stay where this module does not run. The web app manifest's icons
 // follow the same cookie: the server answers `/manifest.webmanifest` with them.
+import { api } from "./api-client.js";
 
 const SIZE = 512;
 const APPLE = 180;
@@ -98,19 +99,19 @@ function setLink(rel, href, type) {
  */
 async function reportToServer(colors) {
     try {
-        const response = await fetch("/api/app-icon", {
-            method: "PUT",
-            headers: { "X-Pocket": "1", "content-type": "application/json" },
-            body: JSON.stringify({ colors }),
-        });
-
-        if (!response.ok && response.status !== 401 && response.status !== 403) {
-            console.warn(
-                `Pi Pocket: the icon colors were not kept by the server (${response.status}).`,
-            );
-        }
+        await api("app-icon", { colors }, { method: "PUT" });
     } catch (error) {
-        console.warn("Pi Pocket: the icon colors could not be sent to the server.", error);
+        if (error?.status === 401 || error?.status === 403) {
+            return;
+        }
+
+        if (typeof error?.status === "number" && error.status > 0) {
+            console.warn(
+                `Pi Pocket: the icon colors were not kept by the server (${error.status}).`,
+            );
+        } else {
+            console.warn("Pi Pocket: the icon colors could not be sent to the server.", error);
+        }
     }
 }
 

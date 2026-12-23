@@ -10,6 +10,7 @@
 // browser's own.
 import { onPageVisibility, pageVisible } from "./host.js";
 import { personStorage } from "./person-storage.js";
+import { deviceStorage } from "./storage.js";
 import { api, serverClockOffset, store } from "./store.js";
 
 /** Each session's seen mark is a key of its own, so tabs that mark different sessions at once keep both. */
@@ -29,9 +30,8 @@ export const fromServer = (ms) => ms - serverClockOffset();
 function readSeen() {
     const seen = {};
 
-    for (let index = 0; index < localStorage.length; index++) {
-        const key = localStorage.key(index);
-        const at = key?.startsWith(SEEN_PREFIX) ? Number(localStorage.getItem(key)) : 0;
+    for (const key of deviceStorage.keys(SEEN_PREFIX)) {
+        const at = Number(deviceStorage.get(key));
 
         if (at > 0) {
             seen[key.slice(SEEN_PREFIX.length)] = at;
@@ -43,12 +43,12 @@ function readSeen() {
 
 for (const [id, at] of Object.entries(readSeen())) {
     if (Date.now() - at > SEEN_KEEP_MS) {
-        localStorage.removeItem(SEEN_PREFIX + id);
+        deviceStorage.remove(SEEN_PREFIX + id);
     }
 }
 
 /** Runs that ended before this browser first had these marks are old news. The server's time; null until it said. */
-let since = Number(localStorage.getItem(SINCE_KEY)) || null;
+let since = Number(deviceStorage.get(SINCE_KEY)) || null;
 
 store.set({ peekSeen: readSeen() });
 
@@ -97,20 +97,14 @@ const UNSENT_KEY = "seen.unsent";
 
 /** Change the looks kept across a reload. Nothing is kept until the server said who this is. */
 function changeUnsent(change) {
-    let kept;
-
-    try {
-        kept = JSON.parse(personStorage.get(UNSENT_KEY) ?? "{}");
-    } catch {
-        kept = {};
-    }
-
-    if (kept === null || typeof kept !== "object") {
-        kept = {};
-    }
+    const kept = personStorage.getJson(
+        UNSENT_KEY,
+        () => ({}),
+        (value) => value !== null && typeof value === "object" && !Array.isArray(value),
+    );
 
     change(kept);
-    personStorage.set(UNSENT_KEY, Object.keys(kept).length > 0 ? JSON.stringify(kept) : null);
+    personStorage.setJson(UNSENT_KEY, Object.keys(kept).length > 0 ? kept : null);
 
     return kept;
 }
@@ -190,10 +184,10 @@ function takeRemote(remote, before) {
         }
 
         const key = SEEN_PREFIX + id;
-        const have = Math.max(Number(localStorage.getItem(key)) || 0, undone.get(id) ?? 0);
+        const have = Math.max(Number(deviceStorage.get(key)) || 0, undone.get(id) ?? 0);
 
         if (at > have) {
-            localStorage.setItem(key, String(at));
+            deviceStorage.set(key, String(at));
             changed[id] = at;
         }
     }
@@ -215,9 +209,9 @@ export function markSeen(...ids) {
         const key = SEEN_PREFIX + id;
         const ended = store.state.sessions.find((session) => session.id === id)?.endedAt ?? 0;
         // The latest look counts, whichever tab made it; the run's own end counts too, in case the clocks disagree.
-        const at = Math.max(Number(localStorage.getItem(key)) || 0, serverNow(), ended);
+        const at = Math.max(Number(deviceStorage.get(key)) || 0, serverNow(), ended);
 
-        localStorage.setItem(key, String(at));
+        deviceStorage.set(key, String(at));
         addOutgoing(id, at);
 
         if (store.state.peekSeen?.[id] !== at) {
@@ -249,7 +243,7 @@ export function restoreSeen(snapshot, expected) {
     const back = new Set();
 
     for (const [id, at] of Object.entries(snapshot)) {
-        const now = Number(localStorage.getItem(SEEN_PREFIX + id)) || 0;
+        const now = Number(deviceStorage.get(SEEN_PREFIX + id)) || 0;
 
         if (expected !== undefined && now !== (expected[id] ?? 0)) {
             continue;
@@ -261,10 +255,10 @@ export function restoreSeen(snapshot, expected) {
         undone.set(String(id), Math.max(serverNow(), now));
 
         if (at > 0) {
-            localStorage.setItem(SEEN_PREFIX + id, String(at));
+            deviceStorage.set(SEEN_PREFIX + id, String(at));
             peekSeen[id] = at;
         } else {
-            localStorage.removeItem(SEEN_PREFIX + id);
+            deviceStorage.remove(SEEN_PREFIX + id);
             delete peekSeen[id];
         }
     }
@@ -360,7 +354,7 @@ store.subscribe((state) => {
 
         if (typeof state.server?.now === "number" && since === null) {
             since = state.server.now;
-            localStorage.setItem(SINCE_KEY, String(since));
+            deviceStorage.set(SINCE_KEY, String(since));
         }
     }
 

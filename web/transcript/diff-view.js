@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { firstLine, hunkRows, markRanges, parseDiff } from "../lib/diff-parse.js";
 import { highlight, highlightLines, langOf } from "../lib/highlight.js";
+import { deviceStorage } from "../core/storage.js";
 import { actions, store } from "../core/store.js";
 import { html, Icon, Loader, openFile } from "../core/ui.js";
 
@@ -12,11 +13,13 @@ const PREFS_KEY = "pocket.diff";
 const SPLIT_FROM = 880;
 
 function readPrefs() {
-    try {
-        return { layout: "auto", wrap: true, ...JSON.parse(localStorage.getItem(PREFS_KEY)) };
-    } catch {
-        return { layout: "auto", wrap: true };
-    }
+    const saved = deviceStorage.getJson(
+        PREFS_KEY,
+        () => ({}),
+        (value) => value !== null && typeof value === "object" && !Array.isArray(value),
+    );
+
+    return { layout: "auto", wrap: true, ...saved };
 }
 
 export let diffPrefs = readPrefs();
@@ -24,7 +27,7 @@ export let diffPrefs = readPrefs();
 /** How diffs show on this device: `layout` is auto, split, or unified; `wrap` breaks long lines instead of scrolling. */
 export function setDiffPrefs(patch) {
     diffPrefs = { ...diffPrefs, ...patch };
-    localStorage.setItem(PREFS_KEY, JSON.stringify(diffPrefs));
+    deviceStorage.setJson(PREFS_KEY, diffPrefs);
     store.set({});
 }
 

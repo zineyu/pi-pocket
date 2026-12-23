@@ -2,6 +2,7 @@
 // and hidden lines a tap away), and Review, which walks every uncommitted change of a session's folder file by file.
 // Parsing is web/diff-parse.js.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { apiRequest } from "../core/api-client.js";
 import { useBack } from "../core/back.js";
 import { jumpToEntry } from "../core/jump.js";
 import { fingerprint, parseDiff } from "../lib/diff-parse.js";
@@ -29,15 +30,15 @@ export { DiffBlock, KIND_LETTERS, useWidth };
 const VIEWED_KEY = "viewed";
 
 function readViewed(id) {
-    try {
-        return JSON.parse(personStorage.get(`${VIEWED_KEY}.${id}`)) ?? {};
-    } catch {
-        return {};
-    }
+    return personStorage.getJson(
+        `${VIEWED_KEY}.${id}`,
+        () => ({}),
+        (value) => value !== null && typeof value === "object" && !Array.isArray(value),
+    );
 }
 
 function writeViewed(id, viewed) {
-    personStorage.set(`${VIEWED_KEY}.${id}`, JSON.stringify(viewed));
+    personStorage.setJson(`${VIEWED_KEY}.${id}`, viewed);
 }
 
 /** How long after the conversation moves on the changes are read again: soon when quiet, less often while Pi works. */
@@ -198,22 +199,11 @@ function fetchDiff(id, path) {
             fetching++;
 
             try {
-                const response = await fetch(
-                    `/api/c/${id}/changes/diff?path=${encodeURIComponent(path)}`,
+                const text = await apiRequest(
+                    `c/${id}/changes/diff?path=${encodeURIComponent(path)}`,
+                    undefined,
+                    { responseType: "text" },
                 );
-                const text = await response.text();
-
-                if (!response.ok) {
-                    let failure;
-
-                    try {
-                        failure = JSON.parse(text).error;
-                    } catch {
-                        // Not the server's answer (a proxy's page, say): the status says enough.
-                    }
-
-                    throw new Error(failure ?? `HTTP ${response.status}`);
-                }
 
                 resolve(text);
             } catch (error) {

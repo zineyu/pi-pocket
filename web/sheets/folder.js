@@ -4,6 +4,7 @@
 // It opens in the folder of the session you are in, so New session here is a tap away without walking the tree;
 // favorites, each person's own and on all their devices, sit first among the places; Ctrl/⌘+1…9 starts in one.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { deviceStorage } from "../core/storage.js";
 import {
     actions,
     api,
@@ -90,8 +91,8 @@ function LineInput({ value, placeholder, label, onSubmit, onCancel, class: class
 export function CwdSheet({ mode, fromList = false }) {
     const { view, server, folderFavorites: favorites } = store.state;
     const changing = mode === "change";
-    const [alwaysDefault, setAlwaysDefault] = useState(
-        () => localStorage.getItem(ALWAYS_DEFAULT_KEY) === "1",
+    const [alwaysDefault, setAlwaysDefault] = useState(() =>
+        deviceStorage.getBool(ALWAYS_DEFAULT_KEY),
     );
     // Where it opens: default workspace if pinned, else the folder of the session you are in (Issue #96).
     const initial =
@@ -102,7 +103,7 @@ export function CwdSheet({ mode, fromList = false }) {
     const [failed, setFailed] = useState(null);
     // The folder a click selected (mouse only): Open takes it over the one you are in.
     const [selected, setSelected] = useState(null);
-    const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === "1");
+    const [hidden, setHidden] = useState(() => deviceStorage.getBool(HIDDEN_KEY));
     const [worktree, setWorktree] = useState(false);
     // Typing a new folder's name, or a path to go to; and a path typed that is not there yet.
     const [naming, setNaming] = useState(false);
@@ -305,7 +306,7 @@ export function CwdSheet({ mode, fromList = false }) {
     const toggleHidden = () => {
         const next = !hidden;
 
-        localStorage.setItem(HIDDEN_KEY, next ? "1" : "0");
+        deviceStorage.setBool(HIDDEN_KEY, next);
         setHidden(next);
 
         if (folder !== null) {
@@ -316,7 +317,7 @@ export function CwdSheet({ mode, fromList = false }) {
     const toggleAlwaysDefault = () => {
         const next = !alwaysDefault;
 
-        localStorage.setItem(ALWAYS_DEFAULT_KEY, next ? "1" : "0");
+        deviceStorage.setBool(ALWAYS_DEFAULT_KEY, next);
         setAlwaysDefault(next);
     };
 

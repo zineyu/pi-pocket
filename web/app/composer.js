@@ -71,6 +71,7 @@ import {
     takenBack,
     takingBack,
 } from "../core/drafts.js";
+import { deviceStorage } from "../core/storage.js";
 import { APPLE, html } from "../core/ui.js";
 import {
     clearOpenedByAlt,
@@ -139,7 +140,7 @@ export function Composer({ focusOnOpen = true }) {
     searchingNow.current = searching !== null;
     const searchQuery = searching?.query ?? null;
     const boxText = searchQuery ?? text;
-    const [inlineFiles, setInlineFiles] = useState(() => localStorage.getItem(INLINE_KEY) === "1");
+    const [inlineFiles, setInlineFiles] = useState(() => deviceStorage.getBool(INLINE_KEY));
     const box = useRef(null);
     const list = useRef(null);
 

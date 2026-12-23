@@ -1,4 +1,4 @@
-// Calls to the server's API (`api`), and the errors they throw. `store.js` re-exports `api`.
+// Calls to the server's API (`api`, `apiRequest`), and the errors they throw. `store.js` re-exports `api`.
 
 /** The account in this tab changed (`reloadAccount` in `store.js`): no request goes out until the page loads again. */
 export let changingAccount = false;
@@ -27,20 +27,46 @@ export function isNetworkError(error) {
     return /^(Failed to fetch|Load failed|NetworkError)/i.test(error?.message ?? "");
 }
 
+function parseErrorMessage(status, text) {
+    try {
+        const parsed = text ? JSON.parse(text) : {};
+
+        if (typeof parsed?.error === "string" && parsed.error !== "") {
+            return parsed.error;
+        }
+    } catch {
+        const looksHtml = /^\s*<(?:!doctype|html)\b/i.test(text);
+
+        if (looksHtml) {
+            return status === 524 || status === 504
+                ? `Request timed out (HTTP ${status}). The server may still be finishing in the background.`
+                : `Proxy or server error (HTTP ${status}).`;
+        }
+
+        if (text) {
+            return text;
+        }
+    }
+
+    return `HTTP ${status}`;
+}
+
 /**
- * Call the server's API: a GET without `body`, a POST with one, or `options.method`; `options.signal` stops it, and
- * `options.keepalive` lets it finish after the page goes.
+ * Call the server's API with shared sign-out guard, `X-Pocket: 1` header, and network error handling.
+ * `options.responseType` supports `"json"` (default), `"text"`, `"blob"`, and `"response"`.
  */
-export async function api(path, body, options = {}) {
+export async function apiRequest(path, body, options = {}) {
     if (changingAccount) {
         throw new ApiError(401, "Signed out. Reload Pi Pocket.");
     }
 
+    const responseType = options.responseType ?? "json";
     const init = {
         method: body === undefined && !options.method ? "GET" : (options.method ?? "POST"),
-        headers: { "X-Pocket": "1" },
+        headers: { "X-Pocket": "1", ...(options.headers ?? {}) },
         ...(options.signal ? { signal: options.signal } : {}),
         ...(options.keepalive ? { keepalive: true } : {}),
+        ...(options.cache ? { cache: options.cache } : {}),
     };
 
     if (body !== undefined) {
@@ -65,26 +91,42 @@ export async function api(path, body, options = {}) {
         throw error;
     }
 
-    const text = await response.text();
-    let data;
-
-    try {
-        data = text ? JSON.parse(text) : {};
-    } catch {
-        const looksHtml = /^\s*<(?:!doctype|html)\b/i.test(text);
-
-        data = {
-            error: looksHtml
-                ? response.status === 524 || response.status === 504
-                    ? `Request timed out (HTTP ${response.status}). The server may still be finishing in the background.`
-                    : `Proxy or server error (HTTP ${response.status}).`
-                : text,
-        };
+    if (responseType === "response") {
+        return response;
     }
+
+    if (responseType === "blob") {
+        if (!response.ok) {
+            throw new ApiError(
+                response.status,
+                parseErrorMessage(response.status, await response.text()),
+            );
+        }
+
+        return response.blob();
+    }
+
+    const text = await response.text();
 
     if (!response.ok) {
-        throw new ApiError(response.status, data.error ?? `HTTP ${response.status}`);
+        throw new ApiError(response.status, parseErrorMessage(response.status, text));
     }
 
-    return data;
+    if (responseType === "text") {
+        return text;
+    }
+
+    try {
+        return text ? JSON.parse(text) : {};
+    } catch {
+        throw new ApiError(response.status, parseErrorMessage(response.status, text));
+    }
+}
+
+/**
+ * Call the server's API and parse JSON: a GET without `body`, a POST with one, or `options.method`; `options.signal`
+ * stops it, and `options.keepalive` lets it finish after the page goes.
+ */
+export async function api(path, body, options = {}) {
+    return apiRequest(path, body, { ...options, responseType: "json" });
 }

@@ -5,6 +5,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useBack } from "../core/back.js";
+import { deviceStorage, tabStorage } from "../core/storage.js";
 import {
     DiffReview,
     KIND_LETTERS,
@@ -152,19 +153,11 @@ const expandedKey = (id) => `pocket.filesTree.${id}`;
 const openKey = (id) => `pocket.filesOpenFile.${id}`;
 
 function readOpen(id) {
-    try {
-        return JSON.parse(sessionStorage.getItem(openKey(id)));
-    } catch {
-        return null;
-    }
+    return tabStorage.getJson(openKey(id), null);
 }
 
 function readExpanded(id) {
-    try {
-        return new Set(JSON.parse(sessionStorage.getItem(expandedKey(id))) ?? []);
-    } catch {
-        return new Set();
-    }
+    return new Set(tabStorage.getJson(expandedKey(id), [], Array.isArray));
 }
 
 /** Folders the tree never shows: git's own. */
@@ -346,14 +339,14 @@ function ResizeEdge() {
 
                 if (actual > 0 && actual !== Math.round(width) && panelsBeside()) {
                     document.documentElement.style.setProperty("--files-w", `${actual}px`);
-                    localStorage.setItem(WIDTH_KEY, String(actual));
+                    deviceStorage.set(WIDTH_KEY, String(actual));
                 }
             },
         });
     };
 
     const reset = () => {
-        localStorage.removeItem(WIDTH_KEY);
+        deviceStorage.remove(WIDTH_KEY);
         document.documentElement.style.removeProperty("--files-w");
     };
 
@@ -367,7 +360,7 @@ function ResizeEdge() {
     ></div>`;
 }
 
-const savedWidth = Number(localStorage.getItem(WIDTH_KEY));
+const savedWidth = deviceStorage.getNumber(WIDTH_KEY, 0);
 
 if (savedWidth > 0) {
     document.documentElement.style.setProperty("--files-w", `${savedWidth}px`);
@@ -394,9 +387,9 @@ function FilesTab({ changes, covering }) {
 
     const setSelected = (next) => {
         if (next) {
-            sessionStorage.setItem(openKey(id), JSON.stringify({ path: next.path }));
+            tabStorage.setJson(openKey(id), { path: next.path });
         } else {
-            sessionStorage.removeItem(openKey(id));
+            tabStorage.remove(openKey(id));
         }
 
         setSelectedState(next);
@@ -407,7 +400,7 @@ function FilesTab({ changes, covering }) {
         setExpanded((before) => {
             const next = change(before);
 
-            sessionStorage.setItem(expandedKey(id), JSON.stringify([...next]));
+            tabStorage.setJson(expandedKey(id), [...next]);
 
             return next;
         });
