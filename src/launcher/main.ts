@@ -9,11 +9,12 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { writeJsonAtomicSync } from "../server/kernel/json-file.ts";
 import {
     ACCESS_LABELS,
     type AccessMode,
@@ -93,11 +94,8 @@ function savedServeMountPort(): number | undefined {
 /** Write the receipt, all at once, for a mount this run is about to make. A data folder that cannot be written to is
  * not worth failing the start over: the mount still works for this run, and the next start finds it as an adopted one. */
 function recordServeMount(): void {
-    const temp = `${serveMountFile}.tmp`;
-
     try {
-        writeFileSync(temp, `${JSON.stringify({ port: options.port })}\n`, { mode: 0o600 });
-        renameSync(temp, serveMountFile);
+        writeJsonAtomicSync(serveMountFile, { port: options.port }, { indent: undefined });
     } catch (error) {
         log(yellow(`  Could not write ${tilde(serveMountFile)}: ${(error as Error).message}`));
     }
@@ -131,7 +129,7 @@ function saveSettings(access: AccessMode): void {
     }
 
     try {
-        writeFileSync(settingsFile, `${JSON.stringify({ access }, null, "\t")}\n`, { mode: 0o600 });
+        writeJsonAtomicSync(settingsFile, { access });
     } catch (error) {
         // A full disk or a data folder that went read-only must not decide how this run behaves: it works, and the next
         // start simply asks again.

@@ -55,8 +55,9 @@ export default [
                 {
                     patterns: [
                         {
-                            group: ["../*"],
-                            message: "src/server/infra/ must not import from outside infra/.",
+                            regex: "^\\.\\./(?!kernel/[^/]+$)",
+                            message:
+                                "src/server/infra/ may import only from infra/ and ../kernel/.",
                         },
                     ],
                 },

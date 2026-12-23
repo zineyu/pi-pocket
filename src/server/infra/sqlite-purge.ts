@@ -18,18 +18,11 @@
  * - Never deletes any conversation still referenced (directly or transitively) via `parent.conversationId` or
  *   `owner_conversation_id` by any surviving conversation.
  */
-import {
-    existsSync,
-    readFileSync,
-    renameSync,
-    rmSync,
-    statfsSync,
-    statSync,
-    writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, rmSync, statfsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { writeJsonAtomicSync } from "../kernel/json-file.ts";
 
 /** Maximum IDs per `json_each(?)` batch to keep statement payloads modest even for huge sessions. */
 const CHUNK = 5_000;
@@ -549,13 +542,6 @@ function formatMiB(bytes: number): string {
     return `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
 }
 
-function writeJsonAtomic(file: string, value: unknown): void {
-    const tmp = `${file}.${process.pid}.tmp`;
-
-    writeFileSync(tmp, `${JSON.stringify(value, null, "\t")}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
-}
-
 export function readPendingPurge(dataDir: string): PendingPurgePlan | undefined {
     const file = join(dataDir, PENDING_PURGE_FILE);
 
@@ -608,7 +594,7 @@ export function readPendingPurge(dataDir: string): PendingPurgePlan | undefined 
 }
 
 export function writePendingPurge(dataDir: string, plan: PendingPurgePlan): void {
-    writeJsonAtomic(join(dataDir, PENDING_PURGE_FILE), plan);
+    writeJsonAtomicSync(join(dataDir, PENDING_PURGE_FILE), plan);
 }
 
 export function clearPendingPurge(dataDir: string): boolean {
@@ -648,7 +634,7 @@ export function readLastPurge(dataDir: string): LastPurgeRecord | undefined {
 }
 
 export function writeLastPurge(dataDir: string, record: LastPurgeRecord): void {
-    writeJsonAtomic(join(dataDir, LAST_PURGE_FILE), record);
+    writeJsonAtomicSync(join(dataDir, LAST_PURGE_FILE), record);
 }
 
 /** Validates sufficient free space on both the database filesystem and `tmpdir()` before running `VACUUM`. */

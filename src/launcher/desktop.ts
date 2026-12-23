@@ -2,8 +2,9 @@
  * `launcher-running.json` says which launcher runs and where its server answers, for the desktop apps. It holds no
  * secret: the apps sign in with a one-time link. Installed apps read it across versions, so its fields only ever grow.
  */
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { writeJsonAtomicSync } from "../server/kernel/json-file.ts";
 
 export const RUNNING_FILE = "launcher-running.json";
 
@@ -17,11 +18,7 @@ export interface Running {
 }
 
 export function writeRunning(data: string, running: Running): void {
-    const file = join(data, RUNNING_FILE);
-    const temp = `${file}.${process.pid}.tmp`;
-
-    writeFileSync(temp, `${JSON.stringify(running)}\n`, { mode: 0o600 });
-    renameSync(temp, file);
+    writeJsonAtomicSync(join(data, RUNNING_FILE), running, { indent: undefined });
 }
 
 export function readRunning(data: string): Running | undefined {

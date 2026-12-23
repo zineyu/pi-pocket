@@ -4,8 +4,9 @@
  * enough there: this is what such a request gets. It is one choice for the whole server: the last device of the owner
  * that changes the look sets it, and a browser with no cookie (a guest's too) gets it. A browser with a cookie gets its own colors.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeJsonAtomicSync } from "../kernel/json-file.ts";
 
 const HEX = "(?:[0-9a-f]{3}|[0-9a-f]{6})";
 
@@ -51,7 +52,7 @@ export function storeIconColors(dataDir: string, colors: unknown): void {
     }
 
     if (storedIconColors(dataDir)?.join(".") !== colors) {
-        writeFileSync(file(dataDir), `${JSON.stringify({ colors })}\n`);
+        writeJsonAtomicSync(file(dataDir), { colors }, { indent: undefined });
         kept = { path: file(dataDir), colors: colors.split(".") };
     }
 }

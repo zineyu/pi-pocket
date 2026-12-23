@@ -7,7 +7,8 @@
  *
  * Only the owner sees it (`usageFor`): the same people who may open the Providers sheet.
  */
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeJsonAtomicSync } from "../kernel/json-file.ts";
 import { responseFacts, retryAfter } from "./limits.ts";
 
 /** A window is low under this many percent left. */
@@ -992,8 +993,11 @@ export class UsageStore {
         }
 
         try {
-            writeFileSync(`${file}.tmp`, JSON.stringify({ version: 1, entries }), { mode: 0o600 });
-            renameSync(`${file}.tmp`, file);
+            writeJsonAtomicSync(
+                file,
+                { version: 1, entries },
+                { indent: undefined, trailingNewline: false },
+            );
         } catch (error) {
             this.#deps.log?.(`Provider usage not saved: ${String(error)}`);
         }

@@ -1,8 +1,9 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeJsonAtomicSync } from "./json-file.ts";
 
 /** The repository root: `web/` and `src/` live here, and `node_modules/` too, except in an npx or local install. */
 export const APP_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -518,11 +519,6 @@ export class ConfigStore {
     }
 
     save(): void {
-        mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-        const temp = `${this.file}.${process.pid}.tmp`;
-
-        writeFileSync(temp, `${JSON.stringify(this.#config, null, "\t")}\n`, { mode: 0o600 });
-        renameSync(temp, this.file);
-        chmodSync(this.file, 0o600);
+        writeJsonAtomicSync(this.file, this.#config);
     }
 }

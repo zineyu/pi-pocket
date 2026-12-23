@@ -146,6 +146,19 @@ test("server kernel has no outgoing imports to other server domains", () => {
     assert.deepEqual(outgoing, []);
 });
 
+test("server infra imports only infra and kernel", () => {
+    const files = walk(join(ROOT, "src/server/infra"), [".ts"]);
+    const outgoing = files
+        .flatMap(importsOf)
+        .filter(
+            (edge) =>
+                !edge.to.startsWith("src/server/infra/") &&
+                !edge.to.startsWith("src/server/kernel/"),
+        );
+
+    assert.deepEqual(outgoing, []);
+});
+
 test("src/server has no direct relative imports into web/", () => {
     const files = walk(join(ROOT, "src/server"), [".ts"]);
     const outgoing = files

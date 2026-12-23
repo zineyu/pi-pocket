@@ -10,19 +10,11 @@
  * form sets only image input (`input`), thinking (`reasoning` and `thinkingLevelMap`), its context window and maximum
  * output (`contextWindow`, `maxTokens`), and its price (`cost`, whose hand-made `tiers` stay).
  */
-import {
-    chmodSync,
-    existsSync,
-    mkdirSync,
-    readFileSync,
-    realpathSync,
-    renameSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { writeJsonAtomic } from "../kernel/json-file.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 
 export interface CustomProvidersDeps {
@@ -888,28 +880,22 @@ export class CustomProviders {
         const link = modelsPath();
         // A models.json that links elsewhere (a dotfiles folder) stays a link: the file it names changes.
         const path = existsSync(link) ? realpathSync(link) : link;
-        const temp = `${path}.${String(process.pid)}.tmp`;
 
-        mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-        writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-        chmodSync(temp, 0o600);
+        await writeJsonAtomic(path, config, {
+            indent: 2,
+            beforeRename: async (temp) => {
+                const refused = await refusal(temp);
 
-        const refused = await refusal(temp);
+                if (refused !== undefined) {
+                    throw new AppError("invalid", `Pi did not accept the endpoint: ${refused}`);
+                }
 
-        if (refused !== undefined) {
-            rmSync(temp, { force: true });
-
-            throw new AppError("invalid", `Pi did not accept the endpoint: ${refused}`);
-        }
-
-        // Another server or Pi changed the file since it was read: writing now would undo that change.
-        if (rawModels() !== this.#seen) {
-            rmSync(temp, { force: true });
-
-            throw new AppError("conflict", "models.json changed meanwhile. Try again.");
-        }
-
-        renameSync(temp, path);
+                // Another server or Pi changed the file since it was read: writing now would undo that change.
+                if (rawModels() !== this.#seen) {
+                    throw new AppError("conflict", "models.json changed meanwhile. Try again.");
+                }
+            },
+        });
     }
 
     /** Pi's runtime reads the provider again: its models come, change, or go, and every tab gets them. */

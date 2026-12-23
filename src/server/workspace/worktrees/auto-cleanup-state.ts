@@ -1,10 +1,11 @@
 /**
  * Types, constants, errors, and state persistence for `WorktreeAutoCleanup`.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { ConfigStore, User, WorktreeAutoCleanupConfig } from "../../kernel/config.ts";
+import { writeJsonAtomicSync } from "../../kernel/json-file.ts";
 import type { SessionMeta } from "../../docs.ts";
 import type { ManagedStorage } from "../../infra/managed-storage.ts";
 import { INVENTORY_LIMITS } from "./inventory-inspect.ts";
@@ -117,12 +118,7 @@ export class AutoCleanupBudgetError extends Error {
     }
 }
 
-export function writeJsonAtomic(file: string, value: unknown): void {
-    const tmp = `${file}.${process.pid}.tmp`;
-
-    writeFileSync(tmp, `${JSON.stringify(value, null, "\t")}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
-}
+export { writeJsonAtomicSync as writeJsonAtomic };
 
 export function readLastOutcome(dataDir: string): AutoCleanupOutcome | null {
     const file = join(dataDir, AUTO_CLEANUP_STATE_FILE);

@@ -17,7 +17,8 @@
  * It never spends beyond that, chooses no other model, and gives up (`refusing`) rather than wait for a reset too far
  * away, so a limit that does not clear ends the run as it does without this.
  */
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeJsonAtomicSync } from "../kernel/json-file.ts";
 import {
     type Api,
     type AssistantMessage,
@@ -1154,8 +1155,11 @@ export class LimitGate {
             }));
 
         try {
-            writeFileSync(`${file}.tmp`, JSON.stringify({ version: 3, gates }), { mode: 0o600 });
-            renameSync(`${file}.tmp`, file);
+            writeJsonAtomicSync(
+                file,
+                { version: 3, gates },
+                { indent: undefined, trailingNewline: false },
+            );
         } catch (error) {
             this.#deps.log(`Provider limits not saved: ${String(error)}`);
         }

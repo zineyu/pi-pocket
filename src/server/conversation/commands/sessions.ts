@@ -2,19 +2,12 @@
  * Sessions as people start and change them (`Commands` hands these on): a new session in a folder or a git worktree of
  * its own, a rename or an archive, and a session's worktree removed. Also the model a new session starts with.
  */
-import {
-    existsSync,
-    mkdirSync,
-    readdirSync,
-    readFileSync,
-    renameSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { writeJsonAtomicSync } from "../../kernel/json-file.ts";
 import {
     AgentDoc,
     configure,
@@ -310,11 +303,12 @@ export class SessionCommands {
     #pending(worktree: Worktree): string {
         const name = basename(worktree.path);
         const file = join(this.#pendingFolder, `${name}.json`);
-        const aside = join(this.#pendingFolder, `.${name}.tmp`);
 
-        mkdirSync(this.#pendingFolder, { recursive: true, mode: 0o700 });
-        writeFileSync(aside, JSON.stringify(worktree), { mode: 0o600, flush: true });
-        renameSync(aside, file);
+        writeJsonAtomicSync(file, worktree, {
+            indent: undefined,
+            trailingNewline: false,
+            flush: true,
+        });
 
         return file;
     }

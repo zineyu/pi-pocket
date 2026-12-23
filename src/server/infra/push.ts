@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import * as webpush from "web-push";
+import { writeJsonAtomicSync } from "../kernel/json-file.ts";
 
 export type PushKeys = { p256dh: string; auth: string };
 export type PushSubscriptionJson = { endpoint: string; keys: PushKeys };
@@ -437,11 +438,6 @@ export class PushStore {
     }
 
     save(): void {
-        mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-        const temp = `${this.file}.${process.pid}.tmp`;
-
-        writeFileSync(temp, `${JSON.stringify(this.#data, null, "\t")}\n`, { mode: 0o600 });
-        renameSync(temp, this.file);
-        chmodSync(this.file, 0o600);
+        writeJsonAtomicSync(this.file, this.#data);
     }
 }

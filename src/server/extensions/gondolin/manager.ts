@@ -3,9 +3,10 @@
  * and orphan PID reaping for `pocket-gondolin`.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import { writeFileAtomicSync, writeJsonAtomicSync } from "../../kernel/json-file.ts";
 import { DEFAULT_IMAGE } from "./driver.ts";
 import {
     type Backend,
@@ -115,10 +116,7 @@ export function parseSandboxUri(cwd: string): string | undefined {
 }
 
 function writeJsonAtomic(file: string, value: unknown): void {
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-
-    writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-    renameSync(tmp, file);
+    writeJsonAtomicSync(file, value, { indent: 2, trailingNewline: false });
 }
 
 function execCapture(
@@ -670,14 +668,9 @@ export class SandboxManager {
                 .catch(() => undefined);
         }
 
-        const dir = this.#sandboxDir(id);
-
-        mkdirSync(dir, { recursive: true });
         const target = this.#snapshotFile(id);
-        const tmp = `${target}.${process.pid}.tmp`;
 
-        writeFileSync(tmp, bytes, { mode: 0o600 });
-        renameSync(tmp, target);
+        writeFileAtomicSync(target, bytes);
 
         const record = this.#records.get(id);
 

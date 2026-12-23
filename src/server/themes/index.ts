@@ -21,10 +21,11 @@ import {
     renameSync,
     writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { APP_ROOT } from "../kernel/config.ts";
 import { AppError, describe } from "../kernel/errors.ts";
+import { writeFileAtomicSync } from "../kernel/json-file.ts";
 import { openNoFollowSync, opened } from "../infra/no-follow.ts";
 import { watchTree } from "../extension-host/reload.ts";
 import { cssReferences, themeFile, tokenize } from "./css.ts";
@@ -240,10 +241,7 @@ function plainFile(file: string): boolean {
 
 /** Write a file of a theme's folder in one step, through a hidden file renamed over it: never through a link. */
 function writeThemeFile(file: string, text: string): void {
-    const temp = join(dirname(file), `.${basename(file)}.${process.pid}.${Date.now()}.tmp`);
-
-    writeFileSync(temp, text, { flag: "wx" });
-    renameSync(temp, file);
+    writeFileAtomicSync(file, text, { mode: null, mkdir: false });
 }
 
 /** A theme's file's address: its path in the folder, each part escaped, under the theme's id and version. */

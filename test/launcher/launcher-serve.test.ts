@@ -601,6 +601,7 @@ async function launchLocal(
         mkdirSync(join(root, "src", "server"));
 
         mkdirSync(join(root, "src", "server", "infra"), { recursive: true });
+        mkdirSync(join(root, "src", "server", "kernel"), { recursive: true });
 
         for (const file of readdirSync(join(repo, "src", "launcher"))) {
             copyFileSync(join(repo, "src", "launcher", file), join(root, "src", "launcher", file));
@@ -612,6 +613,11 @@ async function launchLocal(
                 join(root, "src", "server", "infra", file),
             );
         }
+
+        copyFileSync(
+            join(repo, "src", "server", "kernel", "json-file.ts"),
+            join(root, "src", "server", "kernel", "json-file.ts"),
+        );
 
         symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
         writeFileSync(

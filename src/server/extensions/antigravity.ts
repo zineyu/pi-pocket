@@ -6,9 +6,9 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { bool, obj, opt, str, union } from "@earendil-works/pi-schema";
 import {
     type ConversationId,
@@ -23,6 +23,7 @@ import {
     outcome,
 } from "../execution/background/index.ts";
 import { defang } from "../infra/fence.ts";
+import { writeFileAtomic, writeJsonAtomic } from "../kernel/json-file.ts";
 import type { ApprovalAnswer, ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import { literal } from "../extension-host/tool-schema.ts";
 import {
@@ -214,12 +215,7 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
         const found = head === undefined ? undefined : conversationOf(head.text);
 
         if (found !== undefined) {
-            const keptDir = join(host.dataDir, "antigravity", String(conversationId));
-            const temporary = `${file}.${crypto.randomUUID()}.tmp`;
-
-            await mkdir(keptDir, { recursive: true, mode: 0o700 });
-            await writeFile(temporary, found, { mode: 0o600 });
-            await rename(temporary, file);
+            await writeFileAtomic(file, found);
         }
 
         return found;
@@ -291,13 +287,11 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
             return false;
         }
 
-        const temporary = join(dir, `.${name}.${crypto.randomUUID()}.tmp`);
-
-        await mkdir(dir, { recursive: true, mode: 0o700 });
-        await writeFile(temporary, JSON.stringify({ ts: Date.now(), from, message }), {
-            mode: 0o600,
-        });
-        await rename(temporary, join(dir, name));
+        await writeJsonAtomic(
+            join(dir, name),
+            { ts: Date.now(), from, message },
+            { indent: undefined, trailingNewline: false },
+        );
 
         return true;
     };
@@ -1250,12 +1244,7 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
                 );
 
                 if (agent !== "") {
-                    const agentFile = agentFileFor(conversationId, item.id);
-                    const temporary = `${agentFile}.${crypto.randomUUID()}.tmp`;
-
-                    await mkdir(dirname(agentFile), { recursive: true, mode: 0o700 });
-                    await writeFile(temporary, agent, { mode: 0o600 });
-                    await rename(temporary, agentFile);
+                    await writeFileAtomic(agentFileFor(conversationId, item.id), agent);
                 }
 
                 notifyRuns(conversationId, item.id, "started");
@@ -1418,11 +1407,7 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
             }
 
             if (rest !== "") {
-                const temporary = `${file}.${crypto.randomUUID()}.tmp`;
-
-                await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-                await writeFile(temporary, rest, { mode: 0o600 });
-                await rename(temporary, file);
+                await writeFileAtomic(file, rest);
             } else if (stored !== "") {
                 await unlink(file).catch(() => undefined);
             }
