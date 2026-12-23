@@ -24,10 +24,7 @@ import { requestFor } from "../conversation/requests.ts";
 import { afterStops } from "../conversation/resend.ts";
 import {
     ACTIVE_LOOP_QUESTIONS,
-    advanceLoopWatch,
     clock,
-    hardLimitOf,
-    LOOP_CHECK,
     type LoopWatchState,
     span,
     STALL_LOOK,
@@ -35,6 +32,14 @@ import {
     type StallVerdict,
     type StallVerdictResult,
 } from "../orchestration/stall-facts.ts";
+import {
+    evaluateHeldStalls,
+    evaluateLoopChecks,
+    evaluateStallSpell,
+    MAX_STOPS,
+    type SeenMap,
+    trackActiveProgress,
+} from "../orchestration/stall-watch-core.ts";
 import { literal } from "../extension-host/tool-schema.ts";
 import {
     activeLoopChecksSetting,
@@ -171,8 +176,6 @@ const BACKGROUND = { ownership: { kind: "conversation" }, background: true } as 
 
 /** The soft and hard limits by default, as for subagents. */
 
-/** How often one quiet linked session's calls are stopped before a person decides; a message to it starts over. */
-const MAX_STOPS = 2;
 /** How long none is at work before the watch ends: a session just started or sent to may not be at work yet. */
 const EMPTY_MS = 3 * 60_000;
 /** How long one stall-verdict call may take; past it, today's stall message stands as it is. */
@@ -206,31 +209,21 @@ export async function teamLoopChecksFor(
     at: number,
     verdictOf: VerdictDetailOf,
 ): Promise<{ said: string[]; loops: Record<string, LoopWatchState> }> {
-    const loops: Record<string, LoopWatchState> = { ...(previous ?? {}) };
-    const each = checks ?? [];
-
-    if (each.length === 0) {
-        return { said: [], loops };
-    }
-
-    const results = await Promise.all(
-        each.map((one) => verdictOf(one.state).catch(() => undefined)),
+    const { warned, loops } = await evaluateLoopChecks(
+        checks,
+        (one) => one.address,
+        previous,
+        at,
+        verdictOf,
     );
-    const said: string[] = [];
 
-    for (const [index, one] of each.entries()) {
-        const { next, warn } = advanceLoopWatch(loops[one.address], results[index], at, one.epoch);
-
-        loops[one.address] = next;
-
-        if (warn) {
-            said.push(
+    return {
+        said: warned.map(
+            (one) =>
                 `Linked session ${one.address} appears to be looping: a classifier read its recent tool calls as repeating the same work twice in a row. Check its work or send it a different direction.`,
-            );
-        }
-    }
-
-    return { said, loops };
+        ),
+        loops,
+    };
 }
 
 /**
@@ -243,26 +236,9 @@ export async function verdictsFor(
     held: Held[] | undefined,
     verdictOf: VerdictOf,
 ): Promise<{ said: string[]; sent: Held[] }> {
-    const each = held ?? [];
-    const verdicts = await Promise.all(
-        each.map((one) => verdictOf(one.state).catch(() => undefined)),
-    );
-    const said: string[] = [];
-    const sent: Held[] = [];
+    const { entries, sent } = await evaluateHeldStalls(held, verdictOf, (one) => one.line);
 
-    for (const [at, one] of each.entries()) {
-        const verdict = verdicts[at];
-
-        if (verdict === "looping" || verdict === "stuck") {
-            said.push(`${one.line} A classifier model reads its recent activity as ${verdict}.`);
-            sent.push(one);
-        } else if (verdict !== "progressing") {
-            said.push(one.line);
-            sent.push(one);
-        }
-    }
-
-    return { said, sent };
+    return { said: entries.map((entry) => entry.text), sent };
 }
 
 /** The marks of the stall watch: per address, its quiet spell, and its stops since the lead last sent it work. */
@@ -294,7 +270,7 @@ const Stalls = defineDoc<{
     initial: () => ({ spells: {}, stops: {} }),
 });
 
-type Seen = Record<string, { print: string; at: number }>;
+type Seen = SeenMap;
 type StallState =
     | {
           phase: "look";
@@ -351,26 +327,16 @@ function stallWatchFor(
                     : [];
                 const before = watch.state.checkpoint.seen ?? {};
                 const prevLoops = watch.state.checkpoint.loops ?? {};
-                const seen: Seen = {};
-                const loops: Record<string, LoopWatchState> = {};
-
                 // One that waits for an approval or a limit is left out: its quiet time starts again after the wait.
                 const active = busy.filter((each) => each.paused !== true);
-
-                for (const each of active) {
-                    const prev = Object.hasOwn(before, each.address)
-                        ? before[each.address]
-                        : undefined;
-
-                    seen[each.address] = {
-                        print: each.progress,
-                        at: prev?.print === each.progress ? prev.at : at,
-                    };
-
-                    if (Object.hasOwn(prevLoops, each.address)) {
-                        loops[each.address] = prevLoops[each.address]!;
-                    }
-                }
+                const { seen, loops } = trackActiveProgress(
+                    active,
+                    (each) => each.address,
+                    (each) => each.progress,
+                    before,
+                    prevLoops,
+                    at,
+                );
 
                 const lines: string[] = [];
                 const classify: Held[] = [];
@@ -419,89 +385,56 @@ function stallWatchFor(
                                 ? state.spells[each.address]!
                                 : (state.spells[each.address] = { since });
 
-                        const hard = limit <= 0 ? 0 : hardLimitOf(limit, each.timeoutMs);
-
-                        // A call with its own timeout runs until then: no stall before it. After a progressing verdict
-                        // (a spell classified, its line not sent), the time rule is the backstop: the line comes at
-                        // twice that quiet time.
-                        const due = Math.max(soft, each.timeoutMs ?? 0);
-                        const stallPayload = {
+                        const epoch = state.sent?.[each.address] ?? 0;
+                        const count = state.stops[each.address] ?? 0;
+                        const decision = evaluateStallSpell({
                             address: each.address,
                             waitingOn: each.waiting,
-                            quietFor: span(quiet),
-                            since: clock(since),
-                            ...(each.callId === undefined
-                                ? {}
-                                : {
-                                      call: {
-                                          id: each.callId,
-                                          ownTimeout:
-                                              each.timeoutMs === undefined
-                                                  ? "none"
-                                                  : span(each.timeoutMs),
-                                      },
-                                  }),
-                            ...(each.recent === undefined
-                                ? {}
-                                : { recentCalls: each.recent.calls }),
-                            ...(each.recent?.output === undefined
-                                ? {}
-                                : { outputTail: each.recent.output }),
-                        };
+                            callId: each.callId,
+                            ownTimeoutMs: each.timeoutMs,
+                            recent: each.recent,
+                            spell,
+                            loopState: loops[each.address],
+                            epoch,
+                            quiet,
+                            since,
+                            at,
+                            soft,
+                            hardLimit: limit,
+                            stops: count,
+                            hasClassifier,
+                            checkActiveLoops,
+                        });
 
-                        if (
-                            quiet >= (spell.classified === true ? due * 2 : due) &&
-                            spell.told !== true
-                        ) {
-                            const line = `Linked session ${each.address} stalled: no progress for ${span(quiet)}, waiting on ${each.waiting} since ${clock(since)}.${hard > 0 && each.callId !== undefined ? ` Pi Pocket stops that call at ${span(hard)} with no progress.` : ""}`;
+                        if (decision.softAction !== "none") {
+                            const line = `Linked session ${each.address} stalled: no progress for ${span(quiet)}, waiting on ${each.waiting} since ${clock(since)}.${decision.hard > 0 && each.callId !== undefined ? ` Pi Pocket stops that call at ${span(decision.hard)} with no progress.` : ""}`;
 
                             // When a classifier is there, the first fire of a spell holds the line for one verdict:
                             // looping or stuck report at once with it, progressing says nothing yet and the line comes
                             // later, at twice the soft limit. Without one, or when it fails, the line comes now.
-                            if (hasClassifier && spell.classified !== true) {
-                                spell.classified = true;
+                            if (decision.softAction === "classify") {
                                 classify.push({
                                     address: each.address,
                                     since,
                                     line,
-                                    state: stallPayload,
+                                    state: decision.payload,
                                 });
                             } else {
-                                spell.told = true;
                                 lines.push(line);
                             }
-                        } else if (
-                            checkActiveLoops &&
-                            spell.told !== true &&
-                            each.recent !== undefined &&
-                            each.recent.calls.length >= LOOP_CHECK.minCalls
-                        ) {
-                            const epoch = state.sent?.[each.address] ?? 0;
-                            const loopState =
-                                loops[each.address]?.epoch === epoch
-                                    ? loops[each.address]
-                                    : undefined;
-
-                            if (
-                                loopState?.warned !== true &&
-                                at - (loopState?.checkedAt ?? 0) >= LOOP_CHECK.ms
-                            ) {
-                                loopChecks.push({
-                                    address: each.address,
-                                    epoch,
-                                    state: stallPayload,
-                                });
-                            }
+                        } else if (decision.checkLoop) {
+                            loopChecks.push({
+                                address: each.address,
+                                epoch,
+                                state: decision.payload,
+                            });
                         }
 
-                        if (hard <= 0 || quiet < hard || spell.stopped === true) {
+                        if (decision.hardAction === "none") {
                             continue;
                         }
 
-                        spell.stopped = true;
-                        const count = state.stops[each.address] ?? 0;
-
-                        if (count >= MAX_STOPS) {
+                        if (decision.hardAction === "exhausted") {
                             lines.push(
                                 `Linked session ${each.address} is still stalled after ${span(quiet)}, waiting on ${each.waiting}. Pi Pocket stopped its calls ${MAX_STOPS} times already and stops nothing more: stop it with the person's consent, or ask the user.`,
                             );

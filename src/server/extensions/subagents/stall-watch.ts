@@ -17,11 +17,8 @@ import type { PocketHost } from "../../extension-host/host.ts";
 import { sameModel } from "../../models/models.ts";
 import { modelLine } from "../../agent/facts.ts";
 import {
-    advanceLoopWatch,
     callTimeoutMs,
     clock,
-    hardLimitOf,
-    LOOP_CHECK,
     type LoopWatchState,
     progressOf,
     recentWork,
@@ -31,6 +28,14 @@ import {
     type StallVerdictResult,
     waitingOn,
 } from "../../orchestration/stall-facts.ts";
+import {
+    evaluateHeldStalls,
+    evaluateLoopChecks,
+    evaluateStallSpell,
+    MAX_STOPS,
+    type SeenMap,
+    trackActiveProgress,
+} from "../../orchestration/stall-watch-core.ts";
 import { REPORT_PREFIX, STOPPED } from "../../orchestration/subagent-runs.ts";
 import { type CourierTask, putReports, textOf, working } from "./reporter.ts";
 
@@ -245,7 +250,7 @@ async function recentOf(
 /** How long one stall/loop classifier call may take before falling back cleanly. */
 
 /** How often the stall watch stops a subagent's work by itself until it answers again; after that, a person decides. */
-export const MAX_STOPS = 2;
+export { MAX_STOPS };
 
 type StallAction =
     | { kind: "tool"; conversationId: ConversationId; callId: string; requestedBy?: string }
@@ -276,12 +281,12 @@ export type SubagentVerdictOf = (
 type StallState =
     | {
           phase: "look";
-          seen?: Record<string, { print: string; at: number }>;
+          seen?: SeenMap;
           loops?: Record<string, LoopWatchState>;
       }
     | {
           phase: "act";
-          seen: Record<string, { print: string; at: number }>;
+          seen: SeenMap;
           loops?: Record<string, LoopWatchState>;
           at?: number;
           actions: StallAction[];
@@ -298,36 +303,16 @@ export async function subagentVerdictsFor(
     held: readonly HeldSubagentStall[] | undefined,
     verdictOf: SubagentVerdictOf,
 ): Promise<{ reports: PendingReport[]; sent: HeldSubagentStall[] }> {
-    const each = held ?? [];
+    const { entries, sent } = await evaluateHeldStalls(held, verdictOf, (one) => one.text);
 
-    if (each.length === 0) {
-        return { reports: [], sent: [] };
-    }
-
-    const verdicts = await Promise.all(
-        each.map((one) => verdictOf(one.state).catch(() => undefined)),
-    );
-    const reports: PendingReport[] = [];
-    const sent: HeldSubagentStall[] = [];
-
-    for (const [at, one] of each.entries()) {
-        const result = verdicts[at];
-        const verdict = result?.verdict;
-
-        if (verdict === "looping" || verdict === "stuck") {
-            const text = one.text.endsWith("]")
-                ? `${one.text.slice(0, -1)} A classifier model reads its recent activity as ${verdict}.]`
-                : `${one.text} A classifier model reads its recent activity as ${verdict}.`;
-
-            reports.push({ name: one.name, requestedBy: one.requestedBy, text });
-            sent.push(one);
-        } else if (verdict !== "progressing") {
-            reports.push({ name: one.name, requestedBy: one.requestedBy, text: one.text });
-            sent.push(one);
-        }
-    }
-
-    return { reports, sent };
+    return {
+        reports: entries.map(({ item, text }) => ({
+            name: item.name,
+            requestedBy: item.requestedBy,
+            text,
+        })),
+        sent,
+    };
 }
 
 /**
@@ -340,33 +325,22 @@ export async function subagentLoopChecksFor(
     at: number,
     verdictOf: SubagentVerdictOf,
 ): Promise<{ reports: PendingReport[]; loops: Record<string, LoopWatchState> }> {
-    const loops: Record<string, LoopWatchState> = { ...(previous ?? {}) };
-    const each = checks ?? [];
-
-    if (each.length === 0) {
-        return { reports: [], loops };
-    }
-
-    const results = await Promise.all(
-        each.map((one) => verdictOf(one.state).catch(() => undefined)),
+    const { warned, loops } = await evaluateLoopChecks(
+        checks,
+        (one) => one.name,
+        previous,
+        at,
+        verdictOf,
     );
-    const reports: PendingReport[] = [];
 
-    for (const [index, one] of each.entries()) {
-        const { next, warn } = advanceLoopWatch(loops[one.name], results[index], at, one.epoch);
-
-        loops[one.name] = next;
-
-        if (warn) {
-            reports.push({
-                name: one.name,
-                requestedBy: one.requestedBy,
-                text: `${REPORT_PREFIX}${one.name} appears to be looping: a classifier read its recent tool calls as repeating the same work twice in a row. Check its status or steer it with a different approach]`,
-            });
-        }
-    }
-
-    return { reports, loops };
+    return {
+        reports: warned.map((one) => ({
+            name: one.name,
+            requestedBy: one.requestedBy,
+            text: `${REPORT_PREFIX}${one.name} appears to be looping: a classifier read its recent tool calls as repeating the same work twice in a row. Check its status or steer it with a different approach]`,
+        })),
+        loops,
+    };
 }
 
 /**
@@ -409,19 +383,14 @@ export function stallWatchFor(
                     }
                 }
 
-                const seen: Record<string, { print: string; at: number }> = {};
-                const loops: Record<string, LoopWatchState> = {};
-
-                for (const { name, live } of busy) {
-                    const print = progressOf(live);
-                    const prev = Object.hasOwn(before, name) ? before[name] : undefined;
-
-                    seen[name] = { print, at: prev?.print === print ? prev.at : at };
-
-                    if (Object.hasOwn(prevLoops, name)) {
-                        loops[name] = prevLoops[name]!;
-                    }
-                }
+                const { seen, loops } = trackActiveProgress(
+                    busy,
+                    (entry) => entry.name,
+                    (entry) => progressOf(entry.live),
+                    before,
+                    prevLoops,
+                    at,
+                );
 
                 const actions: StallAction[] = [];
                 const alerts: string[] = [];
@@ -502,71 +471,51 @@ export function stallWatchFor(
                         const on = waitingOn(live);
                         // A call with its own timeout runs until then: no stall before it, no stop.
                         const own = recent.get(name)?.timeoutMs;
-                        const hard = limit <= 0 ? 0 : hardLimitOf(limit, own);
-                        const due = Math.max(soft, own ?? 0);
                         const work = recent.get(name)?.work;
-                        const stallState = {
+                        const epoch = record.askedAt ?? 0;
+                        const count = record.stops ?? 0;
+                        const decision = evaluateStallSpell({
                             address: name,
                             waitingOn: on.what,
-                            quietFor: span(quiet),
-                            since: clock(since),
-                            ...(on.callId === undefined
-                                ? {}
-                                : {
-                                      call: {
-                                          id: on.callId,
-                                          ownTimeout: own === undefined ? "none" : span(own),
-                                      },
-                                  }),
-                            ...(work === undefined ? {} : { recentCalls: work.calls }),
-                            ...(work?.output === undefined ? {} : { outputTail: work.output }),
-                        };
+                            callId: on.callId,
+                            ownTimeoutMs: own,
+                            recent: work,
+                            spell: stall,
+                            loopState: loops[name],
+                            epoch,
+                            quiet,
+                            since,
+                            at,
+                            soft,
+                            hardLimit: limit,
+                            stops: count,
+                            hasClassifier,
+                            checkActiveLoops,
+                        });
 
-                        if (
-                            quiet >= (stall.classified === true ? due * 2 : due) &&
-                            stall.told !== true
-                        ) {
-                            const text = `${REPORT_PREFIX}${name} stalled: no progress for ${span(quiet)}, waiting on ${on.what} since ${clock(since)}.${hard > 0 ? ` Pi Pocket stops that ${on.callId === undefined ? "run" : "call"} at ${span(hard)} with no progress.` : ""} Its report still comes by itself]`;
+                        if (decision.softAction !== "none") {
+                            const text = `${REPORT_PREFIX}${name} stalled: no progress for ${span(quiet)}, waiting on ${on.what} since ${clock(since)}.${decision.hard > 0 ? ` Pi Pocket stops that ${on.callId === undefined ? "run" : "call"} at ${span(decision.hard)} with no progress.` : ""} Its report still comes by itself]`;
 
-                            if (hasClassifier && stall.classified !== true) {
-                                stall.classified = true;
+                            if (decision.softAction === "classify") {
                                 classify.push({
                                     name,
                                     since,
                                     requestedBy,
                                     text,
-                                    state: stallState,
+                                    state: decision.payload,
                                 });
                             } else {
-                                stall.told = true;
                                 reports.push({ name, requestedBy, text });
                             }
-                        } else if (
-                            checkActiveLoops &&
-                            stall.told !== true &&
-                            work !== undefined &&
-                            work.calls.length >= LOOP_CHECK.minCalls
-                        ) {
-                            const epoch = record.askedAt ?? 0;
-                            const loopState =
-                                loops[name]?.epoch === epoch ? loops[name] : undefined;
-
-                            if (
-                                loopState?.warned !== true &&
-                                at - (loopState?.checkedAt ?? 0) >= LOOP_CHECK.ms
-                            ) {
-                                loopChecks.push({ name, epoch, requestedBy, state: stallState });
-                            }
+                        } else if (decision.checkLoop) {
+                            loopChecks.push({ name, epoch, requestedBy, state: decision.payload });
                         }
 
-                        if (hard <= 0 || quiet < hard || stall.stopped === true) {
+                        if (decision.hardAction === "none") {
                             continue;
                         }
 
-                        stall.stopped = true;
-                        const count = record.stops ?? 0;
-
-                        if (count >= MAX_STOPS) {
+                        if (decision.hardAction === "exhausted") {
                             reports.push({
                                 name,
                                 requestedBy,
