@@ -7,7 +7,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { LancetGuard } from "../models/lancet.ts";
+import type { LancetGuard } from "../security/lancet.ts";
 
 export interface GoalsDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;

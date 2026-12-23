@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { formatDimensionNote, resizeImage } from "@earendil-works/pi-coding-agent";
 import { HEIC_TYPES, heicToJpeg } from "../infra/heic.ts";
-import { type BoundUpload, withUploadBytes } from "../artifacts/upload-content.ts";
+import { type BoundUpload, withUploadBytes } from "../uploads/upload-content.ts";
 
 /** Attached images that also go to the model itself, when it takes images. */
 export const IMAGE_TYPES = new Set([

@@ -23,7 +23,7 @@ import {
 } from "../docs.ts";
 import type { ExtensionCommands } from "../extension-host/commands.ts";
 import type { Shell } from "./shell.ts";
-import type { Spend } from "../models/spend.ts";
+import type { Spend } from "../billing/spend.ts";
 
 export interface RunningDeps {
     readonly approvals: Pick<Approvals, "all">;

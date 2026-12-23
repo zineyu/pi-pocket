@@ -15,7 +15,7 @@ import type {
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import type { Head } from "../workspace/branches.ts";
-import type { LimitGate } from "../models/limit-gate.ts";
+import type { LimitGate } from "../limits/limit-gate.ts";
 import type { SignInNeeded } from "../models/models.ts";
 import type { EntryPresentations } from "./entry-presentation.ts";
 
@@ -72,11 +72,11 @@ import {
     type Schedule,
     ScheduleDoc,
     type SubagentRecord,
-    STOPPED,
     SubagentsDoc,
-    SurfacesDoc,
     WatchDoc,
 } from "../docs.ts";
+import { SurfacesDoc } from "../surfaces/doc.ts";
+import { STOPPED } from "../orchestration/subagent-runs.ts";
 import { COMMAND_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
 import { describe } from "../kernel/errors.ts";
 import { presentationOptions, queuePresentation } from "./entry-presentation.ts";

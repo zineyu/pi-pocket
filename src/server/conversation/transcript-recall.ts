@@ -12,11 +12,11 @@ import type {
     Harness,
     Storage,
 } from "@earendil-works/pi-durable";
-import type { Attribution } from "../conversation/attribution.ts";
+import type { Attribution } from "./attribution.ts";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
-import type { HiddenValues } from "../conversation/hidden.ts";
-import type { CoreSecrets } from "../conversation/core-secrets.ts";
+import type { HiddenValues } from "./hidden.ts";
+import type { CoreSecrets } from "./core-secrets.ts";
 
 export interface TranscriptRecallDeps {
     readonly attribution: Pick<Attribution, "requesterOf">;
@@ -34,11 +34,13 @@ export interface TranscriptRecallDeps {
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
+import { isCitableEntry, type VerifiedCompactionSources } from "./compaction-evidence.ts";
+import { SessionsDoc } from "../docs.ts";
 import {
-    isCitableEntry,
-    type VerifiedCompactionSources,
-} from "../conversation/compaction-evidence.ts";
-import { type RecallEditRef, RecallIndexDoc, type RecallIndexState, SessionsDoc } from "../docs.ts";
+    type RecallEditRef,
+    RecallIndexDoc,
+    type RecallIndexState,
+} from "./transcript-recall-core.ts";
 import { defang } from "../infra/fence.ts";
 import {
     applyEntryToIndex,

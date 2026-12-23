@@ -38,7 +38,7 @@ import {
     saveProjectTrust,
     type SkillSources,
     type TrustChoice,
-} from "../../src/server/models/skills.ts";
+} from "../../src/server/agent/skills.ts";
 
 /** The system prompt of the newest request to Pi, its sections as JSON. */
 let prompt = "";

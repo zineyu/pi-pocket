@@ -39,7 +39,7 @@ import type { EntryPresentations } from "../../conversation/entry-presentation.t
 import type { HookView } from "../../execution/hooks.ts";
 import type { Providers } from "../../models/providers.ts";
 import type { Schedules } from "../../execution/schedules.ts";
-import type { Spend } from "../../models/spend.ts";
+import type { Spend } from "../../billing/spend.ts";
 import type { Watches } from "../../execution/watches.ts";
 
 interface PipApproval {

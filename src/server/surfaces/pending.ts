@@ -18,7 +18,7 @@ export interface PendingSurfacesDeps {
     now(): number;
     log(line: string): void;
 }
-import { SurfacesDoc } from "../docs.ts";
+import { SurfacesDoc } from "./doc.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import { ACCESS_ENDED, endSurface, waiterOf } from "./store.ts";
 import type { Surface } from "./types.ts";

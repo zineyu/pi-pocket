@@ -14,42 +14,6 @@
 
 > 执行顺序：`A1 → B2 → B1 → B3 → A3 → C1 → C2 → R1 → R2 → C3 → A2 → C4`（按依赖关系与“先减虚假复杂、再划边界、后收口管道与边缘”排序）。
 
-
----
-
-### Phase 2：重划目录与扩展边界
-
-
-
-#### 4. [B3 · 边界划分] 归位名实不符的领域目录并去中心化 `src/server/docs.ts` 单模块私有文档
-
-```text
-目标：清理 `models/`、`assistant/`、`artifacts/` 的异质混装，并将 `src/server/docs.ts` 瘦身为真正跨领域共享的持久化文档定义表，消除无意义的域间反向依赖。
-
-1. 从最原始材料出发：
-   - 扫描 `src/server/docs.ts` 中全部 41 个 `defineDoc`/`defineDocFamily` 的引用者分布（哪些只被 1 个模块读写，哪些是跨领域共享，哪些零写入方），并核查 Pi Durable 的文档注册机制（对比已就近定义的 `AskRequester`、`Stalls`、`Tags` 以及 `test/server/docs.test.ts`）。
-   - 核实 `src/server/models/` 下全部 22 个文件的入边/出边，区分「模型运行时与 Provider 适配」「限流与配额」「安全护栏 `lancet.ts`」「Agent 提示/技能/图片」「消费账本 `spend.ts`」。
-   - 核实 `src/server/assistant/transcript-recall*.ts` 与 `src/server/conversation/*`、`src/server/artifacts/upload-*.ts` 与 `src/server/conversation/*` 的双向依赖链路。
-
-2. 方法与工具：
-   - 严守 `AGENTS.md` 硬约束：**绝对不可更改任何现有文档的 `kind` 字符串、`version`、`scope`、`history` 或 `fork` 配置**；仅做定义位置迁移与 re-export 兼容检查。
-   - 用静态引用图验证：迁出单模块私有 Doc（如 `CodemodeStoreDoc`、`BrowserDoc`、`BackgroundCallDoc`、`CommandRequestsDoc`、`ShellRequestsDoc`、`PipAskedDoc`、`PipCompactionDoc`、`ArtifactSweepDoc`）后，`docs.ts` 是否仍需导入 `surfaces/`、`execution/`、`workspace/`。
-   - 运行 `test/server/docs.test.ts`、`test/server/session-cleanup.test.ts`、`test/server/upload-receipts.test.ts`、`test/server/transcript-recall*.test.ts`。
-
-3. 先做原型/实验以裁决工程方案，并基于观测结果推荐：
-   - 用一版最小迁移原型实测：(a) `transcript-recall*` 迁回 `conversation/`、(b) `upload-*` 从 `artifacts/` 剥离至 `conversation/` 或独立 `uploads/`、(c) `lancet.ts`/`skills*`/`prompts.ts`/`images.ts`/`spend.ts` 从 `models/` 拆出后，整个 `src/server/` 域级互环对数和 `docs.ts` 入边/出边各自下降多少；给出按收益排序的分批迁移计划。
-   - 实测 Pi Durable 在已有旧 `pocket.sqlite` 数据库文件上打开时，对「保留定义但迁出 `docs.ts`」与「移入 `legacy-docs.ts`」的兼容性行为。
-
-4. 留给我拍板的产品/数据保留决策：
-   - 对 4 个零写入方的历史文档（`LinkedSessionRelayDoc`、`PublicLinksDoc`、`ArtifactSharesDoc`、`DesignCommentsDoc`）：是保留在单独的 `legacy-docs.ts` 仅作旧库兼容与清理，还是有明确的版本窗口彻底下线？
-   - `models/` 拆分后的目标目录划分偏好（例如 `lancet` 归 `security/` 还是 `execution/`，`uploads` 归 `conversation/` 还是顶层 `uploads/`）。
-
-5. 外部客观验收标准：
-   - `test/server/docs.test.ts` 验证所有历史 `kind`/`version`/`scope`/`history`/`fork` 元数据与改动前完全一致（零破坏性 schema 变更）。
-   - `docs.ts` 不再反向导入上层业务域类型；`assistant <-> conversation` 与 `artifacts <-> conversation` 的目录级循环依赖归零。
-   - `npm run build && npm run check && npm run lint && npm test` 全绿。
-```
-
 ---
 
 ### Phase 3：收敛核心管道与原语复用

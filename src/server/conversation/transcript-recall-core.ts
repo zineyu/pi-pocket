@@ -3,14 +3,16 @@
  */
 import type { Message } from "@earendil-works/pi-ai";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
-import type {
-    ContextEdit,
-    Conversation,
-    ConversationId,
-    EntryId,
-    EntryRecord,
-    Harness,
-    Storage,
+import {
+    type CheckpointInfo,
+    type ContextEdit,
+    type Conversation,
+    type ConversationId,
+    defineDoc,
+    type EntryId,
+    type EntryRecord,
+    type Harness,
+    type Storage,
 } from "@earendil-works/pi-durable";
 import {
     type CompactionEpochMarker,
@@ -19,15 +21,69 @@ import {
     RECALL_TOOL_NAMES,
     type VerifiedCompactionSources,
     type VerifiedSourceInfo,
-} from "../conversation/compaction-evidence.ts";
-import {
-    type RecallEditRef,
-    RecallIndexDoc,
-    type RecallIndexState,
-    type RecallProviderSpan,
-} from "../docs.ts";
-import { FROM_PREFIX } from "../conversation/entry-format.ts";
+} from "./compaction-evidence.ts";
+import { FROM_PREFIX } from "./entry-format.ts";
 import { defang } from "../infra/fence.ts";
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/** Reference to one `entry.edits[editIndex]` override without copying any user/replacement text. */
+export type RecallEditRef = {
+    target: number;
+    editEntryId: number;
+    editIndex: number;
+    action: "omit" | "replace";
+    /** Whether a replacement holds an assistant message, which can change the provider of its turn; absent in rows that older builds wrote. */
+    assistant?: boolean;
+};
+
+/**
+ * Run-length compressed provider attribution span within `(latestResetId, watermark]`.
+ * `provider === ""` represents a `pi.compaction` epoch barrier (`startId === endId`).
+ */
+export type RecallProviderSpan = {
+    startId: number;
+    endId: number;
+    provider: string;
+};
+
+export type RecallIndexState = {
+    /** Conversation ID this index belongs to (`0` until first written; detects unpruned forks). */
+    conversationId: number;
+    /** Highest entry ID completely reflected in `latestResetId`, `edits`, and `providers` (`0` = unindexed). */
+    watermark: number;
+    /** Newest `pi.reset` entry ID at or below `watermark` (`0` if none). */
+    latestResetId: number;
+    /** Chronological `entry.edits` references in `(latestResetId, watermark]` (IDs/indices only, never text). */
+    edits: RecallEditRef[];
+    /** Run-length compressed provider spans and compaction barriers in `(latestResetId, watermark]`. */
+    providers: RecallProviderSpan[];
+    /** Set if a hard metadata bound was exceeded, forcing bounded re-verification rather than trusting partial data. */
+    overflowed?: true;
+};
+
+/**
+ * Per-conversation compact, non-text recall control metadata (reset boundary, edit pointers, run-length provider spans).
+ * Never stores transcript prose, tool outputs, secrets, or images. Pruned on fork past the fork point.
+ */
+export const RecallIndexDoc = defineDoc<RecallIndexState>({
+    kind: "pocket.recall-index",
+    version: 1,
+    ...rebased,
+    scope: "conversation",
+    history: "latest",
+    fork: "current",
+    initial: () => ({
+        conversationId: 0,
+        watermark: 0,
+        latestResetId: 0,
+        edits: [],
+        providers: [],
+    }),
+});
 
 export const TRANSCRIPT_RECALL_FILE = "transcript-recall.ts";
 export const TRANSCRIPT_RECALL_MODULE = "transcript-recall";

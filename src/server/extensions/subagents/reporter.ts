@@ -18,19 +18,12 @@ import {
     type TaskRuntime,
     type Tx,
 } from "@earendil-works/pi-durable";
-import {
-    HeldDoc,
-    InterruptsDoc,
-    type PendingReport,
-    REPORT_PREFIX,
-    STOPPED,
-    SubagentsDoc,
-} from "../../docs.ts";
+import { HeldDoc, InterruptsDoc, type PendingReport, SubagentsDoc } from "../../docs.ts";
 import { describe } from "../../kernel/errors.ts";
 import { defang } from "../../infra/fence.ts";
 import type { PocketHost } from "../../extension-host/host.ts";
 import { requestFor, requestPerson, waitOrWithdrawWhenIdle } from "../../conversation/requests.ts";
-import { whyUnanswered } from "../../orchestration/subagent-runs.ts";
+import { REPORT_PREFIX, STOPPED, whyUnanswered } from "../../orchestration/subagent-runs.ts";
 
 const MAX_SUBAGENT_REPORT = 6_000;
 const SUBAGENT_REPORT_HEAD = 3_000;

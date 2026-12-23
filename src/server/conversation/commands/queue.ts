@@ -31,7 +31,7 @@ import {
     type SessionMeta,
     SubagentsDoc,
 } from "../../docs.ts";
-import type { Spend } from "../../models/spend.ts";
+import type { Spend } from "../../billing/spend.ts";
 import type { EditableInputDeps } from "./message-prep.ts";
 
 export interface RunQueueDeps extends EditableInputDeps {
@@ -67,7 +67,7 @@ import {
     type Requeue,
     StopUnderway,
 } from "../resend.ts";
-import type { Attachment } from "../../artifacts/upload-references.ts";
+import type { Attachment } from "../../uploads/upload-references.ts";
 import { editableInput } from "./message-prep.ts";
 
 const context = BACKGROUND_CONTEXT;

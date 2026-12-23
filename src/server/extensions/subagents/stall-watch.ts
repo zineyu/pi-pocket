@@ -11,17 +11,11 @@ import {
     type ModelRef,
     type Tx,
 } from "@earendil-works/pi-durable";
-import {
-    type PendingReport,
-    REPORT_PREFIX,
-    STOPPED,
-    type SubagentRecord,
-    SubagentsDoc,
-} from "../../docs.ts";
+import { type PendingReport, type SubagentRecord, SubagentsDoc } from "../../docs.ts";
 import { describe } from "../../kernel/errors.ts";
 import type { PocketHost } from "../../extension-host/host.ts";
 import { sameModel } from "../../models/models.ts";
-import { modelLine } from "../../models/facts.ts";
+import { modelLine } from "../../agent/facts.ts";
 import {
     advanceLoopWatch,
     callTimeoutMs,
@@ -37,6 +31,7 @@ import {
     type StallVerdictResult,
     waitingOn,
 } from "../../orchestration/stall-facts.ts";
+import { REPORT_PREFIX, STOPPED } from "../../orchestration/subagent-runs.ts";
 import { type CourierTask, putReports, textOf, working } from "./reporter.ts";
 
 const GUIDE = `The subagent tool hands work to background agents with their own transcripts; the user can open one and talk to it. A report comes back by itself at your next pause, as a message starting with "${REPORT_PREFIX}<name> answered": do not poll.

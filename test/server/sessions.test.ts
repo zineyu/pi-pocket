@@ -21,7 +21,7 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId, EntryRecord } from "@earendil-works/pi-durable";
 import { SessionsDoc } from "../../src/server/docs.ts";
-import { issueUpload } from "../../src/server/artifacts/upload-references.ts";
+import { issueUpload } from "../../src/server/uploads/upload-references.ts";
 
 /** What each model request saw: the model, the system prompt's sections, and the newest message. */
 const requests: { model: string; sections: Record<string, string>; text: string }[] = [];

@@ -26,7 +26,7 @@ import { Browsers } from "../../src/server/browser/index.ts";
 import { findBrowser } from "../../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../../src/server/browser/page.ts";
 import { VIEWPORTS } from "../../src/server/browser/viewport.ts";
-import { SurfacesDoc } from "../../src/server/docs.ts";
+import { SurfacesDoc } from "../../src/server/surfaces/doc.ts";
 import { createHandler } from "../../src/server/http/index.ts";
 
 const real = {

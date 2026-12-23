@@ -17,12 +17,10 @@ import { type BackgroundTasks, isLiveBackgroundTask } from "../execution/backgro
 import type { Browsers } from "../browser/index.ts";
 import type { ConfigStore } from "../kernel/config.ts";
 import {
-    ArtifactSharesDoc,
     DeletedDoc,
     HooksDoc,
     MemoryDoc,
     type PrWatch,
-    PublicLinksDoc,
     type RemovedSession,
     RepoWatchesDoc,
     type Schedule,
@@ -32,7 +30,7 @@ import {
 import { AppError, describe } from "../kernel/errors.ts";
 import { git } from "../workspace/git.ts";
 import type { ManagedFolderProof, ManagedStorage } from "../infra/managed-storage.ts";
-import { sessionKey } from "../assistant/memory.ts";
+import { sessionKey } from "../kernel/session-key.ts";
 import {
     checkCompactSpace,
     clearPendingPurge,
@@ -416,8 +414,6 @@ export class SessionCleanup {
         docs: {
             hooks: { target: number }[];
             watches: { target: number }[];
-            shares: { conversation: string }[];
-            links: { conversation?: number }[];
             lessons: { project?: string }[];
         },
         options: { fast?: boolean; dbBytesByConversation?: ReadonlyMap<number, number> } = {},
@@ -516,18 +512,6 @@ export class SessionCleanup {
                     options.fast === true
                         ? 0
                         : docs.watches.filter((watch) => numbers.has(watch.target)).length,
-                shares:
-                    options.fast === true
-                        ? 0
-                        : docs.shares.filter((share) => numbers.has(Number(share.conversation)))
-                              .length,
-                links:
-                    options.fast === true
-                        ? 0
-                        : docs.links.filter(
-                              (link) =>
-                                  link.conversation !== undefined && numbers.has(link.conversation),
-                          ).length,
                 lessons:
                     options.fast === true
                         ? 0
@@ -542,8 +526,6 @@ export class SessionCleanup {
         return {
             hooks: Object.values((await snapshot(HooksDoc, context))?.items ?? {}),
             watches: Object.values((await snapshot(RepoWatchesDoc, context))?.items ?? {}),
-            shares: Object.values((await snapshot(ArtifactSharesDoc, context))?.items ?? {}),
-            links: Object.values((await snapshot(PublicLinksDoc, context))?.items ?? {}),
             lessons: Object.values((await snapshot(MemoryDoc, context))?.items ?? {}),
         };
     }
@@ -736,7 +718,7 @@ export class SessionCleanup {
             const chosen = [...named].sort((a, b) => depth(b) - depth(a));
             const removed = new Set<number>();
             const outcomes = new Map<number, CleanupOutcome>();
-            const emptyDocs = { hooks: [], watches: [], shares: [], links: [], lessons: [] };
+            const emptyDocs = { hooks: [], watches: [], lessons: [] };
 
             for (let index = 0; index < chosen.length; index++) {
                 const id = chosen[index]!;
@@ -954,8 +936,6 @@ export class SessionCleanup {
         emptyDocs: {
             hooks: { target: number }[];
             watches: { target: number }[];
-            shares: { conversation: string }[];
-            links: { conversation?: number }[];
             lessons: { project?: string }[];
         },
     ): Promise<CleanupOutcome> {
@@ -1084,14 +1064,6 @@ export class SessionCleanup {
 
             for (const conversation of conversations) {
                 await retireArtifacts(tx, conversation, null);
-            }
-
-            const links = await tx.doc(PublicLinksDoc);
-
-            for (const [key, link] of Object.entries(links.items)) {
-                if (link.conversation !== undefined && numbers.has(link.conversation)) {
-                    delete links.items[key];
-                }
             }
 
             const memory = await tx.doc(MemoryDoc);

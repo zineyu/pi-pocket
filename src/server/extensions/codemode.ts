@@ -20,6 +20,8 @@ import {
     parseCodemodeSource,
 } from "@earendil-works/pi-codemode";
 import {
+    type CheckpointInfo,
+    defineDoc,
     defineExtension,
     defineTool,
     type Extension,
@@ -36,9 +38,24 @@ import {
     wrapTool,
 } from "@earendil-works/pi-durable";
 import { TOOL_SEARCH_TOOL_NAME } from "@earendil-works/pi-durable/tool-search";
-import { CodemodeStoreDoc } from "../docs.ts";
 import { describe } from "../kernel/errors.ts";
 import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/** Values codemode scripts keep with `store(key, value)`, read back with `load(key)` in later scripts. */
+export const CodemodeStoreDoc = defineDoc<{ values: Record<string, JsonValue> }>({
+    kind: "pocket.codemode-store",
+    version: 1,
+    ...rebased,
+    scope: "conversation",
+    history: "latest",
+    fork: "current",
+    initial: () => ({ values: {} }),
+});
 
 export const CODEMODE_TOOL = "codemode";
 /** Output budget of a script, in estimated tokens (4 characters each), unless its options line sets another. */

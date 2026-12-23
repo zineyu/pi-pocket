@@ -16,6 +16,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { ConversationId, Harness, Tx } from "@earendil-works/pi-durable";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import { type Lesson, MemoryDoc, type SessionMeta } from "../docs.ts";
+import { SESSION_KEY, sessionKey } from "../kernel/session-key.ts";
 
 export interface MemoryDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
@@ -52,14 +53,6 @@ const PROJECT_FOR_MS = 60_000;
 
 export type Project = { key: string; name: string };
 export type LessonScope = "project" | "everywhere" | "session";
-
-/**
- * No project key (an absolute path or a `scheme://` address) has this form, so a server from before session lessons
- * reads one as another project's and uses it nowhere, not everywhere.
- */
-const SESSION_KEY = "pocket-session:";
-
-export const sessionKey = (root: ConversationId | number) => `${SESSION_KEY}${String(root)}`;
 
 function sessionOf(lesson: Pick<Lesson, "project">): number | undefined {
     if (lesson.project?.startsWith(SESSION_KEY) !== true) {

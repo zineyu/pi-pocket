@@ -22,7 +22,7 @@ import { findBrowser } from "../../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../../src/server/browser/page.ts";
 import { VIEWPORTS } from "../../src/server/browser/viewport.ts";
 import { createHandler } from "../../src/server/http/index.ts";
-import { issueUpload } from "../../src/server/artifacts/upload-references.ts";
+import { issueUpload } from "../../src/server/uploads/upload-references.ts";
 
 const chromium = findBrowser();
 const real = {

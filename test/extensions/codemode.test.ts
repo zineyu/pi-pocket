@@ -10,7 +10,7 @@ import {
     ToolTask,
     type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { CodemodeStoreDoc } from "../../src/server/docs.ts";
+import { CodemodeStoreDoc } from "../../src/server/extensions/codemode.ts";
 import createCodemode from "../../src/server/extensions/codemode.ts";
 import createGuard from "../../src/server/extensions/guard.ts";
 import { Approvals, type PocketHost } from "../../src/server/extension-host/host.ts";

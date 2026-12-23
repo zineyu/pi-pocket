@@ -23,9 +23,8 @@ import {
     UsageDoc,
     type UsageState,
 } from "@earendil-works/pi-durable";
-import { SpendDoc } from "../../src/server/docs.ts";
 import { usageCost } from "../../src/server/conversation/projection.ts";
-import { Spend } from "../../src/server/models/spend.ts";
+import { Spend } from "../../src/server/billing/spend.ts";
 
 /** Usage worth `dollars`, split between a model and a tool. */
 const costing = (dollars: number) =>
@@ -173,15 +172,13 @@ test("compacting asks the model too, so a limit refuses it", async () => {
     });
 });
 
-test("normal turns and startup recovery do not write SpendDoc", async () => {
+test("normal turns and startup recovery do not write the retired spend document", async () => {
     let spendCommits = 0;
     const watch = app.harness.observeCommits({
         advance(publication) {
             if (
                 publication.changes.some(
-                    (change) =>
-                        change.type === "document" &&
-                        change.record.kind === SpendDoc.definition.kind,
+                    (change) => change.type === "document" && change.record.kind === "pocket.spend",
                 )
             ) {
                 spendCommits++;
@@ -193,7 +190,7 @@ test("normal turns and startup recovery do not write SpendDoc", async () => {
     try {
         const id = await newSession(app);
 
-        await say(id, "count without SpendDoc");
+        await say(id, "count without the retired spend document");
         await recordCost(app, id, 0.75);
         await until(() => app.spend.sessionSpent(id) === 0.75, "the spend total to update");
         await app.spend.load([id]);

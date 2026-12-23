@@ -9,8 +9,10 @@ import {
     withAbortSignal,
 } from "@earendil-works/chord/context";
 import {
+    type CheckpointInfo,
     type Conversation,
     type ConversationId,
+    defineDocFamily,
     defineTask,
     type Harness,
     type Task,
@@ -18,7 +20,6 @@ import {
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
 import type { User } from "../kernel/config.ts";
-import { CommandRequestsDoc } from "../docs.ts";
 import { COMMAND_ENTRY, type CommandData } from "../conversation/entry-format.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import { exposedError, type RegisteredCommand } from "./web.ts";
@@ -38,6 +39,26 @@ export interface ExtensionCommandsDeps {
 }
 
 const context = BACKGROUND_CONTEXT;
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/**
+ * The extensions' commands one person ran here, keyed by the person's id: each request id with its task, oldest first.
+ * A request sent again, also after a restart, finds its task. A fork starts without them.
+ */
+export const CommandRequestsDoc = defineDocFamily<{ items: Record<string, number> }, null>({
+    kind: "pocket.extension-command-request",
+    version: 1,
+    ...rebased,
+    family: true,
+    scope: "conversation",
+    history: "latest",
+    fork: "initial",
+    initial: () => ({ items: {} }),
+});
 
 /** The task of each run of an extension's command. Stored data: never rename it. */
 export const COMMAND_TASK = "pocket.extension-command";

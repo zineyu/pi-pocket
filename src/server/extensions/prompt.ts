@@ -19,7 +19,7 @@ import {
 import { APP_ROOT } from "../kernel/config.ts";
 import type { PocketHost } from "../extension-host/host.ts";
 import { workspaceScheme } from "../kernel/paths.ts";
-import { compactSystemReplays } from "../models/prompt-replay.ts";
+import { compactSystemReplays } from "../agent/prompt-replay.ts";
 
 const PREAMBLE = `You are Pi, a coding agent in Pi Pocket, a durable web app. The owner talks to you from a browser, often a phone.
 

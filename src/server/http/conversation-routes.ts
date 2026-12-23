@@ -14,15 +14,15 @@ import { openNoFollow } from "../infra/no-follow.ts";
 import type { Attachment, SubmitRequest } from "../conversation/commands/index.ts";
 import { HttpError } from "../kernel/errors.ts";
 import type { CommandRequest } from "../extension-host/commands.ts";
-import { createUpload } from "../artifacts/upload-references.ts";
-import { prepareModelImage } from "../models/images.ts";
+import { createUpload } from "../uploads/upload-references.ts";
+import { prepareModelImage } from "../agent/images.ts";
 import { reveal } from "../conversation/reveal.ts";
 import { actOnSurface } from "../surfaces/act.ts";
 import { serveImage, TYPES } from "./assets.ts";
 import { httpErrorOf } from "./errors.ts";
 import { type ApiRequest, readJson, send } from "./io.ts";
 import { ApiRouter } from "./router.ts";
-import { MAX_UPLOAD, withUploadBytes } from "../artifacts/upload-content.ts";
+import { MAX_UPLOAD, withUploadBytes } from "../uploads/upload-content.ts";
 
 const ENTRY_IMAGE_TYPES = new Set([
     "image/png",

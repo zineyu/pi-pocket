@@ -5,12 +5,44 @@
  */
 import type { JsonValue } from "@earendil-works/chord/json";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId, Harness } from "@earendil-works/pi-durable";
+import {
+    type CheckpointInfo,
+    type ConversationId,
+    defineDoc,
+    type Harness,
+} from "@earendil-works/pi-durable";
 import type { User } from "../kernel/config.ts";
-import { ArtifactStateDoc, ArtifactsDoc } from "../docs.ts";
+import { ArtifactsDoc } from "../docs.ts";
 import { AppError } from "../kernel/errors.ts";
 
 export type ArtifactStateDeps = { readonly harness: Pick<Harness, "snapshot" | "commit"> };
+
+const rebasedOnDelete = {
+    checkpointWhen: (_value: unknown, ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64 ||
+        (ops as readonly (readonly [string, (readonly unknown[])?])[]).some(
+            (op) => op[0] === "d" && (op[1]?.length ?? 0) <= 2,
+        ),
+};
+
+/** What one person saved for one artifact (`artifact-state.ts`): a JSON value, the page's schema label, and when. */
+export type ArtifactStateValue = { value: JsonValue; schema?: string; at: number };
+
+/**
+ * What artifact pages save for the people who use them, by artifact id, then person id: a filter, a form's inputs. It is
+ * not in the model's context, and a fork starts with none: each person's state stays in the session it was saved in.
+ */
+export const ArtifactStateDoc = defineDoc<{
+    items: Record<string, Record<string, ArtifactStateValue>>;
+}>({
+    kind: "pocket.artifact-state",
+    version: 1,
+    ...rebasedOnDelete,
+    scope: "conversation",
+    history: "latest",
+    fork: "initial",
+    initial: () => ({ items: {} }),
+});
 
 /** The most one value may take, as JSON. */
 export const STATE_BYTES = 16 * 1024;

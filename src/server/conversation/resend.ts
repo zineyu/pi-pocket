@@ -17,8 +17,8 @@ import { InterruptsDoc, SessionsDoc, type SessionMeta } from "../docs.ts";
 import { CONTEXT_BLOCK, FILE_BLOCK } from "./entry-format.ts";
 import { describe } from "../kernel/errors.ts";
 import { ownRequest, requestPerson } from "./requests.ts";
-import { sameContent, uploadContent, type UploadContent } from "../artifacts/upload-content.ts";
-import { uploadInput } from "../artifacts/upload-references.ts";
+import { sameContent, uploadContent, type UploadContent } from "../uploads/upload-content.ts";
+import { uploadInput } from "../uploads/upload-references.ts";
 
 /** What a fork sends: the text, by whom, and the message whose images go along, when the model takes images. */
 export type Resend = {

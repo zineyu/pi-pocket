@@ -1,7 +1,7 @@
 /** Upload grant verification: resolve protected roots and the fork's grants once before checking references. */
 import { realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { matchesUpload, uploadContent, type UploadContent } from "../artifacts/upload-content.ts";
+import { matchesUpload, uploadContent, type UploadContent } from "../uploads/upload-content.ts";
 
 function real(path: string): string | undefined {
     try {

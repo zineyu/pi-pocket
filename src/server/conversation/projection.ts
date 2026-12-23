@@ -26,8 +26,10 @@ import {
     type ProjectOptions,
     type RegisteredPresentation,
 } from "./entry-presentation.ts";
-import type { WaitView } from "../models/limit-gate.ts";
+import type { WaitView } from "../limits/limit-gate.ts";
 import type { StreamTiming } from "../kernel/timing.ts";
+import { usageCost } from "../kernel/usage-cost.ts";
+export { usageCost };
 
 /** Shortest first-to-last-token window, in ms, that reads as a genuine stream rather than one buffered flush. */
 const MIN_STREAM_WINDOW_MS = 250;
@@ -891,19 +893,6 @@ type UsageNumbers = {
     cacheWrite?: number;
     cost?: { total?: number };
 };
-
-/** What a conversation's model responses and tools cost, in dollars, from its `pi.usage`. */
-export function usageCost(usage: UsageState | undefined): number {
-    let cost = 0;
-
-    for (const bucket of [usage?.models ?? {}, usage?.tools ?? {}]) {
-        for (const value of Object.values(bucket) as UsageNumbers[]) {
-            cost += value.cost?.total ?? 0;
-        }
-    }
-
-    return cost;
-}
 
 export function projectStats(
     usage: UsageState | undefined,

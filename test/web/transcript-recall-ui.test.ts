@@ -35,7 +35,7 @@ import { findBrowser } from "../../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../../src/server/browser/page.ts";
 import type { Viewport } from "../../src/server/browser/viewport.ts";
 import { createHandler } from "../../src/server/http/index.ts";
-import { TRANSCRIPT_RECALL_FILE } from "../../src/server/assistant/transcript-recall.ts";
+import { TRANSCRIPT_RECALL_FILE } from "../../src/server/conversation/transcript-recall.ts";
 
 const chromium = findBrowser();
 const real = {

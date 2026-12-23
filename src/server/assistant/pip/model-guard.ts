@@ -4,14 +4,16 @@
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
+    type CheckpointInfo,
     CompactionEntry,
     type Conversation,
     type ConversationId,
     type Cursor,
     type Harness,
+    defineDoc,
     ResetEntry,
 } from "@earendil-works/pi-durable";
-import { AuthorsDoc, PipAskedDoc } from "../../docs.ts";
+import { AuthorsDoc } from "../../docs.ts";
 import {
     type EntryPresentations,
     presentationOptions,
@@ -20,12 +22,34 @@ import { projectEntry } from "../../conversation/projection.ts";
 import type { HookView } from "../../execution/hooks.ts";
 import type { RepoWatchRequest, RepoWatchView } from "../../execution/repo-watches.ts";
 import type { User } from "../../kernel/config.ts";
-import { indexed, modelsNamed, personNamed, sharePhrase, words } from "../../models/names.ts";
+import { indexed, modelsNamed, personNamed, sharePhrase, words } from "../../agent/names.ts";
 import { findModel } from "../../models/models.ts";
 import type { Providers } from "../../models/providers.ts";
 import { NAMED_IN_ENTRIES, NAMED_IN_PAGE } from "./format.ts";
 
 const context = BACKGROUND_CONTEXT;
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/**
+ * Which provider pays, as PiP was last told to ask its person (`pip.ts`): the models their words named, at more than one
+ * provider, and the newest entry of PiP's conversation then (`at`). Their next message answers it when it is just one of
+ * those providers' whole name or id, in the same context.
+ */
+export const PipAskedDoc = defineDoc<{
+    asked?: { models: { provider: string; id: string }[]; at: number };
+}>({
+    kind: "pocket.pip-asked",
+    version: 1,
+    ...rebased,
+    scope: "conversation",
+    history: "latest",
+    fork: "initial",
+    initial: () => ({}),
+});
 
 export interface PipModelGuardDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;

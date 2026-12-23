@@ -23,11 +23,11 @@ export interface SubagentFailuresDeps {
     requireActiveSession(id: ConversationId): void;
     log(line: string): void;
 }
-import { STOPPED, type SubagentRecord, SubagentsDoc } from "../../docs.ts";
+import { type SubagentRecord, SubagentsDoc } from "../../docs.ts";
 import { AppError, describe } from "../../kernel/errors.ts";
 import { snippet } from "../projection.ts";
 import { newestOf } from "../room.ts";
-import { whyUnanswered } from "../../orchestration/subagent-runs.ts";
+import { STOPPED, whyUnanswered } from "../../orchestration/subagent-runs.ts";
 
 const context = BACKGROUND_CONTEXT;
 

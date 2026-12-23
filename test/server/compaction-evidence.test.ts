@@ -44,9 +44,12 @@ import {
     validateAndNormalizeSummary,
     type VerifiedSourceInfo,
 } from "../../src/server/conversation/compaction-evidence.ts";
-import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "../../src/server/docs.ts";
+import {
+    CompactionAnchorsDoc,
+    type CompactionEpochAnchor,
+} from "../../src/server/conversation/compaction-evidence.ts";
 import { COMMAND_ENTRY } from "../../src/server/conversation/entry-format.ts";
-import { TRANSCRIPT_RECALL_MODULE } from "../../src/server/assistant/transcript-recall.ts";
+import { TRANSCRIPT_RECALL_MODULE } from "../../src/server/conversation/transcript-recall.ts";
 
 const openApps: App[] = [];
 

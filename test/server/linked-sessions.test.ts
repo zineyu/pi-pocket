@@ -24,12 +24,8 @@ import { afterAll, beforeAll, test } from "vitest";
 import { mock } from "../support/mocks.ts";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import {
-    HeldDoc,
-    LinkedSessionCallsDoc,
-    RunFailureDoc,
-    type SessionMeta,
-} from "../../src/server/docs.ts";
+import { HeldDoc, RunFailureDoc, type SessionMeta } from "../../src/server/docs.ts";
+import { LinkedSessionCallsDoc } from "../../src/server/orchestration/linked-session-doc.ts";
 import { LinkedSessions } from "../../src/server/orchestration/linked-sessions/index.ts";
 
 let app: App;

@@ -19,7 +19,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { SurfacesDoc } from "../../src/server/docs.ts";
+import { SurfacesDoc } from "../../src/server/surfaces/doc.ts";
 import { runningBoard } from "../../src/server/execution/running.ts";
 
 /** Asked to wait, the model runs a slow command; then it answers. */

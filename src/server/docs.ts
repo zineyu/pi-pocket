@@ -14,13 +14,10 @@ import {
     type TaskId,
 } from "@earendil-works/pi-durable";
 import type { ManagedFolderProof } from "./infra/managed-storage.ts";
-import type { SurfacesState } from "./surfaces/types.ts";
-import type { Repeat } from "./execution/when.ts";
-import type { Worktree } from "./workspace/worktrees/index.ts";
 
 /**
  * Every document here keeps only its current value, so its stored history is one base and the deltas after it, and a
- * cold read replays them all: without a new base now and then, a busy one (spend, the sessions list) replays tens of
+ * cold read replays them all: without a new base now and then, a busy one (the sessions list) replays tens of
  * thousands. Writing a base drops the revisions before it. Not part of the stored semantics, so safe to change.
  */
 const rebased = {
@@ -39,6 +36,25 @@ const rebasedOnDelete = {
             (op) => op[0] === "d" && (op[1]?.length ?? 0) <= 2,
         ),
 };
+
+/** A session's git worktree, stored in its session metadata and removed-session record. */
+export type Worktree = {
+    /** The worktree's folder. */
+    path: string;
+    branch: string;
+    /** The folder the session came from, where it goes back to when the worktree is removed. */
+    source: string;
+    /** The commit HEAD was at when the worktree was created. */
+    base: string;
+    /** The repository's common `.git` folder (optional, for zero-subprocess ref checks). */
+    gitDir?: string;
+};
+
+/** A `to` at or before `from` ends on the next day. */
+export type RepeatWindow = { from: string; to: string; days?: number[] };
+
+/** Days are 0 Sunday … 6 Saturday, all when absent. */
+export type Repeat = { minutes: number; window?: RepeatWindow } | { at: string; days?: number[] };
 
 export type SessionMeta = {
     title?: string;
@@ -198,66 +214,6 @@ export const LinkedSessionPeersDoc = defineDoc<{ peers: Record<string, number> }
 });
 
 /**
- * Messages between the linked sessions of one team since a person last wrote in any of them, kept on the team's top
- * session. Before 0.19.0 sessions stopped past 20 until a person wrote; since 0.28.0 nothing counts them, and this is
- * no longer written. Kept so the copies older versions stored keep their definition.
- */
-export const LinkedSessionRelayDoc = defineDoc<{ sent: number }>({
-    kind: "pocket.linked-session-relay",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
-    initial: () => ({ sent: 0 }),
-});
-
-/**
- * What each call to start or message a linked session did, by its key hashed with the session: the session it made or
- * messaged, whom Pi worked for, and when. A call run again finds it, so it acts once. `linked-sessions.ts` keeps them
- * 30 days, and the newest 1000, as `shell.ts` keeps its requests. (Not a document family: those cannot be pruned.)
- */
-export const LinkedSessionCallsDoc = defineDoc<{
-    items: Record<
-        string,
-        {
-            conversationId?: number;
-            by?: string;
-            at: number;
-            /**
-             * For an interrupting send, the run key snapshotted before aborting (`null` when idle), so a replay after
-             * a crash never cancels newer work or the replacement order itself.
-             */
-            interruptRun?: string | null;
-            /**
-             * What a stop, an archive, a reports switch, or an extension's compaction (`extension-compaction.ts`)
-             * returned, so a repeat gives that and changes nothing again. `stopping`: the stop has not finished. A
-             * reports switch names its own session in `conversationId`.
-             */
-            result?:
-                | {
-                      busy: boolean;
-                      stopping?: boolean;
-                      withdrawn?: number;
-                      jobs?: { id: string; command: string }[];
-                  }
-                | { archived: boolean; repeating: number }
-                | { take: boolean }
-                | { sent: { busy: boolean; queued: number } }
-                | { compaction: { status: "started" | "running"; taskId: number } };
-        }
-    >;
-}>({
-    kind: "pocket.linked-session-calls",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
-    initial: () => ({ items: {} }),
-});
-
-/**
  * Who wrote each user message, by entry id. `requesters` holds, for a message no person wrote (a parent's message to
  * its subagent), whose work it is: the person the parent worked for then. `requests` is unused.
  */
@@ -343,92 +299,6 @@ export const ArtifactAssetDoc = defineDocFamily<{ base64: string }, { base64: st
     initial: (seed) => ({ base64: seed.base64 }),
 });
 
-/** What one person saved for one artifact (`artifact-state.ts`): a JSON value, the page's schema label, and when. */
-export type ArtifactStateValue = { value: JsonValue; schema?: string; at: number };
-
-/**
- * What artifact pages save for the people who use them, by artifact id, then person id: a filter, a form's inputs. It is
- * not in the model's context, and a fork starts with none: each person's state stays in the session it was saved in.
- */
-export const ArtifactStateDoc = defineDoc<{
-    items: Record<string, Record<string, ArtifactStateValue>>;
-}>({
-    kind: "pocket.artifact-state",
-    version: 1,
-    ...rebasedOnDelete,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
-    initial: () => ({ items: {} }),
-});
-
-/**
- * One artifact version published to anyone with its address (`share.ts`), under a token that is the whole of the access:
- * no sign-in. `version` is the version it shows, or absent to follow the artifact's newest.
- */
-export type ArtifactShare = {
-    /** The conversation the artifact is in. */
-    conversation: string;
-    id: string;
-    version?: number;
-    /** Who published it, and when. */
-    by: string;
-    createdAt: number;
-    /** When it closes; absent: never. */
-    expiresAt?: number;
-};
-
-/**
- * Asset hashes that deleted artifacts used, each with the number of when it came: `artifacts.ts` retires an asset's bytes
- * once no artifact in any conversation names it, and a new version that stores the hash takes it out of here.
- */
-export const ArtifactSweepDoc = defineDoc<{ seq: number; hashes: Record<string, number> }>({
-    kind: "pocket.artifact-sweep",
-    version: 1,
-    ...rebased,
-    scope: "session",
-    initial: () => ({ seq: 0, hashes: {} }),
-});
-
-/** The artifact shares of the whole app, by their token. */
-export const ArtifactSharesDoc = defineDoc<{ items: Record<string, ArtifactShare> }>({
-    kind: "pocket.artifact-shares",
-    version: 1,
-    ...rebasedOnDelete,
-    scope: "session",
-    initial: () => ({ items: {} }),
-});
-
-/**
- * A page that an extension module shows to anyone with its address (`/l/<token>`, `public-links.ts`), under a token
- * that is the whole of the access: no sign-in. The module's own page handler draws it.
- */
-export type PublicLink = {
-    /** The module that made it, and whose page handler answers it. */
-    module: string;
-    createdAt: number;
-    /** When it closes. A link always closes: at most `MAX_LINK_HOURS` after it was made. */
-    expiresAt: number;
-    /** How many answered posts it takes still; absent: any number until it closes. 0: it has closed. */
-    uses?: number;
-    /** When its last use was claimed: kept a while after, so a page that refuses the post can give the use back. */
-    usedAt?: number;
-    /** Who it was made for (a person's id), and the session it is about, when the module says. */
-    by?: string;
-    conversation?: number;
-    /** The module's own small JSON value. */
-    data?: JsonValue;
-};
-
-/** The public links of the whole app, by their token. */
-export const PublicLinksDoc = defineDoc<{ items: Record<string, PublicLink> }>({
-    kind: "pocket.public-links",
-    version: 1,
-    ...rebased,
-    scope: "session",
-    initial: () => ({ items: {} }),
-});
-
 export type SubagentRecord = {
     conversationId: ConversationId;
     /** Answers already reported to the parent: several messages can end in one answer, reported once. */
@@ -463,17 +333,6 @@ export type SubagentRecord = {
 
 /** A subagent's report waiting to go to its parent: all those waiting go together, as one message. */
 export type PendingReport = { name: string; text: string; requestedBy?: string };
-
-/** Values codemode scripts keep with `store(key, value)`, read back with `load(key)` in later scripts. */
-export const CodemodeStoreDoc = defineDoc<{ values: Record<string, JsonValue> }>({
-    kind: "pocket.codemode-store",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "current",
-    initial: () => ({ values: {} }),
-});
 
 /** A conversation's named background subagents, and the reporter task of each message sent to them. */
 export const SubagentsDoc = defineDoc<{
@@ -528,12 +387,6 @@ export const DecisionsDoc = defineDoc<{ calls: Record<string, Decision> }>({
     fork: "current",
     initial: () => ({ calls: {} }),
 });
-
-/** The text a subagent report starts with; the UI renders these as report cards. */
-export const REPORT_PREFIX = "[subagent ";
-
-/** Why a subagent that was stopped did not answer, in its report and its record. */
-export const STOPPED = "stopped before it answered";
 
 /** Plan mode: while on, Pi reads and proposes, and anything that would change something is blocked. */
 export const PlanDoc = defineDoc<{ on: boolean; by?: string; at?: number }>({
@@ -696,20 +549,6 @@ export const BackgroundDoc = defineDoc<BackgroundState>({
     initial: () => ({ items: {}, nextAttemptId: 1 }),
 });
 
-/** One compact receipt per keyed start. Trimming task rows or logs never permits a second launch. */
-export const BackgroundCallDoc = defineDocFamily<{ attemptId: string; requestedBy?: string }, null>(
-    {
-        kind: "pocket.background-call",
-        version: 1,
-        ...rebased,
-        family: true,
-        scope: "conversation",
-        history: "latest",
-        fork: "initial",
-        initial: () => ({ attemptId: "" }),
-    },
-);
-
 /** The last check of a goal: whether it passed, its exit code, and the end of its output. */
 export type GoalCheck = { passed: boolean; code: number; at: number; tail: string };
 
@@ -735,21 +574,6 @@ export const GoalDoc = defineDoc<{ goal?: Goal }>({
     history: "latest",
     fork: "initial",
     initial: () => ({}),
-});
-
-/**
- * Legacy spend ledger, no longer read or written at runtime (`spend.ts` reads `UsageDoc` directly).
- * Kept so profiles created by earlier versions retain their stored document definition.
- */
-export const SpendDoc = defineDoc<{
-    people: Record<string, number>;
-    counted: Record<string, number>;
-}>({
-    kind: "pocket.spend",
-    version: 1,
-    ...rebased,
-    scope: "session",
-    initial: () => ({ people: {}, counted: {} }),
 });
 
 export type Lesson = {
@@ -790,52 +614,6 @@ export const MemoryDoc = defineDoc<{ items: Record<string, Lesson> }>({
     version: 1,
     ...rebased,
     scope: "session",
-    initial: () => ({ items: {} }),
-});
-
-/**
- * The page a conversation's browser last showed, and its size, to open it again after a restart. The page itself lives
- * in memory only (`browser.ts`).
- */
-export const BrowserDoc = defineDoc<{
-    url?: string;
-    viewport?: { width: number; height: number; scale: number; mobile: boolean };
-}>({
-    kind: "pocket.browser",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "current",
-    initial: () => ({}),
-});
-
-/**
- * The extensions' commands one person ran here, keyed by the person's id: each request id with its task, oldest first.
- * A request sent again, also after a restart, finds its task. A fork starts without them.
- */
-export const CommandRequestsDoc = defineDocFamily<{ items: Record<string, number> }, null>({
-    kind: "pocket.extension-command-request",
-    version: 1,
-    ...rebased,
-    family: true,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
-    initial: () => ({ items: {} }),
-});
-
-/**
- * The `!` commands people started here, by request id (`user:request`), oldest first: a request sent again after its
- * reply was lost runs its command once, also across a restart. A fork starts without them.
- */
-export const ShellRequestsDoc = defineDoc<{ items: Record<string, number> }>({
-    kind: "pocket.shell-requests",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
     initial: () => ({ items: {} }),
 });
 
@@ -889,37 +667,6 @@ export const FollowsDoc = defineDoc<{
     history: "latest",
     fork: "initial",
     initial: () => ({ items: {} }),
-});
-
-/**
- * Which provider pays, as PiP was last told to ask its person (`pip.ts`): the models their words named, at more than one
- * provider, and the newest entry of PiP's conversation then (`at`). Their next message answers it when it is just one of
- * those providers' whole name or id, in the same context.
- */
-export const PipAskedDoc = defineDoc<{
-    asked?: { models: { provider: string; id: string }[]; at: number };
-}>({
-    kind: "pocket.pip-asked",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
-    initial: () => ({}),
-});
-
-/**
- * PiP's compactions whose summary PiP wrote itself (`pip-compact.ts`), by task id: their cost is in `pi.usage`, added
- * once. The newest few are kept.
- */
-export const PipCompactionDoc = defineDoc<{ counted: number[] }>({
-    kind: "pocket.pip-compaction",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
-    initial: () => ({ counted: [] }),
 });
 
 /** Whether a PR watch still looks (`watching`), or why it stopped. */
@@ -1079,150 +826,4 @@ export const RepoWatchesDoc = defineDoc<{ items: Record<string, RepoWatch> }>({
     ...rebased,
     scope: "session",
     initial: () => ({ items: {} }),
-});
-
-/** One comment on a design, pinned to an element of one version (`extensions/design.ts`). */
-export type DesignComment = {
-    id: string;
-    /** The artifact version it was made on. */
-    version: number;
-    /** The element it points at, as the page's inspector described it: shape-checked and cut to size by the server. */
-    target: JsonValue;
-    text: string;
-    /** Who wrote it, by id and by name when they did (the name is kept if the person is removed). */
-    by: string;
-    byName: string;
-    at: number;
-    /** Set when someone marked it done. */
-    resolved?: { by: string; at: number };
-};
-
-/** What a conversation keeps for one design artifact. */
-export type DesignItem = {
-    comments: DesignComment[];
-    /** Each person's tweak values for it, by person id: the knobs of the page's manifest and what was set. */
-    tweaks?: Record<string, { values: Record<string, string | number | boolean>; at: number }>;
-    /** Versions that "Go back to this one" made, by version: the version whose content they copy. */
-    restores?: Record<string, number>;
-    accepted?: Record<
-        string,
-        { by: string; byName: string; at: number; rule: string; message: string }
-    >;
-};
-
-/**
- * The Design workspace's own data (`extensions/design.ts`), by artifact id: shared comments, each person's tweaks, and
- * which versions were restored from which. A fork starts with the current values, as its artifacts do.
- */
-export const DesignCommentsDoc = defineDoc<{ items: Record<string, DesignItem> }>({
-    kind: "pocket.design-comments",
-    version: 1,
-    ...rebasedOnDelete,
-    scope: "conversation",
-    history: "latest",
-    fork: "current",
-    initial: () => ({ items: {} }),
-});
-
-/**
- * The surfaces Pi showed in a conversation (`surfaces/`, `extensions/surfaces.ts`): interactive cards, each a flat
- * layout with data and one parked tool call that an action wakes. Singleton: one commit can change it with the signal.
- * `fork: "initial"`: a fork starts with none, because a copy would name a task of another conversation, and a tap in
- * the fork would wake it. Stored data: never rename the kind or change these settings.
- */
-export const SurfacesDoc = defineDoc<SurfacesState>({
-    kind: "pocket.surfaces",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "initial",
-    initial: () => ({ seq: 0, items: {} }),
-});
-
-export type CompactionPointAnchor = {
-    section: string;
-    index: number;
-    sources: number[];
-    clipped?: number[];
-};
-
-export type CompactionEpochAnchor = {
-    taskId: number;
-    firstKept: number;
-    tail: number;
-    spanMin?: number;
-    spanMax?: number;
-    sourceCount: number;
-    points: CompactionPointAnchor[];
-    at: number;
-};
-
-/**
- * Per-conversation structured compaction provenance anchors (entry IDs and bounded counts only; never transcript text
- * or secrets). Pruned on fork past the fork point and ignored past a context reset.
- */
-export const CompactionAnchorsDoc = defineDoc<{ epochs: CompactionEpochAnchor[] }>({
-    kind: "pocket.compaction-anchors",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "current",
-    initial: () => ({ epochs: [] }),
-});
-
-/** Reference to one `entry.edits[editIndex]` override without copying any user/replacement text. */
-export type RecallEditRef = {
-    target: number;
-    editEntryId: number;
-    editIndex: number;
-    action: "omit" | "replace";
-    /** Whether a replacement holds an assistant message, which can change the provider of its turn; absent in rows that older builds wrote. */
-    assistant?: boolean;
-};
-
-/**
- * Run-length compressed provider attribution span within `(latestResetId, watermark]`.
- * `provider === ""` represents a `pi.compaction` epoch barrier (`startId === endId`).
- */
-export type RecallProviderSpan = {
-    startId: number;
-    endId: number;
-    provider: string;
-};
-
-export type RecallIndexState = {
-    /** Conversation ID this index belongs to (`0` until first written; detects unpruned forks). */
-    conversationId: number;
-    /** Highest entry ID completely reflected in `latestResetId`, `edits`, and `providers` (`0` = unindexed). */
-    watermark: number;
-    /** Newest `pi.reset` entry ID at or below `watermark` (`0` if none). */
-    latestResetId: number;
-    /** Chronological `entry.edits` references in `(latestResetId, watermark]` (IDs/indices only, never text). */
-    edits: RecallEditRef[];
-    /** Run-length compressed provider spans and compaction barriers in `(latestResetId, watermark]`. */
-    providers: RecallProviderSpan[];
-    /** Set if a hard metadata bound was exceeded, forcing bounded re-verification rather than trusting partial data. */
-    overflowed?: true;
-};
-
-/**
- * Per-conversation compact, non-text recall control metadata (reset boundary, edit pointers, run-length provider spans).
- * Never stores transcript prose, tool outputs, secrets, or images. Pruned on fork past the fork point.
- */
-export const RecallIndexDoc = defineDoc<RecallIndexState>({
-    kind: "pocket.recall-index",
-    version: 1,
-    ...rebased,
-    scope: "conversation",
-    history: "latest",
-    fork: "current",
-    initial: () => ({
-        conversationId: 0,
-        watermark: 0,
-        latestResetId: 0,
-        edits: [],
-        providers: [],
-    }),
 });

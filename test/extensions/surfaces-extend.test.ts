@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { SurfacesDoc } from "../../src/server/docs.ts";
+import { SurfacesDoc } from "../../src/server/surfaces/doc.ts";
 import { createHandler } from "../../src/server/http/index.ts";
 import { fromA2ui, toA2uiAction } from "../../src/server/surfaces/a2ui.ts";
 import { checkComponentSpec } from "../../src/server/surfaces/components.ts";

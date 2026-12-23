@@ -19,7 +19,7 @@ process.env.PI_CODING_AGENT_DIR = join(root, "agent");
 delete process.env.PI_POCKET_GUARD;
 mkdirSync(join(root, "home", ".pi"), { recursive: true });
 
-const { LancetGuard } = await import("../../src/server/models/lancet.ts");
+const { LancetGuard } = await import("../../src/server/security/lancet.ts");
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 

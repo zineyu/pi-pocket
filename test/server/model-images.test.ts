@@ -10,7 +10,7 @@ import {
     issuedModelImage,
     modelImage,
     prepareModelImage,
-} from "../../src/server/models/images.ts";
+} from "../../src/server/agent/images.ts";
 import { heicToJpeg } from "../../src/server/infra/heic.ts";
 
 // A 1×1 PNG, and a 2×2 blue one.

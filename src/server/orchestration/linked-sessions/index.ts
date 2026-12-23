@@ -20,7 +20,8 @@ import type {
     LinkedSessionsApi,
 } from "../../extension-host/host.ts";
 import type { RequestActor } from "../../extension-host/request.ts";
-import { LinkedSessionCallsDoc, LinkedSessionPeersDoc, PlanDoc, SessionsDoc } from "../../docs.ts";
+import { LinkedSessionPeersDoc, PlanDoc, SessionsDoc } from "../../docs.ts";
+import { LinkedSessionCallsDoc } from "../linked-session-doc.ts";
 import { AppError, ChooseModelError } from "../../kernel/errors.ts";
 import { defang } from "../../infra/fence.ts";
 import { isThinkingLevel, levelFor, resolveModel, THINKING_LEVELS } from "../../models/models.ts";

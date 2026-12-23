@@ -18,12 +18,12 @@ import type { User } from "../../kernel/config.ts";
 import type { RequestActor } from "../../extension-host/request.ts";
 import {
     type BackgroundTask,
-    LinkedSessionCallsDoc,
     RunFailureDoc,
     type RunStop,
     type SessionMeta,
     SessionsDoc,
 } from "../../docs.ts";
+import { LinkedSessionCallsDoc } from "../linked-session-doc.ts";
 import { AppError, describe } from "../../kernel/errors.ts";
 import { requestFor, requestPerson } from "../../conversation/requests.ts";
 import { afterStops } from "../../conversation/resend.ts";

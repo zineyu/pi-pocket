@@ -4,6 +4,9 @@
  * `every 30m between 9:00 and 17:00 on weekdays`. Clock times are wall-clock times in a time zone, so `every day 8:00`
  * stays at 8:00 across daylight saving changes.
  */
+import type { Repeat, RepeatWindow } from "../docs.ts";
+
+export type { Repeat, RepeatWindow };
 
 /** How often a schedule may repeat, at most: a runaway loop of model calls costs money. */
 const MIN_INTERVAL_MINUTES = 10;
@@ -20,12 +23,6 @@ export type WhenLimits = {
     /** How far ahead `in …` may go, in milliseconds. */
     aheadMs?: number;
 };
-
-/** A `to` at or before `from` ends on the next day. */
-export type RepeatWindow = { from: string; to: string; days?: number[] };
-
-/** Days are 0 Sunday … 6 Saturday, all when absent. */
-export type Repeat = { minutes: number; window?: RepeatWindow } | { at: string; days?: number[] };
 
 export type When = { next: number; every?: Repeat };
 

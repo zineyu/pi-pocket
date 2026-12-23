@@ -26,6 +26,7 @@ import {
 import type { SettingsManager } from "@earendil-works/pi-coding-agent";
 import {
     type AgentState,
+    type CheckpointInfo,
     type ContextView,
     type Conversation,
     type ConversationId,
@@ -34,6 +35,7 @@ import {
     type HookApi,
     LiveDoc,
     ProviderDoc,
+    defineDoc,
     UsageDoc,
 } from "@earendil-works/pi-durable";
 import type { ConfigStore, User } from "../../kernel/config.ts";
@@ -58,13 +60,31 @@ export interface PipCompactionDeps {
     now(): number;
     log(line: string): void;
 }
-import { PipCompactionDoc } from "../../docs.ts";
 import { CONTEXT_BLOCK } from "../../conversation/entry-format.ts";
 import { describe } from "../../kernel/errors.ts";
-import { noWait } from "../../models/limit-gate.ts";
+import { noWait } from "../../limits/limit-gate.ts";
 import { clip, defang } from "../../infra/fence.ts";
 
 const context = BACKGROUND_CONTEXT;
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/**
+ * PiP's compactions whose summary PiP wrote itself (`pip-compact.ts`), by task id: their cost is in `pi.usage`, added
+ * once. The newest few are kept.
+ */
+export const PipCompactionDoc = defineDoc<{ counted: number[] }>({
+    kind: "pocket.pip-compaction",
+    version: 1,
+    ...rebased,
+    scope: "conversation",
+    history: "latest",
+    fork: "initial",
+    initial: () => ({ counted: [] }),
+});
 
 /**
  * Tokens of context above which PiP compacts itself once idle, unless its owner chose otherwise. 0 since 0.22.0: as

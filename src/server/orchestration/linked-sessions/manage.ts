@@ -4,12 +4,8 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Conversation, ConversationId, Harness } from "@earendil-works/pi-durable";
 import type { User } from "../../kernel/config.ts";
-import {
-    type BackgroundTask,
-    LinkedSessionCallsDoc,
-    type SessionMeta,
-    SessionsDoc,
-} from "../../docs.ts";
+import { type BackgroundTask, type SessionMeta, SessionsDoc } from "../../docs.ts";
+import { LinkedSessionCallsDoc } from "../linked-session-doc.ts";
 import { AppError } from "../../kernel/errors.ts";
 import { snippet } from "../../conversation/projection.ts";
 import {

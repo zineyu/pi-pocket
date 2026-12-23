@@ -13,7 +13,7 @@ import type { User } from "../../kernel/config.ts";
 import { type SessionMeta, SessionsDoc } from "../../docs.ts";
 import type { HiddenValues } from "../hidden.ts";
 import type { TitlesDeps } from "../titles.ts";
-import type { UploadReferencesDeps } from "../../artifacts/upload-references.ts";
+import type { UploadReferencesDeps } from "../../uploads/upload-references.ts";
 
 export interface EditableInputDeps extends UploadReferencesDeps {
     readonly models: Pick<ModelRuntime, "getModel">;
@@ -48,12 +48,12 @@ import {
 import { AppError, describe } from "../../kernel/errors.ts";
 import { attribute } from "../../infra/fence.ts";
 import { mentionedPaths, viewFile } from "../../workspace/files.ts";
-import { forModel, MAX_INLINE_IMAGE, modelImage } from "../../models/images.ts";
+import { forModel, MAX_INLINE_IMAGE, modelImage } from "../../agent/images.ts";
 import { snippet } from "../projection.ts";
-import { unwrapSkill } from "../../models/prompts.ts";
+import { unwrapSkill } from "../../agent/prompts.ts";
 import { userContent } from "../resend.ts";
 import { wantsTitle, writeTitle } from "../titles.ts";
-import { type ReadableFile, withUploadBytes } from "../../artifacts/upload-content.ts";
+import { type ReadableFile, withUploadBytes } from "../../uploads/upload-content.ts";
 
 export interface SubmitRequest {
     text: string;
@@ -78,7 +78,7 @@ import {
     checkedUploads,
     uploadData,
     uploadRefs,
-} from "../../artifacts/upload-references.ts";
+} from "../../uploads/upload-references.ts";
 
 const context = BACKGROUND_CONTEXT;
 

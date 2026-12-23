@@ -33,8 +33,8 @@ import {
     type SessionMeta,
     SessionsDoc,
     SubagentsDoc,
-    SurfacesDoc,
 } from "../docs.ts";
+import { SurfacesDoc } from "../surfaces/doc.ts";
 import { describe } from "../kernel/errors.ts";
 import type { AppEventBus } from "../kernel/app-events.ts";
 import type { ApprovalRequest } from "../extension-host/host.ts";

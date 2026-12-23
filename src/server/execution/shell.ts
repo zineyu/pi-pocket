@@ -9,8 +9,10 @@ import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import {
+    type CheckpointInfo,
     type Conversation,
     type ConversationId,
+    defineDoc,
     defineTask,
     type EntryDraft,
     type Harness,
@@ -28,10 +30,28 @@ export interface ShellDeps {
     requireActiveSession(id: ConversationId): void;
     activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
-import { ShellRequestsDoc } from "../docs.ts";
 import { SHELL_ENTRY, type ShellData } from "../conversation/entry-format.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import { ownRequest } from "../conversation/requests.ts";
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/**
+ * The `!` commands people started here, by request id (`user:request`), oldest first: a request sent again after its
+ * reply was lost runs its command once, also across a restart. A fork starts without them.
+ */
+export const ShellRequestsDoc = defineDoc<{ items: Record<string, number> }>({
+    kind: "pocket.shell-requests",
+    version: 1,
+    ...rebased,
+    scope: "conversation",
+    history: "latest",
+    fork: "initial",
+    initial: () => ({ items: {} }),
+});
 
 const TASK = "pocket.shell";
 /** How long a command may run. */

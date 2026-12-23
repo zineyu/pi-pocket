@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { SurfacesDoc } from "../../src/server/docs.ts";
+import { SurfacesDoc } from "../../src/server/surfaces/doc.ts";
 import { blockedInPlanMode } from "../../src/server/extensions/plan.ts";
 import { dataFromSteps } from "../../src/server/surfaces/a2ui.ts";
 import { applyOps } from "../../src/server/surfaces/patch.ts";

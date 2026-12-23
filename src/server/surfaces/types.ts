@@ -1,6 +1,6 @@
 /**
  * The shapes of Pocket Surfaces: a surface Pi shows in the transcript, stored in
- * `SurfacesDoc` (`../docs.ts`). Stored data: a surface's `v` is its vocabulary's version, and the code never drops a
+ * `SurfacesDoc` (`./doc.ts`). Stored data: a surface's `v` is its vocabulary's version, and the code never drops a
  * component type that stored surfaces use.
  */
 import type { JsonValue } from "@earendil-works/chord/json";

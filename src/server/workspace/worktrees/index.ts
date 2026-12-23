@@ -12,6 +12,9 @@ import { inflateSync } from "node:zlib";
 import { AppError, describe } from "../../kernel/errors.ts";
 import { git as runGit, GitError } from "../git.ts";
 import { workspaceScheme } from "../../kernel/paths.ts";
+import type { Worktree } from "../../docs.ts";
+
+export type { Worktree };
 
 let git = runGit;
 
@@ -19,18 +22,6 @@ let git = runGit;
 export function setWorktreeGitForTest(runner?: typeof runGit): void {
     git = runner ?? runGit;
 }
-
-export type Worktree = {
-    /** The worktree's folder. */
-    path: string;
-    branch: string;
-    /** The folder the session came from, where it goes back to when the worktree is removed. */
-    source: string;
-    /** The commit HEAD was at when the worktree was created. */
-    base: string;
-    /** The repository's common `.git` folder (optional, for zero-subprocess ref checks). */
-    gitDir?: string;
-};
 
 /** How many bytes of new files a new worktree gets, all together; any file that would go past it is left out. */
 const MAX_COPIED_BYTES = 50 * 1024 * 1024;

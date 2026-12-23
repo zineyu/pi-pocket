@@ -71,7 +71,7 @@ import {
     type VerifiedSourceInfo,
 } from "./compaction-evidence.ts";
 import { normalCompactionReserve } from "./compaction.ts";
-import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "../docs.ts";
+import { CompactionAnchorsDoc, type CompactionEpochAnchor } from "./compaction-evidence.ts";
 import {
     boundFencedData,
     boundFileMentions,

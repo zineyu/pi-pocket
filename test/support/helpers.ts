@@ -10,7 +10,7 @@ import { type ConversationId, UsageDoc } from "@earendil-works/pi-durable";
 import type { PocketApp } from "../../src/server/app/index.ts";
 import type { Attachment } from "../../src/server/conversation/commands/index.ts";
 import type { User } from "../../src/server/kernel/config.ts";
-import type { LimitTuning } from "../../src/server/models/limit-gate.ts";
+import type { LimitTuning } from "../../src/server/limits/limit-gate.ts";
 import type { Client } from "../../src/server/conversation/room.ts";
 
 export const context = BACKGROUND_CONTEXT;

@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterAll, test } from "vitest";
 import { fauxAssistantMessage, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { LimitTuning } from "../../src/server/models/limit-gate.ts";
+import type { LimitTuning } from "../../src/server/limits/limit-gate.ts";
 
 const TUNING: Partial<LimitTuning> = { minWaitMs: 50, backoffMs: [60_000] };
 const OVERLOADED = "529 overloaded_error";

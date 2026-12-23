@@ -49,20 +49,20 @@ import { Shell } from "../execution/shell.ts";
 import { Watches } from "../execution/watches.ts";
 import type { CacheKeeper } from "../models/cache-keeper.ts";
 import { CustomProviders } from "../models/custom-providers.ts";
-import type { LancetGuard, GuardStatus } from "../models/lancet.ts";
-import type { LimitGate } from "../models/limit-gate.ts";
+import type { LancetGuard, GuardStatus } from "../security/lancet.ts";
+import type { LimitGate } from "../limits/limit-gate.ts";
 import type { LocalClassifier, LocalClassifierStatus } from "../models/local-classifier/index.ts";
-import type { PromptTemplate, SkillCommand } from "../models/prompts.ts";
+import type { PromptTemplate, SkillCommand } from "../agent/prompts.ts";
 import { Providers } from "../models/providers.ts";
-import type { ProjectTrust, TrustChoice } from "../models/skills.ts";
-import { SkillsContext } from "../models/skills-context.ts";
-import { Spend } from "../models/spend.ts";
+import type { ProjectTrust, TrustChoice } from "../agent/skills.ts";
+import { SkillsContext } from "../agent/skills-context.ts";
+import { Spend } from "../billing/spend.ts";
 import type {
     UsageRefresher,
     UsageRefreshResult,
     UsageSnapshot,
     UsageStore,
-} from "../models/usage.ts";
+} from "../limits/usage.ts";
 import { ExtensionCompaction } from "../orchestration/extension-compaction.ts";
 import { ExtensionSessions } from "../orchestration/extension-sessions.ts";
 import { LinkedSessions } from "../orchestration/linked-sessions/index.ts";
@@ -70,7 +70,7 @@ import { subagentState, type SubagentState } from "../orchestration/subagent-run
 import { Memory } from "../assistant/memory.ts";
 import { Pip } from "../assistant/pip/index.ts";
 import { PipCompaction } from "../assistant/pip/compact.ts";
-import { TranscriptRecall } from "../assistant/transcript-recall.ts";
+import { TranscriptRecall } from "../conversation/transcript-recall.ts";
 import { PendingActions } from "../surfaces/pending.ts";
 import type { Themes } from "../themes/index.ts";
 import { readGitHeadSync } from "../workspace/git.ts";

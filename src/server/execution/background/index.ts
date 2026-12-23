@@ -8,7 +8,9 @@ import { join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
+    type CheckpointInfo,
     type ConversationId,
+    defineDocFamily,
     defineTask,
     type Harness,
     type Task,
@@ -18,7 +20,6 @@ import {
 import type { AppEventBus } from "../../kernel/app-events.ts";
 import type { ConfigStore, User } from "../../kernel/config.ts";
 import {
-    BackgroundCallDoc,
     BackgroundDoc,
     type BackgroundJobSummary,
     type BackgroundState,
@@ -96,6 +97,25 @@ export {
 };
 
 const context = BACKGROUND_CONTEXT;
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/** One compact receipt per keyed start. Trimming task rows or logs never permits a second launch. */
+export const BackgroundCallDoc = defineDocFamily<{ attemptId: string; requestedBy?: string }, null>(
+    {
+        kind: "pocket.background-call",
+        version: 1,
+        ...rebased,
+        family: true,
+        scope: "conversation",
+        history: "latest",
+        fork: "initial",
+        initial: () => ({ attemptId: "" }),
+    },
+);
 
 export interface BackgroundTasksDeps {
     readonly dataDir: string;

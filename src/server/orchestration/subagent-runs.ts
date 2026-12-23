@@ -3,7 +3,12 @@
  * (`extensions/subagents.ts`) and a person's own messages to a failed subagent (`commands/subagent-failures.ts`).
  */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { STOPPED } from "../docs.ts";
+
+/** The text a subagent report starts with; the UI renders these as report cards. */
+export const REPORT_PREFIX = "[subagent ";
+
+/** Why a subagent that was stopped did not answer, in its report and its record. */
+export const STOPPED = "stopped before it answered";
 
 /** Why a subagent did not answer, for its report and its row: what went wrong, in a line, or that it was stopped. */
 export function whyUnanswered(reason: string, detail: unknown): string {

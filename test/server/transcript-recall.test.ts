@@ -36,13 +36,15 @@ import {
     fauxThinking,
     fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { CompactionAnchorsDoc, MemoryDoc, RecallIndexDoc } from "../../src/server/docs.ts";
+import { MemoryDoc } from "../../src/server/docs.ts";
+import { RecallIndexDoc } from "../../src/server/conversation/transcript-recall-core.ts";
+import { CompactionAnchorsDoc } from "../../src/server/conversation/compaction-evidence.ts";
 import { COMMAND_ENTRY } from "../../src/server/conversation/entry-format.ts";
 import {
     RECALL_MAX_CALLS_PER_TURN,
     TRANSCRIPT_RECALL_FILE,
     TRANSCRIPT_RECALL_MODULE,
-} from "../../src/server/assistant/transcript-recall.ts";
+} from "../../src/server/conversation/transcript-recall.ts";
 
 const openApps: App[] = [];
 

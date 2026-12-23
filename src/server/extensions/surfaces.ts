@@ -6,7 +6,7 @@ import { arr, bool, num, obj, oneOf, opt, str, union } from "@earendil-works/pi-
 import { defineExtension, defineTool, section, type TaskId } from "@earendil-works/pi-durable";
 import type { PocketHost } from "../extension-host/host.ts";
 import { keepFallbacks } from "../surfaces/components.ts";
-import { SurfacesDoc } from "../docs.ts";
+import { SurfacesDoc } from "../surfaces/doc.ts";
 import { SurfaceActed } from "../surfaces/signal.ts";
 import {
     ACCESS_ENDED,

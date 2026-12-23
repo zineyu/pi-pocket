@@ -31,6 +31,7 @@ import { describe } from "../kernel/errors.ts";
 import { takeLock } from "../infra/lock.ts";
 import { configureHttp } from "../infra/net.ts";
 import { PushStore } from "../infra/push.ts";
+import { purgeRetiredDocuments } from "../infra/retired-docs.ts";
 import { runStartupPurgeIfScheduled } from "../infra/sqlite-purge.ts";
 import { isolatedToolBlock } from "../workspace/isolated-workspace.ts";
 import { LOCAL_CLASSIFIER_SPEC } from "../models/local-classifier/index.ts";
@@ -254,6 +255,11 @@ export async function openPocketApp(
     const db = await openNodeSqliteDatabase(dbPath);
 
     await runStartupPurgeIfScheduled(db, dbPath, deps.dataDir, (line) => deps.log(line));
+
+    if ((await purgeRetiredDocuments(db)) > 0) {
+        await db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    }
+
     const storage = await SqliteStorage.open(db);
 
     state.db = db;

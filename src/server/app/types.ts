@@ -19,7 +19,7 @@ import type { ManagedFolderProof } from "../infra/managed-storage.ts";
 import type { RunStop, SessionMeta, SubagentRecord } from "../docs.ts";
 import { describe } from "../kernel/errors.ts";
 import type { ModelRequestShaper, WorkspaceProvider } from "../extension-host/host.ts";
-import type { LimitTuning } from "../models/limit-gate.ts";
+import type { LimitTuning } from "../limits/limit-gate.ts";
 import type { ReserveModel } from "../conversation/compaction.ts";
 import type { Client, Room, subagentView } from "../conversation/room.ts";
 import {

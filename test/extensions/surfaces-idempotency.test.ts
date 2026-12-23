@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { mock } from "../support/mocks.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { SurfacesDoc } from "../../src/server/docs.ts";
+import { SurfacesDoc } from "../../src/server/surfaces/doc.ts";
 import createSurfaces from "../../src/server/extensions/surfaces.ts";
 import { AppError } from "../../src/server/kernel/errors.ts";
 import { actAs } from "../../src/server/surfaces/act.ts";

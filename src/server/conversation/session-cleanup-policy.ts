@@ -35,8 +35,6 @@ export type SessionPlan = {
         prWatch: boolean;
         hooks: number;
         repoWatches: number;
-        shares: number;
-        links: number;
         lessons: number;
     };
 };

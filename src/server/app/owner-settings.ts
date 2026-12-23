@@ -9,8 +9,8 @@ import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../conversatio
 import type { ConfigStore, User } from "../kernel/config.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import { changeSettings, type SettingField, shownSettings } from "../extension-host/settings.ts";
-import type { GuardStatus, LancetGuard } from "../models/lancet.ts";
-import type { LimitGate } from "../models/limit-gate.ts";
+import type { GuardStatus, LancetGuard } from "../security/lancet.ts";
+import type { LimitGate } from "../limits/limit-gate.ts";
 import {
     LOCAL_CLASSIFIER_SPEC,
     type LocalClassifier,

@@ -25,7 +25,7 @@ export interface TitlesDeps {
 }
 import { SessionsDoc } from "../docs.ts";
 import { describe } from "../kernel/errors.ts";
-import { noWait } from "../models/limit-gate.ts";
+import { noWait } from "../limits/limit-gate.ts";
 
 const context = BACKGROUND_CONTEXT;
 

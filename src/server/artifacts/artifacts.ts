@@ -1,25 +1,42 @@
 /**
- * One commit deletes an artifact's index entry, versions, share links, saved state, and design comments, so a restart
- * finds it all there or all gone. Asset bytes are shared by content hash: the commit lists the artifact's hashes, and a
- * sweep, after each delete and at start, retires the bytes no artifact names. Pi's own messages stay, as history.
+ * One commit deletes an artifact's index entry, versions, and saved state, so a restart finds it all there or all gone.
+ * Asset bytes are shared by content hash: the commit lists the artifact's hashes, and a sweep, after each delete and at
+ * start, retires the bytes no artifact names. Pi's own messages stay, as history.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ConversationId, Cursor, Harness, Tx } from "@earendil-works/pi-durable";
+import {
+    type CheckpointInfo,
+    type ConversationId,
+    type Cursor,
+    defineDoc,
+    type Harness,
+    type Tx,
+} from "@earendil-works/pi-durable";
 import type { User } from "../kernel/config.ts";
 
 export type ArtifactsDeps = { readonly harness: Pick<Harness, "snapshot" | "commit"> };
-import {
-    ArtifactAssetDoc,
-    ArtifactBodyDoc,
-    ArtifactSharesDoc,
-    ArtifactStateDoc,
-    ArtifactSweepDoc,
-    ArtifactsDoc,
-    DesignCommentsDoc,
-} from "../docs.ts";
+import { ArtifactAssetDoc, ArtifactBodyDoc, ArtifactsDoc } from "../docs.ts";
+import { ArtifactStateDoc } from "./state.ts";
 import { AppError } from "../kernel/errors.ts";
 
 const context = BACKGROUND_CONTEXT;
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+/**
+ * Asset hashes that deleted artifacts used, each with the number of when it came: `artifacts.ts` retires an asset's bytes
+ * once no artifact in any conversation names it, and a new version that stores the hash takes it out of here.
+ */
+export const ArtifactSweepDoc = defineDoc<{ seq: number; hashes: Record<string, number> }>({
+    kind: "pocket.artifact-sweep",
+    version: 1,
+    ...rebased,
+    scope: "session",
+    initial: () => ({ seq: 0, hashes: {} }),
+});
 
 /** One past its newest, or past the last one it had before a delete, so that a number never names two pages. */
 export function nextVersion(
@@ -88,18 +105,8 @@ export async function retireArtifacts(
         index.ended[artifact] = last;
 
         const state = await tx.doc(ArtifactStateDoc, conversation);
-        const design = await tx.doc(DesignCommentsDoc, conversation);
 
         delete state.items[artifact];
-        delete design.items[artifact];
-    }
-
-    const shares = await tx.doc(ArtifactSharesDoc);
-
-    for (const [token, share] of Object.entries(shares.items)) {
-        if (share.conversation === String(conversation) && (only === null || share.id === only)) {
-            delete shares.items[token];
-        }
     }
 
     if (hashes.size > 0) {

@@ -13,7 +13,7 @@ import { posix, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
 import { gzip as gzipCallback } from "node:zlib";
 import { git } from "./git.ts";
-import { type ReadableFile, withUploadBytes } from "../artifacts/upload-content.ts";
+import { type ReadableFile, withUploadBytes } from "../uploads/upload-content.ts";
 
 const gzip = promisify(gzipCallback);
 

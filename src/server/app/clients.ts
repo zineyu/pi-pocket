@@ -15,8 +15,8 @@ import {
     type UsageRefreshResult,
     type UsageSnapshot,
     type UsageStore,
-} from "../models/usage.ts";
-import type { LimitGate } from "../models/limit-gate.ts";
+} from "../limits/usage.ts";
+import type { LimitGate } from "../limits/limit-gate.ts";
 import type { Providers } from "../models/providers.ts";
 import { type AppState, MAX_PEEKS, type SubagentEntry } from "./types.ts";
 

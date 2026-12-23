@@ -11,7 +11,8 @@ import {
     type Tx,
 } from "@earendil-works/pi-durable";
 import type { User } from "../kernel/config.ts";
-import { LinkedSessionCallsDoc, type SessionMeta } from "../docs.ts";
+import type { SessionMeta } from "../docs.ts";
+import { LinkedSessionCallsDoc } from "./linked-session-doc.ts";
 
 export interface ExtensionSessionsDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;

@@ -1,7 +1,43 @@
 import type { Message } from "@earendil-works/pi-ai";
-import type { EntryRecord } from "@earendil-works/pi-durable";
-import type { CompactionEpochAnchor, CompactionPointAnchor } from "../docs.ts";
+import { type CheckpointInfo, defineDoc, type EntryRecord } from "@earendil-works/pi-durable";
 import { COMMAND_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
+
+const rebased = {
+    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
+        info.deltasSinceBase >= 64,
+};
+
+export type CompactionPointAnchor = {
+    section: string;
+    index: number;
+    sources: number[];
+    clipped?: number[];
+};
+
+export type CompactionEpochAnchor = {
+    taskId: number;
+    firstKept: number;
+    tail: number;
+    spanMin?: number;
+    spanMax?: number;
+    sourceCount: number;
+    points: CompactionPointAnchor[];
+    at: number;
+};
+
+/**
+ * Per-conversation structured compaction provenance anchors (entry IDs and bounded counts only; never transcript text
+ * or secrets). Pruned on fork past the fork point and ignored past a context reset.
+ */
+export const CompactionAnchorsDoc = defineDoc<{ epochs: CompactionEpochAnchor[] }>({
+    kind: "pocket.compaction-anchors",
+    version: 1,
+    ...rebased,
+    scope: "conversation",
+    history: "latest",
+    fork: "current",
+    initial: () => ({ epochs: [] }),
+});
 
 export type VerifiedSourceInfo = {
     readonly entryId: number;

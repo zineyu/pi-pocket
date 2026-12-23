@@ -34,7 +34,7 @@ import {
 import type { AppEventBus } from "../../kernel/app-events.ts";
 import type { ConfigStore, User } from "../../kernel/config.ts";
 import { PlanDoc, type Schedule, SessionsDoc, SubagentsDoc } from "../../docs.ts";
-import type { LimitGate } from "../../models/limit-gate.ts";
+import type { LimitGate } from "../../limits/limit-gate.ts";
 import { Automations, type AutomationsDeps } from "./automations.ts";
 import { checkModel, Forks, type ForksDeps } from "./fork.ts";
 import {
@@ -53,7 +53,7 @@ import {
     SubagentFailures,
     type SubagentFailuresDeps,
 } from "./subagent-failures.ts";
-import type { PromptTemplate, SkillCommand } from "../../models/prompts.ts";
+import type { PromptTemplate, SkillCommand } from "../../agent/prompts.ts";
 import type { TurnNotes } from "../turn-notes.ts";
 
 export type CommandsDeps = AutomationsDeps &
@@ -93,18 +93,18 @@ export type CommandsDeps = AutomationsDeps &
     };
 import { ATTACHMENTS_HEADING, NOTE_ENTRY } from "../entry-format.ts";
 import { AppError, describe, optionalText } from "../../kernel/errors.ts";
-import { type Attachment, checkedUploads, uploadInput } from "../../artifacts/upload-references.ts";
+import { type Attachment, checkedUploads, uploadInput } from "../../uploads/upload-references.ts";
 import type { Worktree } from "../../workspace/worktrees/index.ts";
-import { forModel, issuedModelImage } from "../../models/images.ts";
+import { forModel, issuedModelImage } from "../../agent/images.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "../../models/models.ts";
 import { piGlobalSettings, rememberedLevel } from "../../models/project-model.ts";
-import { expandPromptTemplate, expandSkillCommand } from "../../models/prompts.ts";
+import { expandPromptTemplate, expandSkillCommand } from "../../agent/prompts.ts";
 import { clientKey, ownRequest, requestFor } from "../requests.ts";
 import { afterStops, type CanSteer, type Interrupt, interruptTask, resendTask } from "../resend.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-export type { Attachment } from "../../artifacts/upload-references.ts";
+export type { Attachment } from "../../uploads/upload-references.ts";
 export { dealtWith } from "./subagent-failures.ts";
 export type { SubmitRequest };
 

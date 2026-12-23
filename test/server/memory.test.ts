@@ -24,7 +24,7 @@ import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { MemoryDoc, SubagentsDoc } from "../../src/server/docs.ts";
-import { sessionKey } from "../../src/server/assistant/memory.ts";
+import { sessionKey } from "../../src/server/kernel/session-key.ts";
 
 const tool = (args: Parameters<typeof fauxToolCall>[1]) =>
     fauxAssistantMessage([fauxToolCall("memory", args)], { stopReason: "toolUse" });

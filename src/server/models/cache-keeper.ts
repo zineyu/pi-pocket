@@ -21,7 +21,7 @@
  * wrapped function, so it is not recorded as a real request. Deleting this module and its install line removes it.
  */
 import { createHash } from "node:crypto";
-import { noWait } from "./limit-gate.ts";
+import { noWait } from "../limits/limit-gate.ts";
 import type {
     Api,
     AssistantMessage,

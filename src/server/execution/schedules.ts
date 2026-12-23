@@ -29,7 +29,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import { type Schedule, ScheduleDoc, type SessionMeta } from "../docs.ts";
-import type { Spend } from "../models/spend.ts";
+import type { Spend } from "../billing/spend.ts";
 
 export interface SchedulesDeps {
     readonly commands: { gate(tx: Tx, id: ConversationId): Promise<void> };

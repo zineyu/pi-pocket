@@ -17,29 +17,31 @@ import type {
     Cursor,
     EntryId,
     Harness,
+    Tx,
 } from "@earendil-works/pi-durable";
 import type { User } from "../../kernel/config.ts";
 import {
     AuthorsDoc,
-    CompactionAnchorsDoc,
     DeletedDoc,
     IssuedUploadsDoc,
     PlanDoc,
-    RecallIndexDoc,
     type SessionMeta,
     SessionsDoc,
 } from "../../docs.ts";
+import { CompactionAnchorsDoc } from "../compaction-evidence.ts";
+import { RecallIndexDoc } from "../transcript-recall-core.ts";
 import type { HiddenValues } from "../hidden.ts";
-import type { Memory } from "../../assistant/memory.ts";
-import type { Spend } from "../../models/spend.ts";
+import type { Spend } from "../../billing/spend.ts";
 import type { Transcripts } from "../transcripts.ts";
-import type { UploadContent } from "../../artifacts/upload-content.ts";
+import type { UploadContent } from "../../uploads/upload-content.ts";
 
 export interface ForksDeps {
     readonly dataDir: string;
     readonly harness: Pick<Harness, "commit" | "createConversation" | "snapshot" | "submission">;
     readonly hidden: Pick<HiddenValues, "replace">;
-    readonly memory: Pick<Memory, "forked">;
+    readonly memory: {
+        forked(tx: Tx, from: ConversationId, to: ConversationId, title: string): Promise<void>;
+    };
     readonly models: Pick<ModelRuntime, "getModel">;
     readonly spend: Pick<Spend, "check">;
     readonly transcriptRecall: { enabled(): boolean };
@@ -63,8 +65,8 @@ import {
 } from "../entry-format.ts";
 import { AppError, optionalText } from "../../kernel/errors.ts";
 import { type Resend, resendDraft, type resendTask, userContent } from "../resend.ts";
-import { sameContent, uploadContent } from "../../artifacts/upload-content.ts";
-import { uploadRefs } from "../../artifacts/upload-references.ts";
+import { sameContent, uploadContent } from "../../uploads/upload-content.ts";
+import { uploadRefs } from "../../uploads/upload-references.ts";
 import type { MessagePrep } from "./message-prep.ts";
 import type { RunQueue } from "./queue.ts";
 import { MAX_TITLE, type Place, type SessionCommands } from "./sessions.ts";

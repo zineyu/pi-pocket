@@ -24,7 +24,8 @@ import { afterAll, beforeAll, test } from "vitest";
 import type { FauxResponseStep, Message } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, type HookApi, LiveDoc, UsageDoc } from "@earendil-works/pi-durable";
-import { FollowsDoc, PipCompactionDoc } from "../../src/server/docs.ts";
+import { FollowsDoc } from "../../src/server/docs.ts";
+import { PipCompactionDoc } from "../../src/server/assistant/pip/compact.ts";
 import { PAYLOAD_CLOSE, PAYLOAD_OPEN } from "../../src/server/execution/hooks.ts";
 import { fenced } from "../../src/server/assistant/pip/index.ts";
 import {

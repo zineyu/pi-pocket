@@ -38,7 +38,7 @@ import {
     uploadDirectory,
     uploadInput,
     uploadRefs,
-} from "../../src/server/artifacts/upload-references.ts";
+} from "../../src/server/uploads/upload-references.ts";
 
 let app: App;
 

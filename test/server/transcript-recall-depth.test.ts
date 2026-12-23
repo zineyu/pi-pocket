@@ -39,7 +39,9 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import type { ConversationId, EntryId, EntryRecord } from "@earendil-works/pi-durable";
 import { PocketApp } from "../../src/server/app/index.ts";
-import { CompactionAnchorsDoc, RecallIndexDoc, SubagentsDoc } from "../../src/server/docs.ts";
+import { SubagentsDoc } from "../../src/server/docs.ts";
+import { RecallIndexDoc } from "../../src/server/conversation/transcript-recall-core.ts";
+import { CompactionAnchorsDoc } from "../../src/server/conversation/compaction-evidence.ts";
 import { COMMAND_ENTRY } from "../../src/server/conversation/entry-format.ts";
 import { serializeSessionEntriesWithSources } from "../../src/server/conversation/session-compact.ts";
 import {
@@ -47,7 +49,7 @@ import {
     RECALL_MAX_SCAN_ENTRIES,
     TRANSCRIPT_RECALL_EXTENSION,
     TRANSCRIPT_RECALL_FILE,
-} from "../../src/server/assistant/transcript-recall.ts";
+} from "../../src/server/conversation/transcript-recall.ts";
 
 const openApps: App[] = [];
 /** More than the 64 entries `#persist` waits for. */

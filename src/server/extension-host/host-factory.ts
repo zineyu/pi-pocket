@@ -25,8 +25,8 @@ import type { CommandEnvs, HiddenValues } from "../conversation/hidden.ts";
 import type { Approvals, ModelRequestShaper, PocketHost, WorkspaceProvider } from "./host.ts";
 import type { Inbox, InboxDelivery } from "../conversation/inbox.ts";
 import { type JobSupervisionDeps, readJobSupervision } from "../execution/job-supervision.ts";
-import type { LancetGuard } from "../models/lancet.ts";
-import type { LimitGate } from "../models/limit-gate.ts";
+import type { LancetGuard } from "../security/lancet.ts";
+import type { LimitGate } from "../limits/limit-gate.ts";
 import type { LinkedSessions } from "../orchestration/linked-sessions/index.ts";
 import type { LocalClassifier } from "../models/local-classifier/index.ts";
 import type { Memory } from "../assistant/memory.ts";
@@ -42,7 +42,7 @@ import { createPublicFetch } from "../infra/public-fetch.ts";
 import type { RepoWatches } from "../execution/repo-watches.ts";
 import type { Schedules } from "../execution/schedules.ts";
 import type { SessionCleanup } from "../conversation/session-cleanup.ts";
-import type { Spend } from "../models/spend.ts";
+import type { Spend } from "../billing/spend.ts";
 import {
     fromRelay,
     prepareRelay,
@@ -55,7 +55,7 @@ import {
     type RelayReceipt,
     type SurfaceWhere,
 } from "../surfaces/relay.ts";
-import type { TranscriptRecall } from "../assistant/transcript-recall.ts";
+import type { TranscriptRecall } from "../conversation/transcript-recall.ts";
 import type { TurnNotes } from "../conversation/turn-notes.ts";
 import { pocketVersion } from "../kernel/versions.ts";
 import type { Watches } from "../execution/watches.ts";

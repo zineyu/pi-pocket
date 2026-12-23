@@ -24,7 +24,7 @@ export interface ExtensionCompactionDeps {
     activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     conversation(id: ConversationId): Promise<Conversation>;
 }
-import { LinkedSessionCallsDoc } from "../docs.ts";
+import { LinkedSessionCallsDoc } from "./linked-session-doc.ts";
 import { AppError } from "../kernel/errors.ts";
 import type { CompactionApi } from "../extension-host/host.ts";
 import { recordOf } from "./linked-sessions/index.ts";
