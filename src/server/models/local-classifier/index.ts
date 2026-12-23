@@ -10,20 +10,13 @@
  * completely offline on CPU.
  */
 import { createHash } from "node:crypto";
-import {
-    existsSync,
-    lstatSync,
-    mkdirSync,
-    readFileSync,
-    renameSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ClassifierAnswer } from "@earendil-works/pi-ai";
 import { type ClassifyRequest, LOCAL_CLASSIFIER_SPEC } from "../classify.ts";
+import { swapDirectory } from "../../infra/staged-swap.ts";
 import { APP_ROOT } from "../../kernel/config.ts";
 import { describe } from "../../kernel/errors.ts";
 import { evaluateLocalHead, type LocalHeadsIndex, validateLocalHeadsIndex } from "./heads.ts";
@@ -654,8 +647,7 @@ export class LocalClassifier {
         const run = (async () => {
             await Promise.resolve();
             const parent = dirname(this.directory);
-            let staging: string | undefined;
-            let retired: string | undefined;
+            // Downloaded into a sibling staging dir and swapped atomically with rollback.
 
             try {
                 mkdirSync(parent, { recursive: true, mode: 0o700 });
@@ -692,105 +684,82 @@ export class LocalClassifier {
 
                 this.#step = "Fetching Pulse Nano manifest…";
                 changed();
-                staging = `${this.directory}.staging-${process.pid}-${Date.now()}`;
                 const requireHttps = this.#baseUrl.startsWith("https://");
 
-                mkdirSync(staging, { recursive: true, mode: 0o700 });
-                const manifestBuffer = await fetchBounded(
-                    this.#fetchImpl,
-                    `${this.#baseUrl}/manifest.json`,
-                    {
-                        maxBytes: MAX_MANIFEST_BYTES,
-                        exactBytes: this.#pinnedManifest?.bytes,
-                        requireHttps,
-                        signal: controller.signal,
-                        label: "manifest.json",
-                    },
-                );
-                const manifest = parseManifest(manifestBuffer, this.#pinnedManifest);
-
-                writeFileSync(join(staging, "manifest.json"), manifestBuffer, {
-                    flag: "wx",
-                    mode: 0o600,
-                });
-
-                const entries = Object.entries(manifest.files);
-
-                for (let i = 0; i < entries.length; i += 1) {
-                    const [name, expected] = entries[i]!;
-                    const mb = (expected.bytes / (1024 * 1024)).toFixed(1);
-
-                    this.#step = `Downloading ${name} (${mb} MB, ${i + 1}/${entries.length})…`;
-                    changed();
-
-                    const data = await fetchBounded(this.#fetchImpl, `${this.#baseUrl}/${name}`, {
-                        maxBytes: expected.bytes,
-                        exactBytes: expected.bytes,
-                        requireHttps,
-                        signal: controller.signal,
-                        label: name,
-                    });
-
-                    if (data.byteLength !== expected.bytes) {
-                        throw new Error(
-                            `${name} size mismatch (${data.byteLength} !== ${expected.bytes}).`,
+                await swapDirectory(
+                    this.directory,
+                    async (staging) => {
+                        const manifestBuffer = await fetchBounded(
+                            this.#fetchImpl,
+                            `${this.#baseUrl}/manifest.json`,
+                            {
+                                maxBytes: MAX_MANIFEST_BYTES,
+                                exactBytes: this.#pinnedManifest?.bytes,
+                                requireHttps,
+                                signal: controller.signal,
+                                label: "manifest.json",
+                            },
                         );
-                    }
+                        const manifest = parseManifest(manifestBuffer, this.#pinnedManifest);
 
-                    if (sha256Of(data) !== expected.sha256) {
-                        throw new Error(`${name} SHA-256 checksum mismatch.`);
-                    }
+                        writeFileSync(join(staging, "manifest.json"), manifestBuffer, {
+                            flag: "wx",
+                            mode: 0o600,
+                        });
 
-                    writeFileSync(join(staging, name), data, { flag: "wx", mode: 0o600 });
-                }
+                        const entries = Object.entries(manifest.files);
 
-                this.#step = "Verifying checksums…";
-                changed();
-                verifyLocalBundle(staging, { pinnedManifest: this.#pinnedManifest });
+                        for (let i = 0; i < entries.length; i += 1) {
+                            const [name, expected] = entries[i]!;
+                            const mb = (expected.bytes / (1024 * 1024)).toFixed(1);
 
-                const nextStaging = staging;
+                            this.#step = `Downloading ${name} (${mb} MB, ${i + 1}/${entries.length})…`;
+                            changed();
 
-                await this.#withSwapLock(() => {
-                    if (existsSync(this.directory)) {
-                        if (lstatSync(this.directory).isSymbolicLink()) {
-                            throw new Error(
-                                "The Pulse Nano model path is a symbolic link; refusing to replace it.",
+                            const data = await fetchBounded(
+                                this.#fetchImpl,
+                                `${this.#baseUrl}/${name}`,
+                                {
+                                    maxBytes: expected.bytes,
+                                    exactBytes: expected.bytes,
+                                    requireHttps,
+                                    signal: controller.signal,
+                                    label: name,
+                                },
                             );
+
+                            if (data.byteLength !== expected.bytes) {
+                                throw new Error(
+                                    `${name} size mismatch (${data.byteLength} !== ${expected.bytes}).`,
+                                );
+                            }
+
+                            if (sha256Of(data) !== expected.sha256) {
+                                throw new Error(`${name} SHA-256 checksum mismatch.`);
+                            }
+
+                            writeFileSync(join(staging, name), data, { flag: "wx", mode: 0o600 });
                         }
 
-                        retired = `${this.directory}.replaced-${process.pid}-${Date.now()}`;
-                        renameSync(this.directory, retired);
-                    }
-
-                    renameSync(nextStaging, this.directory);
-                    this.#verified = undefined;
-                    this.#checkBundle(true);
-                });
+                        this.#step = "Verifying checksums…";
+                        changed();
+                        verifyLocalBundle(staging, { pinnedManifest: this.#pinnedManifest });
+                    },
+                    {
+                        rejectSymlinkTarget:
+                            "The Pulse Nano model path is a symbolic link; refusing to replace it.",
+                        aroundSwap: (performSwap) => this.#withSwapLock(performSwap),
+                        afterSwap: () => {
+                            this.#verified = undefined;
+                            this.#checkBundle(true);
+                        },
+                    },
+                );
             } catch (error) {
-                if (staging !== undefined) {
-                    rmSync(staging, { recursive: true, force: true });
-                }
-
-                if (retired !== undefined && !existsSync(this.directory)) {
-                    try {
-                        renameSync(retired, this.directory);
-                    } catch {
-                        // Best-effort rollback.
-                    }
-                }
-
                 this.#failure = describe(error);
 
                 throw error;
             } finally {
-                if (retired !== undefined && existsSync(retired) && existsSync(this.directory)) {
-                    try {
-                        rmSync(retired, { recursive: true, force: true });
-                    } catch {
-                        // Best-effort cleanup after successful swap.
-                    }
-                }
-
                 if (this.#downloadAbort === controller) {
                     this.#downloadAbort = undefined;
                 }

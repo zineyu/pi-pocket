@@ -4,22 +4,12 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import {
-    cp,
-    lstat,
-    mkdir,
-    readdir,
-    readFile,
-    realpath,
-    rename,
-    rm,
-    stat,
-    writeFile,
-} from "node:fs/promises";
+import { cp, lstat, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BackgroundTask } from "../../execution/background/index.ts";
 import type { ExtensionWeb } from "../../extension-host/host.ts";
+import { swapDirectory } from "../../infra/staged-swap.ts";
 import type { StepParser } from "./steps.ts";
 
 export const VIEW_CACHE = 12;
@@ -403,18 +393,18 @@ async function installOnce(
 
     // Built beside the agents folder, marked, then moved in whole: a cut-off install leaves no unmarked pi-worker
     // folder (which would read as the owner's own), and Antigravity never sees a half-copied agent.
-    const staging = join(dirname(agentsDir), `.${STEER_AGENT}-${crypto.randomUUID()}.tmp`);
-
-    await mkdir(agentsDir, { recursive: true });
-
-    try {
-        await cp(source, staging, { recursive: true });
-        await writeFile(join(staging, WORKER_MARK), `${want}\n`);
-        await rm(target, { recursive: true, force: true });
-        await rename(staging, target);
-    } finally {
-        await rm(staging, { recursive: true, force: true });
-    }
+    await swapDirectory(
+        target,
+        async (staging) => {
+            await cp(source, staging, { recursive: true });
+            await writeFile(join(staging, WORKER_MARK), `${want}\n`);
+        },
+        {
+            stagingParent: dirname(agentsDir),
+            createStagingDir: false,
+            dirMode: null,
+        },
+    );
 
     return "installed";
 }

@@ -9,11 +9,9 @@ import {
     copyFileSync,
     existsSync,
     linkSync,
-    lstatSync,
     mkdirSync,
     readdirSync,
     readlinkSync,
-    renameSync,
     rmSync,
     symlinkSync,
 } from "node:fs";
@@ -21,6 +19,7 @@ import { join } from "node:path";
 import numberToWordsLib from "number-to-words";
 import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
 import { ONNX_RUNTIME_NODE_VERSION, onnxPlatformUnsupportedReason } from "../infra/onnx-runtime.ts";
+import { swapDirectorySync } from "../infra/staged-swap.ts";
 import {
     buildModelStatus,
     createJsonLineEngine,
@@ -613,29 +612,20 @@ export default function createPippenVoice(host: PocketHost, web?: ExtensionWeb) 
             return false;
         }
 
-        mkdirSync(home, { recursive: true, mode: 0o700 });
+        swapDirectorySync(
+            ownRuntime,
+            (staging) => {
+                linkTree(shared, staging);
 
-        if (
-            lstatSync(home).isSymbolicLink() ||
-            lstatSync(ownRuntime, { throwIfNoEntry: false })?.isSymbolicLink()
-        ) {
-            throw new Error("the Pippen voice runtime folder is a symbolic link");
-        }
-
-        const staging = `${ownRuntime}.staging-${process.pid}-${Date.now()}`;
-
-        try {
-            linkTree(shared, staging);
-
-            if (!hasOnnxRuntime(staging)) {
-                throw new Error("onnxruntime-node could not be resolved after linking");
-            }
-
-            rmSync(ownRuntime, { recursive: true, force: true });
-            renameSync(staging, ownRuntime);
-        } finally {
-            rmSync(staging, { recursive: true, force: true });
-        }
+                if (!hasOnnxRuntime(staging)) {
+                    throw new Error("onnxruntime-node could not be resolved after linking");
+                }
+            },
+            {
+                rejectSymlinkParent: "the Pippen voice runtime folder is a symbolic link",
+                rejectSymlinkTarget: "the Pippen voice runtime folder is a symbolic link",
+            },
+        );
 
         return hasOnnxRuntime(ownRuntime);
     };

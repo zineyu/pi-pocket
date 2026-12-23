@@ -1,14 +1,6 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-    createWriteStream,
-    existsSync,
-    lstatSync,
-    mkdirSync,
-    readFileSync,
-    renameSync,
-    rmSync,
-} from "node:fs";
+import { createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -16,6 +8,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ExtensionWeb } from "../../extension-host/host.ts";
 import { installStagedNpmPackages, ONNX_RUNTIME_NODE_VERSION } from "../../infra/onnx-runtime.ts";
+import { swapDirectory } from "../../infra/staged-swap.ts";
 
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_REDIRECTS = 5;
@@ -245,44 +238,7 @@ export async function swapIn(
     target: string,
     fill: (folder: string) => Promise<void>,
 ): Promise<void> {
-    const suffix = `${process.pid}-${Date.now()}`;
-    const staging = `${target}.staging-${suffix}`;
-    const retired = `${target}.replaced-${suffix}`;
-    let aside = false;
-
-    mkdirSync(staging, { recursive: true, mode: 0o700 });
-
-    try {
-        await fill(staging);
-
-        if (existsSync(target)) {
-            if (lstatSync(target).isSymbolicLink()) {
-                throw new Error(`${target} is a symbolic link; refusing to replace it`);
-            }
-
-            renameSync(target, retired);
-            aside = true;
-        }
-
-        renameSync(staging, target);
-    } catch (error) {
-        if (aside && !existsSync(target)) {
-            try {
-                renameSync(retired, target);
-                aside = false;
-            } catch {
-                // The old folder stays where it is, beside the target.
-            }
-        }
-
-        throw error;
-    } finally {
-        rmSync(staging, { recursive: true, force: true });
-
-        if (aside && existsSync(target)) {
-            rmSync(retired, { recursive: true, force: true });
-        }
-    }
+    await swapDirectory(target, fill);
 }
 
 export async function downloadModelBundle(options: {
