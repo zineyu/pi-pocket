@@ -2,7 +2,7 @@
 import { planAvailable } from "./commands.js";
 import { mentionAt } from "../panels/files.js";
 import { actions, attempt, openSheet, store } from "../core/store.js";
-import { fingerprint } from "../core/text-hash.js";
+import { fingerprint } from "@pocket/shared/text-hash.js";
 import { FROM } from "./bars.js";
 import { onTheWay, PASTED } from "./drafts.js";
 import { APPLE, html, Icon, modelLabel, shortModelName } from "../core/ui.js";

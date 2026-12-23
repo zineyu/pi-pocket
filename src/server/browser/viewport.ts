@@ -1,4 +1,4 @@
-import { VIEWPORT_SIZES } from "../../../web/core/viewport-sizes.js";
+import { VIEWPORT_SIZES } from "../../shared/viewport-sizes.js";
 
 /** Page sizes for the built-in browser: the presets people pick and Pi names, and sizes read from either. */
 export type ViewportPreset = keyof typeof VIEWPORT_SIZES;

@@ -41,6 +41,8 @@ function resolveImport(from, specifier) {
         target = resolve(root, dirname(from), specifier);
     } else if (specifier.startsWith("/")) {
         target = resolve(root, "web", specifier.slice(1));
+    } else if (specifier.startsWith("@pocket/shared/")) {
+        target = resolve(root, "src", "shared", specifier.slice("@pocket/shared/".length));
     } else {
         return undefined;
     }
@@ -239,8 +241,8 @@ function affectedTests(changed) {
             }
         }
 
-        // Browser UI tests load web/ files at runtime, without importing them.
-        if (file.startsWith("web/")) {
+        // Browser UI tests load web/ files and shared browser modules at runtime, without importing them.
+        if (file.startsWith("web/") || file.startsWith("src/shared/")) {
             for (const test of browserTests) {
                 add(test);
             }

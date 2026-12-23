@@ -2,7 +2,7 @@
 // how the server's view of the session shown is applied over them.
 import { emptyView, store, transport } from "./store-state.js";
 import { goesOn, loadedFrom, mergeView } from "./view-merge.js";
-import { fingerprint } from "./text-hash.js";
+import { fingerprint } from "@pocket/shared/text-hash.js";
 import * as disk from "./session-cache.js";
 
 /**

@@ -4,7 +4,7 @@
 import { draftChanged } from "./state.js";
 import { personStorage } from "../core/person-storage.js";
 import { drafts, notify, store, uid } from "../core/store.js";
-import { fingerprint } from "../core/text-hash.js";
+import { fingerprint } from "@pocket/shared/text-hash.js";
 import { fileUrl } from "../core/ui.js";
 
 /** Pasted text this long goes into the box as a placeholder; the message goes out with the text in its place. */

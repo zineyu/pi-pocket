@@ -18,6 +18,9 @@ import {
 import { send } from "./io.ts";
 
 export const WEB = join(APP_ROOT, "web");
+/** Browser modules shared with the server, served under `/shared/`. */
+export const SHARED = join(APP_ROOT, "src", "shared");
+const SHARED_FILE = /^[A-Za-z0-9._-]+\.js$/;
 /** A file of a package, wherever npm put the package. */
 const vendor = (name: string, ...path: string[]) => join(modulesWith(name), name, ...path);
 
@@ -209,6 +212,12 @@ function moduleFile(address: string): string | undefined {
         return VENDOR[vendor];
     }
 
+    if (address.startsWith("/shared/")) {
+        const name = address.slice("/shared/".length);
+
+        return SHARED_FILE.test(name) ? join(SHARED, name) : undefined;
+    }
+
     return address.endsWith(".js") ? join(WEB, address) : undefined;
 }
 
@@ -243,9 +252,20 @@ function preloads(imports: Record<string, string>): string[] {
             );
 
             for (const specifier of read.imports) {
-                const target = specifier.startsWith(".")
+                let target = specifier.startsWith(".")
                     ? posix.join(posix.dirname(address), specifier)
                     : imports[specifier];
+
+                // Prefix entries in the page's import map (`"@pocket/shared/": "/shared/"`).
+                if (target === undefined) {
+                    const prefix = Object.keys(imports).find(
+                        (key) => key.endsWith("/") && specifier.startsWith(key),
+                    );
+
+                    if (prefix !== undefined) {
+                        target = posix.join(imports[prefix]!, specifier.slice(prefix.length));
+                    }
+                }
 
                 if (target !== undefined) {
                     visit(target);

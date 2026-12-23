@@ -9,6 +9,7 @@ import {
     watch,
 } from "node:fs";
 import { extname, join } from "node:path";
+import { BUILT_IN_COMMAND_NAMES } from "../../shared/built-in-commands.js";
 import type { User } from "../kernel/config.ts";
 import { describe } from "../kernel/errors.ts";
 import type {
@@ -63,43 +64,11 @@ const MAX_FOLDERS = 500;
 const MAX_WATCHED = 64;
 
 /**
- * The message box's own commands: a module's command may not take their names, whether they show now or not. Keep it
- * the same as `COMMANDS` in `web/commands.js`. They are one word each, and a module's command names have a `-`, so a new
- * built-in never takes a module's name.
+ * The message box's own commands: a module's command may not take their names, whether they show now or not. The
+ * shared list is also what `web/composer/commands.js` orders them by. They are one word each, and a module's command
+ * names have a `-`, so a new built-in never takes a module's name.
  */
-export const BUILT_IN_COMMANDS: ReadonlySet<string> = new Set([
-    "compact",
-    "reset",
-    "instructions",
-    "model",
-    "thinking",
-    "new",
-    "name",
-    "cwd",
-    "plan",
-    "schedule",
-    "remember",
-    "until",
-    "watch",
-    "stop",
-    "copy",
-    "find",
-    "session",
-    "export",
-    "resume",
-    "chat",
-    "browser",
-    "files",
-    "changes",
-    "branch",
-    "pip",
-    "peek",
-    "artifacts",
-    "login",
-    "settings",
-    "trust",
-    "theme",
-]);
+export const BUILT_IN_COMMANDS: ReadonlySet<string> = new Set(BUILT_IN_COMMAND_NAMES);
 /** A module's command name: lowercase, starting with a letter, with at least one `-` (`clock-zone`). */
 const COMMAND_NAME = /^(?=[^-]*-)[a-z][a-z0-9_-]{0,63}$/;
 

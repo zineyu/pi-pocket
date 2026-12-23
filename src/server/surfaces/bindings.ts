@@ -5,7 +5,7 @@
  * server on what a person typed; the browser tests it in the form. `mayAct` decides by role. Pure functions: the `act` route and the room's per-person projection use them.
  */
 import type { JsonValue } from "@earendil-works/chord/json";
-import { pointer, readPath } from "../../../web/panels/surfaces-expr.js";
+import { pointer, readPath } from "../../shared/surfaces-expr.js";
 import { type Component, LIMITS, type Surface, type Who } from "./types.ts";
 import { extensionComponent } from "./components.ts";
 import { isObject, optionValues } from "./validate.ts";

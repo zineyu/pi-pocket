@@ -29,7 +29,7 @@ import { SurfaceActed } from "../../src/server/surfaces/signal.ts";
 import { toText } from "../../src/server/surfaces/text.ts";
 import type { Surface } from "../../src/server/surfaces/types.ts";
 import { checkSurface, clean, flatten, SurfaceError } from "../../src/server/surfaces/validate.ts";
-import { bytes, checkExpr, evaluate, evaluateComputed } from "../../web/panels/surfaces-expr.js";
+import { bytes, checkExpr, evaluate, evaluateComputed } from "../../src/shared/surfaces-expr.js";
 
 const cleanup = {
     action: "show",

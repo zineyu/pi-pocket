@@ -101,7 +101,7 @@ import {
 import { describeRepeat } from "../execution/when.ts";
 import type { Surface } from "../surfaces/types.ts";
 import { viewOf } from "../surfaces/view.ts";
-import { fingerprint } from "../../../web/core/text-hash.js";
+import { fingerprint } from "../../shared/text-hash.js";
 
 const context = BACKGROUND_CONTEXT;
 

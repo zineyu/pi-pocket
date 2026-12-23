@@ -7,7 +7,13 @@
 import { Component } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, store } from "../core/store.js";
-import { bytes, evaluate, evaluateComputed, readPath, textOf } from "./surfaces-expr.js";
+import {
+    bytes,
+    evaluate,
+    evaluateComputed,
+    readPath,
+    textOf,
+} from "@pocket/shared/surfaces-expr.js";
 import {
     actBody,
     bodyOfText,

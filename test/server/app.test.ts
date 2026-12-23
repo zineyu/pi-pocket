@@ -887,7 +887,7 @@ test("a tab gets a session's newest entries light first, and whole right after",
 });
 test("a tab that kept a session gets only what came after, and the end of the order", async () => {
     const { fingerprint } = (await import(
-        new URL("../../web/core/text-hash.js", import.meta.url).href
+        new URL("../../src/shared/text-hash.js", import.meta.url).href
     )) as {
         fingerprint: (text: string) => string;
     };

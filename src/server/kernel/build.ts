@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { APP_ROOT } from "./config.ts";
 
-/** The files the build covers, in a fixed order: the package and its lock, and the server's code. */
+/** The files the build covers, in a fixed order: the package and its lock, the server's code, and shared code. */
 function buildFiles(): string[] {
     const files = [join(APP_ROOT, "package.json"), join(APP_ROOT, "package-lock.json")];
 
@@ -27,7 +27,7 @@ function buildFiles(): string[] {
     };
 
     walk(join(APP_ROOT, "src", "server"));
-    files.push(join(APP_ROOT, "web", "core", "text-hash.js"));
+    walk(join(APP_ROOT, "src", "shared"));
 
     return files;
 }

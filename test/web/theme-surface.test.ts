@@ -1,4 +1,4 @@
-// Themes rely on the tokens and parts that web/theme-surface.js lists: each must stay defined, or a release would break
+// Themes rely on the tokens and parts that src/shared/theme-surface.js lists: each must stay defined, or a release would break
 // every theme that used it without saying so.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { test } from "vitest";
 import { APP_ROOT } from "../../src/server/kernel/config.ts";
 
 const web = join(APP_ROOT, "web");
-const { PARTS, TOKENS } = (await import(join(web, "core", "theme-surface.js"))) as {
+const { PARTS, TOKENS } = (await import(join(APP_ROOT, "src", "shared", "theme-surface.js"))) as {
     PARTS: string[];
     TOKENS: string[];
 };
@@ -16,7 +16,7 @@ test("every documented token is defined in style.css, and every documented part 
     const css = readFileSync(join(web, "style.css"), "utf8");
     const missingTokens = TOKENS.filter((token) => !new RegExp(`^\\s*${token}:`, "m").test(css));
     const code = readdirSync(web, { recursive: true, encoding: "utf8" })
-        .filter((file) => file.endsWith(".js") && !file.endsWith("theme-surface.js"))
+        .filter((file) => file.endsWith(".js"))
         .map((file) => readFileSync(join(web, file), "utf8"))
         .join("\n");
     const named = new Set(

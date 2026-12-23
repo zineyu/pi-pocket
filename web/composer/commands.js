@@ -5,6 +5,7 @@ import { branchAvailable } from "../sheets/branch.js";
 import { memoryAvailable, remember } from "../sheets/memory.js";
 import { togglePeeks } from "../sessions/peeks.js";
 import { askPip, openPip, pipAvailable } from "../pip/index.js";
+import { BUILT_IN_COMMAND_NAMES } from "@pocket/shared/built-in-commands.js";
 import { actions, navigate, notify, openSheet, store } from "../core/store.js";
 import {
     BASE_LOOK,
@@ -233,8 +234,8 @@ function showSession() {
 }
 
 /**
- * `args` in brackets is optional. `available` hides a command where it does not apply. Keep the names the same as
- * `BUILT_IN_COMMANDS` in `src/server/extension-web.ts`, which keeps them from extensions' commands.
+ * `args` in brackets is optional. `available` hides a command where it does not apply. The names and order come from
+ * `BUILT_IN_COMMAND_NAMES` (`src/shared/built-in-commands.js`), shared with the server's `BUILT_IN_COMMANDS`.
  */
 const COMMANDS = [
     {
@@ -523,8 +524,14 @@ function extensionCommands() {
         }));
 }
 
+const builtIn = new Map(COMMANDS.map((command) => [command.name, command]));
+
 const available = () => [
-    ...COMMANDS.filter((command) => command.available?.() ?? true),
+    ...BUILT_IN_COMMAND_NAMES.flatMap((name) => {
+        const command = builtIn.get(name);
+
+        return command !== undefined && (command.available?.() ?? true) ? [command] : [];
+    }),
     ...extensionCommands(),
 ];
 

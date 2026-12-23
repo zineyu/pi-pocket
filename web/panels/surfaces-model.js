@@ -1,7 +1,7 @@
 // The pure parts of a Pocket Surfaces card (`surfaces.js`): which controls a person may use, the data path of a table
 // cell, how an image or a link is shown, and what a card's footer says. No DOM and no store, so Node can test them.
 
-import { pointer } from "./surfaces-expr.js";
+import { pointer } from "@pocket/shared/surfaces-expr.js";
 
 /** A path into the data for a table cell: the rows' path, the row's index, and the field (`/rows/0/picked`). */
 export function cellPath(rows, index, field) {

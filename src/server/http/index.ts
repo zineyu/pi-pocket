@@ -15,7 +15,16 @@ import { artifact, artifactErrorPage } from "./artifact-routes.ts";
 import { appleTouchIcon, iconAddress, iconRoute, manifestFor } from "./icon-routes.ts";
 import { extensionFile } from "./extension-routes.ts";
 import { hookRoute } from "./hook-routes.ts";
-import { KATEX_CSS, KATEX_FONT, katexFont, serveApp, serveFile, VENDOR, WEB } from "./assets.ts";
+import {
+    KATEX_CSS,
+    KATEX_FONT,
+    katexFont,
+    serveApp,
+    serveFile,
+    SHARED,
+    VENDOR,
+    WEB,
+} from "./assets.ts";
 import { type HttpOptions, json } from "./io.ts";
 import { login, sharePage } from "./sign-in.ts";
 import { themeFile } from "./theme-routes.ts";
@@ -94,6 +103,20 @@ export function createHandler(options: HttpOptions) {
             // A theme's files, for everyone signed in (`themes.ts`): not the folders under web/themes/ as they are.
             if (parts[0] === "themes") {
                 return themeFile(app, request, response, parts.slice(1), auth.user(request));
+            }
+
+            if (
+                parts[0] === "shared" &&
+                parts[1] !== undefined &&
+                parts.length === 2 &&
+                /^[A-Za-z0-9._-]+\.js$/.test(parts[1])
+            ) {
+                return await serveFile(
+                    request,
+                    response,
+                    join(SHARED, parts[1]),
+                    "text/javascript; charset=utf-8",
+                );
             }
 
             if (parts[0] === "vendor" && parts[1] !== undefined && VENDOR[parts[1]] !== undefined) {

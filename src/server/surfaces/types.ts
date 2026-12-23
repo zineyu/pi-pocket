@@ -12,7 +12,7 @@ export type Who = "owner" | "requester" | "steer" | "anyone";
 
 export const WHO: readonly Who[] = ["owner", "requester", "steer", "anyone"];
 
-/** An expression (`web/surfaces-expr.js`) or a literal. */
+/** An expression (`src/shared/surfaces-expr.js`) or a literal. */
 export type Expr = JsonValue;
 
 /** A stored component: its type and props; its id is its key in `Surface.components`. */

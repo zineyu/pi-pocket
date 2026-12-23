@@ -7,7 +7,11 @@ import { build } from "esbuild";
 
 const indexHtml = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
 const importMapMatch = /<script type="importmap">([\s\S]*?)<\/script>/.exec(indexHtml);
-const webExternals = importMapMatch ? Object.keys(JSON.parse(importMapMatch[1]).imports ?? {}) : [];
+const importMapKeys = importMapMatch
+    ? Object.keys(JSON.parse(importMapMatch[1]).imports ?? {})
+    : [];
+// Import map prefix entries (`"@pocket/shared/": "/shared/"`) are wildcard externals for esbuild.
+const webExternals = importMapKeys.map((key) => (key.endsWith("/") ? `${key}*` : key));
 
 await Promise.all([
     build({

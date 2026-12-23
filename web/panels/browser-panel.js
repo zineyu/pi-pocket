@@ -16,7 +16,7 @@ import {
 } from "./browser.js";
 import { api, attempt, notify, panelsBeside, store } from "../core/store.js";
 import { APPLE, dragWidth, html, Icon, Spinner } from "../core/ui.js";
-import { VIEWPORT_SIZES } from "../core/viewport-sizes.js";
+import { VIEWPORT_SIZES } from "@pocket/shared/viewport-sizes.js";
 
 const WIDTH_KEY = "pocket.browserWidth";
 
