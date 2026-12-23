@@ -2,7 +2,7 @@
 // archived order, with search, families, multi-selection, and bulk actions.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useBack } from "../core/back.js";
-import { sessionActions, sessionFilters, sessionFilterTest } from "../panels/extension-ui.js";
+import { sessionActions, sessionFilters, sessionFilterTest } from "../ext-host/extension-ui.js";
 import { useDragToClose } from "../core/gestures.js";
 import { PinnedRailShortcuts } from "./rail-pins.js";
 import {
@@ -18,8 +18,8 @@ import {
     NO_BRANCHES,
     recentRows,
     shortcutsMore,
-} from "./session-tree.js";
-import { nameOf } from "../sheets/paths.js";
+} from "../core/session-tree.js";
+import { nameOf } from "../lib/paths.js";
 import {
     actions,
     attempt,

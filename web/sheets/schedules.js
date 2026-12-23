@@ -22,7 +22,7 @@ import {
     WEEKDAYS,
     WEEKENDS,
 } from "../core/ui.js";
-import { Confirm } from "../composer/model-confirm.js";
+import { Confirm } from "../core/model-confirm.js";
 
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

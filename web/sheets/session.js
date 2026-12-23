@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { isNetworkError, NETWORK_ERROR_MESSAGE } from "../core/api-client.js";
-import { sessionActions } from "../panels/extension-ui.js";
+import { sessionActions } from "../ext-host/extension-ui.js";
 import { finishedUnseen } from "../core/seen.js";
-import { DraftPreview } from "../sessions/session-draft.js";
+import { DraftPreview } from "../core/session-draft.js";
 import {
     deselectInList,
     markRead,

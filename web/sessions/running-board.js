@@ -3,9 +3,9 @@
 // session with its work and schedules. Phones get one column and a bar for the selected schedule.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { folderColor } from "../core/avatar.js";
-import { stepText } from "./agent-now.js";
+import { stepText } from "../core/agent-now.js";
 import { useBack } from "../core/back.js";
-import { Confirm } from "../composer/model-confirm.js";
+import { Confirm } from "../core/model-confirm.js";
 import { askBoard, keepBoard, lastRunningBoard, lastRunningBoardAt } from "./running-fetch.js";
 import { workCounts, workState, workWords } from "./sessions.js";
 import { api, attempt, navigate, notify, openSheet, store } from "../core/store.js";

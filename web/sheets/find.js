@@ -1,6 +1,6 @@
 // Find in session: messages, commands, and files, through the whole history.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { jumpToEntry } from "../transcript/jump.js";
+import { jumpToEntry } from "../core/jump.js";
 import { fromServer } from "../core/seen.js";
 import { actions, closeSheet, isRow, loadEarlier, store } from "../core/store.js";
 import {

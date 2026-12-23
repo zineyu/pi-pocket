@@ -19,32 +19,6 @@
 
 ### Phase 2：重划目录与扩展边界
 
-#### 2. [B2 · 边界划分] 消除后端 `kernel/` 顶底折叠与前端 `web/` 目录完全图互环，建立共享层终结服务端倒引 `web/`
-
-```text
-目标：消除 `src/server/kernel/` 与业务域的目录级双向环、打破 `web/` 7 个目录的完全图互环，并消除 `src/server/` 反向导入 `web/` 的跨边界穿透。
-
-1. 从最原始材料出发：
-   - 直接对 `src/server/**/*.ts` 和 `web/**/*.js` 运行静态导入分析脚本，生成**当前 HEAD** 的精确文件级 SCC 与目录级有向边矩阵（区分 value import 与 `import type`）。
-   - 逐一核实：(a) `src/server/kernel/app/*` 与 `kernel/owner-settings.ts` 的全部入边和出边；(b) `web/core/*` 指向 6 个业务目录的每一条静态导入及其原因（重点核查 `status-line.js`、`store.js`、`store-state.js`、`markdown.js`、`embedder.js`）；(c) `src/server/` 中所有 `../../../web/...` 导入及其对应手写 `.d.ts` 文件；(d) `scripts/build.mjs`、`src/server/http/assets.ts`、`tsconfig.json`、`scripts/test.mjs` 对目录路径和浏览器 ESM 静态服务的依赖。
-
-2. 方法与工具：
-   - 用 Node ESM 导入解析脚本计算目录级 SCC 与层级拓扑序，作为重构前后的基线与守卫。
-   - 核对 `scripts/build.mjs`（esbuild 对 `web/app.js` 的打包）、`src/server/http/assets.ts`（静态文件映射）以及 `web/index.html` 的 importmap，确保抽出的共享模块既能被 Node TS 直接导入又能被浏览器原样加载。
-   - 每次修改 `web/**` 后执行 `node --check` 与 `npm run build`。
-
-3. 先做原型/实验以裁决工程方案，并基于观测结果推荐：
-   - 针对「前后端共享代码（`surfaces-expr`、`text-hash`、`viewport-sizes`、`theme-surface` 及 `BUILT_IN_COMMANDS` 等）」做原型对比：(A) 建立 `src/shared/` 并在 `http/assets.ts` 暴露 `/shared/*` 给浏览器 + importmap 映射；vs (B) 构建期由 `scripts/build.mjs` 同步或单向生成。实测零构建开发热重载（`web/**` 即改即生效）和 `tsc --noEmit` 表现后推荐最优方案。
-   - 针对前端目录分层（如拆出纯叶子 `web/lib/` 或 `web/core/` + 独立 `web/ext-host/`，并将 `status-line.js`、`model-confirm.js`、`paths.js` 归位）先在草稿分支试算迁移后的目录 DAG，给出最小改动步进方案。
-
-4. 留给我拍板的偏好/命名决策：
-   - 顶层装配层命名偏好（如 `src/server/app/` vs `src/server/runtime/`）以及前后端共享目录位置（`src/shared/` vs `web/shared/`）的最终定名。
-   - 是否允许前端业务目录之间保留单向层次（如 `sheets -> panels -> sessions -> transcript -> core`），还是采用严格 feature-slice（同级目录禁止互引、仅经 `core/shared` 通信）。
-
-5. 外部客观验收标准：
-   - 自动化目录依赖守卫脚本/测试通过：`src/server/kernel`（仅留底层原语）出边不指向任何上层业务域；`src/server/` 对 `web/` 的直接相对导入数降为 0；`web/core/` 指向业务目录的导入数降为 0；`web/` 目录级互环对数从 21 降至明确声明的 DAG（0 环）。
-   - `npm run build && npm run check && npm run lint` 全绿，`node scripts/test.mjs changed` 与 `test/web/*.test.ts`、`test/launcher/npm-package.test.ts` 全绿。
-```
 
 #### 3. [B1 · 边界划分] 拆分「核心内置能力」与「drop-in 扩展 SDK」边界，收敛双向穿透
 

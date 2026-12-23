@@ -6,13 +6,20 @@
 // work (done, stopped, a failure dealt with) is one line at the end, with Show and Clear. Nothing runs and nothing
 // needs a person: no bar.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { nowDoing, stepText } from "./agent-now.js";
+import { nowDoing, stepText } from "../core/agent-now.js";
 import { useOnScreen, wholeOnTile } from "./peeks.js";
 import { fromServer } from "../core/seen.js";
 import { dismissFailures, needOf } from "./sessions.js";
-import { dismiss, newest, openSubagent, stateOf, SubagentModel, unresolved } from "./subagents.js";
+import {
+    dismiss,
+    newest,
+    openSubagent,
+    stateOf,
+    SubagentModel,
+    unresolved,
+} from "../core/subagents.js";
 import { actions, api, attempt, navigate, notify, openSheet, store } from "../core/store.js";
-import { openApproval } from "../transcript/approvals.js";
+import { openApproval } from "../core/approvals.js";
 import { clockTime, formatDuration, html, Icon, Spinner, timeAgo } from "../core/ui.js";
 
 /** When each session's finished work was cleared in this browser, by the server's clock: newer work shows again. */

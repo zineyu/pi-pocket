@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
 import { expandHome } from "../../src/server/kernel/paths.ts";
-import { crumbsOf, joined, nameOf, notThere, typedPath, whole } from "../../web/sheets/paths.js";
+import { crumbsOf, joined, nameOf, notThere, typedPath, whole } from "../../web/lib/paths.js";
 
 test("a path is whole when it starts at a root, home, a drive, or a UNC share", () => {
     for (const path of [

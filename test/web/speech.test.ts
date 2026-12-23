@@ -7,7 +7,7 @@ import {
     speechProvider,
     speechText,
     unlockSpeech,
-} from "../../web/pip/speech.js";
+} from "../../web/lib/speech.js";
 
 test("speech registry returns the first registered provider and delegates unlockSpeech", () => {
     setSpeeches(() => []);

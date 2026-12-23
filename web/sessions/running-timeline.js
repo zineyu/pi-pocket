@@ -1,8 +1,8 @@
 // Running now board timeline view, schedule detail panel, needs/next-up lists, and shared time/label formatters.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { Confirm } from "../composer/model-confirm.js";
+import { Confirm } from "../core/model-confirm.js";
 import { store } from "../core/store.js";
-import { openApproval } from "../transcript/approvals.js";
+import { openApproval } from "../core/approvals.js";
 import { formatClock, html, Icon, repeatText } from "../core/ui.js";
 
 /** How many times of a repeat the server lists at most (`UPCOMING` in `src/server/running.ts`). */

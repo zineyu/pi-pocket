@@ -1,6 +1,6 @@
 // Artifacts and images, each in a viewer of its own; and sharing an artifact to anyone with a link.
 import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { useArtifactBridge } from "../panels/artifact-bridge.js";
+import { useArtifactBridge } from "../core/artifact-bridge.js";
 import { api, attempt, closeSheet, notify, openSheet, store } from "../core/store.js";
 import { modeOf, paletteOf, themeVars } from "../core/theme.js";
 import { formatBytes, html, Icon, Sheet, SheetBack, SheetInfo, timeAgo } from "../core/ui.js";

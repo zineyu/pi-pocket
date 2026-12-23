@@ -1,6 +1,6 @@
 // User-pinned shortcuts in the navigation rail (and the mobile session drawer).
-import { startTouchHold } from "../pip/assistant-hold.js";
-import { extensionRailItems } from "../panels/extension-ui.js";
+import { startTouchHold } from "../lib/assistant-hold.js";
+import { extensionRailItems } from "../ext-host/extension-ui.js";
 import { peeksOn, togglePeeks } from "./peeks.js";
 import { pipAvailable, pipShown, pipUnread, togglePip } from "../pip/index.js";
 import { prefetchRunning } from "./running-fetch.js";

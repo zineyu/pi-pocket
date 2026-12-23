@@ -10,7 +10,7 @@ import { Component } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { AgentTile } from "./agent-tile.js";
 import { folderColor } from "../core/avatar.js";
-import { describeCall } from "../composer/calls.js";
+import { describeCall } from "../lib/calls.js";
 import { onPageVisibility, pageVisible } from "../core/host.js";
 import { messageGist } from "./message-gist.js";
 import { finishedUnseen, markSeen, seenSince } from "../core/seen.js";
@@ -27,7 +27,7 @@ import {
     workspaceOrder,
 } from "../core/store.js";
 import { motionLevel, prefs, setPrefs } from "../core/theme.js";
-import { openApproval } from "../transcript/approvals.js";
+import { openApproval } from "../core/approvals.js";
 import { html, Icon, railState, shortPath, usePresence } from "../core/ui.js";
 
 /** Wide enough for the column beside the conversation: where the Browser panel docks too. */

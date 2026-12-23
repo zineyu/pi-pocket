@@ -33,11 +33,11 @@ import {
     MIN_TEXT,
     STEP_TEXT,
 } from "../core/theme.js";
-import { arranged, move, resetSlot, setShown, SLOTS } from "../panels/slots.js";
+import { arranged, move, resetSlot, setShown, SLOTS } from "../core/slots.js";
 import { html, Icon, Sheet, Switch } from "../core/ui.js";
 import { pipAvailable } from "../pip/index.js";
 import { QUOTE_STYLES, quoteStyleOf } from "../composer/quote-box.js";
-import { memoryAvailable } from "./memory.js";
+import { memoryAvailable } from "../core/memory.js";
 
 // Key hints are for people with a keyboard: a touch screen has none.
 const touch = matchMedia("(pointer: coarse)").matches;

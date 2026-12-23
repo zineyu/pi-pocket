@@ -603,7 +603,7 @@ test("surface client model helpers (web/surfaces-model.js)", async () => {
         bodyOfText: (text: string, title: string) => string;
     };
     const model = (await import(
-        new URL("../../web/panels/surfaces-model.js", import.meta.url).href
+        new URL("../../web/ext-host/surfaces-model.js", import.meta.url).href
     )) as Model;
     const makeSurface = (extra: RawSurface = {}): RawSurface => ({
         id: "s1",
@@ -709,12 +709,8 @@ test("ui calls in transcript turns and call descriptions (web/turns.js, web/call
             subject: string;
         };
     };
-    const turns = (await import(
-        new URL("../../web/transcript/turns.js", import.meta.url).href
-    )) as Turns;
-    const calls = (await import(
-        new URL("../../web/composer/calls.js", import.meta.url).href
-    )) as Calls;
+    const turns = (await import(new URL("../../web/lib/turns.js", import.meta.url).href)) as Turns;
+    const calls = (await import(new URL("../../web/lib/calls.js", import.meta.url).href)) as Calls;
     const call = (id: string, name: string, args: Record<string, unknown> = {}): Block => ({
         type: "toolCall",
         id,

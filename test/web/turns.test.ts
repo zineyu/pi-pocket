@@ -30,9 +30,7 @@ type Turns = {
 };
 
 // A plain ES module of the web app's: a path the type checker does not follow, as it has no types of its own.
-const turns = (await import(
-    new URL("../../web/transcript/turns.js", import.meta.url).href
-)) as Turns;
+const turns = (await import(new URL("../../web/lib/turns.js", import.meta.url).href)) as Turns;
 
 const call = (id: string, name = "bash", args: Record<string, unknown> = {}): Block => ({
     type: "toolCall",

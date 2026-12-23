@@ -1,8 +1,8 @@
 // The app's one state object (`store`), and what it starts with. Every module of the store imports it from here; none
 // keeps a copy. `store.js` re-exports all of it.
 import { routeState } from "./back.js";
-import { familyIndex, recentRows } from "../sessions/session-tree.js";
-import { routeFamily } from "../sessions/family-route.js";
+import { familyIndex, recentRows } from "./session-tree.js";
+import { routeFamily } from "./family-route.js";
 
 /** A random id. crypto.randomUUID only exists on https and localhost pages; plain-http network addresses lack it. */
 export function uid() {

@@ -4,8 +4,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { DiffBlock } from "./diff.js";
-import { highlight, langOf } from "./highlight.js";
-import { RunFrame, useFitHeight } from "../panels/run-frame.js";
+import { highlight, langOf } from "../lib/highlight.js";
+import { RunFrame, useFitHeight } from "../core/run-frame.js";
 import { notify, openSheet, store } from "../core/store.js";
 import { COLOR_LIMIT, copyText, html, setRichBlock } from "../core/ui.js";
 

@@ -1,5 +1,5 @@
 // The keyboard shortcuts, as a list. The keys themselves are handled in app.js.
-import { shortcutChords } from "../pip/assistant-shortcut.js";
+import { shortcutChords } from "../core/assistant-shortcut.js";
 import { boxKeyRows } from "../core/box-keys.js";
 import { closeSheet } from "../core/store.js";
 import { html, Keys, Sheet } from "../core/ui.js";

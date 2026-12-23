@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useBack } from "../core/back.js";
-import { screenPaste } from "./browser-paste.js";
+import { screenPaste } from "../lib/browser-paste.js";
 import {
     browserApi,
     browserAvailable,
@@ -13,7 +13,7 @@ import {
     reportNavigation,
     setBrowserOpen,
     toggleBrowser,
-} from "./browser.js";
+} from "../core/browser.js";
 import { api, attempt, notify, panelsBeside, store } from "../core/store.js";
 import { APPLE, dragWidth, html, Icon, Spinner } from "../core/ui.js";
 import { VIEWPORT_SIZES } from "@pocket/shared/viewport-sizes.js";

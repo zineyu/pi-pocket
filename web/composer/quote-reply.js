@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { pipAvailable, quotePip } from "../pip/index.js";
-import { rangeText } from "./quote-text.js";
+import { rangeText } from "../lib/quote-text.js";
 import { quoteReply, showsPip, store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
 import { html, Icon } from "../core/ui.js";

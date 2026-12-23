@@ -1,8 +1,8 @@
 // History recall, Ctrl+R search, and keyboard navigation handlers for the composer.
 import { boxKey, keyBox } from "../core/box-keys.js";
-import { sentHistory } from "../panels/history.js";
+import { sentHistory } from "../core/history.js";
 import { drafts } from "../core/store.js";
-import { onTheWay, savePieces } from "./drafts.js";
+import { onTheWay, savePieces } from "../core/drafts.js";
 import { coarse } from "./helpers.js";
 
 /** Creates history recall/search and keydown handlers for the composer. */

@@ -1,7 +1,7 @@
 // Assistant mode state machine: local-only dictation (Hush), the turn the server owns (`assistant-turn.js`), optional
 // spoken replies, and global shortcut / hold-release safeguards. Leaf module (no Preact or view dependency; never
 // creates import cycles).
-import { registerAssistantHold } from "./assistant-hold.js";
+import { registerAssistantHold } from "../lib/assistant-hold.js";
 import {
     assistantShortcut,
     matchesShortcut,
@@ -9,14 +9,24 @@ import {
     onApple,
     releasesShortcut,
     shortcutText,
-} from "./assistant-shortcut.js";
+} from "../core/assistant-shortcut.js";
 import { askTurn, followTurn, newRequestId, TERMINAL } from "./assistant-turn.js";
 import { clearSavedPipDraft, markPipSeen, pipAvailable, savePipDraft } from "./index.js";
-import { plainText, speechAvailable, speechProvider, speechText, unlockSpeech } from "./speech.js";
+import {
+    plainText,
+    speechAvailable,
+    speechProvider,
+    speechText,
+    unlockSpeech,
+} from "../lib/speech.js";
 import { closeSheet, notify, store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
-import { itemsOf, says, summarize } from "../transcript/turns.js";
-import { dictationErrorText, moduleDictationAvailable, startModuleDictation } from "./voice.js";
+import { itemsOf, says, summarize } from "../lib/turns.js";
+import {
+    dictationErrorText,
+    moduleDictationAvailable,
+    startModuleDictation,
+} from "../core/voice.js";
 
 /** A hold this long ends by itself, and its words are sent. */
 const MAX_HOLD_MS = 60_000;

@@ -4,13 +4,13 @@
 // while PiP works, or has something new. The panel watches PiP's conversation through a view of its own (`pipview`
 // events), so the session behind it stays as it was.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { useTouchHoldToTalk } from "./assistant-hold.js";
+import { useTouchHoldToTalk } from "../lib/assistant-hold.js";
 import { useBack } from "../core/back.js";
 import { useDragToClose } from "../core/gestures.js";
-import { usePipResize } from "./window.js";
+import { usePipResize } from "../lib/window.js";
 import { api, attempt, closeSheet, isRow, navigate, openSheet, store } from "../core/store.js";
-import { Confirm } from "../composer/model-confirm.js";
-import { itemsOf, says } from "../transcript/turns.js";
+import { Confirm } from "../core/model-confirm.js";
+import { itemsOf, says } from "../lib/turns.js";
 import {
     html,
     Icon,
@@ -39,7 +39,7 @@ import {
     savePipDraft,
     send,
     togglePip,
-} from "./state.js";
+} from "../core/pip-state.js";
 import {
     Composer,
     Item,

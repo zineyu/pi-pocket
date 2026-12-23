@@ -1,8 +1,8 @@
 // Slash commands in the message box ("/compact", "/model sonnet", …). They run here in the app and are never sent to Pi.
-import { browserAvailable, openInBrowser, toggleBrowser } from "../panels/browser.js";
+import { browserAvailable, openInBrowser, toggleBrowser } from "../core/browser.js";
 import { filesAvailable, toggleFiles } from "../panels/files-panel.js";
-import { branchAvailable } from "../sheets/branch.js";
-import { memoryAvailable, remember } from "../sheets/memory.js";
+import { branchAvailable } from "../core/branch.js";
+import { memoryAvailable, remember } from "../core/memory.js";
 import { togglePeeks } from "../sessions/peeks.js";
 import { askPip, openPip, pipAvailable } from "../pip/index.js";
 import { BUILT_IN_COMMAND_NAMES } from "@pocket/shared/built-in-commands.js";

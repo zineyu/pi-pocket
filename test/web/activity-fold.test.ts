@@ -16,7 +16,7 @@ type ActivityFold = { activityOpen: (args: Args) => boolean };
 
 // A plain ES module of the web app's: a path the type checker does not follow, as it has no types of its own.
 const { activityOpen } = (await import(
-    new URL("../../web/transcript/activity-fold.js", import.meta.url).href
+    new URL("../../web/lib/activity-fold.js", import.meta.url).href
 )) as ActivityFold;
 
 const thought = (fields: Partial<Lone> = {}): Lone => ({ text: "a thought", ...fields });

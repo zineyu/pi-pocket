@@ -3,8 +3,8 @@
 // `pocket-models.js`; who may do what is the server's (each model's own routes).
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { openAssistant } from "../pip/assistant-mode.js";
-import { shortcutKeys } from "../pip/assistant-shortcut.js";
-import { Confirm } from "../composer/model-confirm.js";
+import { shortcutKeys } from "../core/assistant-shortcut.js";
+import { Confirm } from "../core/model-confirm.js";
 import { pipAvailable } from "../pip/index.js";
 import { safeMode } from "../core/safe-mode.js";
 import {
@@ -25,11 +25,11 @@ import {
     usePulse,
     watchModels,
 } from "../pip/pocket-models.js";
-import { speechAvailable, unlockSpeech } from "../pip/speech.js";
+import { speechAvailable, unlockSpeech } from "../lib/speech.js";
 import { closeSheet, openSheet, store } from "../core/store.js";
 import { prefs, setPrefs } from "../core/theme.js";
 import { html, Icon, Loader, Sheet, Switch } from "../core/ui.js";
-import { moduleDictationAvailable } from "../pip/voice.js";
+import { moduleDictationAvailable } from "../core/voice.js";
 
 /** Paths the app's icon set has not got, on its 24-unit grid. */
 const PATHS = {

@@ -2,14 +2,14 @@
 // failed and how to recover, dividers, the cards of extensions' commands and of `!` commands (also those still running),
 // and `EntryView`, which draws a stored entry that is not Pi's answer.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { jumpToHistoricalEntry } from "./jump.js";
-import { resendable } from "./entry-presentation.js";
+import { jumpToHistoricalEntry } from "../core/jump.js";
+import { resendable } from "../lib/entry-presentation.js";
 import { fromServer } from "../core/seen.js";
-import { defineItem, slotItems } from "../panels/slots.js";
+import { defineItem, slotItems } from "../core/slots.js";
 import { actions, attempt, notify, openSheet, store } from "../core/store.js";
-import { says } from "./turns.js";
+import { says } from "../lib/turns.js";
 import { copyText, html, Icon, Markdown, replyText, Spinner, writtenText } from "../core/ui.js";
-import { clock, settledFor } from "./shared.js";
+import { clock, settledFor } from "../core/transcript-shared.js";
 import { UserEntry } from "./messages.js";
 
 // ─── Pi's words ───────────────────────────────────────────────────────────────────────

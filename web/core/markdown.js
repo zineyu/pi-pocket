@@ -3,9 +3,9 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { useEffect, useRef } from "preact/hooks";
-import { highlight, langOf } from "../transcript/highlight.js";
-import { blockMath, inlineMath } from "../transcript/math.js";
-import { fenceFor, markdownRevision, mathOn, mountMath } from "../transcript/markdown-ext.js";
+import { highlight, langOf } from "../lib/highlight.js";
+import { blockMath, inlineMath } from "../lib/math.js";
+import { fenceFor, markdownRevision, mathOn, mountMath } from "../lib/markdown-ext.js";
 import { actions, filesShown, notify, openSheet, store } from "./store.js";
 import { APPLE, currentConversation, html, imageSource } from "./primitives.js";
 import { COLOR_LIMIT, copyText } from "./format.js";

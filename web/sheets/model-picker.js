@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { actions, api, attempt, closeSheet, openSheet, store } from "../core/store.js";
 import { favoriteModels, setModelFavorite } from "../composer/model-favorites.js";
-import { openUsage, serverNow, sessionUsage, UsageMeter } from "./usage.js";
+import { openUsage, serverNow, sessionUsage, UsageMeter } from "../core/usage-panel.js";
 import { summary, USAGE_ICONS, usedShare } from "../core/usage.js";
 import {
     anchorStyle,

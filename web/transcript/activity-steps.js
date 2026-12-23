@@ -1,14 +1,14 @@
 // Individual activity timeline steps (thinking and tool calls), step outcome formatting, and reveal/lesson card state.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { agyRunOfCall, agyViewer, openAgyRun } from "./agy-links.js";
-import { noteRevealed } from "./entry-presentation.js";
-import { browserAvailable, setBrowserOpen } from "../panels/browser.js";
-import { argsText, describeCall } from "../composer/calls.js";
-import { jumpToHistoricalEntry } from "./jump.js";
+import { noteRevealed } from "../lib/entry-presentation.js";
+import { browserAvailable, setBrowserOpen } from "../core/browser.js";
+import { argsText, describeCall } from "../lib/calls.js";
+import { jumpToHistoricalEntry } from "../core/jump.js";
 import { DiffBlock } from "./diff.js";
 import { Highlighted } from "./rich.js";
 import { actions, attempt, notify, openSheet, store } from "../core/store.js";
-import { openSubagent, stateOf } from "../sessions/subagents.js";
+import { openSubagent, stateOf } from "../core/subagents.js";
 import {
     diffCounts,
     lineCount,
@@ -19,12 +19,12 @@ import {
     STOPPED,
     testOutcome,
     withoutNotes,
-} from "./turns.js";
+} from "../lib/turns.js";
 import { copyText, formatDuration, html, Icon, openFile, Spinner } from "../core/ui.js";
-import { LessonCall, memoryAvailable } from "../sheets/memory.js";
-import { settledFor, unrolling } from "./shared.js";
+import { LessonCall, memoryAvailable } from "../core/memory.js";
+import { settledFor, unrolling } from "../core/transcript-shared.js";
 import { EntryImages } from "./messages.js";
-import { AskAnswers, decided } from "./approvals.js";
+import { AskAnswers, decided } from "../core/approvals.js";
 
 export const isArtifactCall = (name) => name === "artifact";
 

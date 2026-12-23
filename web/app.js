@@ -15,8 +15,8 @@ import {
 import { folderColor } from "./core/avatar.js";
 import { canGoBack, goBack, replaceAddress, startHistory, useBack } from "./core/back.js";
 import { BrowserButton, BrowserPanel } from "./panels/browser-panel.js";
-import { browserAvailable, setBrowserOpen, toggleBrowser } from "./panels/browser.js";
-import { Composer, openingByAlt, shortModel, StatusLine } from "./composer/index.js";
+import { browserAvailable, setBrowserOpen, toggleBrowser } from "./core/browser.js";
+import { Composer, openingByAlt, shortModel, StatusLine } from "./app/composer.js";
 import { useChanges } from "./transcript/diff.js";
 import {
     FilesButton,
@@ -30,12 +30,12 @@ import {
     ExtensionPage,
     ExtensionPanel,
     extPanelShown,
-} from "./panels/extension-ui.js";
+} from "./ext-host/extension-ui.js";
 import { startEdgeBack, startSwipes, useDragToClose } from "./core/gestures.js";
-import { Splash } from "./panels/home.js";
-import { Launcher, launchSession } from "./panels/launcher.js";
-import "./core/embedder.js";
-import "./panels/window-controls.js";
+import { Splash } from "./app/home.js";
+import { Launcher, launchSession } from "./app/launcher.js";
+import "./app/embedder.js";
+import "./lib/window-controls.js";
 import { registerWorker, syncPushSubscription, updateBadge } from "./core/notify.js";
 import {
     PEEK_WIDE,
@@ -63,12 +63,12 @@ import "./transcript/rich.js";
 import { takeShare } from "./core/share.js";
 import { QuoteReplyButton } from "./composer/quote-reply.js";
 import { PinnedRailShortcuts } from "./sessions/rail-pins.js";
-import { isRailNavigation, Sheets, SidebarNavigation } from "./sheets/index.js";
-import { defineItem, slotItems } from "./panels/slots.js";
-import { branchAvailable, headLabel } from "./sheets/branch.js";
-import { nameOf } from "./sheets/paths.js";
+import { isRailNavigation, Sheets, SidebarNavigation } from "./app/sheets.js";
+import { defineItem, slotItems } from "./core/slots.js";
+import { branchAvailable, headLabel } from "./core/branch.js";
+import { nameOf } from "./lib/paths.js";
 import { SignIn } from "./core/signin.js";
-import { openSubagents } from "./sessions/subagents.js";
+import { openSubagents } from "./core/subagents.js";
 import { RunningBoard } from "./sessions/running-board.js";
 import { SubagentsBoard } from "./sessions/subagents-board.js";
 import {
@@ -89,8 +89,8 @@ import {
     workspaceOrder,
 } from "./core/store.js";
 import { prefs, setPrefs, startTheme, thinkingName, toggleThinking } from "./core/theme.js";
-import { Transcript } from "./transcript/index.js";
-import { useOpeningAsk } from "./transcript/approvals.js";
+import { Transcript } from "./app/transcript.js";
+import { useOpeningAsk } from "./core/approvals.js";
 import {
     APPLE,
     Boot,
@@ -104,7 +104,7 @@ import {
     usePresence,
     WIDE,
 } from "./core/ui.js";
-import { toggleDictation } from "./pip/voice.js";
+import { toggleDictation } from "./core/voice.js";
 
 /** What changed in the session's folder: lines added and removed, and how many files. It opens Changes. */
 function ChangesButton() {

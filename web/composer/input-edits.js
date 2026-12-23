@@ -6,7 +6,7 @@ import {
     piecesIn,
     quoteStep,
     withoutQuote,
-} from "./quote-text.js";
+} from "../lib/quote-text.js";
 import { actions, notify, uid } from "../core/store.js";
 import {
     onTheWay,
@@ -15,7 +15,7 @@ import {
     pasteLabel,
     pasteTokens,
     savePastes,
-} from "./drafts.js";
+} from "../core/drafts.js";
 import { APPLE } from "../core/ui.js";
 import { coarse, onQuoteLine, placeMention } from "./helpers.js";
 

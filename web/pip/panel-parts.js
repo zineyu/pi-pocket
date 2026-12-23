@@ -1,8 +1,8 @@
 // PiP conversation UI pieces: context meter, session linker, report/message items, welcome screen, composer, and waiting queue.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { OUTCOME_NOTE, pipReport } from "../sessions/agent-messages.js";
+import { OUTCOME_NOTE, pipReport } from "../lib/agent-messages.js";
 import { boxKey, keyBox } from "../core/box-keys.js";
-import { splitQuote, withQuote } from "../composer/quote-text.js";
+import { splitQuote, withQuote } from "../lib/quote-text.js";
 import {
     api,
     attempt,
@@ -14,8 +14,8 @@ import {
     store,
     takeInsert,
 } from "../core/store.js";
-import { memoryAvailable, PendingMemories } from "../sheets/memory.js";
-import { summarize } from "../transcript/turns.js";
+import { memoryAvailable, PendingMemories } from "../core/memory.js";
+import { summarize } from "../lib/turns.js";
 import {
     attachedPictureSrc,
     contextLevel,
@@ -29,7 +29,7 @@ import {
     splitAttachments,
     Thumb,
 } from "../core/ui.js";
-import { MicButton, useDictation } from "./voice.js";
+import { MicButton, useDictation } from "../core/voice.js";
 import {
     closePip,
     compactPip,
@@ -47,7 +47,7 @@ import {
     SIZES_ITSELF,
     SUGGESTIONS,
     WEBHOOK,
-} from "./state.js";
+} from "../core/pip-state.js";
 
 /** `/compact`, or `/compact what to keep in mind`, typed in PiP's box. */
 const COMPACT = /^\/compact(?:\s+([\s\S]*))?$/;

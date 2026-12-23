@@ -2,9 +2,9 @@
 // `assistant-state.js` with the Canvas 2D waveform in `assistant-line.js`.
 // Leaf module: other modules call into it; it never creates import cycles.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { CANCEL_DRAG_PX } from "./assistant-hold.js";
+import { CANCEL_DRAG_PX } from "../lib/assistant-hold.js";
 import { VoiceLine } from "./assistant-line.js";
-import { shortcutKeys } from "./assistant-shortcut.js";
+import { shortcutKeys } from "../core/assistant-shortcut.js";
 import {
     assistantEnabled,
     cancelHold,
@@ -25,7 +25,7 @@ import {
 } from "./assistant-state.js";
 import { useBack } from "../core/back.js";
 import { linkPipSessions, openPip, openPipFullView, pipSessionOf } from "./index.js";
-import { unlockSpeech } from "./speech.js";
+import { unlockSpeech } from "../lib/speech.js";
 import { navigate, openSheet, store } from "../core/store.js";
 import { motionLevel } from "../core/theme.js";
 import { html, Icon, Markdown, usePresence } from "../core/ui.js";

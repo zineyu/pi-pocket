@@ -4,7 +4,7 @@ import { fromServer } from "../core/seen.js";
 import { actions, attempt, notify, openSheet, store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
 import { formatDuration, html, Icon } from "../core/ui.js";
-import { clock, COARSE, keep, Memo, settledFor } from "./shared.js";
+import { clock, COARSE, keep, Memo, settledFor } from "../core/transcript-shared.js";
 
 /** When the runs this tab saw started, per conversation: the newest message then, and the time. */
 const runsSeen = new Map();

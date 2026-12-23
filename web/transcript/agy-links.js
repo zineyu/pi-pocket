@@ -1,7 +1,7 @@
 // Where the app opens Antigravity's run viewer from: a run's row in Background, the antigravity tool's card, and the
 // message when a run ends. The viewer is the `run` sheet of the built-in `antigravity` browser module, which loads
 // only for the owner while the module is on: for anyone else, and while it loads, nothing here shows.
-import { moduleSheetReady, openModuleSheet } from "../panels/extension-ui.js";
+import { moduleSheetReady, openModuleSheet } from "../ext-host/extension-ui.js";
 
 const MODULE = "antigravity";
 const SHEET = "run";

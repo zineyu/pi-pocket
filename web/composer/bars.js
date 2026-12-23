@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useBack } from "../core/back.js";
 import { planAvailable } from "./commands.js";
 import { actions, attempt, navigateUp, store } from "../core/store.js";
-import { says } from "../transcript/turns.js";
+import { says } from "../lib/turns.js";
 import { html, Icon } from "../core/ui.js";
 
 /**

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { browserModuleState } from "../panels/extension-ui.js";
+import { browserModuleState } from "../ext-host/extension-ui.js";
 import { api, closeSheet, store } from "../core/store.js";
 import { focusLost, html, Icon, Loader, Sheet, shortPath } from "../core/ui.js";
 import { ModuleInspector, SafeMode } from "./extension-inspector.js";
-import { groupOrder, iconOf, libraryRows, matchesRow } from "./extension-library-model.js";
+import { groupOrder, iconOf, libraryRows, matchesRow } from "../lib/extension-library-model.js";
 
 const split = matchMedia("(min-width: 1000px)");
 

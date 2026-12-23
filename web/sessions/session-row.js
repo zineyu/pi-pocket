@@ -1,10 +1,10 @@
 // Session list row rendering, family badges/branches, inline approval ask panel, and selection press state.
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { folderColor } from "../core/avatar.js";
-import { sessionChips } from "../panels/extension-ui.js";
+import { sessionChips } from "../ext-host/extension-ui.js";
 import { wholeOnTile } from "./peeks.js";
-import { DraftLabel } from "./session-draft.js";
-import { nameOf } from "../sheets/paths.js";
+import { DraftLabel } from "../core/session-draft.js";
+import { nameOf } from "../lib/paths.js";
 import {
     actions,
     navigate,
@@ -14,7 +14,7 @@ import {
     openFamily,
     viewSynced,
 } from "../core/store.js";
-import { openApproval } from "../transcript/approvals.js";
+import { openApproval } from "../core/approvals.js";
 import { finishedUnseen, fromServer } from "../core/seen.js";
 import { formatWhen, html, Icon, memo, shortPath, timeAgo } from "../core/ui.js";
 import { failing, linkedAtWork, subagentsTip, withMark } from "./session-groups.js";

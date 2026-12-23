@@ -1,7 +1,7 @@
 // Diff viewer rendering, preferences, layout/wrap toggles, syntax-highlighted hunks, and inline DiffBlock.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { firstLine, hunkRows, markRanges, parseDiff } from "./diff-parse.js";
-import { highlight, highlightLines, langOf } from "./highlight.js";
+import { firstLine, hunkRows, markRanges, parseDiff } from "../lib/diff-parse.js";
+import { highlight, highlightLines, langOf } from "../lib/highlight.js";
 import { actions, store } from "../core/store.js";
 import { html, Icon, Loader, openFile } from "../core/ui.js";
 

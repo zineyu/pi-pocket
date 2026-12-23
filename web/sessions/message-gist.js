@@ -1,6 +1,6 @@
 // Pure message-gist formatting extracted from running-board.js to break the peeks <-> running-board <-> sessions cycle.
 import { plainText, splitAttachments } from "../core/ui.js";
-import { linkedAddress, takeOutcome } from "./agent-messages.js";
+import { linkedAddress, takeOutcome } from "../lib/agent-messages.js";
 
 const FENCE_TAGS = /<\/?(?:subagent-report|linked-session-message|background-output)>\n?/g;
 const VIA_HEAD = /^\[via ([^\]\n]{1,300})\] /;

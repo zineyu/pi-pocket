@@ -1,6 +1,6 @@
 // The server list is the only source of relationship names and counts. The transcript stays in its own session.
 import { useMemo } from "preact/hooks";
-import { descendantCount, familyAttention, familyIndex } from "./session-tree.js";
+import { descendantCount, familyAttention, familyIndex } from "../core/session-tree.js";
 import { needOf } from "./sessions.js";
 import { finishedUnseen } from "../core/seen.js";
 import { isUnread, navigate, openFamily, store } from "../core/store.js";

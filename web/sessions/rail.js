@@ -1,6 +1,6 @@
 // Navigation rail, work/subagent summary badges, board toggles, and sidebar resize handle.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { useTouchHoldToTalk } from "../pip/assistant-hold.js";
+import { useTouchHoldToTalk } from "../lib/assistant-hold.js";
 import { assistantEnabled, openAssistant } from "../pip/assistant-mode.js";
 import { Avatar, initials } from "../core/avatar.js";
 import { pipUnread } from "../pip/index.js";

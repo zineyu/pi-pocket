@@ -1,10 +1,10 @@
 // Presentational sub-components and composer slot registrations for the message box.
 import { QuoteLayer } from "./quote-box.js";
 import { actions, attempt, openSheet, onItsWay } from "../core/store.js";
-import { defineItem } from "../panels/slots.js";
+import { defineItem } from "../core/slots.js";
 import { TeamBar } from "../sessions/team-bar.js";
 import { TrustBar } from "../core/trust.js";
-import { MicButton } from "../pip/voice.js";
+import { MicButton } from "../core/voice.js";
 import { GoalBar, ModePick, modeHint, PlanBar, SEND_MODES, WatchBar } from "./bars.js";
 import { formatBytes, html, Icon, Marked, modelLabel, Spinner } from "../core/ui.js";
 import {

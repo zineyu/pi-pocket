@@ -20,9 +20,9 @@ import {
     presentationMode,
     promptBefore,
     resendable,
-} from "../transcript/entry-presentation.js";
-import { parseAgentMessage } from "../sessions/agent-messages.js";
-import { memoryAvailable } from "./memory.js";
+} from "../lib/entry-presentation.js";
+import { parseAgentMessage } from "../lib/agent-messages.js";
+import { memoryAvailable } from "../core/memory.js";
 
 // A session switch can unmount the editor without its close handler: keep the change at input time.
 const edits = new Map();

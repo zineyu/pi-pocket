@@ -13,8 +13,8 @@ import {
     useChanges,
     useWidth,
 } from "../transcript/diff.js";
-import { loadFiles, suggestFiles } from "./files.js";
-import { FileView } from "../sheets/file.js";
+import { loadFiles, suggestFiles } from "../core/files.js";
+import { FileView } from "./file.js";
 import { actions, panelsBeside, store } from "../core/store.js";
 import {
     dragWidth,

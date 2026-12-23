@@ -1,13 +1,13 @@
 // Transcript item list, older history loader, approval jump button, and partial streaming entry wrapper.
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { agyViewer } from "./agy-links.js";
-import { markdownRevision } from "./markdown-ext.js";
-import { slotKey } from "../panels/slots.js";
+import { markdownRevision } from "../lib/markdown-ext.js";
+import { slotKey } from "../core/slots.js";
 import { actions, attempt, isRow, store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
-import { itemsOf, STOPPED } from "./turns.js";
+import { itemsOf, STOPPED } from "../lib/turns.js";
 import { html } from "../core/ui.js";
-import { agentsKey, COARSE, Memo } from "./shared.js";
+import { agentsKey, COARSE, Memo } from "../core/transcript-shared.js";
 import { ActivityGroup, callDeps, InlineRow, stepLive } from "./activity.js";
 import { EntryView, Reply, TurnRecovery } from "./entries.js";
 

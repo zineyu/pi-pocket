@@ -2,10 +2,10 @@
 // that extensions added fold into one ⋯ button after the last item that stays, and Attach joins them where the model's
 // name would show less than eight characters. The items keep their order from the slot (Appearance sets it).
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { slotItems, slotMore } from "../panels/slots.js";
+import { slotItems, slotMore } from "../core/slots.js";
 import { closeSheet, openSheet, store } from "../core/store.js";
 import { html, Icon, Sheet } from "../core/ui.js";
-import { voiceAvailable } from "../pip/voice.js";
+import { voiceAvailable } from "../core/voice.js";
 
 /** The widest box (its content, as the stylesheet's container query sees it) whose row folds. */
 export const NARROW = 480;

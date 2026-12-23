@@ -46,7 +46,7 @@ type Parse = (input: {
 }) => Card[] | null;
 
 const { parseAgentMessage, pipReport } = (await import(
-    join(APP_ROOT, "web", "sessions", "agent-messages.js")
+    join(APP_ROOT, "web", "lib", "agent-messages.js")
 )) as {
     parseAgentMessage: Parse;
     pipReport: PipReport;

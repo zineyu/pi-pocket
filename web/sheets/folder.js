@@ -14,9 +14,9 @@ import {
     openSheet,
     store,
 } from "../core/store.js";
-import { sessionStarted } from "../panels/extension-ui.js";
+import { sessionStarted } from "../ext-host/extension-ui.js";
 import { APPLE, html, Icon, Sheet, shortPath } from "../core/ui.js";
-import { crumbsOf, joined, nameOf, notThere, typedPath } from "./paths.js";
+import { crumbsOf, joined, nameOf, notThere, typedPath } from "../lib/paths.js";
 
 /** Whether hidden folders show: kept for the next time the picker opens. */
 const HIDDEN_KEY = "pocket.folderHidden";

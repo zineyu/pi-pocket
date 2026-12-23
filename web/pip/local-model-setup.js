@@ -1,4 +1,4 @@
-import { Confirm } from "../composer/model-confirm.js";
+import { Confirm } from "../core/model-confirm.js";
 
 /** Sets the iOS audio session type (Safari 16.4 and later); does nothing elsewhere. */
 export function setAudioSession(type) {

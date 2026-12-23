@@ -1,0 +1,504 @@
+// The open sheet: which component shows it. The sheets themselves are in web/sheets/, and a few beside their features
+// (chat.js, notify.js, share.js).
+import { useRef } from "preact/hooks";
+import { ComposerMoreSheet } from "../composer/more.js";
+import { ExtensionSheet, onExtensionsGone } from "../ext-host/extension-ui.js";
+import { NotificationsSheet } from "../core/notify.js";
+import { RailPage } from "./places-rail.js";
+import { ShareSheet } from "../core/share.js";
+import { AppearanceSheet } from "../sheets/appearance.js";
+import { AllArtifactsSheet } from "../sheets/all-artifacts.js";
+import { BackgroundSheet } from "../sheets/background.js";
+import { BranchPicker } from "../core/branch.js";
+import { ExtensionsSheet } from "../sheets/extensions.js";
+import { FileSheet } from "../panels/file.js";
+import { FindSheet } from "../sheets/find.js";
+import { CwdSheet } from "../sheets/folder.js";
+import { MemorySheet } from "../core/memory.js";
+import { MenuSheet, PlacesSheet } from "./menu.js";
+import { MessageSheet } from "../sheets/message.js";
+import { ModelPicker } from "../sheets/model-picker.js";
+import { ModelsSheet } from "../sheets/pocket-models.js";
+import { AuthDialog, ProvidersSheet } from "../sheets/providers.js";
+import { UsageSheet } from "../core/usage-panel.js";
+import { HooksSheet } from "../sheets/hooks.js";
+import { SchedulesSheet } from "../sheets/schedules.js";
+import { SessionSheet } from "../sheets/session.js";
+import { ShortcutsSheet } from "../sheets/shortcuts.js";
+import { SpendSheet } from "../sheets/spend.js";
+import { TextSheet } from "../sheets/text.js";
+import { ArtifactsSheet, ArtifactViewer, ImageViewer } from "../sheets/viewers.js";
+import { WorktreeSheet } from "../sheets/worktree.js";
+import { TrustSheet } from "../core/trust.js";
+import { addLayer, goBack, removeLayer } from "../core/back.js";
+import { actions, api, openSheet, signOut, store } from "../core/store.js";
+import { Boundary, html, Icon, NAV_BESIDE, SheetBack, SheetInfo, usePresence } from "../core/ui.js";
+
+// ─── Back ─────────────────────────────────────────────────────────────────────────
+
+const isHubDetail = (sheet) => sheet.type === "extension-detail";
+const isNavigation = (sheet) => ["menu", "activity", "tools", "account"].includes(sheet.type);
+const isRailDestination = (sheet) => ["activity", "tools", "account"].includes(sheet.type);
+const isExtensionHub = (sheet) => sheet.type === "extensions" || isHubDetail(sheet);
+
+/** True when `sheet` is a navigation view rooted in a left-rail destination (Activity, Tools, Account). */
+export function isRailNavigation(sheet) {
+    if (!sheet || !isNavigation(sheet)) {
+        return false;
+    }
+
+    const navRoot = trail.find((step) => isNavigation(step.sheet))?.sheet ?? sheet;
+
+    return isRailDestination(navRoot);
+}
+
+/** A hub selection is one step back, even when desktop browsing changes the selected entry. */
+const sheetKey = (sheet) =>
+    isExtensionHub(sheet)
+        ? `extension-hub:${isHubDetail(sheet) ? "entry" : "list"}`
+        : `${sheet.type}:${sheet.section ?? sheet.entryId ?? sheet.id ?? ""}`;
+
+/**
+ * The sheets opened one from another, oldest first (the menu, then the model picker it opened): each is a step back,
+ * so back from one shows the sheet before it. `{ key, sheet, layer }`.
+ */
+const trail = [];
+/** The conversation the trail's sheets were opened in: another one (a notice's link, with its sheet) starts afresh. */
+let trailIn = store.state.conversationId;
+// Opening again during the exit must mount a fresh sheet, even when both changes render together.
+let opening = 0;
+
+store.subscribe(({ sheet, conversationId }) => {
+    if (
+        !sheet ||
+        conversationId !== trailIn ||
+        (sheet.navigationRoot && !trail.some((step) => step.sheet === sheet))
+    ) {
+        trailIn = conversationId;
+
+        for (const step of trail.splice(0)) {
+            removeLayer(step.layer);
+        }
+    }
+
+    if (!sheet) {
+        return;
+    }
+
+    const key = sheetKey(sheet);
+    const at = trail.findIndex((step) => step.key === key);
+
+    // The same sheet, or one opened before it, shown again: the steps after it are gone.
+    if (at !== -1) {
+        for (const step of trail.splice(at + 1)) {
+            removeLayer(step.layer);
+        }
+
+        trail[at].sheet = sheet;
+
+        return;
+    }
+
+    if (trail.length === 0) {
+        opening++;
+    }
+
+    const step = { key, sheet, layer: null };
+
+    step.layer = addLayer(() => {
+        const index = trail.indexOf(step);
+
+        if (index !== -1) {
+            trail.splice(index);
+        }
+
+        store.set({ sheet: trail.at(-1)?.sheet ?? null });
+    });
+    trail.push(step);
+});
+
+// A module turned off: its sheets under the one open come out of the trail, with their steps back, so back never shows
+// one of a module that is gone. Its sheet that is open closes (`extension-ui.js`), and the whole trail with it.
+onExtensionsGone((gone) => {
+    const went = trail.filter((each) => each.sheet.type === "ext" && gone(each.sheet.module));
+
+    for (const step of went) {
+        trail.splice(trail.indexOf(step), 1);
+        removeLayer(step.layer);
+    }
+});
+
+// ─── Focus ────────────────────────────────────────────────────────────────────────
+
+/** What had focus when a sheet opened over the app: it has it again when the last sheet closes. */
+let opener = null;
+let focusRoot = null;
+/** What last had focus outside the sheets and the launcher: a sheet the launcher opens goes back there. */
+let lastFocus = null;
+
+addEventListener("focusin", (event) => {
+    if (!event.target.closest?.(".sheet-host, .launcher-overlay, .assistant-overlay")) {
+        lastFocus = event.target;
+    }
+});
+
+store.subscribe(({ sheet, launcher }) => {
+    if (sheet && (!opener || (sheet.navigationRoot && sheet !== focusRoot))) {
+        const active = document.activeElement;
+
+        // A different rail button can replace a docked drawer without first closing it.
+        if (!opener || (active && active !== document.body && !active.closest(".sheet-host"))) {
+            opener = active?.closest(".launcher-overlay") ? lastFocus : active;
+        }
+
+        focusRoot = sheet;
+    } else if (!sheet && opener) {
+        const back = opener;
+        const active = document.activeElement;
+
+        opener = null;
+        focusRoot = null;
+
+        // Unless something else took focus meanwhile (a session the sheet opened), or a phone's keyboard would pop up.
+        if (
+            (active === null || active === document.body || active.closest(".sheet-host")) &&
+            !launcher &&
+            back.isConnected &&
+            !back.closest(".sheet-host") &&
+            !(
+                matchMedia("(pointer: coarse)").matches &&
+                back.matches("input, textarea, [contenteditable]")
+            )
+        ) {
+            back.focus({ preventScroll: true });
+        }
+    }
+});
+
+/**
+ * Rail-rooted navigation (Activity, Tools, Account, and sub-sections opened from them) docked inside
+ * the open left sidebar in place of the session list.
+ */
+export function SidebarNavigation() {
+    const sheet = store.state.sheet;
+
+    if (!isRailNavigation(sheet)) {
+        return null;
+    }
+
+    const key = `${sheet.type}:${sheet.section ?? sheet.entryId ?? sheet.id ?? sheet.pipId ?? ""}`;
+    const navigationTrail = trail.some((step) => isNavigation(step.sheet));
+
+    return html`<div
+        class="sheet-host"
+        data-navigation="sidebar"
+        data-navigation-side="left"
+        data-navigation-trail=${navigationTrail || undefined}
+    >
+        <${SheetBack.Provider} value=${trail.length > 1 ? goBack : null}>
+            <${SheetInfo.Provider}
+                value=${{
+                    type: sheet.type,
+                    navigation: "sidebar",
+                    navigationSide: "left",
+                    navigationTrail,
+                    closing: false,
+                }}
+            >
+                <${Boundary} key=${key} reset=${sheet}>${sheetBody(sheet)}<//>
+            <//>
+        <//>
+    </div>`;
+}
+
+/**
+ * The open sheet, if any. A sheet that closes stays a moment longer, marked as leaving, so it can animate out; one sheet
+ * replacing another swaps at once.
+ */
+export function Sheets({ sideOccupied, sidebarOpen = false }) {
+    const activeSheet =
+        sidebarOpen && isRailNavigation(store.state.sheet) ? null : store.state.sheet;
+    const [sheet, leaving] = usePresence(activeSheet, 200);
+    const shown = useRef(null);
+    const lastNavSide = useRef(undefined);
+    const auth = store.state.auth && sheet?.type !== "providers" ? html`<${AuthDialog} />` : null;
+
+    if (!sheet) {
+        shown.current = null;
+
+        return auth;
+    }
+
+    const key = isExtensionHub(sheet)
+        ? `${opening}:extension-hub`
+        : `${opening}:${sheet.type}:${sheet.section ?? sheet.entryId ?? sheet.id ?? sheet.pipId ?? ""}`;
+    const navigationTrail = trail.some((step) => isNavigation(step.sheet));
+    const navigation = isNavigation(sheet)
+        ? NAV_BESIDE.matches && !sideOccupied
+            ? "beside"
+            : "over"
+        : undefined;
+    const navRoot = trail.find((step) => isNavigation(step.sheet))?.sheet ?? sheet;
+    const navigationSide = navigation
+        ? leaving
+            ? (lastNavSide.current ?? (isRailDestination(navRoot) ? "left" : "right"))
+            : isRailDestination(navRoot)
+              ? "left"
+              : "right"
+        : undefined;
+
+    // Keep the entrance decision for this mounted body. Back to the first step is a swap too.
+    if (shown.current?.key !== key) {
+        shown.current = { key, opening, swapped: shown.current?.opening === opening };
+    }
+
+    if (navigationSide !== undefined && !leaving) {
+        lastNavSide.current = navigationSide;
+    }
+
+    return html`<div
+        class=${`sheet-host ${leaving ? "leaving" : ""}`}
+        data-swapped=${shown.current.swapped || undefined}
+        data-navigation=${navigation}
+        data-navigation-side=${navigationSide}
+        data-navigation-trail=${navigationTrail || undefined}
+        inert=${leaving}
+    >
+        <${SheetBack.Provider} value=${trail.length > 1 ? goBack : null}>
+            <${SheetInfo.Provider}
+                value=${{
+                    type: sheet.type,
+                    navigation,
+                    navigationSide,
+                    navigationTrail,
+                    closing: Boolean(leaving),
+                }}
+            >
+                <${Boundary} key=${key} reset=${sheet}>${sheetBody(sheet)}<//>
+            <//>
+        <//>
+    </div>
+    ${auth}`;
+}
+
+function sheetBody(sheet) {
+    const { view, me } = store.state;
+    let body = null;
+
+    switch (sheet.type) {
+        case "appearance":
+            body = html`<${AppearanceSheet} />`;
+            break;
+        case "shortcuts":
+            body = html`<${ShortcutsSheet} />`;
+            break;
+        case "model":
+            body = html`<${ModelPicker} />`;
+            break;
+        case "branch":
+            body = view.conversation ? html`<${BranchPicker} />` : null;
+            break;
+        case "cwd":
+            body = html`<${CwdSheet} mode=${sheet.mode} fromList=${sheet.fromList === true} />`;
+            break;
+        case "artifacts":
+            body = html`<${ArtifactsSheet} />`;
+            break;
+        case "all-artifacts":
+            body = html`<${AllArtifactsSheet} />`;
+            break;
+        case "viewer":
+            body = view.conversation
+                ? html`<${ArtifactViewer} id=${sheet.id} version=${sheet.version} />`
+                : null;
+            break;
+        case "providers":
+            body = html`<${ProvidersSheet} />`;
+            break;
+        case "models":
+            body = html`<${ModelsSheet} focus=${sheet.focus ?? null} />`;
+            break;
+        case "usage":
+            body = html`<${UsageSheet} />`;
+            break;
+        case "extensions":
+
+        case "extension-detail": {
+            const selectedFile = sheet.type === "extension-detail" ? sheet.file : null;
+            const list = trail.find((step) => step.key === "extension-hub:list");
+            const bookmark = list && (list.library ??= {});
+            const onSelect = (file) => openSheet({ type: "extension-detail", file });
+            const onBack = () => openSheet({ type: "extensions" });
+
+            body = html`<${ExtensionsSheet}
+                selectedFile=${selectedFile}
+                bookmark=${bookmark}
+                onSelect=${onSelect}
+                onBack=${onBack}
+            />`;
+            break;
+        }
+
+        // A sheet an extension's browser module added (`extension-ui.js`).
+        case "ext":
+            body = html`<${ExtensionSheet} sheet=${sheet} />`;
+            break;
+        case "image":
+            body = html`<${ImageViewer} src=${sheet.src} alt=${sheet.alt} />`;
+            break;
+        case "notifications":
+            body = html`<${NotificationsSheet} />`;
+            break;
+        case "activity":
+        case "tools":
+        case "account":
+            body = html`<${RailPage} type=${sheet.type} />`;
+            break;
+        case "menu":
+            body = html`<${MenuSheet} section=${sheet.section} places=${!sheet.fromPlaces} />`;
+            break;
+        case "session":
+            body = store.state.sessions.some((each) => each.id === sheet.id)
+                ? html`<${SessionSheet} id=${sheet.id} at=${sheet.at ?? null} />`
+                : null;
+            break;
+        case "places":
+            body = view.conversation ? html`<${PlacesSheet} />` : null;
+            break;
+        case "composer-more":
+            body = view.conversation ? html`<${ComposerMoreSheet} />` : null;
+            break;
+
+        case "rename": {
+            const renamed = sheet.id
+                ? store.state.sessions.find((each) => each.id === sheet.id)
+                : view.conversation;
+
+            body =
+                renamed &&
+                html`<${TextSheet}
+                title="Rename"
+                size="small"
+                label="Session title"
+                initial=${renamed.title ?? ""}
+                submit=${(value) => actions.updateSession(renamed.id, { title: value })}
+            />`;
+            break;
+        }
+
+        case "worktree":
+            body = html`<${WorktreeSheet} />`;
+            break;
+        case "trust":
+            body = view.conversation ? html`<${TrustSheet} />` : null;
+            break;
+        case "file":
+            body = view.conversation
+                ? html`<${FileSheet}
+                      key=${sheet.id}
+                      path=${sheet.id}
+                      line=${sheet.line}
+                      refresh=${sheet.n}
+                  />`
+                : null;
+            break;
+        case "find":
+            body = view.conversation
+                ? html`<${FindSheet} key=${view.conversation.id} initial=${sheet.query ?? ""} />`
+                : null;
+            break;
+        case "spend":
+            body = html`<${SpendSheet} />`;
+            break;
+
+        case "background": {
+            const id = sheet.job?.conversationId ?? view.conversation?.id;
+
+            body = id
+                ? html`<${BackgroundSheet}
+                      key=${`${id}:${sheet.job?.id ?? sheet.task ?? ""}`}
+                      conversationId=${id}
+                      job=${sheet.job}
+                      task=${sheet.task}
+                  />`
+                : null;
+            break;
+        }
+
+        case "schedules":
+            body = view.conversation ? html`<${SchedulesSheet} />` : null;
+            break;
+        case "hooks":
+            body = html`<${HooksSheet} />`;
+            break;
+        case "memory":
+            body =
+                sheet.conversationId !== undefined || view.conversation
+                    ? html`<${MemorySheet}
+                          draft=${sheet.draft ?? ""}
+                          conversationId=${sheet.conversationId}
+                          pendingOnly=${sheet.pendingOnly === true}
+                      />`
+                    : null;
+            break;
+        case "share":
+            body = html`<${ShareSheet} share=${sheet.share} />`;
+            break;
+        case "message":
+            body = view.conversation
+                ? html`<${MessageSheet} key=${sheet.entryId} entryId=${sheet.entryId} />`
+                : null;
+            break;
+        case "reset":
+            body = html`<${TextSheet}
+                title="New context"
+                hint="Pi starts without prior messages; chat history stays visible."
+                label="Handoff note (optional)"
+                placeholder="e.g. We fixed the login bug; next is the signup form."
+                multiline=${true}
+                button="Start a new context"
+                submit=${(value) => actions.reset(value)}
+            />`;
+            break;
+        case "instructions":
+            body = html`<${TextSheet}
+                title="Instructions for Pi"
+                hint="Sent with every message in this session. Visible to everyone here."
+                label="Instructions"
+                initial=${view.agent?.instructions ?? ""}
+                placeholder="e.g. Use pnpm, not npm. Ask before adding dependencies."
+                multiline=${true}
+                submit=${(value) => actions.setInstructions(value)}
+            />`;
+            break;
+        case "compact":
+            body = html`<${TextSheet}
+                title="Compact context"
+                label="What should the summary keep? (optional)"
+                placeholder="e.g. the failing test names"
+                multiline=${true}
+                button="Compact"
+                submit=${(value) => actions.compact(value)}
+            />`;
+            break;
+        case "name":
+            body = html`<${TextSheet}
+                title="Your name"
+                size="small"
+                label="Shown on your messages"
+                initial=${me?.name ?? ""}
+                footer=${html`<button class="button ghost wide sheet-footer signout" onClick=${signOut}>
+                    <${Icon} name="logout" size=${16} /> Sign out
+                </button>`}
+                submit=${async (value) => {
+                    await api("me", { name: value });
+                    const hello = await api("me");
+
+                    store.set({ me: hello.user });
+                }}
+            />`;
+            break;
+    }
+
+    return body;
+}

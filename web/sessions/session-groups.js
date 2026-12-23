@@ -3,8 +3,8 @@ import { Component } from "preact";
 import { useLayoutEffect, useState } from "preact/hooks";
 import { isNetworkError, NETWORK_ERROR_MESSAGE } from "../core/api-client.js";
 import { goHome } from "../core/back.js";
-import { sessionWords } from "../panels/extension-ui.js";
-import { atWork, breadcrumb, expandFamilyRows, NO_BRANCHES } from "./session-tree.js";
+import { sessionWords } from "../ext-host/extension-ui.js";
+import { atWork, breadcrumb, expandFamilyRows, NO_BRANCHES } from "../core/session-tree.js";
 import {
     actions,
     navigate,
@@ -14,7 +14,7 @@ import {
     stillMoving,
     store,
 } from "../core/store.js";
-import { dismiss as dismissSubagent } from "./subagents.js";
+import { dismiss as dismissSubagent } from "../core/subagents.js";
 import { finishedUnseen, markSeen, restoreSeen, seenSnapshot } from "../core/seen.js";
 import { html, shortPath } from "../core/ui.js";
 

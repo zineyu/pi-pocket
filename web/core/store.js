@@ -1,15 +1,10 @@
 import { onRoute, popRoute, pushRoute, routeState, routeUnder } from "./back.js";
 import { hostCan, onPageVisibility, pageVisible } from "./host.js";
-import {
-    familyPath,
-    newFamilyVisit,
-    restoreFamilyOpener,
-    routeFamily,
-} from "../sessions/family-route.js";
+import { familyPath, newFamilyVisit, restoreFamilyOpener, routeFamily } from "./family-route.js";
 import { moment } from "./clock.js";
 import * as disk from "./session-cache.js";
 import { personStorage } from "./person-storage.js";
-import { layoutPatch } from "../panels/panel-layout.js";
+import { layoutPatch } from "./panel-layout.js";
 import {
     emptyView,
     isUnread,
@@ -49,7 +44,7 @@ import {
     pipLayout,
     sheetChange,
     toggleNavigation,
-} from "../panels/panel-state.js";
+} from "./panel-state.js";
 import {
     adopt,
     applyPipView,
@@ -82,7 +77,7 @@ import {
     quoteReply,
     showsPip,
     takeInsert,
-} from "../composer/state.js";
+} from "./composer-state.js";
 import { closeSignIn, handleAuth, signInAnswered } from "./auth-flow.js";
 
 export {

@@ -28,7 +28,7 @@ const {
     withQuote,
     withQuotes,
     withoutQuote,
-} = (await import(new URL("../../web/composer/quote-text.js", import.meta.url).href)) as {
+} = (await import(new URL("../../web/lib/quote-text.js", import.meta.url).href)) as {
     QUOTE_MAX: number;
     changedRange: (
         before: string,

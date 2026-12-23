@@ -1,19 +1,19 @@
 // What Pi did: its thinking and tool calls, a line each on a timeline, folded into groups that open. It hears which
 // answer a jump asked to see (`pocket:reveal`).
 import { useEffect, useRef, useState } from "preact/hooks";
-import { activityOpen } from "./activity-fold.js";
+import { activityOpen } from "../lib/activity-fold.js";
 import { agyViewer } from "./agy-links.js";
-import { describeCall, describersRevision } from "../composer/calls.js";
+import { describeCall, describersRevision } from "../lib/calls.js";
 import { fromServer } from "../core/seen.js";
 import { InlineArtifact } from "./rich.js";
-import { SurfaceCard } from "../panels/surfaces.js";
+import { SurfaceCard } from "../ext-host/surfaces.js";
 import { store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
-import { STOPPED, summarize } from "./turns.js";
+import { STOPPED, summarize } from "../lib/turns.js";
 import { formatDuration, html, Icon } from "../core/ui.js";
-import { FoldedLessons, memoryAvailable } from "../sheets/memory.js";
-import { agentsKey, keep, Memo, settledFor, unrolling } from "./shared.js";
-import { pendingLabel } from "./approvals.js";
+import { FoldedLessons, memoryAvailable } from "../core/memory.js";
+import { agentsKey, keep, Memo, settledFor, unrolling } from "../core/transcript-shared.js";
+import { pendingLabel } from "../core/approvals.js";
 import {
     callStatus,
     decisionOf,

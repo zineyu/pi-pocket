@@ -1,10 +1,10 @@
 // A message in the transcript: a person's (with its mentions, quotes, attachments, and presentation), or one the app
 // or another session sent for them, shown as its own card.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { AgentCard } from "../sessions/agent-card.js";
+import { AgentCard } from "../core/agent-card.js";
 import { agyViewer, openAgyRun } from "./agy-links.js";
-import { parseAgentMessage } from "../sessions/agent-messages.js";
-import { previewSize } from "../composer/drafts.js";
+import { parseAgentMessage } from "../lib/agent-messages.js";
+import { previewSize } from "../core/drafts.js";
 import {
     onPresentationMode,
     onRevealed,
@@ -12,12 +12,12 @@ import {
     presentationLine,
     presentationMode,
     wasRevealed,
-} from "./entry-presentation.js";
+} from "../lib/entry-presentation.js";
 import { initials, personColor } from "../core/avatar.js";
-import { quoteParts } from "../composer/quote-text.js";
+import { quoteParts } from "../lib/quote-text.js";
 import { Highlighted } from "./rich.js";
 import { actions, attempt, navigate, openSheet, store } from "../core/store.js";
-import { openSubagent } from "../sessions/subagents.js";
+import { openSubagent } from "../core/subagents.js";
 import {
     attachedPictureSrc,
     entryImageUrl,
@@ -28,7 +28,7 @@ import {
     splitAttachments,
     Thumb,
 } from "../core/ui.js";
-import { clock, settledFor, unrolling } from "./shared.js";
+import { clock, settledFor, unrolling } from "../core/transcript-shared.js";
 
 /** A message the app sent for a person, and what sent it: PiP, a PR watch, a webhook (`submit` in src/server/commands.ts). */
 const VIA = /^\[via ([^\]\n]{1,300})\] /;

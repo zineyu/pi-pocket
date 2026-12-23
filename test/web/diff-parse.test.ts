@@ -23,7 +23,7 @@ type File = {
 };
 
 // A web module, loaded as the browser loads it; its path as a value keeps the type checker from looking for types.
-const MODULE: string = "../../web/transcript/diff-parse.js";
+const MODULE: string = "../../web/lib/diff-parse.js";
 const { parseDiff } = (await import(MODULE)) as {
     parseDiff(text: string, path?: string): { files: File[] };
 };

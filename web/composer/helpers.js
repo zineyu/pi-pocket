@@ -1,10 +1,10 @@
 // Pure helpers, constants, draft scroll-position tracking, and small composer buttons.
 import { planAvailable } from "./commands.js";
-import { mentionAt } from "../panels/files.js";
+import { mentionAt } from "../core/files.js";
 import { actions, attempt, openSheet, store } from "../core/store.js";
 import { fingerprint } from "@pocket/shared/text-hash.js";
 import { FROM } from "./bars.js";
-import { onTheWay, PASTED } from "./drafts.js";
+import { onTheWay, PASTED } from "../core/drafts.js";
 import { APPLE, html, Icon, modelLabel, shortModelName } from "../core/ui.js";
 
 export const coarse = matchMedia("(pointer: coarse)").matches;

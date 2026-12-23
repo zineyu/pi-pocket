@@ -59,7 +59,7 @@ import createAgentTeams from "../../src/server/extensions/agent-teams.ts";
 import createBrowser from "../../src/server/extensions/browser.ts";
 import type { PocketHost } from "../../src/server/extension-host/host.ts";
 // @ts-expect-error Plain browser ES module with no .d.ts; tested directly in Node as agent-messages.test.ts does.
-import { parseAgentMessage } from "../../web/sessions/agent-messages.js";
+import { parseAgentMessage } from "../../web/lib/agent-messages.js";
 
 afterAll(cleanUp);
 

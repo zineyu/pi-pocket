@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { test } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(`../../web/${path}`, import.meta.url), "utf8");
-const menu = read("sheets/menu.js");
-const launcher = read("panels/launcher.js");
+const menu = read("app/menu.js");
+const launcher = read("app/launcher.js");
 const sheets = (source: string) =>
     new Set([...source.matchAll(/openSheet\(\{ type: "([a-z-]+)"/g)].map((match) => match[1]));
 

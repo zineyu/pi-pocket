@@ -2,12 +2,12 @@
 // each one's API says of it, and "Get assistant ready", which turns on Hush and Pippen voice, downloads their models, and
 // turns on Spoken replies. Its state lives here, not in the sheet: closing the sheet leaves the setup going, and the
 // downloads go on on the server even when this tab closes. The sheet is `sheets/models.js`.
-import { browserModuleState } from "../panels/extension-ui.js";
+import { browserModuleState } from "../ext-host/extension-ui.js";
 import { safeMode } from "../core/safe-mode.js";
-import { speechAvailable } from "./speech.js";
+import { speechAvailable } from "../lib/speech.js";
 import { api, onExtensionEvent, store } from "../core/store.js";
 import { setPrefs } from "../core/theme.js";
-import { moduleDictationAvailable } from "./voice.js";
+import { moduleDictationAvailable } from "../core/voice.js";
 
 /** The two models that are extensions: their module file, browser module, and about what they weigh. */
 export const EXTENSION_MODELS = {

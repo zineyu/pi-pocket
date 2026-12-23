@@ -8,7 +8,7 @@ const { personStorage } = (await import(
 )) as {
     personStorage: { identify(person: string | null): void };
 };
-const history = (await import(new URL("../../web/panels/history.js", import.meta.url).href)) as {
+const history = (await import(new URL("../../web/core/history.js", import.meta.url).href)) as {
     remember(text: string, scope: Scope): void;
     sentHistory(scope: Scope): string[];
     searchHistory(query: string, scope: Scope): string[];

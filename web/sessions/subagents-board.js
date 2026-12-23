@@ -4,7 +4,7 @@
 // (approvals, and failures nobody has dealt with) in a queue; and the one selected, with Open, Stop, and Dismiss. The
 // arrows move between squares and Enter opens one. Phones get one column and a bar at the bottom for the one selected.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { nowDoing } from "./agent-now.js";
+import { nowDoing } from "../core/agent-now.js";
 import { AgentTile } from "./agent-tile.js";
 import { folderColor } from "../core/avatar.js";
 import { useBack } from "../core/back.js";
@@ -21,7 +21,7 @@ import {
     showHidden,
     stateOf,
     unresolved,
-} from "./subagents.js";
+} from "../core/subagents.js";
 import { BOTTOM_SHEETS, html, Icon, timeAgo, useMatches } from "../core/ui.js";
 
 /** The states, most urgent first: the order of the bar, the legend, the squares, and the sessions' summaries. */

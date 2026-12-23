@@ -85,7 +85,7 @@ const recognitions: Recognition[] = [];
     }
 };
 
-const voice = (await import(new URL("../../web/pip/voice.js", import.meta.url).href)) as Voice;
+const voice = (await import(new URL("../../web/core/voice.js", import.meta.url).href)) as Voice;
 const page = (globalThis as unknown as { document: { activeElement: unknown } }).document;
 
 /** A textarea as dictation sees it: setting its text puts the caret at the end, as a browser does. */

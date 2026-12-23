@@ -3,10 +3,10 @@
 // Parsing is web/diff-parse.js.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useBack } from "../core/back.js";
-import { jumpToEntry } from "./jump.js";
-import { fingerprint, parseDiff } from "./diff-parse.js";
+import { jumpToEntry } from "../core/jump.js";
+import { fingerprint, parseDiff } from "../lib/diff-parse.js";
 import { personStorage } from "../core/person-storage.js";
-import { branchAvailable } from "../sheets/branch.js";
+import { branchAvailable } from "../core/branch.js";
 import { actions, attempt, notify, openSheet, store } from "../core/store.js";
 import { html, Icon, Loader, openFile, shortPath } from "../core/ui.js";
 import {
