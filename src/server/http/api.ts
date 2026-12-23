@@ -7,7 +7,7 @@ import { access } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { arr, int, nullable, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import { arr, bool, int, nullable, obj, opt, str, unknown } from "@earendil-works/pi-schema";
 import { MAX_PEEKS } from "../app/index.ts";
 import { MAX_SEEN_ITEMS } from "../conversation/seen.ts";
 import { type Auth, COOKIE, clearAuthCookie, parseCookies, SIGN_IN_LINK_MS } from "./auth.ts";
@@ -118,6 +118,7 @@ async function windowsDrives(): Promise<string[]> {
 type ApiContext = ApiRequest & { parts: string[] };
 
 const OK = { ok: true };
+const SAFE_INT = int({ minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER });
 
 /** The `/api` routes. Each HTTP handler makes its own, and its event streams live as long as it does. */
 export function createApi(options: HttpOptions, auth: Auth) {
@@ -163,12 +164,8 @@ export function createApi(options: HttpOptions, auth: Auth) {
         )
         .post(
             "/peeks",
-            { body: obj({ connection: opt(unknown()), ids: arr(unknown()), seq: opt(int()) }) },
+            { body: obj({ connection: opt(unknown()), ids: arr(unknown()), seq: opt(SAFE_INT) }) },
             ({ body, user }) => {
-                if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
-                    throw new HttpError(400, "seq must be a whole number");
-                }
-
                 app.setPeeks(
                     user,
                     String(body.connection ?? ""),
@@ -206,14 +203,10 @@ export function createApi(options: HttpOptions, auth: Auth) {
                     connection: opt(unknown()),
                     c: opt(nullable(unknown())),
                     have: opt(unknown()),
-                    seq: int(),
+                    seq: SAFE_INT,
                 }),
             },
             ({ body, user }) => {
-                if (!Number.isSafeInteger(body.seq)) {
-                    throw new HttpError(400, "seq must be a whole number");
-                }
-
                 const switched = app.switchTo(
                     user,
                     String(body.connection ?? ""),
@@ -234,12 +227,8 @@ export function createApi(options: HttpOptions, auth: Auth) {
         .get("/subagents", ({ user }) => app.subagents(user))
         .post(
             "/subagents",
-            { body: obj({ connection: opt(unknown()), on: opt(unknown()), seq: opt(int()) }) },
+            { body: obj({ connection: opt(unknown()), on: opt(unknown()), seq: opt(SAFE_INT) }) },
             ({ body, user }) => {
-                if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
-                    throw new HttpError(400, "seq must be a whole number");
-                }
-
                 app.setBoard(user, String(body.connection ?? ""), body.on === true, body.seq);
 
                 return OK;
@@ -247,12 +236,8 @@ export function createApi(options: HttpOptions, auth: Auth) {
         )
         .post(
             "/pip",
-            { body: obj({ connection: opt(unknown()), on: opt(unknown()), seq: opt(int()) }) },
+            { body: obj({ connection: opt(unknown()), on: opt(unknown()), seq: opt(SAFE_INT) }) },
             async ({ body, user }) => {
-                if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
-                    throw new HttpError(400, "seq must be a whole number");
-                }
-
                 await app.setPip(user, String(body.connection ?? ""), body.on === true, body.seq);
 
                 return { pip: app.pip.state(user) };
@@ -305,17 +290,15 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             return OK;
         })
-        .post("/repo-watches/:id/anyone", async ({ request, user, params }) => {
-            const body = await readJson<{ anyone?: unknown }>(request);
+        .post(
+            "/repo-watches/:id/anyone",
+            { body: obj({ anyone: bool() }) },
+            async ({ body, user, params }) => {
+                await app.repoWatches.setAnyone(user, params.id!, body.anyone);
 
-            if (typeof body.anyone !== "boolean") {
-                throw new HttpError(400, "anyone must be true or false");
-            }
-
-            await app.repoWatches.setAnyone(user, params.id!, body.anyone);
-
-            return OK;
-        })
+                return OK;
+            },
+        )
         .all("/push", (ctx) => pushRoutes(ctx, undefined))
         .all("/push/:action", (ctx) => pushRoutes(ctx, ctx.params.action))
         .put("/app-icon", async ({ request }) => {
@@ -338,17 +321,13 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             return OK;
         })
-        .post("/themes/duplicate", async ({ request }) => {
-            const body = await readJson<{ from?: unknown; name?: unknown; colors?: unknown }>(
-                request,
-            );
-
-            if (typeof body.from !== "string") {
-                throw new HttpError(400, "Say which theme or colors to copy");
-            }
-
-            return { id: await app.themes.duplicate(body.from, body.name, body.colors === true) };
-        })
+        .post(
+            "/themes/duplicate",
+            { body: obj({ from: str(), name: opt(unknown()), colors: opt(unknown()) }) },
+            async ({ body }) => ({
+                id: await app.themes.duplicate(body.from, body.name, body.colors === true),
+            }),
+        )
         .put("/themes/:id/fonts", async ({ request, params }) => {
             app.themes.setFonts(
                 params.id!,
@@ -525,15 +504,9 @@ export function createApi(options: HttpOptions, auth: Auth) {
                 drives: await windowsDrives(),
             };
         })
-        .post("/fs", async ({ request, user }) => {
-            const body = await readJson<{ path?: unknown }>(request);
-
-            if (typeof body.path !== "string") {
-                throw new HttpError(400, "Name the folder to make.");
-            }
-
-            return { path: app.workspace.makeFolder(user, body.path) };
-        })
+        .post("/fs", { body: obj({ path: str() }) }, ({ body, user }) => ({
+            path: app.workspace.makeFolder(user, body.path),
+        }))
         .post("/settings", async ({ request, user }) => {
             const body = await readJson<{
                 defaultModel?: unknown;
@@ -620,17 +593,15 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             return app.extensions(user);
         })
-        .post("/extensions/:name", async ({ request, user, params }) => {
-            const body = await readJson<{ enabled?: unknown }>(request);
+        .post(
+            "/extensions/:name",
+            { body: obj({ enabled: bool() }) },
+            async ({ body, user, params }) => {
+                await app.setExtensionEnabled(user, params.name!, body.enabled);
 
-            if (typeof body.enabled !== "boolean") {
-                throw new HttpError(400, "enabled must be true or false");
-            }
-
-            await app.setExtensionEnabled(user, params.name!, body.enabled);
-
-            return app.extensions(user);
-        })
+                return app.extensions(user);
+            },
+        )
         .post("/models/refresh", () => app.providers.modelRefresh.refresh())
         .get("/custom-providers", () => app.customProviders.list())
         .post("/custom-providers/discover", async ({ request }) => ({

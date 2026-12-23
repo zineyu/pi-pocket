@@ -5,7 +5,7 @@ import { basename, extname } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import { int, obj, opt, str, unknown } from "@earendil-works/pi-schema";
+import { arr, int, lit, nullable, obj, opt, str, union, unknown } from "@earendil-works/pi-schema";
 import { artifactDownload } from "../artifacts/download.ts";
 import { readState, writeState } from "../artifacts/state.ts";
 import { deleteArtifact } from "../artifacts/artifacts.ts";
@@ -65,19 +65,11 @@ export function uploadMime(name: string, header: string | undefined): string {
 type ConversationContext = ApiRequest & { id: ConversationId };
 
 const convRouter = new ApiRouter<ConversationContext>()
-    .post("/submit", async ({ app, id, request, user }) => {
-        const body = await readJson<SubmitRequest>(request);
-
-        if (typeof body.text !== "string" || typeof body.requestId !== "string") {
-            throw new HttpError(400, "text and requestId are required");
-        }
-
-        if (body.attachments !== undefined && !Array.isArray(body.attachments)) {
-            throw new HttpError(400, "attachments must be a list");
-        }
-
-        return app.commands.submit(id, user, body);
-    })
+    .post(
+        "/submit",
+        { body: obj({ text: str(), requestId: str(), attachments: opt(arr(unknown())) }) },
+        ({ app, body, id, user }) => app.commands.submit(id, user, body as SubmitRequest),
+    )
     .post("/extension-commands", async ({ app, id, request, response, user }) => {
         const body = await readJson<CommandRequest>(request);
         const gone = new AbortController();
@@ -264,56 +256,40 @@ const convRouter = new ApiRouter<ConversationContext>()
 
         return OK;
     })
-    .post("/worktree", async ({ app, id, request, user }) => {
-        const body = await readJson<{ remove?: unknown; force?: unknown }>(request);
+    .post(
+        "/worktree",
+        { body: obj({ remove: lit(true), force: opt(unknown()) }) },
+        async ({ app, body, id, user }) => {
+            await app.commands.removeWorktree(id, user, body.force);
 
-        if (body.remove !== true) {
-            throw new HttpError(400, "Only removing a worktree is asked for here");
-        }
-
-        await app.commands.removeWorktree(id, user, body.force);
-
-        return OK;
-    })
+            return OK;
+        },
+    )
     .get("/trust", ({ app, id, user }) => app.projectTrust(id, user))
-    .post("/trust", async ({ app, id, request, user }) => {
-        const body = await readJson<{ choice?: unknown }>(request);
-
-        if (
-            body.choice !== "trust" &&
-            body.choice !== "trust-parent" &&
-            body.choice !== "distrust"
-        ) {
-            throw new HttpError(400, "choice must be trust, trust-parent, or distrust");
-        }
-
-        return app.setProjectTrust(id, user, body.choice);
-    })
+    .post(
+        "/trust",
+        {
+            body: obj({
+                choice: union([lit("trust"), lit("trust-parent"), lit("distrust")]),
+            }),
+        },
+        ({ app, body, id, user }) => app.setProjectTrust(id, user, body.choice),
+    )
     .post("/fork", async ({ app, id, request, user }) =>
         app.commands.fork(id, user, await readJson(request)),
     )
     .post("/resend", async ({ app, id, request, user }) =>
         app.commands.resend(id, user, await readJson(request)),
     )
-    .post("/compact", async ({ app, id, request, user }) => {
-        const body = await readJson<{ instructions?: unknown }>(request);
+    .post(
+        "/compact",
+        { body: obj({ instructions: opt(nullable(str())) }) },
+        async ({ app, body, id, user }) => {
+            await app.commands.compact(id, user, body.instructions?.trim() || undefined);
 
-        if (
-            body.instructions !== undefined &&
-            body.instructions !== null &&
-            typeof body.instructions !== "string"
-        ) {
-            throw new HttpError(400, "instructions must be text");
-        }
-
-        await app.commands.compact(
-            id,
-            user,
-            (body.instructions as string | null | undefined)?.trim() || undefined,
-        );
-
-        return OK;
-    })
+            return OK;
+        },
+    )
     .get("/image/:entry", async ({ app, id, response, params }) => {
         const image = await app.transcripts.entryImage(id, Number(params.entry), 0);
 
@@ -433,17 +409,15 @@ const convRouter = new ApiRouter<ConversationContext>()
             "text/plain; charset=utf-8",
         );
     })
-    .post("/changes/revert", async ({ app, id, request, user }) => {
-        const body = await readJson<{ path?: unknown }>(request);
+    .post(
+        "/changes/revert",
+        { body: obj({ path: str({ minLength: 1 }) }) },
+        async ({ app, body, id, user }) => {
+            await app.workspace.revertChange(id, user, body.path);
 
-        if (typeof body.path !== "string" || body.path === "") {
-            throw new HttpError(400, "path is required");
-        }
-
-        await app.workspace.revertChange(id, user, body.path);
-
-        return OK;
-    })
+            return OK;
+        },
+    )
     .get("/artifact-state/:name", ({ app, id, url, user, params }) =>
         readState(app, id, user, params.name!, url.searchParams.get("schema")),
     )

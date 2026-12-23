@@ -29,14 +29,39 @@ function readable(error: unknown): never {
     throw error;
 }
 
-function openPageFor(ctx: BrowserContext, action: "input" | "stop" | "clear") {
+function openPage(ctx: BrowserContext) {
     const page = ctx.app.browsers.page(ctx.key);
 
     if (page === undefined) {
-        throw new HttpError(409, `Nothing is open in the browser.`);
+        throw new HttpError(409, "Nothing is open in the browser.");
     }
 
     return page;
+}
+
+async function withOpenPage(
+    ctx: BrowserContext,
+    options: { restore?: boolean; viewport?: ReturnType<typeof viewportFrom> },
+    run?: (
+        page: NonNullable<ReturnType<BrowserContext["app"]["browsers"]["page"]>>,
+    ) => Promise<unknown>,
+) {
+    await ctx.app.conversation(ctx.id);
+    const viewport = "viewport" in options ? options.viewport : undefined;
+
+    try {
+        const page = await ctx.app.browsers.open(ctx.key, {
+            wait: false,
+            restore: options.restore ?? true,
+            ...(viewport === undefined ? {} : { viewport }),
+        });
+
+        await run?.(page);
+
+        return ctx.app.browsers.state(ctx.key);
+    } catch (error) {
+        readable(error);
+    }
 }
 
 const browserRouter = new ApiRouter<BrowserContext>()
@@ -86,51 +111,28 @@ const browserRouter = new ApiRouter<BrowserContext>()
     }))
     .post("/input", { body: InputBody }, async (ctx) => {
         await ctx.app.conversation(ctx.id);
-        const page = openPageFor(ctx, "input");
-
-        await page.input(ctx.body.events.slice(0, 200)).catch(readable);
+        await openPage(ctx).input(ctx.body.events.slice(0, 200)).catch(readable);
 
         return { ok: true };
     })
     .post("/stop", async (ctx) => {
         await ctx.app.conversation(ctx.id);
-        const page = openPageFor(ctx, "stop");
-
-        await page.stop().catch(readable);
+        await openPage(ctx).stop().catch(readable);
 
         return ctx.app.browsers.state(ctx.key);
     })
     .post("/clear", async (ctx) => {
         await ctx.app.conversation(ctx.id);
-        const page = openPageFor(ctx, "clear");
-
-        page.clearLogs();
+        openPage(ctx).clearLogs();
 
         return ctx.app.browsers.state(ctx.key);
     })
-    .post("/open", { body: ViewportBody }, async ({ app, id, key, body }) => {
-        await app.conversation(id);
-        const viewport = viewportFrom(body.viewport);
-
-        try {
-            await app.browsers.open(key, {
-                wait: false,
-                restore: true,
-                ...(viewport === undefined ? {} : { viewport }),
-            });
-
-            return app.browsers.state(key);
-        } catch (error) {
-            readable(error);
-        }
-    })
-    .post("/navigate", { body: NavigateBody }, async ({ app, id, key, body }) => {
-        await app.conversation(id);
-        const viewport = viewportFrom(body.viewport);
-        const target = normalizeUrl(String(body.url ?? ""), {
-            trusted: true,
-            cwd: app.cwdOf(id),
-        });
+    .post("/open", { body: ViewportBody }, (ctx) =>
+        withOpenPage(ctx, { viewport: viewportFrom(ctx.body.viewport) }),
+    )
+    .post("/navigate", { body: NavigateBody }, async (ctx) => {
+        const cwd = ctx.app.cwdOf(ctx.id);
+        const target = normalizeUrl(String(ctx.body.url ?? ""), { trusted: true, cwd });
 
         if (target === undefined) {
             throw new HttpError(
@@ -139,101 +141,44 @@ const browserRouter = new ApiRouter<BrowserContext>()
             );
         }
 
-        if (target.startsWith("file:") && app.workspaceScheme(app.cwdOf(id)) !== undefined) {
+        if (target.startsWith("file:") && ctx.app.workspaceScheme(cwd) !== undefined) {
             throw new HttpError(400, REMOTE_FILES);
         }
 
-        try {
-            const page = await app.browsers.open(key, {
-                wait: false,
-                restore: false,
-                ...(viewport === undefined ? {} : { viewport }),
-            });
-            const result = await page.navigate(target, { wait: false });
+        let navError: string | undefined;
+        const state = await withOpenPage(
+            ctx,
+            { restore: false, viewport: viewportFrom(ctx.body.viewport) },
+            async (page) => {
+                navError = (await page.navigate(target, { wait: false })).error;
+            },
+        );
 
-            return {
-                ...app.browsers.state(key),
-                ...(result.error === undefined ? {} : { error: result.error }),
-            };
-        } catch (error) {
-            readable(error);
-        }
+        return { ...state, ...(navError === undefined ? {} : { error: navError }) };
     })
-    .post("/back", { body: ViewportBody }, async ({ app, id, key, body }) => {
-        await app.conversation(id);
-        const viewport = viewportFrom(body.viewport);
-
-        try {
-            const page = await app.browsers.open(key, {
-                wait: false,
-                restore: true,
-                ...(viewport === undefined ? {} : { viewport }),
-            });
-
-            await page.go(-1, { wait: false });
-
-            return app.browsers.state(key);
-        } catch (error) {
-            readable(error);
-        }
-    })
-    .post("/forward", { body: ViewportBody }, async ({ app, id, key, body }) => {
-        await app.conversation(id);
-        const viewport = viewportFrom(body.viewport);
-
-        try {
-            const page = await app.browsers.open(key, {
-                wait: false,
-                restore: true,
-                ...(viewport === undefined ? {} : { viewport }),
-            });
-
-            await page.go(1, { wait: false });
-
-            return app.browsers.state(key);
-        } catch (error) {
-            readable(error);
-        }
-    })
-    .post("/reload", { body: ViewportBody }, async ({ app, id, key, body }) => {
-        await app.conversation(id);
-        const viewport = viewportFrom(body.viewport);
-
-        try {
-            const page = await app.browsers.open(key, {
-                wait: false,
-                restore: true,
-                ...(viewport === undefined ? {} : { viewport }),
-            });
-
-            await page.reload({ wait: false });
-
-            return app.browsers.state(key);
-        } catch (error) {
-            readable(error);
-        }
-    })
-    .post("/viewport", { body: ViewportBody }, async ({ app, id, key, body }) => {
-        await app.conversation(id);
-        const viewport = viewportFrom(body.viewport);
+    .post("/back", { body: ViewportBody }, (ctx) =>
+        withOpenPage(ctx, { viewport: viewportFrom(ctx.body.viewport) }, (p) =>
+            p.go(-1, { wait: false }),
+        ),
+    )
+    .post("/forward", { body: ViewportBody }, (ctx) =>
+        withOpenPage(ctx, { viewport: viewportFrom(ctx.body.viewport) }, (p) =>
+            p.go(1, { wait: false }),
+        ),
+    )
+    .post("/reload", { body: ViewportBody }, (ctx) =>
+        withOpenPage(ctx, { viewport: viewportFrom(ctx.body.viewport) }, (p) =>
+            p.reload({ wait: false }),
+        ),
+    )
+    .post("/viewport", { body: ViewportBody }, (ctx) => {
+        const viewport = viewportFrom(ctx.body.viewport);
 
         if (viewport === undefined) {
             throw new HttpError(400, "Say mobile, tablet, desktop, or a size such as 1024x768.");
         }
 
-        try {
-            const page = await app.browsers.open(key, {
-                wait: false,
-                restore: true,
-                viewport,
-            });
-
-            await page.setViewport(viewport);
-
-            return app.browsers.state(key);
-        } catch (error) {
-            readable(error);
-        }
+        return withOpenPage(ctx, { viewport }, (p) => p.setViewport(viewport));
     });
 
 /**
