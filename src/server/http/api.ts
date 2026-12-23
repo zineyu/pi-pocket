@@ -7,6 +7,7 @@ import { access } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { arr, int, nullable, obj, opt, str, unknown } from "@earendil-works/pi-schema";
 import { MAX_PEEKS } from "../app/index.ts";
 import { MAX_SEEN_ITEMS } from "../conversation/seen.ts";
 import { type Auth, COOKIE, clearAuthCookie, parseCookies, SIGN_IN_LINK_MS } from "./auth.ts";
@@ -128,12 +129,8 @@ export function createApi(options: HttpOptions, auth: Auth) {
         .get("/events", ({ request, response, url, user }) => events(request, response, url, user))
         .get("/poll", ({ request, response, url, user }) => poll(request, response, url, user))
         .get("/me", ({ user }) => app.hello(user))
-        .post("/me", async ({ request, user }) => {
-            const body = await readJson<{ name?: string }>(request);
-            const name = String(body.name ?? "")
-                .replace(/\s+/g, " ")
-                .trim()
-                .slice(0, 40);
+        .post("/me", { body: obj({ name: opt(str()) }) }, ({ body, user }) => {
+            const name = (body.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
 
             if (name === "") {
                 throw new HttpError(400, "Name is empty");
@@ -155,125 +152,112 @@ export function createApi(options: HttpOptions, auth: Auth) {
 
             return OK;
         })
-        .post("/visibility", async ({ request, user }) => {
-            const body = await readJson<{ tab?: unknown; visible?: unknown }>(request);
+        .post(
+            "/visibility",
+            { body: obj({ tab: opt(unknown()), visible: opt(unknown()) }) },
+            ({ body, user }) => {
+                app.setVisible(user, String(body.tab ?? ""), body.visible !== false);
 
-            app.setVisible(user, String(body.tab ?? ""), body.visible !== false);
+                return OK;
+            },
+        )
+        .post(
+            "/peeks",
+            { body: obj({ connection: opt(unknown()), ids: arr(unknown()), seq: opt(int()) }) },
+            ({ body, user }) => {
+                if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
+                    throw new HttpError(400, "seq must be a whole number");
+                }
 
-            return OK;
-        })
-        .post("/peeks", async ({ request, user }) => {
-            const body = await readJson<{ connection?: unknown; ids?: unknown; seq?: unknown }>(
-                request,
-            );
-
-            if (!Array.isArray(body.ids)) {
-                throw new HttpError(400, "ids must be a list of session ids");
-            }
-
-            if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
-                throw new HttpError(400, "seq must be a whole number");
-            }
-
-            app.setPeeks(
-                user,
-                String(body.connection ?? ""),
-                body.ids.slice(0, MAX_PEEKS).map((id) => conversationId(String(id))),
-                body.seq as number | undefined,
-            );
-
-            return OK;
-        })
-        .post("/seen", async ({ request, user }) => {
-            const body = await readJson<{ items?: unknown }>(request);
-
-            if (!Array.isArray(body.items) || body.items.length > MAX_SEEN_ITEMS) {
-                throw new HttpError(
-                    400,
-                    `items must be a list of at most ${MAX_SEEN_ITEMS} looks, each with a session id and a time`,
+                app.setPeeks(
+                    user,
+                    String(body.connection ?? ""),
+                    body.ids.slice(0, MAX_PEEKS).map((id) => conversationId(String(id))),
+                    body.seq,
                 );
-            }
 
-            const looks = body.items.flatMap((item: unknown) => {
-                const { id, at } = (item ?? {}) as { id?: unknown; at?: unknown };
+                return OK;
+            },
+        )
+        .post(
+            "/seen",
+            { body: obj({ items: arr(unknown(), { maxItems: MAX_SEEN_ITEMS }) }) },
+            ({ body, user }) => {
+                const looks = body.items.flatMap((item: unknown) => {
+                    const { id, at } = (item ?? {}) as { id?: unknown; at?: unknown };
 
-                return Number.isSafeInteger(id) &&
-                    (id as number) >= 0 &&
-                    Number.isSafeInteger(at) &&
-                    (at as number) >= 0
-                    ? [{ id: id as number, at: at as number }]
-                    : [];
-            });
+                    return Number.isSafeInteger(id) &&
+                        (id as number) >= 0 &&
+                        Number.isSafeInteger(at) &&
+                        (at as number) >= 0
+                        ? [{ id: id as number, at: at as number }]
+                        : [];
+                });
 
-            app.seen.add(user, looks);
+                app.seen.add(user, looks);
 
-            return OK;
-        })
-        .post("/switch", async ({ request, user }) => {
-            const body = await readJson<{
-                connection?: unknown;
-                c?: unknown;
-                have?: unknown;
-                seq?: unknown;
-            }>(request);
+                return OK;
+            },
+        )
+        .post(
+            "/switch",
+            {
+                body: obj({
+                    connection: opt(unknown()),
+                    c: opt(nullable(unknown())),
+                    have: opt(unknown()),
+                    seq: int(),
+                }),
+            },
+            ({ body, user }) => {
+                if (!Number.isSafeInteger(body.seq)) {
+                    throw new HttpError(400, "seq must be a whole number");
+                }
 
-            if (!Number.isSafeInteger(body.seq)) {
-                throw new HttpError(400, "seq must be a whole number");
-            }
+                const switched = app.switchTo(
+                    user,
+                    String(body.connection ?? ""),
+                    body.c === null || body.c === undefined
+                        ? undefined
+                        : conversationId(String(body.c)),
+                    keptPart(typeof body.have === "string" ? body.have : null),
+                    body.seq,
+                );
 
-            const switched = app.switchTo(
-                user,
-                String(body.connection ?? ""),
-                body.c === null || body.c === undefined
-                    ? undefined
-                    : conversationId(String(body.c)),
-                keptPart(typeof body.have === "string" ? body.have : null),
-                body.seq as number,
-            );
+                if (!switched) {
+                    throw new HttpError(409, "This connection is not open");
+                }
 
-            if (!switched) {
-                throw new HttpError(409, "This connection is not open");
-            }
-
-            return OK;
-        })
+                return OK;
+            },
+        )
         .get("/subagents", ({ user }) => app.subagents(user))
-        .post("/subagents", async ({ request, user }) => {
-            const body = await readJson<{ connection?: unknown; on?: unknown; seq?: unknown }>(
-                request,
-            );
+        .post(
+            "/subagents",
+            { body: obj({ connection: opt(unknown()), on: opt(unknown()), seq: opt(int()) }) },
+            ({ body, user }) => {
+                if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
+                    throw new HttpError(400, "seq must be a whole number");
+                }
 
-            if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
-                throw new HttpError(400, "seq must be a whole number");
-            }
+                app.setBoard(user, String(body.connection ?? ""), body.on === true, body.seq);
 
-            app.setBoard(
-                user,
-                String(body.connection ?? ""),
-                body.on === true,
-                body.seq as number | undefined,
-            );
+                return OK;
+            },
+        )
+        .post(
+            "/pip",
+            { body: obj({ connection: opt(unknown()), on: opt(unknown()), seq: opt(int()) }) },
+            async ({ body, user }) => {
+                if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
+                    throw new HttpError(400, "seq must be a whole number");
+                }
 
-            return OK;
-        })
-        .post("/pip", async ({ request, user }) => {
-            const body = await readJson<{ connection?: unknown; on?: unknown; seq?: unknown }>(
-                request,
-            );
+                await app.setPip(user, String(body.connection ?? ""), body.on === true, body.seq);
 
-            if (body.seq !== undefined && !Number.isSafeInteger(body.seq)) {
-                throw new HttpError(400, "seq must be a whole number");
-            }
-
-            await app.setPip(
-                user,
-                String(body.connection ?? ""),
-                body.on === true,
-                body.seq as number | undefined,
-            );
-
-            return { pip: app.pip.state(user) };
-        })
+                return { pip: app.pip.state(user) };
+            },
+        )
         .post("/pip/ask", async ({ request, user }) => {
             const body = await readJson<{ text?: unknown; requestId?: unknown }>(request);
 

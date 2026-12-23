@@ -5,6 +5,7 @@ import { basename, extname } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ConversationId } from "@earendil-works/pi-durable";
+import { int, obj, opt, str, unknown } from "@earendil-works/pi-schema";
 import { artifactDownload } from "../artifacts/download.ts";
 import { readState, writeState } from "../artifacts/state.ts";
 import { deleteArtifact } from "../artifacts/artifacts.ts";
@@ -13,6 +14,7 @@ import { readJobSupervision } from "../execution/job-supervision.ts";
 import { openNoFollow } from "../infra/no-follow.ts";
 import type { Attachment, SubmitRequest } from "../conversation/commands/index.ts";
 import { HttpError } from "../kernel/errors.ts";
+import { parseIntParam } from "../kernel/validate.ts";
 import type { CommandRequest } from "../extension-host/commands.ts";
 import { createUpload } from "../uploads/upload-references.ts";
 import { prepareModelImage } from "../agent/images.ts";
@@ -86,7 +88,7 @@ const convRouter = new ApiRouter<ConversationContext>()
         return app.extensionCommands.run(id, user, body, gone.signal);
     })
     .post("/extension-commands/:task/stop", async ({ app, id, user, params }) => {
-        await app.extensionCommands.stop(id, user, Number(params.task));
+        await app.extensionCommands.stop(id, user, parseIntParam(params.task, "task", { min: 0 }));
 
         return OK;
     })
@@ -98,46 +100,49 @@ const convRouter = new ApiRouter<ConversationContext>()
     .post("/limit/retry", async ({ app, id, user }) => ({
         ok: await app.commands.retryLimit(id, user),
     }))
-    .post("/dismiss", async ({ app, id, request, user }) => {
-        const body = await readJson<{ at?: unknown }>(request);
+    .post("/dismiss", { body: obj({ at: opt(unknown()) }) }, ({ app, body, id, user }) =>
+        app.commands.dismissSubagent(id, user, body.at),
+    )
+    .post(
+        "/hidden",
+        { body: obj({ hidden: opt(unknown()), at: opt(unknown()) }) },
+        ({ app, body, id, user }) => app.commands.hideSubagent(id, user, body.hidden, body.at),
+    )
+    .post(
+        "/withdraw",
+        { body: obj({ submissionId: int({ minimum: 0 }) }) },
+        async ({ app, body, id, user }) => ({
+            result: await app.commands.withdraw(id, user, body.submissionId),
+        }),
+    )
+    .post(
+        "/edit-queued",
+        { body: obj({ submissionId: int({ minimum: 0 }) }) },
+        ({ app, body, id, user }) => app.commands.editQueued(id, user, body.submissionId),
+    )
+    .post(
+        "/held",
+        { body: obj({ action: opt(str()), key: opt(unknown()) }) },
+        async ({ app, body, id, user }) => {
+            const key = String(body.key ?? "");
 
-        return app.commands.dismissSubagent(id, user, body.at);
-    })
-    .post("/hidden", async ({ app, id, request, user }) => {
-        const body = await readJson<{ hidden?: unknown; at?: unknown }>(request);
+            if (body.action === "send") {
+                return { sent: await app.commands.sendHeld(id, user) };
+            }
 
-        return app.commands.hideSubagent(id, user, body.hidden, body.at);
-    })
-    .post("/withdraw", async ({ app, id, request, user }) => {
-        const body = await readJson<{ submissionId?: number }>(request);
+            if (body.action === "drop") {
+                await app.commands.dropHeld(id, user, key);
 
-        return { result: await app.commands.withdraw(id, user, Number(body.submissionId)) };
-    })
-    .post("/edit-queued", async ({ app, id, request, user }) => {
-        const body = await readJson<{ submissionId?: number }>(request);
+                return OK;
+            }
 
-        return app.commands.editQueued(id, user, Number(body.submissionId));
-    })
-    .post("/held", async ({ app, id, request, user }) => {
-        const body = await readJson<{ action?: unknown; key?: unknown }>(request);
-        const key = String(body.key ?? "");
+            if (body.action === "edit") {
+                return app.commands.editHeld(id, user, key);
+            }
 
-        if (body.action === "send") {
-            return { sent: await app.commands.sendHeld(id, user) };
-        }
-
-        if (body.action === "drop") {
-            await app.commands.dropHeld(id, user, key);
-
-            return OK;
-        }
-
-        if (body.action === "edit") {
-            return app.commands.editHeld(id, user, key);
-        }
-
-        throw new HttpError(400, "Say send, drop, or edit.");
-    })
+            throw new HttpError(400, "Say send, drop, or edit.");
+        },
+    )
     .post("/move", async ({ app, id, request, user }) => {
         const body = await readJson<{ submissionId?: number; mode?: string }>(request);
 

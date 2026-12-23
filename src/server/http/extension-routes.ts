@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PocketApp } from "../app/index.ts";
 import type { User } from "../kernel/config.ts";
 import { describe, HttpError } from "../kernel/errors.ts";
-import { exposedError, MAX_FILE_BYTES } from "../extension-host/web.ts";
+import { MAX_FILE_BYTES } from "../extension-host/web.ts";
 import { ExtensionRequest } from "../extension-host/request.ts";
 import { conversationUsage } from "../conversation/usage.ts";
 import type { ConversationId } from "@earendil-works/pi-durable";
@@ -62,10 +62,14 @@ export async function extensionRoute(
         throw new HttpError(400, "Bad path");
     }
 
-    const body =
+    const rawBody =
         method === "GET" || method === "DELETE"
             ? {}
             : await readJson<Record<string, unknown>>(request);
+    const body =
+        route.parseBody === undefined
+            ? rawBody
+            : (route.parseBody(rawBody) as Record<string, unknown>);
     const source = route.conversation === undefined ? undefined : params[route.conversation];
 
     if (
@@ -332,7 +336,7 @@ async function sendResponse(
  * HTTP layer does not log it again.
  */
 function failed(response: ServerResponse, error: unknown, file: string, user: User): void {
-    const exposed = httpErrorOf(error) ?? exposedError(error);
+    const exposed = httpErrorOf(error);
 
     if (exposed !== undefined) {
         if (exposed.status >= 500) {

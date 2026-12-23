@@ -1,5 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
 import { awaitWithContext } from "@earendil-works/chord/context";
+import type { JsonSchema } from "@earendil-works/pi-schema";
 import type { ProviderConfig, Skill } from "@earendil-works/pi-coding-agent";
 import type { Api, ClassifierAnswer, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type {
@@ -1013,13 +1014,18 @@ export interface ExtensionWeb {
     /** The module's name: its file's, without `.ts`. Its routes are under `/api/x/<module>/`. */
     readonly module: string;
     /** Answer `method` requests to `/api/x/<module>/<path>`. A part of `path` written `:name` matches any one part. */
-    route(method: WebMethod, path: string, handle: WebHandler): void;
+    route(
+        method: WebMethod,
+        path: string,
+        handle: WebHandler,
+        options?: { body?: JsonSchema },
+    ): void;
     /** Bind a named path parameter to a conversation before calling the handler. */
     conversationRoute(
         method: WebMethod,
         path: string,
         handle: (request: ConversationWebRequest) => unknown,
-        options: { conversation: string },
+        options: { conversation: string; body?: JsonSchema },
     ): void;
     /**
      * The browser module that adds to the app: a `.js` file beside this module, or a folder with an `index.js` and the

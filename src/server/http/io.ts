@@ -2,9 +2,11 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ConversationId } from "@earendil-works/pi-durable";
+import type { JsonSchema, Static } from "@earendil-works/pi-schema";
 import type { PocketApp } from "../app/index.ts";
 import type { User } from "../kernel/config.ts";
 import { HttpError } from "../kernel/errors.ts";
+import { type ParseOptions, parseWith } from "../kernel/validate.ts";
 import { accepted, compressed, compressible, MIN_COMPRESS_BYTES } from "./compress.ts";
 import { httpErrorOf } from "./errors.ts";
 import { opened } from "../infra/no-follow.ts";
@@ -153,6 +155,15 @@ export async function readJson<T>(request: IncomingMessage): Promise<T> {
     }
 
     return value as T;
+}
+
+/** Read a JSON object body and validate it against a `@earendil-works/pi-schema` schema. */
+export async function readJsonWith<S extends JsonSchema>(
+    request: IncomingMessage,
+    schema: S,
+    options?: ParseOptions,
+): Promise<Static<S>> {
+    return parseWith(schema, await readJson<unknown>(request), options);
 }
 
 export function escapeHtml(text: string): string {

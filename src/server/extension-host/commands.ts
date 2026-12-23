@@ -21,8 +21,8 @@ import {
 } from "@earendil-works/pi-durable";
 import type { User } from "../kernel/config.ts";
 import { COMMAND_ENTRY, type CommandData } from "../conversation/entry-format.ts";
-import { AppError, describe } from "../kernel/errors.ts";
-import { exposedError, type RegisteredCommand } from "./web.ts";
+import { AppError, describe, HttpError } from "../kernel/errors.ts";
+import type { RegisteredCommand } from "./web.ts";
 import type { CommandResult } from "./host.ts";
 
 export interface ExtensionCommandsDeps {
@@ -291,7 +291,7 @@ export class ExtensionCommands {
      */
     #failed(command: RegisteredCommand, error: unknown): CommandOutcome {
         const shown =
-            exposedError(error)?.message ?? (error instanceof AppError ? error.message : undefined);
+            error instanceof HttpError || error instanceof AppError ? error.message : undefined;
 
         if (shown === undefined) {
             this.#app.ownerNotice(

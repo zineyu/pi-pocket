@@ -1,9 +1,21 @@
 /** `/api/push`: phone notifications. */
+import { map, obj, opt, unknown } from "@earendil-works/pi-schema";
 import { pushDevice, setPushCookie } from "./auth.ts";
 import { describe, HttpError } from "../kernel/errors.ts";
 import { DEFAULT_PREFS, type PushStore } from "../infra/push.ts";
-import { type ApiRequest, readJson } from "./io.ts";
+import type { ApiRequest } from "./io.ts";
 import { ApiRouter } from "./router.ts";
+
+const SubscribeBody = obj({
+    subscription: opt(
+        obj({
+            endpoint: opt(unknown()),
+            keys: opt(obj({ p256dh: opt(unknown()), auth: opt(unknown()) })),
+        }),
+    ),
+});
+const UnsubscribeBody = obj({ endpoint: opt(unknown()) });
+const PrefsBody = map(unknown());
 
 type PushContext = ApiRequest & { store: PushStore; device: string | undefined };
 
@@ -24,52 +36,50 @@ const pushRouter = new ApiRouter<PushContext>()
 
         return { device: current?.device ?? null };
     })
-    .post("/subscribe", async ({ app, request, response, user, store, device }) => {
-        const credential = app.config.pushCredential(user.id);
-        const revision = store.revision;
-        const body = await readJson<{
-            subscription?: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
-        }>(request);
-        const sub = body.subscription;
+    .post(
+        "/subscribe",
+        { body: SubscribeBody },
+        ({ app, body, request, response, user, store, device }) => {
+            const credential = app.config.pushCredential(user.id);
+            const revision = store.revision;
+            const sub = body.subscription;
 
-        if (
-            !credential ||
-            credential !== app.config.pushCredential(user.id) ||
-            revision !== store.revision
-        ) {
-            throw new HttpError(409, "The notification sign-in changed. Try again.");
-        }
+            if (
+                !credential ||
+                credential !== app.config.pushCredential(user.id) ||
+                revision !== store.revision
+            ) {
+                throw new HttpError(409, "The notification sign-in changed. Try again.");
+            }
 
-        try {
-            const binding = store.subscribe(
-                user.id,
-                {
-                    endpoint: String(sub?.endpoint ?? ""),
-                    keys: {
-                        p256dh: String(sub?.keys?.p256dh ?? ""),
-                        auth: String(sub?.keys?.auth ?? ""),
+            try {
+                const binding = store.subscribe(
+                    user.id,
+                    {
+                        endpoint: String(sub?.endpoint ?? ""),
+                        keys: {
+                            p256dh: String(sub?.keys?.p256dh ?? ""),
+                            auth: String(sub?.keys?.auth ?? ""),
+                        },
                     },
-                },
-                String(request.headers["user-agent"] ?? "").slice(0, 200),
-                device,
-            );
+                    String(request.headers["user-agent"] ?? "").slice(0, 200),
+                    device,
+                );
 
-            setPushCookie(request, response, binding);
-        } catch (error) {
-            throw new HttpError(400, describe(error));
-        }
+                setPushCookie(request, response, binding);
+            } catch (error) {
+                throw new HttpError(400, describe(error));
+            }
 
-        return { ok: true, devices: store.subscriptions(user.id).length };
-    })
-    .post("/unsubscribe", async ({ request, user, store }) => {
-        const body = await readJson<{ endpoint?: unknown }>(request);
-
+            return { ok: true, devices: store.subscriptions(user.id).length };
+        },
+    )
+    .post("/unsubscribe", { body: UnsubscribeBody }, ({ body, user, store }) => {
         store.unsubscribe(String(body.endpoint ?? ""), user.id);
 
         return { ok: true, devices: store.subscriptions(user.id).length };
     })
-    .post("/prefs", async ({ request, user, store }) => {
-        const body = await readJson<Record<string, unknown>>(request);
+    .post("/prefs", { body: PrefsBody }, ({ body, user, store }) => {
         const patch: Record<string, boolean> = {};
 
         // Every kind there is: a new one (limit) must not need a second list here.

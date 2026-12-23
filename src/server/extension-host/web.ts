@@ -11,7 +11,8 @@ import {
 import { extname, join } from "node:path";
 import { BUILT_IN_COMMAND_NAMES } from "../../shared/built-in-commands.js";
 import type { User } from "../kernel/config.ts";
-import { describe } from "../kernel/errors.ts";
+import { describe, HttpError } from "../kernel/errors.ts";
+import { compileParser } from "../kernel/validate.ts";
 import type {
     CommandInfo,
     ConversationWebRequest,
@@ -70,22 +71,6 @@ const MAX_COMMAND_TEXT = 200;
 /** A command with its handler and its module's file, which stay on the server. */
 export type RegisteredCommand = CommandInfo & Pick<ExtensionCommand, "handler"> & { file: string };
 
-/** Marks the errors a module made with `web.error`: only their status and words reach the browser as they are. */
-const EXPOSED = Symbol("pocket.webError");
-
-/** An error a module made with `web.error`, to answer with: its status and its words, for whoever asked. */
-export function exposedError(error: unknown): { status: number; message: string } | undefined {
-    if (typeof error !== "object" || error === null || !(EXPOSED in error)) {
-        return undefined;
-    }
-
-    const { status, message } = error as { status?: unknown; message?: unknown };
-
-    return typeof status === "number"
-        ? { status, message: typeof message === "string" ? message : "The extension failed." }
-        : undefined;
-}
-
 /** The files a browser module's folder serves, by type. Never `.ts`: server code can hold secrets. */
 const WEB_FILE_TYPES: Readonly<Record<string, string>> = {
     ".js": "text/javascript; charset=utf-8",
@@ -113,6 +98,7 @@ interface Route {
     segments: string[];
     handle: WebHandler | ((request: ConversationWebRequest) => unknown);
     conversation?: string;
+    parseBody?: (value: unknown) => unknown;
 }
 
 interface Client {
@@ -245,9 +231,16 @@ export class ExtensionWebs {
 
         const web: ExtensionWeb = {
             module: part.module,
-            route: (method, path, handle) => {
+            route: (method, path, handle, options) => {
                 open("route");
-                part.routes.push(checkRoute(part, method, path, handle));
+
+                const route = checkRoute(part, method, path, handle);
+
+                if (options?.body !== undefined) {
+                    route.parseBody = compileParser(options.body);
+                }
+
+                part.routes.push(route);
             },
             conversationRoute: (method, path, handle, options) => {
                 open("conversationRoute");
@@ -262,6 +255,11 @@ export class ExtensionWebs {
                 }
 
                 route.conversation = parameter;
+
+                if (options.body !== undefined) {
+                    route.parseBody = compileParser(options.body);
+                }
+
                 part.routes.push(route);
             },
             client: (entry) => {
@@ -296,7 +294,7 @@ export class ExtensionWebs {
                         ? String(message)
                         : "The extension failed.";
 
-                return Object.assign(new Error(words), { status, [EXPOSED]: true });
+                return new HttpError(status, words);
             },
             command: (name, command) => {
                 sealed("command");
