@@ -81,6 +81,49 @@ export type OwnerSettingsAccess = {
     log: (line: string) => void;
 };
 
+function assertChoice(
+    name: string,
+    value: unknown,
+    choices: readonly number[],
+): asserts value is number {
+    if (typeof value !== "number" || !choices.includes(value)) {
+        throw new AppError("invalid", `${name} must be one of ${choices.join(", ")}`);
+    }
+}
+
+function parseKnownModel(app: OwnerSettingsDeps, spec: string) {
+    const slash = spec.indexOf("/");
+    const model =
+        slash > 0 ? app.models.getModel(spec.slice(0, slash), spec.slice(slash + 1)) : undefined;
+
+    if (model === undefined) {
+        throw new AppError("invalid", `${spec} is not a model Pi knows (provider/modelId).`);
+    }
+
+    return model;
+}
+
+function startBackgroundSetup(
+    internal: OwnerSettingsAccess,
+    start: (refresh: () => void) => Promise<void>,
+    notify: OwnerSettingsDeps["notice"],
+    messages: { start: string; done: string; fail: (error: unknown) => string },
+    warm?: () => Promise<void>,
+): void {
+    const refresh = () => void internal.refreshClients().catch(() => {});
+    const run = start(refresh);
+
+    notify("info", messages.start);
+    refresh();
+    run.then(
+        () => {
+            notify("info", messages.done);
+            void warm?.().catch(() => {});
+        },
+        (error: unknown) => notify("warning", messages.fail(error)),
+    ).finally(refresh);
+}
+
 /** Lancet Guard as it applies here: Pi's own setting, unless the guard extension is off in Pi Pocket. */
 export async function guardStatus(app: OwnerSettingsDeps): Promise<GuardStatus> {
     const on = app.guardOn();
@@ -203,26 +246,20 @@ export async function setupGuardModel(
     }
 
     const needsInstall = app.guard.directory === undefined;
-    const refresh = () => void internal.refreshClients().catch(() => {});
-    const run = app.guard.setupModel(refresh);
 
-    app.notice(
-        "info",
-        needsInstall
-            ? `${user.name} started setting up Lancet Guard.`
-            : `${user.name} started the LANCET model download.`,
-    );
-    refresh();
-    run.then(
-        () => {
-            app.notice("info", "Lancet Guard is installed and ready.");
-
-            if (app.guardOn()) {
-                void app.guard.warm().catch(() => {});
-            }
+    startBackgroundSetup(
+        internal,
+        (refresh) => app.guard.setupModel(refresh),
+        app.notice,
+        {
+            start: needsInstall
+                ? `${user.name} started setting up Lancet Guard.`
+                : `${user.name} started the LANCET model download.`,
+            done: "Lancet Guard is installed and ready.",
+            fail: (error) => `Lancet Guard setup failed: ${describe(error)}`,
         },
-        (error: unknown) => app.notice("warning", `Lancet Guard setup failed: ${describe(error)}`),
-    ).finally(refresh);
+        () => (app.guardOn() ? app.guard.warm() : Promise.resolve()),
+    );
 }
 
 /**
@@ -235,12 +272,7 @@ export async function setLimitWaitHours(
     user: User,
     hours: unknown,
 ): Promise<void> {
-    if (typeof hours !== "number" || !LIMIT_WAIT_CHOICES.includes(hours)) {
-        throw new AppError(
-            "invalid",
-            `limitWaitHours must be one of ${LIMIT_WAIT_CHOICES.join(", ")}`,
-        );
-    }
+    assertChoice("limitWaitHours", hours, LIMIT_WAIT_CHOICES);
 
     if (hours === app.config.limitWaitHours) {
         return;
@@ -308,12 +340,7 @@ export async function setPipCompactAt(
     user: User,
     tokens: unknown,
 ): Promise<void> {
-    if (typeof tokens !== "number" || !PIP_COMPACT_CHOICES.includes(tokens)) {
-        throw new AppError(
-            "invalid",
-            `pipCompactAt must be one of ${PIP_COMPACT_CHOICES.join(", ")}`,
-        );
-    }
+    assertChoice("pipCompactAt", tokens, PIP_COMPACT_CHOICES);
 
     if (tokens === app.pipCompaction.compactAt) {
         return;
@@ -497,16 +524,7 @@ export async function setSubagentModels(
     const chosen: string[] = [];
 
     for (const spec of models as string[]) {
-        const slash = spec.indexOf("/");
-        const model =
-            slash > 0
-                ? app.models.getModel(spec.slice(0, slash), spec.slice(slash + 1))
-                : undefined;
-
-        if (model === undefined) {
-            throw new AppError("invalid", `${spec} is not a model Pi knows (provider/modelId).`);
-        }
-
+        const model = parseKnownModel(app, spec);
         const key = `${model.provider}/${model.id}`;
 
         if (!chosen.includes(key)) {
@@ -545,32 +563,25 @@ export async function setupLocalClassifier(
     }
 
     const updating = current.state === "ready" && current.updateAvailable === true;
-    const refresh = () => void internal.refreshClients().catch(() => {});
-    const run = app.localClassifier.setupModel(refresh);
 
-    app.ownerNotice(
-        "info",
-        updating
-            ? `${user.name} started updating Pulse Nano to v${current.latestVersion ?? "latest"}.`
-            : `${user.name} started the Pulse Nano local classifier download.`,
-    );
-    refresh();
-    run.then(
-        () => {
-            app.ownerNotice(
-                "info",
-                updating
-                    ? "Pulse Nano local classifier is updated and ready."
-                    : "Pulse Nano local classifier is installed and ready.",
-            );
-
-            if (app.config.classifierModel === LOCAL_CLASSIFIER_SPEC) {
-                void app.localClassifier.warm().catch(() => {});
-            }
+    startBackgroundSetup(
+        internal,
+        (refresh) => app.localClassifier.setupModel(refresh),
+        app.ownerNotice,
+        {
+            start: updating
+                ? `${user.name} started updating Pulse Nano to v${current.latestVersion ?? "latest"}.`
+                : `${user.name} started the Pulse Nano local classifier download.`,
+            done: updating
+                ? "Pulse Nano local classifier is updated and ready."
+                : "Pulse Nano local classifier is installed and ready.",
+            fail: (error) => `The Pulse Nano download failed: ${describe(error)}`,
         },
-        (error: unknown) =>
-            app.ownerNotice("warning", `The Pulse Nano download failed: ${describe(error)}`),
-    ).finally(refresh);
+        () =>
+            app.config.classifierModel === LOCAL_CLASSIFIER_SPEC
+                ? app.localClassifier.warm()
+                : Promise.resolve(),
+    );
 
     return app.localClassifier.status();
 }
@@ -710,16 +721,7 @@ export async function allowSubagentModel(
     let chosen = current.filter((each) => each !== model);
 
     if (allowed) {
-        const slash = model.indexOf("/");
-        const found =
-            slash > 0
-                ? app.models.getModel(model.slice(0, slash), model.slice(slash + 1))
-                : undefined;
-
-        if (found === undefined) {
-            throw new AppError("invalid", `${model} is not a model Pi knows (provider/modelId).`);
-        }
-
+        const found = parseKnownModel(app, model);
         const key = `${found.provider}/${found.id}`;
 
         chosen = current.includes(key) ? [...current] : [...current, key];
@@ -798,11 +800,7 @@ export async function setModelAutoCompactAt(
             throw new AppError("invalid", "tokens must be null or a positive whole number.");
         }
 
-        const found = app.models.getModel(spec.slice(0, slash), spec.slice(slash + 1));
-
-        if (found === undefined) {
-            throw new AppError("invalid", `${spec} is not a model Pi knows (provider/modelId).`);
-        }
+        const found = parseKnownModel(app, spec);
 
         const min = minAutoCompactThreshold(app.settings, found);
         const max = maxAutoCompactThreshold(app.settings, found);
