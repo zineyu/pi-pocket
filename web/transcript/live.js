@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { fromServer } from "../core/seen.js";
 import { actions, attempt, notify, openSheet, store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
-import { formatDuration, html, Icon } from "../core/ui.js";
+import { formatDuration, html, Icon, useClock } from "../core/ui.js";
 import { clock, COARSE, keep, Memo, settledFor } from "../core/transcript-shared.js";
 
 /** When the runs this tab saw started, per conversation: the newest message then, and the time. */
@@ -227,17 +227,12 @@ function LiveThought({ generation, entries, id, arriving }) {
  */
 export function LiveLine({ live, approvals, cardWaiting = "", start, entries, conversationId }) {
     const [fresh] = useState(() => settledFor === conversationId);
-    const [, tick] = useState(0);
+
+    useClock(1000);
     const [whyOpen, setWhyOpen] = useState(false);
     const line = useRef(null);
     /** Where the line was on screen as the thought above it opened or closed, to keep it there. */
     const was = useRef(null);
-
-    useEffect(() => {
-        const timer = setInterval(() => tick((n) => n + 1), 1000);
-
-        return () => clearInterval(timer);
-    }, []);
 
     const whyText = live.limit?.reason ?? live.generation?.retry?.error ?? "";
 

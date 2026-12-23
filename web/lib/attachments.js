@@ -1,18 +1,20 @@
 // PiP's browser-only draft, kept across panel mounts. No main-composer state or conversation lookup.
+import { createAtom } from "./atom.js";
+
 /** A scoped draft. Async work holds its original scope and item/token identity, never a newer draft. */
 export function createPipDraft({ loadText, saveText, upload, onError }) {
-    const listeners = new Set();
+    const atom = createAtom({ text: loadText(), files: [], pending: null });
     let account;
     let id;
     let generation = 0;
     let revision = 0;
     // Each file's key, unique in this draft: crypto.randomUUID is missing on plain-http pages (a LAN address).
     let keys = 0;
-    let state = { text: loadText(), files: [], pending: null };
+    let state = atom.get();
 
     const emit = () => {
-        for (const listener of listeners) {
-            listener(state);
+        if (!atom.set(state)) {
+            atom.notify();
         }
     };
 
@@ -43,9 +45,7 @@ export function createPipDraft({ loadText, saveText, upload, onError }) {
             return state;
         },
         subscribe(listener) {
-            listeners.add(listener);
-
-            return () => listeners.delete(listener);
+            return atom.subscribe(listener);
         },
         /** Follow the person and PiP's id; true when that dropped the draft's files (another person or PiP). */
         scope(nextAccount, nextId) {

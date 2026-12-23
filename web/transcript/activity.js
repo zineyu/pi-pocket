@@ -10,7 +10,7 @@ import { SurfaceCard } from "../ext-host/surfaces.js";
 import { store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
 import { STOPPED, summarize } from "../lib/turns.js";
-import { formatDuration, html, Icon } from "../core/ui.js";
+import { formatDuration, html, Icon, useClock } from "../core/ui.js";
 import { FoldedLessons, memoryAvailable } from "../core/memory.js";
 import { agentsKey, keep, Memo, settledFor, unrolling } from "../core/transcript-shared.js";
 import { pendingLabel } from "../core/approvals.js";
@@ -151,17 +151,7 @@ const groupTicked = new Map();
  * showed, or shows nothing.
  */
 function GroupTime({ id, start, end, live }) {
-    const [, tick] = useState(0);
-
-    useEffect(() => {
-        if (!live) {
-            return;
-        }
-
-        const timer = setInterval(() => tick((n) => n + 1), 1000);
-
-        return () => clearInterval(timer);
-    }, [live]);
+    useClock(1000, live);
 
     if (start === undefined) {
         return null;

@@ -33,6 +33,7 @@ export {
 } from "./primitives.js";
 
 export { Confirm, ErrorBanner, Segmented, SettingRow } from "./controls.js";
+export { useClock, usePoll } from "./timers.js";
 
 export {
     MODEL_SEARCH_AT,

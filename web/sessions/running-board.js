@@ -18,6 +18,7 @@ import {
     repeatText,
     Spinner,
     useMatches,
+    useClock,
 } from "../core/ui.js";
 import { capital } from "./message-gist.js";
 import {
@@ -259,7 +260,9 @@ export function RunningBoard() {
     const [range, setRange] = useState("day");
     const [selected, setSelected] = useState(null);
     const [row, setRow] = useState(null);
-    const [, tick] = useState(0);
+
+    // Elapsed times and countdowns tick between the board's own updates.
+    useClock(1000);
     const box = useRef(null);
     const steer = true;
     const { sessions: listed } = store.state;
@@ -277,13 +280,6 @@ export function RunningBoard() {
             box.current?.focus({ preventScroll: true });
         }
     }, [store.state.sheet?.job]);
-
-    // Elapsed times and countdowns tick between the board's own updates.
-    useEffect(() => {
-        const timer = setInterval(() => tick((n) => n + 1), 1000);
-
-        return () => clearInterval(timer);
-    }, []);
 
     // Esc closes the board, unless something over it, or the search, takes it first.
     useEffect(() => {

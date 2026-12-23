@@ -79,6 +79,7 @@ import {
     takeInsert,
 } from "./composer-state.js";
 import { closeSignIn, handleAuth, signInAnswered } from "./auth-flow.js";
+import { useAtom, useStore } from "./store-hooks.js";
 
 export {
     actions,
@@ -115,6 +116,8 @@ export {
     toggleNavigation,
     TRANSCRIPT_ROWS,
     uid,
+    useAtom,
+    useStore,
     viewSynced,
     workspaceOrder,
 };

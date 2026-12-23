@@ -22,7 +22,7 @@ import {
     stateOf,
     unresolved,
 } from "../core/subagents.js";
-import { BOTTOM_SHEETS, html, Icon, timeAgo, useMatches } from "../core/ui.js";
+import { BOTTOM_SHEETS, html, Icon, timeAgo, useClock, useMatches } from "../core/ui.js";
 
 /** The states, most urgent first: the order of the bar, the legend, the squares, and the sessions' summaries. */
 const STATES = ["waiting", "failed", "working", "stopped", "done"];
@@ -424,7 +424,9 @@ export function SubagentsBoard() {
     const [hovered, setHovered] = useState(null);
     // The sessions whose every sub-tile shows, past the first few.
     const [unfolded, setUnfolded] = useState(() => new Set());
-    const [, tick] = useState(0);
+
+    // Elapsed times tick while one works.
+    useClock(1000, working);
     const box = useRef(null);
     // A subagent to bring into view once its square is drawn: one a peek tile's "N more" asked for.
     const reveal = useRef(null);
@@ -527,17 +529,6 @@ export function SubagentsBoard() {
             cell.scrollIntoView({ block: "center" });
         }
     });
-
-    // Elapsed times tick while one works.
-    useEffect(() => {
-        if (!working) {
-            return;
-        }
-
-        const timer = setInterval(() => tick((count) => count + 1), 1000);
-
-        return () => clearInterval(timer);
-    }, [working]);
 
     // The arrows move between squares, wrapping from row to row; Enter opens the one selected; Esc closes the board.
     const keys = useRef(null);

@@ -20,7 +20,7 @@ import {
 } from "../core/subagents.js";
 import { actions, api, attempt, navigate, notify, openSheet, store } from "../core/store.js";
 import { openApproval } from "../core/approvals.js";
-import { clockTime, formatDuration, html, Icon, Spinner, timeAgo } from "../core/ui.js";
+import { clockTime, formatDuration, html, Icon, Spinner, timeAgo, useClock } from "../core/ui.js";
 
 /** When each session's finished work was cleared in this browser, by the server's clock: newer work shows again. */
 const CLEARED_KEY = "pocket.workCleared";
@@ -180,17 +180,7 @@ function Elapsed({ since: at, prefix = "" }) {
 
 /** Leaf ticking step ETA: refreshes every 15s without re-rendering the bar or sibling rows. */
 function StepEta({ step }) {
-    const [, tick] = useState(0);
-
-    useEffect(() => {
-        if (step?.eta === undefined) {
-            return;
-        }
-
-        const timer = setInterval(() => tick((n) => n + 1), 15_000);
-
-        return () => clearInterval(timer);
-    }, [step?.eta]);
+    useClock(15_000, step?.eta !== undefined);
 
     const label = leftOf(step);
 
@@ -814,17 +804,7 @@ function BarSummary({
     open,
     conversationId,
 }) {
-    const [, tick] = useState(0);
-
-    useEffect(() => {
-        if (!hasOldest) {
-            return;
-        }
-
-        const timer = setInterval(() => tick((n) => n + 1), 15_000);
-
-        return () => clearInterval(timer);
-    }, [hasOldest, oldest]);
+    useClock(15_000, hasOldest);
 
     const time = hasOldest ? brief(oldest) : undefined;
     const label = `Work: ${summary || "reports wait"}${time ? `, at work ${time}` : ""}${namedWords && !open ? `. ${namedWords}` : ""}`;

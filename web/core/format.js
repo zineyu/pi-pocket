@@ -1,6 +1,6 @@
 // Formatting helpers, clock/countdown hooks, attachment/text splitting, and model label utilities.
 
-import { useEffect, useState } from "preact/hooks";
+import { useClock } from "./timers.js";
 
 /** Model lists past this many get a box to find a model by. */
 export const MODEL_SEARCH_AT = 8;
@@ -225,70 +225,15 @@ export function countdown(ms, now = Date.now()) {
 
 /** The time now, which draws the component again each second while `on`: for a countdown that shows. */
 export function useSecond(on = true) {
-    const [now, setNow] = useState(Date.now);
-
-    useEffect(() => {
-        if (!on) {
-            return undefined;
-        }
-
-        let timer = 0;
-
-        const tick = () => {
-            setNow(Date.now());
-            timer = setTimeout(tick, 1000 - (Date.now() % 1000));
-        };
-
-        tick();
-
-        return () => clearTimeout(timer);
-    }, [on]);
-
-    return now;
-}
-
-/** The minute now, for what shows a time ago: a memo that keys on it draws again as the minute turns (`useMinute`). */
-const minuteNow = () => Math.floor(Date.now() / 60_000);
-
-/** Listeners to the minute's turn, and its timer while any listen. */
-const minuteListeners = new Set();
-let minuteTimer = 0;
-
-function tickMinute() {
-    minuteTimer = setTimeout(tickMinute, 60_000 - (Date.now() % 60_000));
-
-    for (const listener of minuteListeners) {
-        listener(minuteNow());
-    }
+    return useClock(1000, on);
 }
 
 /**
  * The minute now, which draws the component again as it turns: memoized rows that show "5m" would otherwise keep it.
- * One timer for every component that uses it.
+ * One shared timer for every component that uses it.
  */
 export function useMinute() {
-    const [minute, setMinute] = useState(minuteNow);
-
-    useEffect(() => {
-        minuteListeners.add(setMinute);
-
-        if (minuteListeners.size === 1) {
-            minuteTimer = setTimeout(tickMinute, 60_000 - (Date.now() % 60_000));
-        }
-
-        // A minute that turned before this effect ran.
-        setMinute(minuteNow());
-
-        return () => {
-            minuteListeners.delete(setMinute);
-
-            if (minuteListeners.size === 0) {
-                clearTimeout(minuteTimer);
-            }
-        };
-    }, []);
-
-    return minute;
+    return Math.floor(useClock(60_000, true) / 60_000);
 }
 
 export function timeAgo(ms) {

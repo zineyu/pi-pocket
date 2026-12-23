@@ -11,6 +11,7 @@ import {
     Loader,
     Sheet,
     Spinner,
+    usePoll,
 } from "../core/ui.js";
 
 /** How often the sheet asks again what the session's tasks are, and what the open one printed. */
@@ -200,109 +201,92 @@ export function BackgroundSheet({ conversationId, task: opened, job }) {
     const from = useRef(undefined);
     const fail = (failure) => (job ? setError(failure.message) : notify("error", failure.message));
 
-    useEffect(() => {
-        let open = true;
-        const load = () =>
-            api(`c/${conversationId}/background`).then(
-                (data) => {
-                    if (!open) {
-                        return;
+    usePoll(
+        async (signal) => {
+            try {
+                const data = await api(`c/${conversationId}/background`, undefined, { signal });
+
+                if (signal.aborted) {
+                    return;
+                }
+
+                // Running now knows a durable task, not the attempt ID used by output.
+                // Resolve it once. Never fall back to another command if this one is gone.
+                if (job) {
+                    const matches = data.tasks.filter((item) => item.taskId === job.id);
+
+                    if (matches.length === 1) {
+                        setTasks(matches);
+                        setSelected(matches[0].id);
+                    } else {
+                        setError("This job log is no longer available.");
                     }
 
-                    // Running now knows a durable task, not the attempt ID used by output.
-                    // Resolve it once. Never fall back to another command if this one is gone.
-                    if (job) {
-                        const matches = data.tasks.filter((item) => item.taskId === job.id);
+                    return;
+                }
 
-                        if (matches.length === 1) {
-                            setTasks(matches);
-                            setSelected(matches[0].id);
-                        } else {
-                            setError("This job log is no longer available.");
-                        }
-
-                        return;
-                    }
-
-                    setTasks(data.tasks);
-                    setSelected((now) =>
-                        now !== null && data.tasks.some((task) => task.id === now)
-                            ? now
-                            : (data.tasks[0]?.id ?? null),
-                    );
-                },
-                (failure) => open && fail(failure),
-            );
-
-        load();
-        const timer = job ? undefined : setInterval(load, LIST_EVERY_MS);
-
-        return () => {
-            open = false;
-            clearInterval(timer);
-        };
-    }, [conversationId, job]);
+                setTasks(data.tasks);
+                setSelected((now) =>
+                    now !== null && data.tasks.some((task) => task.id === now)
+                        ? now
+                        : (data.tasks[0]?.id ?? null),
+                );
+            } catch (failure) {
+                if (!signal.aborted && failure?.name !== "AbortError") {
+                    fail(failure);
+                }
+            }
+        },
+        job ? 0 : LIST_EVERY_MS,
+        { deps: [conversationId, job] },
+    );
 
     // What the open task printed: what came since the last look, while it runs; once it ends, its end.
+    const endedRef = useRef(false);
+
     useEffect(() => {
-        if (selected === null) {
-            return undefined;
-        }
-
-        let open = true;
-        let ended = false;
-        // One look at a time: a look still on its way has not moved `from` yet, so another would get the same part.
-        let looking = false;
-
+        endedRef.current = false;
         from.current = undefined;
         setLog(null);
+    }, [conversationId, selected, job]);
 
-        const load = () => {
-            if (ended || looking) {
+    usePoll(
+        async (signal) => {
+            if (selected === null || endedRef.current) {
                 return;
             }
 
             const since = from.current === undefined ? "" : `&from=${from.current}`;
 
-            looking = true;
-            api(`c/${conversationId}/background/${selected}/output?chars=${CHARS}${since}`)
-                .finally(() => {
-                    looking = false;
-                })
-                .then(
-                    (data) => {
-                        if (!open) {
-                            return;
-                        }
-
-                        ended = !isLive(data.item);
-                        from.current = data.to;
-                        setLog((was) => ({
-                            attempt: selected,
-                            text: ((was?.attempt === selected ? was.text : "") + data.text).slice(
-                                -CHARS,
-                            ),
-                            skipped: (was?.attempt === selected ? was.skipped : 0) + data.skipped,
-                            item: data.item,
-                        }));
-                    },
-                    (failure) => {
-                        if (open) {
-                            ended = Boolean(job);
-                            fail(failure);
-                        }
-                    },
+            try {
+                const data = await api(
+                    `c/${conversationId}/background/${selected}/output?chars=${CHARS}${since}`,
+                    undefined,
+                    { signal },
                 );
-        };
 
-        load();
-        const timer = setInterval(load, OUTPUT_EVERY_MS);
+                if (signal.aborted) {
+                    return;
+                }
 
-        return () => {
-            open = false;
-            clearInterval(timer);
-        };
-    }, [conversationId, selected, job]);
+                endedRef.current = !isLive(data.item);
+                from.current = data.to;
+                setLog((was) => ({
+                    attempt: selected,
+                    text: ((was?.attempt === selected ? was.text : "") + data.text).slice(-CHARS),
+                    skipped: (was?.attempt === selected ? was.skipped : 0) + data.skipped,
+                    item: data.item,
+                }));
+            } catch (failure) {
+                if (!signal.aborted && failure?.name !== "AbortError") {
+                    endedRef.current = Boolean(job);
+                    fail(failure);
+                }
+            }
+        },
+        OUTPUT_EVERY_MS,
+        { active: selected !== null, deps: [conversationId, selected, job] },
+    );
 
     // Keep the active command in view in both the desktop list and the phone strip.
     useEffect(() => {
