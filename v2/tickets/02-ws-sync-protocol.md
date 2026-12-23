@@ -41,4 +41,4 @@ Harden the single WebSocket transport with ping/pong heartbeats, slow-client bac
 - Reconnecting with a pruned `sinceSeq` emits `resync_required` and triggers frontend bootstrap refresh.
 - Slow/stalled sockets are closed cleanly without blocking broadcasts to healthy sockets.
 - Binary frame test verifies exact round-trip of channel id, stream id, and bytes.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

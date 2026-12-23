@@ -7,7 +7,7 @@
 
 ## Workspace Map
 
-Uses **npm workspaces** (Node `>=22.19`, built on Node 24's `node:sqlite`):
+Uses **pnpm workspaces** (`pnpm@10.34.10`, Node `>=22.19`, built on Node 24's `node:sqlite`):
 
 - `packages/shared` (`@pi-pocket/shared`): Zod 4 schemas, `AppError` / HTTP status map, WS event & client message envelopes, and canonical `KNOWN_FENCED_TAGS` / `defang` / `wrapFencedBlock`.
 - `apps/server` (`@pi-pocket/server`): Hono 5 + `@hono/node-server` + `@hono/zod-validator` + `ws` + `node:sqlite` (WAL). Exports `type ApiRoutes` for end-to-end RPC typing.
@@ -25,16 +25,17 @@ Uses **npm workspaces** (Node `>=22.19`, built on Node 24's `node:sqlite`):
 Run from `v2/`:
 
 ```bash
-npm run dev:server   # node --watch src/index.ts (http://127.0.0.1:3100)
-npm run dev:web      # vite dev server (http://127.0.0.1:5173, proxies /api and /ws)
-npm run format       # prettier --write . (4 spaces, 100 columns)
-npm run build        # build shared, server, and web dist outputs
-npm run check        # strict tsc --noEmit across all workspaces
-npm run lint         # eslint . (enforces layer boundaries)
-npm test             # vitest run
+pnpm install
+pnpm dev:server      # node --watch src/index.ts (http://127.0.0.1:3100)
+pnpm dev:web         # vite dev server (http://127.0.0.1:5173, proxies /api and /ws)
+pnpm format          # prettier --write . (4 spaces, 100 columns)
+pnpm build           # build shared, server, and web dist outputs
+pnpm check           # strict tsc --noEmit across all workspaces
+pnpm lint            # eslint . (enforces layer boundaries)
+pnpm test            # vitest run
 ```
 
-Run `npm run format`, `npm run build`, `npm run check`, `npm run lint`, and `npm test` after changes. Build `shared` and `server` before checking `web` whenever `@pi-pocket/shared` or `ApiRoutes` changes.
+Run `pnpm format`, `pnpm build`, `pnpm check`, `pnpm lint`, and `pnpm test` after changes. Build `shared` and `server` before checking `web` whenever `@pi-pocket/shared` or `ApiRoutes` changes.
 
 ## Architectural Invariants
 

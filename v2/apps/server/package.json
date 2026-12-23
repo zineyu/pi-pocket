@@ -17,7 +17,7 @@
     "dependencies": {
         "@hono/node-server": "^2.1.13",
         "@hono/zod-validator": "^0.9.2",
-        "@pi-pocket/shared": "*",
+        "@pi-pocket/shared": "workspace:*",
         "hono": "^5.0.5",
         "ws": "^8.23.4",
         "zod": "^4.6.7"

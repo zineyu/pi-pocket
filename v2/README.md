@@ -13,11 +13,11 @@ See [`tickets/README.md`](./tickets/README.md) for the sequential implementation
 Run from `v2/`:
 
 ```bash
-npm install
-npm run dev:server   # http://127.0.0.1:3100 (data in ./data/pocket.db)
-npm run dev:web      # http://127.0.0.1:5173 (proxies /api and /ws)
-npm run check        # strict tsc across all workspaces
-npm run lint         # eslint + layer boundary rules
-npm run build        # build shared, server, and web dist outputs
-npm test             # vitest suite
+pnpm install
+pnpm dev:server   # http://127.0.0.1:3100 (data in ./data/pocket.db)
+pnpm dev:web      # http://127.0.0.1:5173 (proxies /api and /ws)
+pnpm check        # strict tsc across all workspaces
+pnpm lint         # eslint + layer boundary rules
+pnpm build        # build shared, server, and web dist outputs
+pnpm test         # vitest suite
 ```

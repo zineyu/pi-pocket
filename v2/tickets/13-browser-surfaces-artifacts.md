@@ -40,4 +40,4 @@ Bring Pi Pocket's three rich interactive outputs to v2 cleanly: headless Chromiu
 - `surfaces-expr` evaluator tests pass all expression/path edge cases in `packages/shared`.
 - Surface actions reject stale `pv` with `409` and rate-limit floods with `429`.
 - Artifact versions and per-user state round-trip through SQLite and respect `no-store` / `nosniff` headers.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

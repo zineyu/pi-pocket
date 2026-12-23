@@ -41,4 +41,4 @@ Connect `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` to `pocket
 - Submitting a prompt streams deltas over WS, persists complete messages in `pocket.db`, and deduplicates repeated `requestId`.
 - Stop/Interrupt cancels an active run and drains the next queued message cleanly.
 - Fork creates an independent child session copying history up to the selected message ID.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

@@ -44,4 +44,4 @@ Implement a single, minimal SQLite-backed Durable Task Runner (built directly on
 
 - Crash/reopen tests prove checkpoint durability, sleep wake recovery, and idempotent replay.
 - `describe(task)` hook returns normalized board metadata without the runner importing any feature module.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

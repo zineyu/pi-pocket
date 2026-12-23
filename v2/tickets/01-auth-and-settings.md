@@ -43,4 +43,4 @@ Add multi-user session authentication (HTTP-only cookie + one-time sign-in links
 - Non-GET API requests without `X-Pocket: 1` fail with `403`.
 - One-time sign-in link works once, expires properly, and rejects replay with `401`/`404`.
 - `settings` edits persist across server reopen on a real temp `pocket.db` file.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

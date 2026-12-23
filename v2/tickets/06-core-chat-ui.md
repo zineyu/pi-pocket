@@ -38,4 +38,4 @@ Replace the scaffold placeholder with a fast, responsive, mobile-first SolidJS c
 - Streaming token deltas update only the active message signal without re-rendering prior message rows or the sidebar.
 - Markdown output is sanitized with `DOMPurify` (XSS test case in vitest or component test).
 - Both Pocket and Lantern themes pass contrast and layout sanity checks at 390px (mobile) and 1280px (desktop).
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

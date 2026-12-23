@@ -40,4 +40,4 @@ Build one `CompactionService` handling manual, automatic, pre-schedule, and assi
 
 - Only one `CompactionService` and one `KNOWN_FENCED_TAGS` list exist in `v2/`.
 - `transcript_search` and `transcript_read` pass budget, redaction, and cross-compaction accuracy tests.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

@@ -10,13 +10,13 @@
     },
     "dependencies": {
         "@kobalte/core": "^0.13.15",
-        "@pi-pocket/shared": "*",
+        "@pi-pocket/shared": "workspace:*",
         "@tanstack/solid-query": "^5.108.9",
         "hono": "^5.0.5",
         "solid-js": "^1.9.21"
     },
     "devDependencies": {
-        "@pi-pocket/server": "*",
+        "@pi-pocket/server": "workspace:*",
         "@tailwindcss/vite": "^4.3.5",
         "tailwindcss": "^4.3.5",
         "vite": "^8.4.5",

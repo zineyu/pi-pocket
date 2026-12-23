@@ -37,4 +37,4 @@ Implement recurring/one-shot Schedules, HMAC-verified Webhooks, and a single uni
 - Schedule survives restart and fires once at its scheduled time.
 - Invalid webhook token returns `401`/`404`; valid payload arrives fenced inside `<webhook-payload>`.
 - Both PR watch and Repo watch run on the single `WatchService` task handler and respect `InboxService` rate limits.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

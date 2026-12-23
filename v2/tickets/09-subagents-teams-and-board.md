@@ -38,4 +38,4 @@ Unify subagents, linked sessions, and agent teams onto a single parent-child ses
 - Child session run-end delivers exactly one report to its parent via `InboxService` (even across crash/restart).
 - Stall supervision detects stalled workers and alerts the parent without duplicate notifications.
 - `running-board.ts` contains zero task-kind conditionals.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

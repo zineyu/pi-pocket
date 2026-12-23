@@ -37,4 +37,4 @@ Provide safe local workspace browsing (with symlink/no-follow protection), file 
 
 - Symlink pointing outside the session `cwd` is rejected with `403`/`404` in unit tests.
 - Diff/revert, branch switch, and worktree create/remove tests pass against temp git repos.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

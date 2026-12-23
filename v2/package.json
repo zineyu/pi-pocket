@@ -3,18 +3,15 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "workspaces": [
-        "packages/*",
-        "apps/*"
-    ],
+    "packageManager": "pnpm@10.34.10",
     "engines": {
         "node": ">=22.19"
     },
     "scripts": {
-        "dev:server": "npm -w @pi-pocket/server run dev",
-        "dev:web": "npm -w @pi-pocket/web run dev",
-        "build": "npm -w @pi-pocket/shared run build && npm -w @pi-pocket/server run build && npm -w @pi-pocket/web run build",
-        "check": "npm -w @pi-pocket/shared run check && npm -w @pi-pocket/server run check && npm -w @pi-pocket/web run check",
+        "dev:server": "pnpm --filter @pi-pocket/server dev",
+        "dev:web": "pnpm --filter @pi-pocket/web dev",
+        "build": "pnpm --filter @pi-pocket/shared build && pnpm --filter @pi-pocket/server build && pnpm --filter @pi-pocket/web build",
+        "check": "pnpm --filter @pi-pocket/shared check && pnpm --filter @pi-pocket/server check && pnpm --filter @pi-pocket/web check",
         "lint": "eslint .",
         "format": "prettier --write .",
         "test": "vitest run"

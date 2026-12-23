@@ -38,4 +38,4 @@ Add full model provider management (API keys, OAuth flows, custom OpenAI-compati
 - Unit tests cover all 4 header families (Anthropic unified, Codex, counted OpenAI/Anthropic, plain OpenRouter) and `Retry-After`.
 - Two concurrent requests hitting a closed gate wait and send a single canary probe; reopening persists across DB reopen.
 - Provider login/custom-provider CRUD/usage endpoints are fully typed via Hono RPC.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

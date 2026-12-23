@@ -38,4 +38,4 @@ Build one unified `InboxService` with two explicit trust tiers (`internal` vs `e
 ## Acceptance Criteria & Verification
 
 - Every external message passes through `wrapFencedBlock` using `KNOWN_FENCED_TAGS` (zero hand-coded tag strings).
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

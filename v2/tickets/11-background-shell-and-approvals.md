@@ -38,4 +38,4 @@ Add a single bounded subprocess runner for background jobs and agent shell comma
 - Child ignoring `SIGTERM` is killed via `SIGKILL` after grace period without hanging tests.
 - Output exceeding `maxBytes` is cleanly clipped and flagged.
 - Approval decision resolves parked caller exactly once; duplicate answer returns `409`.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

@@ -1,6 +1,6 @@
 # Pi Pocket v2 Implementation Tickets
 
-Execute these tickets **in numerical order** from the `v2/` workspace. Each ticket is self-contained, assumes **zero backward compatibility** with v1 data or dynamic extensions, and ends with a green `npm run check && npm run lint && npm run build && npm test`.
+Execute these tickets **in numerical order** from the `v2/` workspace. Each ticket is self-contained, assumes **zero backward compatibility** with v1 data or dynamic extensions, and ends with a green `pnpm check && pnpm lint && pnpm build && pnpm test`.
 
 ## Execution Board
 

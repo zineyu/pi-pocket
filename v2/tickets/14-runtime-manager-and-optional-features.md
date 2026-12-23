@@ -34,11 +34,11 @@ Build one unified `RuntimeManager` to handle all optional on-demand local runtim
 
 ## Non-Goals / Guardrails
 
-- Core `v2` install must remain pure JS/TS with zero native ML binaries downloaded at `npm install` time.
+- Core `v2` install must remain pure JS/TS with zero native ML binaries downloaded at `pnpm install` time.
 
 ## Acceptance Criteria & Verification
 
 - `RuntimeManager` tests cover pinned SHA-256 mismatch, HTTPS downgrade refusal, symlink rejection, rollback on failed swap, and idle unload.
 - Memory rejects invisible control chars and scopes lessons accurately across projects/sessions.
 - PiP compaction strips all `KNOWN_FENCED_TAGS`.
-- Verify: `cd v2 && npm run check && npm run lint && npm run build && npm test`.
+- Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.

@@ -18,7 +18,7 @@ Package Pi Pocket v2 as a single-command self-hosted CLI with a clean launcher, 
     - Clean supervisor restart signal (`POST /api/system/restart` -> exit code `75`, launcher restarts cleanly).
     - Graceful `SIGINT`/`SIGTERM` shutdown flushing SQLite WAL checkpoint.
 2. **Production build verification**:
-    - Single `npm run build` outputs compiled `packages/shared/dist`, `apps/server/dist`, and `apps/web/dist`.
+    - Single `pnpm build` outputs compiled `packages/shared/dist`, `apps/server/dist`, and `apps/web/dist`.
     - Server serves `apps/web/dist` with proper MIME types, `Cache-Control` (immutable hashed assets, `no-store` `index.html`), and SPA fallback.
 3. **Playwright E2E suite (`v2/e2e/smoke.spec.ts`)**:
     - First-boot owner sign-in link exchange.
@@ -43,5 +43,5 @@ Package Pi Pocket v2 as a single-command self-hosted CLI with a clean launcher, 
 ## Acceptance Criteria & Verification
 
 - Built `v2` server starts from a fresh empty `--data-dir` with zero external services.
-- All `cd v2 && npm run check && npm run lint && npm run build && npm test` plus Playwright E2E smoke tests pass.
+- All `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test` plus Playwright E2E smoke tests pass.
 - Clean `jj log` with updated `v2/tickets/README.md` showing `01`–`15` complete.
