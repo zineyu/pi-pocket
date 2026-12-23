@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { personStorage } from "../core/person-storage.js";
 import { api, attempt, closeSheet, store } from "../core/store.js";
-import { html, Icon, Loader, Sheet } from "../core/ui.js";
+import { ErrorBanner, html, Icon, Loader, Sheet } from "../core/ui.js";
 
 const money = (amount) => `$${amount.toFixed(2)}`;
 const largest = (rows) => rows.reduce((max, row) => Math.max(max, row.spent), 1);
@@ -247,12 +247,7 @@ export function SpendSheet() {
     const save = (target) => async (budget) => setData(await api("spend", { ...target, budget }));
 
     return html`<${Sheet} title="Spend" onClose=${closeSheet} wide=${true} size="list">
-        ${
-            error &&
-            html`<div class="error-box small">
-                ${error} <button type="button" class="link" onClick=${load}>Retry</button>
-            </div>`
-        }
+        <${ErrorBanner} error=${error} onRetry=${load} />
         ${data === null && !error && html`<${Loader} label="Adding it up" />`}
         ${
             data?.total !== undefined &&

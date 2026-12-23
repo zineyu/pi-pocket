@@ -32,7 +32,17 @@ import { currentTrust, trustAvailable } from "../core/trust.js";
 import { branchAvailable } from "../core/branch.js";
 import { memoryAvailable, memoryHint, useMemory } from "../core/memory.js";
 import { defaultLabel, defaultsKept } from "../sheets/model-picker.js";
-import { copyText, html, Icon, item, PlaceTile, Sheet, shortPath, Switch } from "../core/ui.js";
+import {
+    copyText,
+    html,
+    Icon,
+    item,
+    PlaceTile,
+    SettingRow,
+    Sheet,
+    shortPath,
+    Switch,
+} from "../core/ui.js";
 
 // Key hints are for people with a keyboard: a touch screen has none.
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -817,22 +827,17 @@ function settings() {
         pipAvailable() &&
             menuGroup("Assistant mode", [
                 html`<div class="sheet-list">
-                    <div class="setting-row">
-                        <div class="setting-text">
-                            <span>Assistant mode</span>
-                            <span>${assistantHelp(p.assistantMode !== false)}</span>
-                        </div>
+                    <${SettingRow}
+                        title="Assistant mode"
+                        detail=${assistantHelp(p.assistantMode !== false)}
+                    >
                         <${Switch}
                             on=${p.assistantMode !== false}
                             label="Assistant mode"
                             onChange=${() => setPrefs({ assistantMode: p.assistantMode === false })}
                         />
-                    </div>
-                    <div class="setting-row">
-                        <div class="setting-text">
-                            <span>Set up</span>
-                            <span>${assistantSetupHelp()}</span>
-                        </div>
+                    <//>
+                    <${SettingRow} title="Set up" detail=${assistantSetupHelp()}>
                         <button
                             type="button"
                             class="button small"
@@ -840,19 +845,16 @@ function settings() {
                         >
                             ${moduleDictationAvailable() ? "Manage…" : "Set up…"}
                         </button>
-                    </div>
+                    <//>
                     <${ShortcutSetting} disabled=${p.assistantMode === false} />
-                    <div class="setting-row">
-                        <div class="setting-text">
-                            <span>Spoken replies</span>
-                            <span>
-                                ${
-                                    hasSpeech
-                                        ? `Using ${speech.label}`
-                                        : "Unavailable: no speech extension is active"
-                                }
-                            </span>
-                        </div>
+                    <${SettingRow}
+                        title="Spoken replies"
+                        detail=${
+                            hasSpeech
+                                ? `Using ${speech.label}`
+                                : "Unavailable: no speech extension is active"
+                        }
+                    >
                         <${Switch}
                             on=${hasSpeech && p.assistantSpeak === true}
                             disabled=${!hasSpeech || p.assistantMode === false}
@@ -865,7 +867,7 @@ function settings() {
                                 setPrefs({ assistantSpeak: !p.assistantSpeak });
                             }}
                         />
-                    </div>
+                    <//>
                 </div>`,
             ]),
         menuGroup("Administration", [

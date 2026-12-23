@@ -32,6 +32,8 @@ export {
     PlaceTile,
 } from "./primitives.js";
 
+export { Confirm, ErrorBanner, Segmented, SettingRow } from "./controls.js";
+
 export {
     MODEL_SEARCH_AT,
     COLOR_LIMIT,

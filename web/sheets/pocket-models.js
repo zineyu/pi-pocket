@@ -4,7 +4,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { openAssistant } from "../pip/assistant-mode.js";
 import { shortcutKeys } from "../core/assistant-shortcut.js";
-import { Confirm } from "../core/model-confirm.js";
 import { pipAvailable } from "../pip/index.js";
 import { safeMode } from "../core/safe-mode.js";
 import {
@@ -28,7 +27,7 @@ import {
 import { speechAvailable, unlockSpeech } from "../lib/speech.js";
 import { closeSheet, openSheet, store } from "../core/store.js";
 import { prefs, setPrefs } from "../core/theme.js";
-import { html, Icon, Loader, Sheet, Switch } from "../core/ui.js";
+import { Confirm, ErrorBanner, html, Icon, Loader, Sheet, Switch } from "../core/ui.js";
 import { moduleDictationAvailable } from "../core/voice.js";
 
 /** Paths the app's icon set has not got, on its 24-unit grid. */
@@ -203,7 +202,7 @@ function ModelCard({
             }
             ${choice}
             ${progress && html`<${Progress} name=${name} ...${progress} />`}
-            ${error && html`<div class="error-box small" role="alert">${error}</div>`}
+            <${ErrorBanner} error=${error} />
             ${
                 (note || credit) &&
                 html`<div class="models-info small">
@@ -971,11 +970,7 @@ function AssistantHero({ owner, focus }) {
         const inCard = statuses[failedAt]?.state === "failed";
 
         summary = html`<p>${failedWords(failedAt, inCard)}</p>
-            ${
-                !inCard &&
-                run?.error &&
-                html`<div class="error-box small" role="alert">${run.error}</div>`
-            }`;
+            ${!inCard && html`<${ErrorBanner} error=${run?.error} />`}`;
         controls = html`
             ${
                 owner

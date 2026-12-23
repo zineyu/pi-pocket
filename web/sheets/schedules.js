@@ -9,6 +9,7 @@ import {
     store,
 } from "../core/store.js";
 import {
+    Confirm,
     countdown,
     focusLost,
     formatClock,
@@ -16,13 +17,13 @@ import {
     html,
     Icon,
     repeatText,
+    Segmented,
     Sheet,
     Switch,
     useSecond,
     WEEKDAYS,
     WEEKENDS,
 } from "../core/ui.js";
-import { Confirm } from "../core/model-confirm.js";
 
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -434,28 +435,24 @@ function ScheduleEditor({ schedule, onDone }) {
     const when = html`<div class="sched-when">
         <div class="field">
             <span class="label">When</span>
-            <div class="segmented sched-kinds" role="group" aria-label="When">
-                ${[
+            <${Segmented}
+                className="sched-kinds"
+                label="When"
+                value=${draft.kind}
+                options={[
                     ["once", "Once"],
                     ["days", "On days"],
                     ["interval", "Every…"],
-                ].map(
-                    ([kind, label]) => html`<button
-                        aria-pressed=${draft.kind === kind}
-                        class=${draft.kind === kind ? "on" : ""}
-                        onClick=${() =>
-                            set({
-                                kind,
-                                // Days left empty under On days would greet the window with a warning.
-                                ...(kind === "interval" && draft.windowOn && draft.days.length === 0
-                                    ? { days: EVERY_DAY }
-                                    : {}),
-                            })}
-                    >
-                        ${label}
-                    </button>`,
-                )}
-            </div>
+                ]}
+                onChange=${(kind) =>
+                    set({
+                        kind,
+                        // Days left empty under On days would greet the window with a warning.
+                        ...(kind === "interval" && draft.windowOn && draft.days.length === 0
+                            ? { days: EVERY_DAY }
+                            : {}),
+                    })}
+            />
         </div>
         ${
             draft.kind === "once" &&

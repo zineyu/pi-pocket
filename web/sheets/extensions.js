@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { browserModuleState } from "../ext-host/extension-ui.js";
 import { api, closeSheet, store } from "../core/store.js";
-import { focusLost, html, Icon, Loader, Sheet } from "../core/ui.js";
+import { ErrorBanner, focusLost, html, Icon, Loader, Sheet } from "../core/ui.js";
 import { ModuleInspector, SafeMode } from "./extension-inspector.js";
 import { groupOrder, iconOf, libraryRows, matchesRow } from "../lib/extension-library-model.js";
 
@@ -272,7 +272,7 @@ export function ExtensionsContent({ bookmark, selectedFile, onSelect, onBack, on
             </div>
             <div ref=${groups} class="library-groups">
                 <${SafeMode} />
-                ${error && html`<div class="error-box small">${error} <button class="link" onClick=${load}>Retry</button></div>`}
+                <${ErrorBanner} error=${error} onRetry=${load} />
                 ${!data && !error && html`<${Loader} label="Loading extensions" />`}
                 ${groupOrder.map((group) => {
                     const members = visible.filter((each) => each.group === group);

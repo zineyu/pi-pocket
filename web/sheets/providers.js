@@ -10,7 +10,16 @@ import {
     signInAnswered,
     store,
 } from "../core/store.js";
-import { DESKTOP, html, Icon, Loader, MODEL_SEARCH_AT, Sheet } from "../core/ui.js";
+import {
+    DESKTOP,
+    ErrorBanner,
+    html,
+    Icon,
+    Loader,
+    MODEL_SEARCH_AT,
+    Segmented,
+    Sheet,
+} from "../core/ui.js";
 import { RefreshModelsButton, RefreshModelsStatus } from "../composer/model-refresh.js";
 import { favoriteModels, setModelFavorite } from "../composer/model-favorites.js";
 import { EndpointForm, removeCustomProvider, useCustomProviders } from "./custom-providers.js";
@@ -109,21 +118,17 @@ function SubagentModels({ names }) {
         <p class="muted small">
             Checked models can be picked by subagents and linked sessions (none = session's model). Stars only pin favorites.
         </p>
-        <div class="segmented model-filters" role="group" aria-label="Filter models">
-            ${[
-                ["all", "All models", null],
-                ["allowed", "Allowed", "check"],
-                ["favorites", "Favorites", "star"],
-            ].map(
-                ([value, label, icon]) => html`<button
-                    class=${filter === value ? "on" : ""}
-                    aria-pressed=${filter === value}
-                    onClick=${() => setFilter(value)}
-                >
-                    ${icon && html`<${Icon} name=${icon} size=${15} />`} ${label}
-                </button>`,
-            )}
-        </div>
+        <${Segmented}
+            className="model-filters"
+            label="Filter models"
+            value=${filter}
+            options=${[
+                ["all", "All models"],
+                ["allowed", html`<${Icon} name="check" size=${15} /> Allowed`],
+                ["favorites", html`<${Icon} name="star" size=${15} /> Favorites`],
+            ]}
+            onChange=${setFilter}
+        />
         ${
             (rows.length > MODEL_SEARCH_AT || query !== "") &&
             html`<label class="search">
@@ -249,12 +254,7 @@ function ClassifierModel({ providers }) {
         <p class="muted small">
             Default for classifier features. Text goes to this provider, or stays local with Pulse Nano. None = off.
         </p>
-        ${
-            error &&
-            html`<div class="error-box small">
-                ${error} <button type="button" class="link" onClick=${load}>Retry</button>
-            </div>`
-        }
+        <${ErrorBanner} error=${error} onRetry=${load} />
         <select
             id="classifier-model"
             value=${value}
@@ -334,17 +334,12 @@ function LimitWait() {
         <p class="muted small">
             Auto-resume if a rate limit clears within this window; longer waits fail.
         </p>
-        <div class="segmented" role="group" aria-label="How long to wait for a limit">
-            ${LIMIT_WAIT.map(
-                ([value, label]) => html`<button
-                    class=${hours === value ? "on" : ""}
-                    aria-pressed=${hours === value}
-                    onClick=${() => change(value)}
-                >
-                    ${label}
-                </button>`,
-            )}
-        </div>
+        <${Segmented}
+            label="How long to wait for a limit"
+            value=${hours}
+            options=${LIMIT_WAIT}
+            onChange=${change}
+        />
     </div>`;
 }
 
@@ -757,12 +752,7 @@ export function ProvidersSheet() {
                         onInput=${(event) => setQuery(event.currentTarget.value)}
                     />
                 </label>
-                ${
-                    loadError &&
-                    html`<div class="error-box small">
-                        ${loadError} <button type="button" class="link" onClick=${load}>Retry</button>
-                    </div>`
-                }
+                <${ErrorBanner} error=${loadError} onRetry=${load} />
                 ${providers === null && !loadError && html`<${Loader} label="Loading providers" />`}
                 ${
                     providers !== null &&

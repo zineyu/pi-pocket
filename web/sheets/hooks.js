@@ -3,7 +3,16 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { pipAvailable } from "../pip/index.js";
 import { api, attempt, closeSheet, navigate, notify, store } from "../core/store.js";
-import { copyText, DESKTOP, focusLost, formatWhen, html, Sheet } from "../core/ui.js";
+import {
+    Confirm,
+    copyText,
+    DESKTOP,
+    focusLost,
+    formatWhen,
+    html,
+    Segmented,
+    Sheet,
+} from "../core/ui.js";
 
 /** A hook's full address: the server's public one when it has one, else the one this browser uses. */
 const addressOf = (base, hook) => `${(base ?? location.origin).replace(/\/$/, "")}${hook.path}`;
@@ -231,6 +240,7 @@ export function HooksSheet() {
     const [making, setMaking] = useState(false);
     const makingNow = useRef(false);
     const [fresh, setFresh] = useState(null);
+    const [confirming, setConfirming] = useState(null);
     const steer = true;
     const heading = useRef(null);
     const toHeading = () =>
@@ -275,64 +285,83 @@ export function HooksSheet() {
     };
 
     const remove = (hook) =>
-        attempt(async () => {
-            if (
-                !confirm(
-                    `Remove the webhook “${hook.name}”? Posts to its address stop reaching Pi.`,
-                )
-            ) {
-                return;
-            }
-
-            await api(`hooks/${encodeURIComponent(hook.id)}/remove`, {});
-            await load();
-            toHeading();
+        setConfirming({
+            title: `Remove “${hook.name}”?`,
+            text: "Posts to its address stop reaching Pi.",
+            yes: "Remove",
+            danger: true,
+            onYes: async () => {
+                setConfirming(null);
+                await attempt(async () => {
+                    await api(`hooks/${encodeURIComponent(hook.id)}/remove`, {});
+                    await load();
+                    toHeading();
+                });
+            },
         });
-    const rotate = (hook) =>
-        attempt(async () => {
-            const where = hook.signed
-                ? "Paste the new one into GitHub's Secret for it."
-                : "Give the new address to whatever posts to it.";
 
-            if (
-                !confirm(
-                    `A new secret for “${hook.name}”: posts with the old one stop getting in. ${where}`,
-                )
-            ) {
-                return;
-            }
+    const rotate = (hook) => {
+        const where = hook.signed
+            ? "Paste the new one into GitHub's Secret for it."
+            : "Give the new address to whatever posts to it.";
 
-            await api(`hooks/${encodeURIComponent(hook.id)}/rotate`, {});
-            setFresh(hook.id);
-            await load();
+        setConfirming({
+            title: `Rotate secret for “${hook.name}”?`,
+            text: `Posts with the old secret stop getting in. ${where}`,
+            yes: "Rotate",
+            danger: true,
+            onYes: async () => {
+                setConfirming(null);
+                await attempt(async () => {
+                    await api(`hooks/${encodeURIComponent(hook.id)}/rotate`, {});
+                    setFresh(hook.id);
+                    await load();
+                });
+            },
         });
+    };
 
     const unwatch = (watch) =>
-        attempt(async () => {
-            if (!confirm(`Stop watching ${watch.repo}? Nothing more comes from it.`)) {
-                return;
-            }
-
-            await api(`repo-watches/${encodeURIComponent(watch.id)}/remove`, {});
-            await load();
-            toHeading();
+        setConfirming({
+            title: `Stop watching ${watch.repo}?`,
+            text: "Nothing more comes from it.",
+            yes: "Stop watching",
+            danger: true,
+            onYes: async () => {
+                setConfirming(null);
+                await attempt(async () => {
+                    await api(`repo-watches/${encodeURIComponent(watch.id)}/remove`, {});
+                    await load();
+                    toHeading();
+                });
+            },
         });
 
     const setWatchAnyone = (watch, event) => {
         const on = event.currentTarget.checked;
 
-        attempt(async () => {
-            if (
-                on &&
-                !confirm(
-                    `Let anyone's issues and PRs on ${watch.repo} reach ${watch.pip ? "PiP" : "Pi"}? Strangers' words then come with your instructions.`,
-                )
-            ) {
-                return;
-            }
+        if (!on) {
+            attempt(() =>
+                api(`repo-watches/${encodeURIComponent(watch.id)}/anyone`, { anyone: false }),
+            ).finally(load);
 
-            await api(`repo-watches/${encodeURIComponent(watch.id)}/anyone`, { anyone: on });
-        }).finally(load);
+            return;
+        }
+
+        event.currentTarget.checked = false;
+        setConfirming({
+            title: `Allow anyone on ${watch.repo}?`,
+            text: `Let anyone's issues and PRs on ${watch.repo} reach ${watch.pip ? "PiP" : "Pi"}? Strangers' words then come with your instructions.`,
+            yes: "Allow",
+            no: "Cancel",
+            danger: true,
+            onYes: async () => {
+                setConfirming(null);
+                await attempt(() =>
+                    api(`repo-watches/${encodeURIComponent(watch.id)}/anyone`, { anyone: true }),
+                ).finally(load);
+            },
+        });
     };
 
     return html`<${Sheet}
@@ -368,22 +397,15 @@ export function HooksSheet() {
                 </div>
                 <div class="field">
                     <div class="label">Posted by</div>
-                    <div class="segmented">
-                        <button
-                            class=${github ? "on" : ""}
-                            aria-pressed=${github}
-                            onClick=${() => setGithub(true)}
-                        >
-                            GitHub
-                        </button>
-                        <button
-                            class=${github ? "" : "on"}
-                            aria-pressed=${!github}
-                            onClick=${() => setGithub(false)}
-                        >
-                            Another service
-                        </button>
-                    </div>
+                    <${Segmented}
+                        label="Posted by"
+                        value=${github}
+                        options={[
+                            [true, "GitHub"],
+                            [false, "Another service"],
+                        ]}
+                        onChange=${setGithub}
+                    />
                     <div class="muted small">
                         ${github ? "Signed with a separate secret." : "Secret is in the URL; anyone with it can message Pi as you."}
                     </div>
@@ -406,17 +428,12 @@ export function HooksSheet() {
                     targets.length > 1 &&
                     html`<div class="field">
                         <div class="label">Sends to</div>
-                        <div class="segmented">
-                            ${targets.map(
-                                ([value, label]) => html`<button
-                                    class=${target === value ? "on" : ""}
-                                    aria-pressed=${target === value}
-                                    onClick=${() => setTarget(value)}
-                                >
-                                    ${label}
-                                </button>`,
-                            )}
-                        </div>
+                        <${Segmented}
+                            label="Sends to"
+                            value=${target}
+                            options=${targets}
+                            onChange=${setTarget}
+                        />
                     </div>`
                 }
                 <button
@@ -443,6 +460,18 @@ export function HooksSheet() {
                         />`,
                 )}
             </div>`
+        }
+        ${
+            confirming &&
+            html`<${Confirm}
+                title=${confirming.title}
+                text=${confirming.text}
+                yes=${confirming.yes}
+                no=${confirming.no}
+                danger=${confirming.danger}
+                onYes=${confirming.onYes}
+                onNo=${() => setConfirming(null)}
+            />`
         }
         ${list && html`<div class="group-title" tabindex="-1" ref=${heading}>Webhooks</div>`}
         ${list?.hooks.length === 0 && html`<p class="muted">No webhooks yet.</p>`}

@@ -34,7 +34,7 @@ import {
     STEP_TEXT,
 } from "../core/theme.js";
 import { arranged, move, resetSlot, setShown, SLOTS } from "../core/slots.js";
-import { html, Icon, Sheet, Switch } from "../core/ui.js";
+import { html, Icon, Segmented, SettingRow, Sheet, Switch } from "../core/ui.js";
 import { pipAvailable } from "../pip/index.js";
 import { QUOTE_STYLES, quoteStyleOf } from "../composer/quote-box.js";
 import { memoryAvailable } from "../core/memory.js";
@@ -256,17 +256,12 @@ function TextSize({ size }) {
     };
 
     return html`<div class="text-size" role="group" aria-label="Text size">
-        <div class="segmented">
-            ${[13, 15, 17, 20].map(
-                (each) => html`<button
-                    class=${size === each ? "on" : ""}
-                    aria-pressed=${size === each}
-                    onClick=${() => commit(each)}
-                >
-                    ${each}
-                </button>`,
-            )}
-        </div>
+        <${Segmented}
+            label="Text size presets"
+            value=${size}
+            options=${[13, 15, 17, 20].map((each) => [each, String(each)])}
+            onChange=${commit}
+        />
         <label class="text-size-field">
             <input
                 type="number"
@@ -532,16 +527,6 @@ function chooseDensity(density, event) {
     });
 }
 
-function SettingRow({ title, detail, children }) {
-    return html`<div class="setting-row">
-        <div class="setting-text">
-            <span>${title}</span>
-            ${detail && html`<span>${detail}</span>`}
-        </div>
-        ${children}
-    </div>`;
-}
-
 /**
  * One slot's items, as Layout lists them: each with a switch to show or hide it and arrows to move it, the app's own and
  * extensions' alike. Fixed ones (the menu, Lancet Guard) always show, in their place. Saved in this browser.
@@ -693,85 +678,60 @@ function AppearanceSettings({ p }) {
                 title="Switch sessions with"
                 detail="Tabs shows the first 9 sessions above the chat and folds the sidebar"
             >
-                <div class="segmented">
-                    ${[
+                <${Segmented}
+                    label="Switch sessions with"
+                    value=${Boolean(p.sessionTabs)}
+                    options={[
                         [false, "Sidebar"],
                         [true, "Tabs"],
-                    ].map(
-                        ([value, label]) =>
-                            html`<button
-                                class=${Boolean(p.sessionTabs) === value ? "on" : ""}
-                                aria-pressed=${Boolean(p.sessionTabs) === value}
-                                onClick=${() =>
-                                    Boolean(p.sessionTabs) !== value &&
-                                    setPrefs({
-                                        sessionTabs: value,
-                                        sidebar: value ? "rail" : "open",
-                                    })}
-                            >
-                                ${label}
-                            </button>`,
-                    )}
-                </div>
+                    ]}
+                    onChange=${(value) =>
+                        setPrefs({
+                            sessionTabs: value,
+                            sidebar: value ? "rail" : "open",
+                        })}
+                />
             <//>
             <${SettingRow} title="Sidebar">
-                <div class="segmented">
-                    ${[
+                <${Segmented}
+                    label="Sidebar"
+                    value=${p.sidebar}
+                    options={[
                         ["open", "Open"],
                         ["rail", "Folded"],
-                    ].map(
-                        ([value, label]) =>
-                            html`<button
-                                class=${p.sidebar === value ? "on" : ""}
-                                aria-pressed=${p.sidebar === value}
-                                onClick=${() => setPrefs({ sidebar: value })}
-                            >
-                                ${label}
-                            </button>`,
-                    )}
-                </div>
+                    ]}
+                    onChange=${(value) => setPrefs({ sidebar: value })}
+                />
             <//>
             ${
                 pipAvailable() &&
                 html`<${SettingRow} title="PiP" detail="Corner window or full conversation view">
-                    <div class="segmented">
-                        ${[
+                    <${Segmented}
+                        label="PiP"
+                        value=${p.pip}
+                        options={[
                             ["floating", "Floating"],
                             ["board", "Board"],
-                        ].map(
-                            ([value, label]) =>
-                                html`<button
-                                    class=${p.pip === value ? "on" : ""}
-                                    aria-pressed=${p.pip === value}
-                                    onClick=${() => setPrefs({ pip: value })}
-                                >
-                                    ${label}
-                                </button>`,
-                        )}
-                    </div>
+                        ]}
+                        onChange=${(value) => setPrefs({ pip: value })}
+                    />
                 <//>`
             }
             <${SettingRow}
                 title="Motion"
                 detail="Auto follows your system setting; Fluid adds spring motion"
             >
-                <div class="segmented">
-                    ${[
+                <${Segmented}
+                    label="Motion"
+                    value=${p.motion}
+                    options={[
                         ["auto", "Auto"],
                         ["full", "Full"],
                         ["fluid", "Fluid"],
                         ["reduced", "Reduced"],
-                    ].map(
-                        ([value, label]) =>
-                            html`<button
-                                class=${p.motion === value ? "on" : ""}
-                                aria-pressed=${p.motion === value}
-                                onClick=${() => setPrefs({ motion: value })}
-                            >
-                                ${label}
-                            </button>`,
-                    )}
-                </div>
+                    ]}
+                    onChange=${(value) => setPrefs({ motion: value })}
+                />
             <//>
             <${SettingRow}
                 title="Text size"
@@ -780,40 +740,28 @@ function AppearanceSettings({ p }) {
                 <${TextSize} size=${textSizeOf(p.text)} />
             <//>
             <${SettingRow} title="Width" detail="Wide screens only">
-                <div class="segmented">
-                    ${[
+                <${Segmented}
+                    label="Width"
+                    value=${p.width ?? "comfortable"}
+                    options={[
                         ["comfortable", "Comfortable"],
                         ["wide", "Wide"],
                         ["full", "Full"],
-                    ].map(
-                        ([value, label]) =>
-                            html`<button
-                                class=${(p.width ?? "comfortable") === value ? "on" : ""}
-                                aria-pressed=${(p.width ?? "comfortable") === value}
-                                onClick=${() => setPrefs({ width: value })}
-                            >
-                                ${label}
-                            </button>`,
-                    )}
-                </div>
+                    ]}
+                    onChange=${(value) => setPrefs({ width: value })}
+                />
             <//>
             <${SettingRow} title="Density">
-                <div class="segmented">
-                    ${[
+                <${Segmented}
+                    label="Density"
+                    value=${p.density}
+                    options={[
                         ["comfortable", "Comfortable"],
                         ["compact", "Compact"],
                         ["tight", "Tight"],
-                    ].map(
-                        ([value, label]) =>
-                            html`<button
-                                class=${p.density === value ? "on" : ""}
-                                aria-pressed=${p.density === value}
-                                onClick=${(event) => chooseDensity(value, event)}
-                            >
-                                ${label}
-                            </button>`,
-                    )}
-                </div>
+                    ]}
+                    onChange=${chooseDensity}
+                />
             <//>
         </div>
         <div class="label">Conversation</div>
@@ -825,22 +773,16 @@ function AppearanceSettings({ p }) {
                     " Folded keeps a thought's words shut until you open it"
                 }
             >
-                <div class="segmented">
-                    ${THINKING_MODES.map(
-                        ([value, label]) =>
-                            html`<button
-                                class=${p.showThinking === value ? "on" : ""}
-                                aria-pressed=${p.showThinking === value}
-                                onClick=${() =>
-                                    setPrefs({
-                                        showThinking: value,
-                                        ...(value === "off" ? {} : { showThinkingLast: value }),
-                                    })}
-                            >
-                                ${label}
-                            </button>`,
-                    )}
-                </div>
+                <${Segmented}
+                    label="Show thinking"
+                    value=${p.showThinking}
+                    options=${THINKING_MODES}
+                    onChange=${(value) =>
+                        setPrefs({
+                            showThinking: value,
+                            ...(value === "off" ? {} : { showThinkingLast: value }),
+                        })}
+                />
             <//>
             <${SettingRow}
                 title="Keep activity folded"
@@ -858,21 +800,15 @@ function AppearanceSettings({ p }) {
                     title="Lessons in folded activity"
                     detail="Pending lessons: show Approve card or count badge"
                 >
-                    <div class="segmented">
-                        ${[
+                    <${Segmented}
+                        label="Lessons in folded activity"
+                        value=${p.foldedLessons ?? "card"}
+                        options={[
                             ["card", "Card"],
                             ["badge", "Badge"],
-                        ].map(
-                            ([value, label]) =>
-                                html`<button
-                                    class=${(p.foldedLessons ?? "card") === value ? "on" : ""}
-                                    aria-pressed=${(p.foldedLessons ?? "card") === value}
-                                    onClick=${() => setPrefs({ foldedLessons: value })}
-                                >
-                                    ${label}
-                                </button>`,
-                        )}
-                    </div>
+                        ]}
+                        onChange=${(value) => setPrefs({ foldedLessons: value })}
+                    />
                 <//>`
             }
             <${SettingRow}
@@ -891,18 +827,12 @@ function AppearanceSettings({ p }) {
                     title="Quotes in the message box"
                     detail="Inline style or a separate strip above the box"
                 >
-                    <div class="segmented">
-                        ${QUOTE_STYLES.map(
-                            ([value, label]) =>
-                                html`<button
-                                    class=${quoteStyleOf(p) === value ? "on" : ""}
-                                    aria-pressed=${quoteStyleOf(p) === value}
-                                    onClick=${() => setPrefs({ quoteStyle: value })}
-                                >
-                                    ${label}
-                                </button>`,
-                        )}
-                    </div>
+                    <${Segmented}
+                        label="Quotes in the message box"
+                        value=${quoteStyleOf(p)}
+                        options=${QUOTE_STYLES}
+                        onChange=${(value) => setPrefs({ quoteStyle: value })}
+                    />
                 <//>`
             }
             ${

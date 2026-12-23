@@ -1,6 +1,7 @@
 // Memory: the lessons Pi keeps, for this session's project, for everywhere, and for this session alone.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, attempt, closeSheet, navigate, notify, openSheet, store } from "./store.js";
+import { ErrorBanner } from "./controls.js";
 import { focusLost, html, Loader, Sheet, timeAgo } from "./ui.js";
 
 /** Memory needs its extension, and a conversation to say which project: `id`, or the one open. */
@@ -501,12 +502,11 @@ export function MemorySheet({ draft: initial = "", conversationId, pendingOnly =
         return html`<${Sheet} title=${title} onClose=${closeSheet} wide=${true} size="list">
             ${
                 error
-                    ? html`<div class="error-box small memory-error" role="alert">
-                          <span>${error}</span>
-                          <button type="button" class="button small" onClick=${reload}>
-                              Retry
-                          </button>
-                      </div>`
+                    ? html`<${ErrorBanner}
+                          className="memory-error"
+                          error=${error}
+                          onRetry=${reload}
+                      />`
                     : html`<${Loader} label="Loading memories" />`
             }
         <//>`;
@@ -522,10 +522,11 @@ export function MemorySheet({ draft: initial = "", conversationId, pendingOnly =
 
     const staleNote =
         error &&
-        html`<div class="error-box small memory-error" role="alert">
-            <span>Memories did not refresh. ${error} The list below is the last one loaded.</span>
-            <button type="button" class="button small" onClick=${reload}>Retry</button>
-        </div>`;
+        html`<${ErrorBanner}
+            className="memory-error"
+            error=${`Memories did not refresh. ${error} The list below is the last one loaded.`}
+            onRetry=${reload}
+        />`;
     const project = data.project;
     const scopes = pendingOnly ? [] : scopesOf(data);
     const chosen = scopes.some(([which]) => which === scope) ? scope : "everywhere";
