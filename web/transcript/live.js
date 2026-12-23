@@ -1,7 +1,7 @@
 // The live line while Pi works: how long the run has taken, what it does now, and Pi's thinking above it.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { fromServer } from "../core/seen.js";
-import { actions, attempt, canSteer, notify, openSheet, store } from "../core/store.js";
+import { actions, attempt, notify, openSheet, store } from "../core/store.js";
 import { prefs } from "../core/theme.js";
 import { formatDuration, html, Icon } from "../core/ui.js";
 import { clock, COARSE, keep, Memo, settledFor } from "./shared.js";
@@ -63,12 +63,12 @@ function pendingText(approvals) {
     }
 
     if (questions) {
-        const yours = me && canSteer() && approvals.some((each) => each.requestedBy === me.id);
+        const yours = me && true && approvals.some((each) => each.requestedBy === me.id);
 
         return yours ? "Waiting for your answer" : "Waiting for an answer";
     }
 
-    const yours = me && canSteer() && approvals.length > 0;
+    const yours = me && true && approvals.length > 0;
 
     return yours ? "Waiting for your approval" : "Waiting for approval";
 }
@@ -356,7 +356,7 @@ export function LiveLine({ live, approvals, cardWaiting = "", start, entries, co
         ${
             limit &&
             !waiting &&
-            canSteer() &&
+            true &&
             !limit.probing &&
             html`<button
                 class="live-retry"
@@ -374,7 +374,7 @@ export function LiveLine({ live, approvals, cardWaiting = "", start, entries, co
         ${
             limit &&
             !waiting &&
-            canSteer() &&
+            true &&
             html`<button
                 class="live-retry"
                 data-part="live-switch-model"
@@ -384,7 +384,7 @@ export function LiveLine({ live, approvals, cardWaiting = "", start, entries, co
         ${
             limit &&
             !waiting &&
-            canSteer() &&
+            true &&
             html`<button
                 class="live-retry live-stop"
                 data-part="live-stop"
@@ -406,7 +406,7 @@ export function LiveLine({ live, approvals, cardWaiting = "", start, entries, co
         }
         ${
             live.busy &&
-            canSteer() &&
+            true &&
             !COARSE.matches &&
             html`<span class="live-esc" title="Press Esc twice">Esc ×2 stops</span>`
         }

@@ -561,9 +561,8 @@ export function ProvidersSheet() {
     const noteGroup = (groups.find(([title]) => title === "Signed in") ??
         groups.find(([title]) => title === "Not configured") ??
         groups[0])?.[0];
-    const noteMore = owner ? "" : " · only the owner can change them";
     const note = html`<p class="providers-note">
-        Shared with Pi · <span class="mono">~/.pi/agent/auth.json</span>${noteMore}
+        Shared with Pi · <span class="mono">~/.pi/agent/auth.json</span>
     </p>`;
 
     // A sign-in opens under its provider's row; one whose row is not shown (a search hides it) opens above the list.

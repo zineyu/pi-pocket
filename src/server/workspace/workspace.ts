@@ -23,7 +23,7 @@ export interface WorkspaceDeps {
     forkedFrom(id: ConversationId): SessionMeta["forkedFrom"];
     isBusy(id: ConversationId): boolean;
     knownForkParent(id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     rootOf(id: ConversationId): ConversationId;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     workspaceScheme(cwd: string): string | undefined;
@@ -44,7 +44,7 @@ import type { User } from "../kernel/config.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import type { ReadableFile, UploadContent } from "../artifacts/upload-content.ts";
 import { uploadDirectory } from "../artifacts/upload-references.ts";
-import { filePolicy } from "./file-policy.ts";
+import { createUploadGrant } from "./file-policy.ts";
 import { FileLists, type FileListing, type FileView, viewFile } from "./files.ts";
 import { displayPath, expandHome } from "../kernel/paths.ts";
 import type { ClientEntry } from "../conversation/projection.ts";
@@ -73,12 +73,12 @@ export class Workspace {
     }
 
     /**
-     * The looks at what a conversation's folder changed that are under way, per reach (its folder only, or its
-     * repository). Every tab that shows a session asks (the top bar's count), often together as Pi moves on; those that
-     * ask while a look is under way share it, as each reads the new history for Pi's edits and runs git. One asked after
-     * it ends looks again, so what it says is never older than the question.
+     * The looks at what a conversation's folder changed that are under way, per conversation. Every tab that shows a
+     * session asks (the top bar's count), often together as Pi moves on; those that ask while a look is under way share
+     * it, as each reads the new history for Pi's edits and runs git. One asked after it ends looks again, so what it
+     * says is never older than the question.
      */
-    readonly #changesUnderWay = new Map<string, Promise<Changes>>();
+    readonly #changesUnderWay = new Map<ConversationId, Promise<Changes>>();
 
     /**
      * What Changes needs of each session's history (`editFacts`) and the newest entry it read, for the sessions looked
@@ -126,9 +126,9 @@ export class Workspace {
         return gitDir === undefined ? undefined : headOf(gitDir);
     }
 
-    /** The branches of a session's repository, for the branch sheet: for people who can steer, as Changes is. */
+    /** The branches of a session's repository, for the branch sheet. */
     async branches(id: ConversationId, user: User): Promise<Branches> {
-        this.#app.requireSee(user, id);
+        this.#app.requireActiveSession(id);
         this.requireLocal(id);
 
         const cwd = this.#app.cwdOf(id);
@@ -144,16 +144,15 @@ export class Workspace {
 
     /**
      * Switch a session's folder to another branch: one there already, a new one from what is checked out (`create`),
-     * or a new one following a remote branch (`track`). It changes the files under Pi, so as with moving the session to
-     * another folder it takes the right to drive, someone not invited to one session only, and Pi not working; Pi is
-     * told with its next message.
+     * or a new one following a remote branch (`track`). It changes the files under Pi, so it waits until Pi is not
+     * working; Pi is told with its next message.
      */
     async switchBranch(
         id: ConversationId,
         user: User,
         request: { name?: unknown; create?: unknown; track?: unknown },
     ): Promise<{ branch: string }> {
-        this.#app.requireSee(user, id);
+        this.#app.requireActiveSession(id);
         this.requireLocal(id);
 
         const track = typeof request.track === "string" ? request.track : undefined;
@@ -250,9 +249,8 @@ export class Workspace {
     }
 
     /**
-     * Make a folder to start a session in or move one to, with any folders missing above it, for someone who may browse
-     * folders (`/api/fs`): who can steer, and was not invited to one session. A folder already there is fine: it is the
-     * one asked for. Returns its path.
+     * Make a folder to start a session in or move one to, with any folders missing above it. A folder already there is
+     * fine: it is the one asked for. Returns its path.
      */
     makeFolder(user: User, path: string): string {
         const written = path.trim();
@@ -296,16 +294,21 @@ export class Workspace {
         return resolve(this.#app.cwdOf(id), expandHome(path.trim()));
     }
 
-    #policy(id: ConversationId, unrestrictedWorkspace: boolean) {
+    /** Can this source pass on a particular upload? Verifies canonical store, symlink integrity, and issuance. */
+    uploadGrant(
+        id: ConversationId,
+    ): (ref: string, issued?: UploadContent) => Promise<UploadContent | undefined> {
+        if (this.#app.sessionMeta(id) === undefined) {
+            return async () => undefined;
+        }
+
         const inherited = this.#app.sessionMeta(id)?.inheritedUploads;
 
-        return filePolicy({
+        return createUploadGrant({
             dataDir: this.#app.dataDir,
             canonicalDataDir: this.#app.canonicalDataDir,
             managedStorage: this.#app.managedStorage,
             agentDir: getAgentDir(),
-            cwd: this.#app.cwdOf(id),
-            unrestrictedWorkspace,
             session: String(id),
             inherited,
             content: this.#app.sessionMeta(id)?.inheritedUploadContent,
@@ -317,45 +320,21 @@ export class Workspace {
         });
     }
 
-    /** Can this source pass on a particular upload? No owner or workspace exception. The caller verifies issuance. */
-    uploadGrant(
-        id: ConversationId,
-    ): (ref: string, issued?: UploadContent) => Promise<UploadContent | undefined> {
-        return this.#app.sessionMeta(id) === undefined
-            ? async () => undefined
-            : this.#policy(id, false).grant;
-    }
-
-    #requestPolicy(user: User, id: ConversationId) {
-        this.#app.requireSee(user, id);
+    #requireLocalSession(user: User, id: ConversationId): void {
+        this.#app.requireActiveSession(id);
         this.requireLocal(id);
 
         if (this.#app.sessionMeta(this.#app.rootOf(id)) === undefined) {
             throw new AppError("not_found", "No such session");
         }
-
-        return undefined;
     }
 
-    /** The same path boundary applies to previews, downloads, the viewer and file mentions. Routes check their roles. */
+    /** Resolve a path inside a local session's working folder. */
     conversationFile(user: User, id: ConversationId, path: string): ReadableFile {
-        return this.#file(id, path, this.#requestPolicy(user, id));
-    }
+        this.#requireLocalSession(user, id);
 
-    #file(
-        id: ConversationId,
-        path: string,
-        policy: ReturnType<typeof filePolicy> | undefined,
-    ): ReadableFile {
-        // A listing returns literal names, including spaces. Read the same name that was authorized and displayed.
-        const file = resolve(this.#app.cwdOf(id), expandHome(path));
-        const result = policy === undefined ? file : policy.file(file);
-
-        if (result === undefined) {
-            throw new AppError("not_found", "Image not found");
-        }
-
-        return result;
+        // A listing returns literal names, including spaces. Read the same name that was displayed.
+        return resolve(this.#app.cwdOf(id), expandHome(path));
     }
 
     readableFile(user: User, id: ConversationId, path: string): ReadableFile {
@@ -386,33 +365,31 @@ export class Workspace {
         return [...lineage];
     }
 
-    /** File mentions prune inaccessible directories and count only visible files. */
+    /** Files in the session's folder for `@` mentions. */
     async fileList(id: ConversationId, user: User): Promise<FileListing> {
-        this.#app.requireSee(user, id);
+        this.#requireLocalSession(user, id);
         await this.#app.conversation(id);
 
-        return this.#files.get(this.#app.cwdOf(id), this.#requestPolicy(user, id));
+        return this.#files.get(this.#app.cwdOf(id));
     }
 
     /**
-     * A file or folder for the viewer, as a person who can steer may load it through the session (`conversationFile`):
-     * its text, or that it is an image, a folder's entries, or binary.
+     * A file or folder for the viewer: its text, or that it is an image, a folder's entries, or binary.
      */
     async viewFile(
         id: ConversationId,
         user: User,
         path: string,
     ): Promise<{ path: string; display: string } & FileView> {
-        this.#app.requireSee(user, id);
+        this.#requireLocalSession(user, id);
         await this.#app.conversation(id);
 
         try {
-            const file = this.#file(id, path, this.#requestPolicy(user, id));
-            const name = typeof file === "string" ? file : file.path;
+            const file = resolve(this.#app.cwdOf(id), expandHome(path));
 
             return {
-                path: name,
-                display: displayPath(name, this.#app.cwdOf(id)),
+                path: file,
+                display: displayPath(file, this.#app.cwdOf(id)),
                 ...(await viewFile(file)),
             };
         } catch (error) {
@@ -433,7 +410,7 @@ export class Workspace {
      * right to drive and waits until Pi is not working; Pi is told, with its next message.
      */
     async revertChange(id: ConversationId, user: User, path: string): Promise<void> {
-        this.#app.requireSee(user, id);
+        this.#app.requireActiveSession(id);
         this.requireLocal(id);
 
         if (this.#app.isBusy(id)) {
@@ -443,7 +420,7 @@ export class Workspace {
             );
         }
 
-        const kind = await revertFile(this.#app.cwdOf(id), path, false).catch((error: unknown) => {
+        const kind = await revertFile(this.#app.cwdOf(id), path).catch((error: unknown) => {
             throw new AppError("conflict", describe(error));
         });
         const what =
@@ -457,25 +434,23 @@ export class Workspace {
 
     /** What changed in a session's folder: Pi's edits, and the uncommitted changes of its git repository. */
     async changes(id: ConversationId, user: User): Promise<Changes> {
-        this.#app.requireSee(user, id);
+        this.#app.requireActiveSession(id);
         this.requireLocal(id);
 
-        const onlyHere = false;
-        const key = `${id}:${onlyHere}`;
-        const underWay = this.#changesUnderWay.get(key);
+        const underWay = this.#changesUnderWay.get(id);
 
         if (underWay !== undefined) {
             return underWay;
         }
 
         const pending = (async () =>
-            changesIn(this.#app.cwdOf(id), await this.#editEntries(id), onlyHere))().finally(() => {
-            if (this.#changesUnderWay.get(key) === pending) {
-                this.#changesUnderWay.delete(key);
+            changesIn(this.#app.cwdOf(id), await this.#editEntries(id)))().finally(() => {
+            if (this.#changesUnderWay.get(id) === pending) {
+                this.#changesUnderWay.delete(id);
             }
         });
 
-        this.#changesUnderWay.set(key, pending);
+        this.#changesUnderWay.set(id, pending);
 
         return pending;
     }
@@ -511,17 +486,16 @@ export class Workspace {
 
     /** Looks under way began before a file was undone: one asked from now on looks again. */
     #forgetChanges(id: ConversationId): void {
-        this.#changesUnderWay.delete(`${id}:true`);
-        this.#changesUnderWay.delete(`${id}:false`);
+        this.#changesUnderWay.delete(id);
     }
 
     /** The diff of one changed file in a session's repository. */
     async changeDiff(id: ConversationId, user: User, path: string): Promise<string> {
-        this.#app.requireSee(user, id);
+        this.#app.requireActiveSession(id);
         this.requireLocal(id);
 
         try {
-            return await diffOf(this.#app.cwdOf(id), path, false);
+            return await diffOf(this.#app.cwdOf(id), path);
         } catch (error) {
             throw new AppError("not_found", describe(error));
         }

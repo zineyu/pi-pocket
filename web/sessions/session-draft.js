@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { draftChanged, draftListeners } from "../composer/state.js";
 import { personStorage } from "../core/person-storage.js";
-import { canSteer, store } from "../core/store.js";
+import { store } from "../core/store.js";
 import { html } from "../core/ui.js";
 
 function summary(id, untitled, person) {
@@ -69,7 +69,7 @@ export function DraftLabel({ session, labelId }) {
     const [label, setLabel] = useState("");
     const { id } = session;
     const untitled = session.title == null;
-    const person = canSteer() && store.state.me?.id;
+    const person = true && store.state.me?.id;
 
     useLayoutEffect(() => {
         if (!person || signedOut) {
@@ -82,7 +82,7 @@ export function DraftLabel({ session, labelId }) {
         const title = ref.current.parentElement;
 
         const refresh = () => {
-            const allowed = !signedOut && canSteer() && store.state.me?.id === person;
+            const allowed = !signedOut && true && store.state.me?.id === person;
 
             setLabel(allowed ? summary(id, untitled, person) : "");
         };
@@ -148,7 +148,7 @@ export function DraftPreview({ session, menu }) {
         !signedOut &&
         me &&
         state.me === me &&
-        canSteer() &&
+        true &&
         (!me.sessions || me.sessions.includes(id)) &&
         state.connection === "open" &&
         !state.auth &&

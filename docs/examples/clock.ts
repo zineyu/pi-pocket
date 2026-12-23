@@ -68,7 +68,6 @@ export default function createClock(_host: unknown, web: Web) {
     web.command("clock-zone", {
         description: "Show or set this session's time zone for the clock",
         args: "[zone]",
-        scope: "conversation",
         handler: async (args, ctx) => {
             const zone = args.trim();
 

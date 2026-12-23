@@ -8,7 +8,7 @@ import { useBack } from "../core/back.js";
 import { Confirm } from "../composer/model-confirm.js";
 import { askBoard, keepBoard, lastRunningBoard, lastRunningBoardAt } from "./running-fetch.js";
 import { workCounts, workState, workWords } from "./sessions.js";
-import { api, attempt, canSteer, navigate, notify, openSheet, store } from "../core/store.js";
+import { api, attempt, navigate, notify, openSheet, store } from "../core/store.js";
 import { motionLevel } from "../core/theme.js";
 import {
     BOTTOM_SHEETS,
@@ -261,7 +261,7 @@ export function RunningBoard() {
     const [row, setRow] = useState(null);
     const [, tick] = useState(0);
     const box = useRef(null);
-    const steer = canSteer();
+    const steer = true;
     const { sessions: listed } = store.state;
 
     useBack(true, closeRunning);

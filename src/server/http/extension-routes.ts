@@ -130,7 +130,7 @@ export async function extensionRoute(
             params,
             query: url.searchParams,
             body,
-            user: { id: current.id, name: current.name, role: "owner" },
+            user: { id: current.id, name: current.name },
             signal: clientCancelled.signal,
             context: scope.context,
             snapshot: scope.snapshot,

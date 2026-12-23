@@ -6,7 +6,7 @@ import { mentionText } from "../panels/files.js";
 import { highlightLines, langOf } from "../transcript/highlight.js";
 import { HtmlPreview } from "../transcript/rich.js";
 import { RunFrame } from "../panels/run-frame.js";
-import { actions, canSteer, closeSheet, insertIntoComposer, notify, store } from "../core/store.js";
+import { actions, closeSheet, insertIntoComposer, notify, store } from "../core/store.js";
 import {
     APPLE,
     copyText,
@@ -141,11 +141,7 @@ export function FileView({
     const { conversationId } = store.state;
 
     const mention = () => {
-        if (
-            conversationId === null ||
-            conversationId !== store.state.conversationId ||
-            !canSteer()
-        ) {
+        if (conversationId === null || conversationId !== store.state.conversationId || !true) {
             return;
         }
 
@@ -340,7 +336,7 @@ function FileActions({ file, onMention, previewable, preview, onPreview, running
     }
     ${
         file &&
-        canSteer() &&
+        true &&
         html`<button
             class="button small"
             title="Mention it in the message box"

@@ -117,7 +117,6 @@ test("startup recovery stops a busy run after uncounted usage crosses its sessio
         id = await harness.commit(async (tx) => {
             const { id } = await tx.createConversation({ ownership: { kind: "ownerless" } });
 
-            await tx.doc(SpendDoc);
             (await tx.doc(UsageDoc, id)).models["faux/faux-1"] = {
                 input: 1,
                 output: 1,
@@ -172,6 +171,37 @@ test("compacting asks the model too, so a limit refuses it", async () => {
         code: "conflict",
         message: /spend limit/,
     });
+});
+
+test("normal turns and startup recovery do not write SpendDoc", async () => {
+    let spendCommits = 0;
+    const watch = app.harness.observeCommits({
+        advance(publication) {
+            if (
+                publication.changes.some(
+                    (change) =>
+                        change.type === "document" &&
+                        change.record.kind === SpendDoc.definition.kind,
+                )
+            ) {
+                spendCommits++;
+            }
+        },
+        end() {},
+    });
+
+    try {
+        const id = await newSession(app);
+
+        await say(id, "count without SpendDoc");
+        await recordCost(app, id, 0.75);
+        await until(() => app.spend.sessionSpent(id) === 0.75, "the spend total to update");
+        await app.spend.load([id]);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        assert.equal(spendCommits, 0);
+    } finally {
+        watch.detach();
+    }
 });
 
 test("a run that crosses its session's limit is stopped once, and the owner is told once", async () => {

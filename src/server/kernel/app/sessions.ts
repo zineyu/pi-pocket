@@ -65,7 +65,6 @@ export interface AppSessionsDeps {
     readonly attribution: {
         revokedRuns(
             busy: ReadonlyMap<ConversationId, NonNullable<LiveState["run"]>["taskId"]>,
-            personId?: string,
         ): Iterable<NonNullable<LiveState["run"]>["taskId"]>;
     };
     readonly background: {
@@ -111,13 +110,13 @@ export interface AppSessionsDeps {
     };
     readonly startedAt: number;
     readonly supervised: boolean;
-    readonly surfacePending: { cancelRevoked(personId?: string): Promise<void> };
+    readonly surfacePending: { cancelRevoked(): Promise<void> };
     readonly themes: { list(includeHidden?: boolean): unknown };
     readonly webs: Pick<ExtensionWebs, "clients" | "commands">;
     readonly workspace: { checkDirectory(cwd: string): string; inRepository(cwd: string): boolean };
     readonly appRoot: string;
     readonly bootHead: string | undefined;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     cwdOf(id: ConversationId): string;
     guardStatus(): Promise<unknown>;
     log(line: string): void;
@@ -125,7 +124,7 @@ export interface AppSessionsDeps {
     refreshViews(): void;
     rootOf(id: ConversationId): ConversationId;
     runStop(id: ConversationId): RunStop | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     streamSettings(): { timeoutMs: number; maxRetryDelayMs?: number; maxRetries?: number };
     subagentsBySession(): Map<string, SubagentEntry[]>;
 }
@@ -523,7 +522,7 @@ export async function noteSessionStop(
 }
 
 export function cannotAllowApproval(
-    deps: Pick<AppSessionsDeps, "steeringUser">,
+    deps: Pick<AppSessionsDeps, "activeOwner">,
     user: User,
     request: ApprovalRequest,
 ): string | undefined {
@@ -531,8 +530,8 @@ export function cannotAllowApproval(
         return "Nobody is known to have asked for this call. It can only be declined.";
     }
 
-    if (deps.steeringUser(request.conversationId, request.requestedBy) === undefined) {
-        return "The person who requested this call can no longer steer here.";
+    if (deps.activeOwner(request.conversationId, request.requestedBy) === undefined) {
+        return "This session is no longer available.";
     }
 
     if (request.form !== undefined && request.requestedBy !== user.id) {
@@ -545,7 +544,7 @@ export function cannotAllowApproval(
 export async function answerSessionApproval(
     deps: Pick<
         AppSessionsDeps,
-        "approvals" | "canSee" | "config" | "harness" | "log" | "steeringUser"
+        "approvals" | "isActiveSession" | "config" | "harness" | "log" | "activeOwner"
     >,
     id: string,
     allow: boolean,
@@ -560,7 +559,7 @@ export async function answerSessionApproval(
 
     const request = deps.approvals.all().find((each) => each.id === id);
 
-    if (request === undefined || !deps.canSee(current, request.conversationId)) {
+    if (request === undefined || !deps.isActiveSession(request.conversationId)) {
         return false;
     }
 
@@ -618,26 +617,18 @@ export async function cancelRevokedRuns(
         "attribution" | "commands" | "config" | "harness" | "now" | "surfacePending"
     >,
     conversations: Iterable<ConversationId>,
-    personId?: string,
 ): Promise<void> {
-    const queues = deps.commands.pruneQueued(conversations, personId);
-    const revoked = new Set(deps.attribution.revokedRuns(state.busy, personId));
-    const who = personId === undefined ? undefined : deps.config.userById(personId)?.name;
+    const queues = deps.commands.pruneQueued(conversations);
+    const revoked = new Set(deps.attribution.revokedRuns(state.busy));
     const stops = [...state.busy]
         .filter(([, task]) => revoked.has(task))
         .map(async ([id, task]) => {
-            const noted = noteSessionStop(
-                state,
-                deps,
-                id,
-                { by: "access", ...(who === undefined ? {} : { who }) },
-                task,
-            );
+            const noted = noteSessionStop(state, deps, id, { by: "access" }, task);
 
             await Promise.all([noted, deps.harness.abortTask(task, context)]);
         });
 
-    await Promise.all([queues, deps.surfacePending.cancelRevoked(personId), ...stops]);
+    await Promise.all([queues, deps.surfacePending.cancelRevoked(), ...stops]);
 }
 
 export function registerWorkspaceProvider(

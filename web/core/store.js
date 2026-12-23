@@ -11,14 +11,12 @@ import * as disk from "./session-cache.js";
 import { personStorage } from "./person-storage.js";
 import { layoutPatch } from "../panels/panel-layout.js";
 import {
-    canSteer,
     emptyView,
     isUnread,
     keptReply,
     openId,
     opened,
     routeConversation,
-    scoped,
     routeOver,
     setUnread,
     store,
@@ -91,7 +89,6 @@ export {
     actions,
     api,
     attempt,
-    canSteer,
     closeSheet,
     closeSignIn,
     dismiss,
@@ -113,7 +110,6 @@ export {
     panelsBeside,
     quoteReply,
     revealEntry,
-    scoped,
     serverClockOffset,
     setUnread,
     showsPip,
@@ -131,18 +127,17 @@ export {
 // The modules above reach the connection through `transport`: they cannot import this module.
 Object.assign(transport, { connect, reconnectNow });
 
-const PERSON_KEY = "pocket.person";
 const SIGNED_OUT_KEY = "pocket.signedOut";
-// Also works when this browser blocks localStorage. No saved content travels on this channel.
-const accountChannel =
-    typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("pocket.account");
+// Broadcast sign-out to other tabs even when localStorage is blocked. No saved content travels on this channel.
+const authChannel =
+    typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("pocket.auth");
 let signingOut = false;
 let accountGeneration = 0;
 let source;
 
 /**
- * Drop the old document's in-memory composers and requests before loading the cookie's current account: this page
- * again, or `to` (sign-out goes to the app's start).
+ * Drop the old document's in-memory composers and requests before reloading the page, or navigating to `to`
+ * (sign-out goes to the app's start).
  */
 function reloadAccount(to) {
     // A late answer must not reload the still-valid cookie while sign-out is under way.
@@ -170,34 +165,23 @@ function reloadAccount(to) {
     }
 }
 
-function accountChanged(person, signedOut = false) {
-    const known = store.state.me !== undefined;
-
-    // A new tab announcing the same person does not invalidate this tab's requests or stream reconnect.
-    // During startup, every signal still invalidates answers already on their way.
-    if (!signedOut && known && (store.state.me?.id ?? null) === person) {
-        return;
-    }
-
+function handleSignedOutSignal() {
     accountGeneration++;
+    stopDeviceCache();
+    dispatchEvent(new Event("pocket:signedOut"));
 
-    if (signedOut || known) {
+    if (store.state.me !== undefined) {
         reloadAccount();
     }
 }
 
-// The early sign-out signal only stops the device cache (below): a reload then would still find the old cookie.
-// The person key changes once the server ends the sign-in.
-addEventListener("storage", (event) => {
-    if (event.key === PERSON_KEY) {
-        accountChanged(event.newValue || null);
+authChannel?.addEventListener("message", (event) => {
+    if (event.data?.signedOut) {
+        handleSignedOutSignal();
     }
 });
-accountChannel?.addEventListener("message", (event) => {
-    accountChanged(event.data.person, event.data.signedOut);
-});
 
-/** Authenticate storage before any component can read a draft. A changed identity needs a fresh document. */
+/** Unlock local storage once the owner session is confirmed. */
 function acceptPerson(user, generation) {
     if (generation !== accountGeneration) {
         reloadAccount();
@@ -209,25 +193,7 @@ function acceptPerson(user, generation) {
         return false;
     }
 
-    const person = user?.id ?? null;
-
-    if (store.state.me !== undefined && (store.state.me?.id ?? null) !== person) {
-        reloadAccount();
-
-        return false;
-    }
-
-    personStorage.identify(person);
-
-    try {
-        localStorage.setItem(PERSON_KEY, person ?? "");
-    } catch {
-        // Blocked storage sends no storage event, so the channel resets the other open tabs. A storage event comes only
-        // for a new person: a tab of the same person must not make the others that are still starting reload.
-        if (store.state.me === undefined) {
-            accountChannel?.postMessage({ person });
-        }
-    }
+    personStorage.identify(user?.id ?? null);
 
     return true;
 }
@@ -237,8 +203,8 @@ export function signOut() {
     return attempt(async () => {
         signingOut = true;
         accountGeneration++;
-        // What this browser kept of this person's sessions goes with their sign-in, and nothing saves it again: not a save
-        // of this tab still to come, nor one of the other tabs, which hear of it through the storage event.
+        // What this browser kept of sessions goes with sign-out, and nothing saves it again: not a save of this tab
+        // still to come, nor one of the other tabs, which hear of it through the storage event.
         stopDeviceCache();
         dispatchEvent(new Event("pocket:signedOut"));
 
@@ -267,13 +233,7 @@ export function signOut() {
             signingOut = false;
         }
 
-        try {
-            localStorage.setItem(PERSON_KEY, "");
-        } catch {
-            // Clearing storage and changing the cookie must not depend on a successful storage write.
-        }
-
-        accountChannel?.postMessage({ person: null, signedOut: true });
+        authChannel?.postMessage({ signedOut: true });
         reloadAccount("/");
     });
 }
@@ -366,9 +326,8 @@ const handlers = {
         const state = store.state;
         const sessions = keptEach(state.sessions, list);
 
-        // A session gone from the list (no longer shared with this person): nothing kept stays, its subagents' views
-        // included, and the view shown is not kept when the tab leaves it, though the list may come before the server
-        // says it is missing (a reconnect). Rare: only a person's access takes a session out of their list.
+        // A session gone from the list (removed): nothing kept stays, its subagents' views included, and the view shown
+        // is not kept when the tab leaves it.
         if (sessions !== state.sessions) {
             const listed = new Set(sessions.map((session) => session.id));
 
@@ -530,7 +489,7 @@ let accountRequest = null;
 let accountRetry;
 let accountFailures = 0;
 
-/** Cover a frozen page until the server confirms whose cookie the browser has now. */
+/** Cover a frozen page until the server confirms the browser is still signed in. */
 function coverAccount() {
     if (accountCover !== null) {
         return;
@@ -542,7 +501,7 @@ function coverAccount() {
     cover.className = "account-cover";
     cover.setAttribute("aria-labelledby", "account-check-status");
     cover.innerHTML = `<div class="plain">
-        <p id="account-check-status" role="status">Checking who is signed in…</p>
+        <p id="account-check-status" role="status">Checking sign-in…</p>
         <button type="button">Retry</button>
     </div>`;
     cover.addEventListener("cancel", (event) => event.preventDefault());
@@ -621,7 +580,7 @@ async function restoreAccount() {
             accountCover.querySelector("p").textContent =
                 accountFailures >= 3
                     ? "The server cannot be reached. Try again."
-                    : "Checking who is signed in…";
+                    : "Checking sign-in…";
             accountRetry = setTimeout(
                 restoreAccount,
                 Math.min(30_000, 1000 * 2 ** Math.min(accountFailures - 1, 5)),

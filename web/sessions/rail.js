@@ -6,12 +6,10 @@ import { Avatar, initials } from "../core/avatar.js";
 import { pipUnread } from "../pip/index.js";
 import { PinnedRailShortcuts, resolvedRailPins } from "./rail-pins.js";
 import {
-    canSteer,
     closeSheet,
     navigate,
     isUnread,
     openSheet,
-    scoped,
     store,
     workspaceOrder,
     openId as markedOpen,
@@ -222,7 +220,7 @@ function RailTiles() {
 function Rail({ folded = false, mobile = false }) {
     const { sessions, board, me, sheet, page, extPanel, pip, pipOpen, unread, peekSeen, server } =
         store.state;
-    const canStart = canSteer() && !scoped();
+    const canStart = true && !false;
     const { work, agents } = useMemo(
         () => ({ work: workCounts(sessions), agents: subagentTotals(sessions) }),
         [sessions],
@@ -334,7 +332,7 @@ function Rail({ folded = false, mobile = false }) {
         ${place("sessions", "Sessions", html`<${Icon} name="chat" size=${19} />`, {
             title: mobile ? "Sessions" : `Sessions (${keys})`,
             description: needs
-                ? `Sessions, ${needs} ${needs === 1 ? "needs" : "need"} ${canSteer() ? "you" : "attention"}`
+                ? `Sessions, ${needs} ${needs === 1 ? "needs" : "need"} ${true ? "you" : "attention"}`
                 : "Sessions",
             count: needs,
         })}

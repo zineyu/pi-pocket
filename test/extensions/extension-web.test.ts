@@ -254,7 +254,6 @@ test("a module's routes answer signed-in people, by who may use each", async () 
     assert.deepEqual((await call("Vic", "/api/x/panel/who")).data, {
         id: owner(app).id,
         name: owner(app).name,
-        role: "owner",
     });
 
     // A part decoded to a step out (`..%2F` is `../` once decoded), or with a backslash, is refused.

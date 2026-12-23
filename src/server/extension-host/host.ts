@@ -38,9 +38,6 @@ import type { SurfacesRelayApi } from "../surfaces/relay.ts";
 
 export type { SettingField, SettingValue } from "./settings.ts";
 
-/** Public extension API shape for a person's role: the app has one owner, so the value is always "owner". */
-export type Role = "owner";
-
 export type { AppEventName, AppEvents } from "../kernel/app-events.ts";
 
 export type { BrowserControl } from "../browser/page.ts";
@@ -317,11 +314,9 @@ export interface ApprovalRequest {
     createdAt: number;
     /** Who Pi was working for when the call asked: set by `Approvals`, not by the asker. */
     requestedBy?: string;
-    /** Only the owner can allow this call; anyone who can steer can still decline it. */
-    ownerOnly?: boolean;
     /**
      * A question for a person instead of a call to allow (`host.ask`): what the card asks, and its fields. Only the
-     * person Pi works for answers it; anyone who can steer can decline it. Its values go to the asker, never here.
+     * owner answers it. Its values go to the asker, never here.
      */
     form?: AskForm;
 }
@@ -571,7 +566,7 @@ export type CommandResult =
 
 /** Who ran a command and where, with the durable task that runs it: read and change documents through it. */
 export interface CommandContext {
-    readonly user: Readonly<{ id: string; name: string; role: Role }>;
+    readonly user: Readonly<{ id: string; name: string }>;
     readonly conversationId: ConversationId;
     readonly cwd: string;
     readonly signal: AbortSignal;
@@ -582,14 +577,12 @@ export interface CommandContext {
 }
 
 /**
- * A command people run from the message box (`web.command(name, command)`), without asking Pi. `scope` says who may run
- * it: `"conversation"`, whoever may drive the session; `"global"`, the owner alone. Either way it runs in the session it
- * was typed in, and its card goes there.
+ * A command run from the message box (`web.command(name, command)`), without asking Pi. It runs in the session it was
+ * typed in, and its card goes there.
  */
 export interface ExtensionCommand {
     description: string;
     args?: string;
-    scope: "conversation" | "global";
     handler(args: string, context: CommandContext): CommandResult | Promise<CommandResult>;
 }
 
@@ -696,13 +689,7 @@ export interface PocketHost {
     readonly fetchPublic: FetchPublic;
     /** Who Pi works for in a conversation now: whose message led to its current work. */
     requesterOf(conversationId: ConversationId): string | undefined;
-    /**
-     * The role of a person by id, as core decides it; undefined for an id that is not a person here.
-     *
-     * @experimental In 0.27: it can change in a minor release.
-     */
-    roleOf(personId: string): Role | undefined;
-    /** Internal: check the current steering access of the person recorded on deferred work. */
+    /** Internal: check that `conversationId` is active and `personId` matches the owner. */
     canSteer(conversationId: ConversationId, personId: string | undefined): boolean;
     /**
      * Listen to what happens in the app: sessions made, renamed, and archived, messages people send to Pi, and
@@ -937,7 +924,7 @@ export interface WebRequest {
     /** The JSON object the browser sent; empty for GET and DELETE. */
     readonly body: Readonly<Record<string, unknown>>;
     /** Who asked. */
-    readonly user: { readonly id: string; readonly name: string; readonly role: Role };
+    readonly user: { readonly id: string; readonly name: string };
     /** Aborted when the browser stops waiting for the answer. */
     readonly signal: AbortSignal;
     /** Fresh committed document reads. Use the request's context. */
@@ -1048,8 +1035,8 @@ export interface ExtensionWeb {
      */
     onDispose(dispose: () => unknown): void;
     /**
-     * A command people run from the message box as `/name`, while the module loads. It goes with this version of the
-     * module, as routes do. `scope: "conversation"` is for whoever may drive the session; `"global"` is the owner's.
+     * A command run from the message box as `/name`, while the module loads. It goes with this version of the module,
+     * as routes do.
      */
     command(name: string, command: ExtensionCommand): void;
     /**

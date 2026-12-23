@@ -52,25 +52,22 @@ export function createAppServices(options: OpenOptions, state: AppState, host: A
         isRunning: (conversationId) => state.busy.has(conversationId as ConversationId),
         accountFor: (conversationId) => {
             const id = conversationId as ConversationId;
-            const payer = host.spend.payer(id);
 
             return {
                 check: () => {
-                    const person = host.config.userById(payer);
-
-                    if (person === undefined || !state.busy.has(id)) {
+                    if (!state.busy.has(id)) {
                         return false;
                     }
 
                     try {
-                        host.spend.check(person, id);
+                        host.spend.check(host.config.owner, id);
 
                         return true;
                     } catch {
                         return false;
                     }
                 },
-                recordUsage: (message) => host.spend.recordModelUsage(id, payer, message),
+                recordUsage: (message) => host.spend.recordModelUsage(id, message),
             };
         },
     });

@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useBack } from "../core/back.js";
 import { planAvailable } from "./commands.js";
-import { actions, attempt, canSteer, navigateUp, store } from "../core/store.js";
+import { actions, attempt, navigateUp, store } from "../core/store.js";
 import { says } from "../transcript/turns.js";
 import { html, Icon } from "../core/ui.js";
 
@@ -192,7 +192,7 @@ export function HeldBar({ blocked, onEdit }) {
         return null;
     }
 
-    const steer = canSteer();
+    const steer = true;
     const heldBy = (item) =>
         item.by === undefined ? "" : item.by === me?.id ? " · you" : " · someone";
 
@@ -326,7 +326,7 @@ export function GoalBar() {
     return html`<div class=${`goal-bar ${goal.status}`}>
         <span class="grow">${text}</span>
         ${
-            canSteer() &&
+            true &&
             html`<button class="link small" onClick=${() => attempt(actions.clearGoal)}>
                 ${goal.status === "working" ? "Drop" : "Dismiss"}
             </button>`
@@ -384,7 +384,7 @@ export function WatchBar() {
     >
         <span class="grow">${text}</span>
         ${
-            canSteer() &&
+            true &&
             html`<button class="link small" onClick=${() => attempt(actions.unwatchPr)}>
                 ${watch.status === "watching" ? "Stop" : "Dismiss"}
             </button>`

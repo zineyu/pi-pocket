@@ -45,5 +45,5 @@ test("recall keeps each person and session separate", (t) => {
     assert.deepEqual(history.sentHistory(a), ["shared text"]);
     assert.deepEqual(history.sentHistory(b), ["shared text", "newer B text"]);
     assert.deepEqual(history.searchHistory("TEXT shared", a), ["shared text"]);
-    assert.ok(saved.get("pocket.person.owner:history")?.includes("newer B text"));
+    assert.ok(saved.get("pocket.person.history")?.includes("newer B text"));
 });

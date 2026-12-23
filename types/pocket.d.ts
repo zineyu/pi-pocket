@@ -47,12 +47,6 @@ import type {
 // ─── Common ──────────────────────────────────────────────────────────────────
 
 /**
- * A person's role in Pi Pocket.
- * @since 0.14.0
- */
-export type Role = "owner";
-
-/**
  * A person: who sent a request, ran a command, or uses a tab.
  * @since 0.14.0
  */
@@ -67,11 +61,6 @@ export interface Person {
      * @since 0.14.0
      */
     readonly name: string;
-    /**
-     * The person's role.
-     * @since 0.14.0
-     */
-    readonly role: Role;
 }
 
 /**
@@ -296,7 +285,7 @@ export interface Host {
         shape: (payload: unknown, model: Model<Api>) => unknown | undefined,
     ): () => void;
     /**
-     * The id of the person that Pi works for in a session now: the person whose message started its current work.
+     * The id of the owner that Pi works for in a session now, or undefined for unattributed work.
      * @since 0.3.0
      */
     requesterOf(conversationId: ConversationId): string | undefined;
@@ -313,12 +302,6 @@ export interface Host {
      * @experimental
      */
     cwdOf(conversationId: ConversationId): string;
-    /**
-     * The role of a person by id: `"owner"`, `"guest"`, or `"viewer"`. It is `undefined` for an id that is not a person here.
-     * @since 0.27.0
-     * @experimental
-     */
-    roleOf(personId: string): Role | undefined;
     /**
      * Listens to what happens in the app: sessions made, renamed, and archived, messages people send to Pi, and runs that start and end. Returns how to stop: pass it to `web.onDispose`. PiP's conversations send none.
      * @since 0.22.0
@@ -1812,11 +1795,6 @@ export interface Command {
      * @since 0.14.0
      */
     args?: string;
-    /**
-     * Who can run it: `"conversation"`, a person who can steer the session; `"global"`, the owner alone.
-     * @since 0.14.0
-     */
-    scope: "conversation" | "global";
     /**
      * Runs the command. `args` is all the text after the name.
      * @since 0.14.0

@@ -9,12 +9,11 @@ import {
     type UsageState,
 } from "@earendil-works/pi-durable";
 import type { ConfigStore, User } from "../kernel/config.ts";
-import { type SessionMeta, SessionsDoc, SpendDoc } from "../docs.ts";
+import { type SessionMeta, SessionsDoc } from "../docs.ts";
 
 export interface SpendDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
     readonly config: Pick<ConfigStore, "owner">;
-    readonly attribution: { requesterOf(id: ConversationId): string | undefined };
     readonly pip: { idOf(userId: string): ConversationId | undefined };
     busyConversations(): ConversationId[];
     conversation(id: ConversationId): Promise<Conversation>;
@@ -39,9 +38,6 @@ import { usageCost } from "../conversation/projection.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-/** Spend stored for people a little after it happens: a run commits its usage with every response. */
-const COUNT_AFTER_MS = 250;
-
 export const dollars = (amount: number) => `$${amount.toFixed(2)}`;
 
 type SessionSpend = { id: number; title: string; spent: number };
@@ -55,23 +51,19 @@ export type SpendSummary = {
 
 export class Spend {
     readonly #app: SpendDeps;
-    /** Each conversation's spend so far. */
+    /** Each conversation's spend so far, derived from `UsageDoc`. */
     readonly #costs = new Map<ConversationId, number>();
-    readonly #owed = new Map<ConversationId, number>();
     /** Runs being stopped for a limit, until they end: each is stopped, and announced, once. */
     readonly #stopping = new Set<ConversationId>();
-    #timer: NodeJS.Timeout | undefined;
     /** Told when the owner changes a limit: work held back by one may go now. */
     readonly #limits = new Set<() => void>();
+    #stopScheduled = false;
 
     constructor(app: SpendDeps) {
         this.#app = app;
     }
 
-    /**
-     * Start from what is stored: every conversation's spend, then count what a crash left uncounted. That goes to whoever
-     * Pi works for there now, as whom it was for is not stored.
-     */
+    /** Start from each conversation's stored `UsageDoc` total and stop any recovered run over limit. */
     async load(ids: readonly ConversationId[]): Promise<void> {
         const harness = this.#app.harness;
 
@@ -79,65 +71,30 @@ export class Spend {
             this.#costs.set(id, usageCost(await harness.snapshot(UsageDoc, id, context)));
         }
 
-        if ((await harness.snapshot(SpendDoc, context)) === undefined) {
-            // The first start that counts spend per person: what was spent before is nobody's, rather than all of it
-            // going to whoever wrote last in each conversation.
-            await harness.commit(async (tx) => {
-                const doc = await tx.doc(SpendDoc);
-
-                for (const [id, cost] of this.#costs) {
-                    doc.counted[String(id)] = cost;
-                }
-            }, context);
-        }
-
-        const stored = await harness.snapshot(SpendDoc, context);
-
-        for (const id of ids) {
-            const added = (this.#costs.get(id) ?? 0) - (stored?.counted[String(id)] ?? 0);
-
-            if (added > 0) {
-                this.#owe(id, added);
-            }
-        }
-
-        await this.#count();
         this.#stopOverLimit();
     }
 
-    #owe(id: ConversationId, added: number): void {
-        this.#owed.set(id, (this.#owed.get(id) ?? 0) + added);
-    }
-
     /**
-     * A conversation's usage changed: called from the commit listener, when whom Pi works for is who asked for this
-     * work. Storing it waits for a moment.
+     * A conversation's usage changed: called from the commit listener. Stopping over-limit runs is deferred with
+     * `setImmediate` because `noteStop()` commits to storage and commit listeners must not re-enter commits.
      */
-    usageChanged(id: ConversationId, usage: UsageState | null, alreadyPaid = false): void {
+    usageChanged(id: ConversationId, usage: UsageState | null): void {
         const cost = usageCost(usage ?? undefined);
-        // An auxiliary request pays all its usage in this commit. Do not infer another debt from rounded totals.
-        const added = alreadyPaid ? 0 : cost - (this.#costs.get(id) ?? 0);
+        const increased = cost > (this.#costs.get(id) ?? 0);
 
         this.#costs.set(id, cost);
 
-        if (added > 0) {
-            this.#owe(id, added);
+        if (increased && !this.#stopScheduled) {
+            this.#stopScheduled = true;
+            setImmediate(() => {
+                this.#stopScheduled = false;
+                this.#stopOverLimit();
+            });
         }
-
-        this.#timer ??= setTimeout(() => {
-            this.#timer = undefined;
-            void this.#count().catch((error: unknown) =>
-                this.#app.log(`spend not counted: ${describe(error)}`),
-            );
-        }, COUNT_AFTER_MS);
     }
 
-    /** Record an auxiliary model request with its captured payer, even if another run has started since. */
-    async recordModelUsage(
-        id: ConversationId,
-        _payer: string,
-        message: AssistantMessage,
-    ): Promise<void> {
+    /** Record an auxiliary model request's usage in `UsageDoc` and enforce session budgets. */
+    async recordModelUsage(id: ConversationId, message: AssistantMessage): Promise<void> {
         await this.#app.harness.commit(async (tx) => {
             const models = (await tx.doc(UsageDoc, id)).models as Record<string, Usage>;
             const key = `${message.provider}/${message.model}`;
@@ -176,52 +133,7 @@ export class Spend {
                     total.cost[field] += usage.cost[field];
                 }
             }
-
-            // Atomic with usage: a restart cannot lose the payer or charge this request twice.
-            const spend = await tx.doc(SpendDoc);
-
-            spend.counted[String(id)] = (spend.counted[String(id)] ?? 0) + usage.cost.total;
         }, context);
-        this.#stopOverLimit();
-    }
-
-    /** Who pays for a conversation's work: whoever asked for it, else whoever started the session, else the owner. */
-    payer(id: ConversationId): string {
-        const app = this.#app;
-
-        return (
-            app.attribution.requesterOf(id) ??
-            app.sessionMeta(app.rootOf(id))?.createdBy ??
-            app.config.owner.id
-        );
-    }
-
-    async #count(): Promise<void> {
-        const owed = [...this.#owed];
-
-        this.#owed.clear();
-
-        if (owed.length === 0) {
-            return;
-        }
-
-        try {
-            await this.#app.harness.commit(async (tx) => {
-                const doc = await tx.doc(SpendDoc);
-
-                for (const [id, added] of owed) {
-                    doc.counted[String(id)] = (doc.counted[String(id)] ?? 0) + added;
-                }
-            }, context);
-        } catch (error) {
-            // Still owed: the next count stores it.
-            for (const [id, added] of owed) {
-                this.#owe(id, added);
-            }
-
-            throw error;
-        }
-
         this.#stopOverLimit();
     }
 
@@ -495,7 +407,6 @@ export class Spend {
     }
 
     close(): void {
-        clearTimeout(this.#timer);
         this.#limits.clear();
     }
 }

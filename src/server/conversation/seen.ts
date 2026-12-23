@@ -8,7 +8,7 @@ import type { SessionMeta } from "../docs.ts";
 
 export interface SeenLooksDeps {
     readonly clients: ReadonlySet<{ user: User; send(event: string, data: unknown): void }>;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     endedAt(id: ConversationId): number | undefined;
 }
@@ -50,7 +50,7 @@ export class SeenLooks {
                 time < ended ||
                 (mine.get(id) ?? 0) >= ended ||
                 this.#app.sessionMeta(conversation) === undefined ||
-                !this.#app.canSee(user, conversation)
+                !this.#app.isActiveSession(conversation)
             ) {
                 continue;
             }
@@ -130,7 +130,7 @@ export class SeenLooks {
         const looks: Record<number, number> = {};
 
         for (const [id, at] of mine) {
-            if (this.#app.canSee(client.user, id as unknown as ConversationId)) {
+            if (this.#app.isActiveSession(id as unknown as ConversationId)) {
                 looks[id] = at;
             }
         }

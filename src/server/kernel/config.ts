@@ -52,12 +52,6 @@ export function helloUser(user: User) {
     };
 }
 
-/** An invite not yet used, kept by its code's sha256 (the code itself is only shown to whoever made it). */
-export interface StoredInvite {
-    codeHash: string;
-    expiresAt: number;
-}
-
 /** The theme (a theme folder's id, or "pocket") and the colors ("desktop", a palette's id, or a folder's) a browser
  * starts with until its person chooses. */
 export interface ThemeDefault {
@@ -93,8 +87,6 @@ interface PocketConfig {
     /** Printed in the login URL at every start. Keep this file private. */
     ownerToken: string;
     owner: User;
-    /** Invites not yet used. */
-    invites?: StoredInvite[];
     lastModel?: ModelChoice;
     /** The model and thinking level new sessions start with, as the owner chose; absent: the last one picked. */
     defaultModel?: ModelChoice;
@@ -149,8 +141,6 @@ function sameHash(a: string, b: string): boolean {
 
     return left.length === right.length && timingSafeEqual(left, right);
 }
-
-export const MAX_INVITES = 50;
 
 /** `config.json` in the data directory, written atomically with mode 0600. */
 export class ConfigStore {
@@ -514,58 +504,13 @@ export class ConfigStore {
         this.save();
     }
 
-    /** Keep a new invite. At most `MAX_INVITES` live at once: beyond that, the oldest end. */
-    addInvite(code: string, expiresAt: number): void {
-        this.#pruneInvites();
-        const live = this.#config.invites ?? [];
-        const kept = live.slice(Math.max(0, live.length - MAX_INVITES + 1));
-
-        this.#config.invites = [...kept, { codeHash: hashToken(code), expiresAt }];
-        this.save();
-    }
-
-    /** A live invite by its code, or undefined when there is none or it expired. */
-    invite(code: string): StoredInvite | undefined {
-        this.#pruneInvites();
-        const hash = hashToken(code);
-
-        return this.#config.invites?.find((invite) => sameHash(invite.codeHash, hash));
-    }
-
-    /** Remove an invite, and say whether it was there (and live). */
-    removeInvite(code: string): boolean {
-        const found = this.invite(code);
-
-        if (found === undefined) {
-            return false;
-        }
-
-        this.#config.invites = this.#config.invites?.filter((invite) => invite !== found);
-        this.save();
-
-        return true;
-    }
-
-    #pruneInvites(): void {
-        const now = Date.now();
-        const live = (this.#config.invites ?? []).filter((invite) => invite.expiresAt >= now);
-
-        if (live.length !== (this.#config.invites ?? []).length) {
-            this.#config.invites = live;
-            this.save();
-        }
-    }
-
-    /**
-     * Replace the owner token, signing out every device that used the old one. Owner invites not yet used go too: one
-     * spent later would hand out the new token.
-     */
+    /** Replace the owner token, signing out every device that used the old one. */
     rotateOwnerToken(): string {
         const token = newToken();
 
         this.#config.ownerToken = token;
         this.#config.owner.tokenHash = hashToken(token);
-        delete this.#config.invites;
+        delete (this.#config as unknown as Record<string, unknown>).invites;
 
         this.save();
 

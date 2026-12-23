@@ -43,9 +43,9 @@ export interface LinkedSessionsManageDeps {
         };
         isBusy(id: ConversationId): boolean;
         now(): number;
-        requireSee(user: User, id: ConversationId): void;
+        requireActiveSession(id: ConversationId): void;
         sessionMeta(id: ConversationId): SessionMeta | undefined;
-        steeringUser(id: ConversationId, userId?: string): User | undefined;
+        activeOwner(id: ConversationId, userId?: string): User | undefined;
     };
     caller(source: ConversationId, previous?: { by?: string }): User;
     claim(
@@ -166,9 +166,9 @@ export async function stopLinkedSession(
         return done(repeat);
     }
 
-    app.requireSee(user, id);
+    app.requireActiveSession(id);
 
-    if (app.steeringUser(id, user.id) === undefined) {
+    if (app.activeOwner(id, user.id) === undefined) {
         throw new AppError("forbidden", "The person Pi works for cannot steer that session.");
     }
 

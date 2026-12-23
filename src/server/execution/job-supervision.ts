@@ -16,9 +16,9 @@ export interface JobSupervisionDeps {
             truncated: boolean;
         }>;
     };
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     now(): number;
 }
 import { AppError } from "../kernel/errors.ts";
@@ -75,14 +75,14 @@ export async function readJobSupervision(
 
     const person = () => {
         const user =
-            human === undefined ? app.steeringUser(source, by) : app.config.userById(human.id);
+            human === undefined ? app.activeOwner(source, by) : app.config.userById(human.id);
         const meta = app.sessionMeta(source);
 
         if (
             user === undefined ||
             meta === undefined ||
             meta.pip !== undefined ||
-            !app.canSee(user, source) ||
+            !app.isActiveSession(source) ||
             (human === undefined && app.attribution.requesterOf(source) !== by)
         ) {
             throw new AppError(
@@ -101,7 +101,7 @@ export async function readJobSupervision(
     };
 
     const visible = (target: ConversationId) => {
-        const user = person();
+        person();
 
         if (target === source) {
             return true;
@@ -113,7 +113,7 @@ export async function readJobSupervision(
             leads() &&
             meta?.linkedFrom?.id === Number(source) &&
             meta.pip === undefined &&
-            app.canSee(user, target)
+            app.isActiveSession(target)
         );
     };
 

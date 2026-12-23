@@ -25,8 +25,8 @@ export interface HooksDeps {
         deliver(target: ConversationId, delivery: InboxDelivery): Promise<{ sent: boolean }>;
     };
     readonly watches: { readonly gh: Parameters<typeof canWrite>[0] };
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
+    isActiveSession(id: ConversationId): boolean;
+    requireActiveSession(id: ConversationId): void;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     now(): number;
     log(line: string): void;
@@ -445,7 +445,7 @@ export class Hooks {
             throw new AppError("conflict", "Triggers are turned off in Extensions.");
         }
 
-        app.requireSee(user, target);
+        app.requireActiveSession(target);
 
         if (app.sessionMeta(target) === undefined) {
             throw new AppError("invalid", "Webhooks message sessions, or PiP.");
@@ -658,7 +658,7 @@ export class Hooks {
         const person = app.config.userById(hook.by);
         const meta = app.sessionMeta(target);
 
-        if (person === undefined || meta === undefined || !app.canSee(person, target)) {
+        if (person === undefined || meta === undefined || !app.isActiveSession(target)) {
             throw new AppError(
                 "gone",
                 "This webhook's session is gone, or its person cannot reach it.",

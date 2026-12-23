@@ -90,7 +90,7 @@ export interface PipDeps {
     readonly watches: Pick<Watches, "get" | "gh" | "start" | "stop">;
     readonly webs: { presentations(): EntryPresentations };
     answerApproval(id: string, allow: boolean, user: User, values?: unknown): Promise<boolean>;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     classifyRunOutcome(
         id: ConversationId,
         answerId: number,
@@ -102,7 +102,7 @@ export interface PipDeps {
     isBusy(id: ConversationId): boolean;
     isClosingError(error: unknown): boolean;
     log(line: string): void;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     rootOf(id: ConversationId): ConversationId;
     runFailure(id: ConversationId): string | undefined;
     sessionCatalogue(): Readonly<Record<string, SessionMeta>>;
@@ -124,7 +124,7 @@ export interface PipDeps {
         failure?: string;
         stopped?: unknown;
     }[];
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     workspaceScheme(cwd: string): string | undefined;
 }
 import { readPipSession } from "./read.ts";
@@ -567,7 +567,7 @@ export class Pip {
             throw new Error(`There is no session ${sessionId}. List them with the sessions tool.`);
         }
 
-        this.#app.requireSee(user, id);
+        this.#app.requireActiveSession(id);
 
         return id;
     }
@@ -919,11 +919,12 @@ export class Pip {
     /** The calls waiting for approval in the sessions PiP's person can see. */
     approvals(pipId: ConversationId) {
         const app = this.#app;
-        const user = this.#person(pipId);
+
+        this.#person(pipId);
 
         return app.approvals
             .all()
-            .filter((request) => app.canSee(user, request.conversationId))
+            .filter((request) => app.isActiveSession(request.conversationId))
             .map((request) => {
                 const root = app.rootOf(request.conversationId);
 
@@ -1332,9 +1333,9 @@ export class Pip {
 
         // PiP turned off keeps its follows: a report waits until it is on again, as its schedules, watches, and hooks
         // do, so no run starts in its conversation without its rules and tools.
-        const person = this.#app.steeringUser(pipId, input.userId);
+        const person = this.#app.activeOwner(pipId, input.userId);
         const canReport = () =>
-            this.#app.steeringUser(input.sessionId, input.userId) !== undefined &&
+            this.#app.activeOwner(input.sessionId, input.userId) !== undefined &&
             this.ownerOf(pipId) === input.userId;
 
         if (person === undefined || !canReport()) {
@@ -1369,7 +1370,7 @@ export class Pip {
                 await afterStops(
                     () =>
                         this.#app.harness.commit(async (tx) => {
-                            const now = this.#app.steeringUser(pipId, input.userId);
+                            const now = this.#app.activeOwner(pipId, input.userId);
 
                             if (now === undefined || !canReport()) {
                                 return;

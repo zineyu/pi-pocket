@@ -336,7 +336,7 @@ const convRouter = new ApiRouter<ConversationContext>()
         });
     })
     .post("/reveal", async ({ app, id, request, user }) => {
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         const body = await readJson<{ path?: unknown }>(request);
 
@@ -529,7 +529,7 @@ const convRouter = new ApiRouter<ConversationContext>()
         return OK;
     })
     .get("/background", async ({ app, id, user }) => {
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         return {
             tasks: (await app.background.list(id)).map((item) => ({
@@ -552,7 +552,7 @@ const convRouter = new ApiRouter<ConversationContext>()
         readJobSupervision(app, id, user, url.searchParams.get("after") ?? undefined),
     )
     .get("/background/:task/output", async ({ app, id, url, user, params }) => {
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const from = Number(url.searchParams.get("from"));
         const chars = Number(url.searchParams.get("chars"));
         const read = await app.background.output(id, params.task!, {
@@ -580,7 +580,7 @@ const convRouter = new ApiRouter<ConversationContext>()
         };
     })
     .post("/background/:task/stop", async ({ app, id, user, params }) => {
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const item = await app.background.byTask(id, params.task!);
 
         if (item === undefined) {

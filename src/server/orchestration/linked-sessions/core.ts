@@ -89,9 +89,9 @@ export interface LinkedSessionsDeps {
     };
     now(): number;
     log(line: string): void;
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    isActiveSession(id: ConversationId): boolean;
+    requireActiveSession(id: ConversationId): void;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     cwdOf(id: ConversationId): string;
     workspaceScheme(cwd: string): string | undefined;
     resolveCwd(cwd: string, signal?: AbortSignal): Promise<string>;

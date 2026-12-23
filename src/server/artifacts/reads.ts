@@ -9,7 +9,7 @@ import type { ConfigStore, User } from "../kernel/config.ts";
 export interface ArtifactReadsDeps {
     readonly harness: Pick<Harness, "snapshot">;
     readonly config: Pick<ConfigStore, "userById">;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     artifactBody(
         id: ConversationId,
         artifact: string,
@@ -61,7 +61,7 @@ export async function artifactOverview(
         const id = Number(session) as unknown as ConversationId;
 
         // A PiP is its owner's assistant, and kept out of the session list.
-        if (meta.archived === true || meta.pip !== undefined || !app.canSee(user, id)) {
+        if (meta.archived === true || meta.pip !== undefined || !app.isActiveSession(id)) {
             return [];
         }
 
@@ -116,7 +116,8 @@ export async function artifactOverview(
     return found
         .filter(
             (entry) =>
-                now !== undefined && app.canSee(now, entry.session as unknown as ConversationId),
+                now !== undefined &&
+                app.isActiveSession(entry.session as unknown as ConversationId),
         )
         .sort((a, b) => b.updatedAt - a.updatedAt);
 }

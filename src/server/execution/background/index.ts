@@ -113,7 +113,7 @@ export interface BackgroundTasksDeps {
     readonly hidden: Pick<HiddenValues, "replace" | "safe">;
     readonly commandEnvs: Pick<CommandEnvs, "for">;
     now(): number;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     backgroundFolder(id: ConversationId, create?: boolean): string | undefined;
     hasRunningBackground(id: ConversationId): boolean;
     conversationTitle(id: ConversationId): Promise<string>;
@@ -441,7 +441,7 @@ export class BackgroundTasks {
                 shareTurns: () => this.#shareTurns(),
                 alive: (cid, item, fresh) => this.#alive(cid, item, fresh),
                 kill: (cid, item, authorize) => this.#kill(cid, item, authorize),
-                steeringUser: (cid, personId) => this.#app.steeringUser(cid, personId),
+                activeOwner: (cid, personId) => this.#app.activeOwner(cid, personId),
                 signal: (cid, item, name) => this.#signal(cid, item, name),
                 exitCodes: (cid, taskId) => this.#exitCodes(cid, taskId),
                 processEvidence: (cid, item) => this.#processEvidence(cid, item),
@@ -823,7 +823,7 @@ export class BackgroundTasks {
 
             if (
                 this.#app.attribution.requesterOf(conversationId) !== requestedBy ||
-                this.#app.steeringUser(conversationId, requestedBy) === undefined
+                this.#app.activeOwner(conversationId, requestedBy) === undefined
             ) {
                 throw new AppError("forbidden", "The current requester cannot control this job.");
             }
@@ -864,7 +864,7 @@ export class BackgroundTasks {
         const requireRequester = () => {
             authorize?.();
 
-            if (app.steeringUser(conversationId, request.requestedBy) === undefined) {
+            if (app.activeOwner(conversationId, request.requestedBy) === undefined) {
                 throw new AppError(
                     "forbidden",
                     "A background task needs someone who can steer here.",
@@ -1356,8 +1356,8 @@ export class BackgroundTasks {
             tellTask: (tx: Tx, cid: ConversationId, id: string) => this.#tellTask(tx, cid, id),
             control: <T>(cid: ConversationId, key: string, run: () => Promise<T>) =>
                 this.#control(cid, key, run),
-            steeringUser: (cid: ConversationId, personId: string | undefined) =>
-                this.#app.steeringUser(cid, personId),
+            activeOwner: (cid: ConversationId, personId: string | undefined) =>
+                this.#app.activeOwner(cid, personId),
         };
     }
 

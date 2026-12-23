@@ -39,9 +39,9 @@ export interface ExtensionSessionsDeps {
             checkPolicy?: (tx: Tx) => Promise<void>,
         ): Promise<unknown>;
     };
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { AppError } from "../kernel/errors.ts";
 import type { SessionsApi } from "../extension-host/host.ts";
@@ -107,13 +107,13 @@ export class ExtensionSessions implements SessionsApi {
         // A repeat acts for the person the first call acted for: the message is theirs, and goes once.
         const requester =
             previous === undefined ? app.attribution.requesterOf(source) : previous.by;
-        const user = app.steeringUser(source, requester);
+        const user = app.activeOwner(source, requester);
 
         if (meta === undefined || meta.pip !== undefined || user === undefined) {
             throw new AppError("forbidden", "A session starts only where Pi works for someone.");
         }
 
-        app.requireSee(user, source);
+        app.requireActiveSession(source);
 
         // A repeat returns the session the first call made, even when a check below would refuse a new call now.
         let session = previous?.conversationId as ConversationId | undefined;
@@ -134,13 +134,10 @@ export class ExtensionSessions implements SessionsApi {
                     const winner = await recorded();
 
                     // The message is the winner's: a call that wrote meanwhile does not send it again.
-                    const person = app.steeringUser(source, winner?.by);
+                    const person = app.activeOwner(source, winner?.by);
 
                     if (person === undefined) {
-                        throw new AppError(
-                            "forbidden",
-                            "The original requester can no longer steer here.",
-                        );
+                        throw new AppError("forbidden", "This session is no longer available.");
                     }
 
                     sender = person;
@@ -150,11 +147,8 @@ export class ExtensionSessions implements SessionsApi {
             );
         }
 
-        if (!app.steeringUser(source, sender.id) || !app.steeringUser(session, sender.id)) {
-            throw new AppError(
-                "forbidden",
-                "The original requester can no longer steer these sessions.",
-            );
+        if (!app.activeOwner(source, sender.id) || !app.activeOwner(session, sender.id)) {
+            throw new AppError("forbidden", "These sessions are no longer available.");
         }
 
         if (request.message !== undefined) {
@@ -272,7 +266,7 @@ export class ExtensionSessions implements SessionsApi {
             throw new AlreadyStarted(receipt.conversationId as unknown as ConversationId);
         }
 
-        const current = this.#app.steeringUser(source, user.id);
+        const current = this.#app.activeOwner(source, user.id);
 
         if (current === undefined) {
             throw new AppError("forbidden", "This person can no longer start sessions.");
@@ -307,11 +301,8 @@ export class ExtensionSessions implements SessionsApi {
             undefined,
             undefined,
             () => {
-                if (app.steeringUser(source, user.id) === undefined) {
-                    throw new AppError(
-                        "forbidden",
-                        "The original requester can no longer steer the source session.",
-                    );
+                if (app.activeOwner(source, user.id) === undefined) {
+                    throw new AppError("forbidden", "The source session is no longer available.");
                 }
             },
         );

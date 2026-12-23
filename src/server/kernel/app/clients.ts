@@ -34,7 +34,7 @@ export interface AppClientsDeps {
     readonly themes: { readonly failure: string | undefined };
     readonly usage: Pick<UsageStore, "seen" | "view">;
     readonly usageRefresher: Pick<UsageRefresher, "refresh">;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     hello(user: User): Promise<Record<string, unknown>>;
     log(line: string): void;
     releaseRoom(room: Room): void;
@@ -133,10 +133,10 @@ async function enterRoom(state: AppState, deps: AppClientsDeps, client: Client):
         return;
     }
 
-    if (!deps.canSee(client.user, id)) {
+    if (!deps.isActiveSession(id)) {
         client.send("missing", {
             conversationId: id,
-            message: "This session is not shared with you.",
+            message: "This session is not available.",
         });
         client.conversationId = undefined;
 
@@ -152,12 +152,12 @@ async function enterRoom(state: AppState, deps: AppClientsDeps, client: Client):
             return;
         }
 
-        if (!deps.canSee(client.user, id)) {
+        if (!deps.isActiveSession(id)) {
             deps.releaseRoom(room);
             client.conversationId = undefined;
             client.send("missing", {
                 conversationId: id,
-                message: "This session is no longer shared with you.",
+                message: "This session was removed.",
             });
 
             return;
@@ -233,7 +233,8 @@ export function setClientPeeks(
         ids
             .filter(
                 (id) =>
-                    state.sessions[String(deps.rootOf(id))] !== undefined && deps.canSee(user, id),
+                    state.sessions[String(deps.rootOf(id))] !== undefined &&
+                    deps.isActiveSession(id),
             )
             .slice(0, MAX_PEEKS),
     );
@@ -709,7 +710,7 @@ export async function refreshUserClients(
 
 export function sendNotice(
     state: AppState,
-    deps: Pick<AppClientsDeps, "canSee" | "log">,
+    deps: Pick<AppClientsDeps, "isActiveSession" | "log">,
     level: "info" | "warning" | "error",
     message: string,
     conversationId?: ConversationId,
@@ -722,7 +723,7 @@ export function sendNotice(
                 ? true
                 : (client.conversationId === conversationId ||
                       client.pip?.conversationId === conversationId) &&
-                  deps.canSee(client.user, conversationId);
+                  deps.isActiveSession(conversationId);
 
         if (reaches) {
             client.send("notice", { level, message });

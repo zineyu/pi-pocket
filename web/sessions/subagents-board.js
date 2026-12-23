@@ -11,7 +11,7 @@ import { useBack } from "../core/back.js";
 import { useOnScreen } from "./peeks.js";
 import { useBoardFocus } from "./running-board.js";
 import { fromServer } from "../core/seen.js";
-import { api, attempt, canSteer, navigate, notify, store } from "../core/store.js";
+import { api, attempt, navigate, notify, store } from "../core/store.js";
 import {
     dismiss,
     elapsed,
@@ -252,7 +252,7 @@ function Dismiss({ agent }) {
     // The failure (by its time) it asked to dismiss: a newer one turns it back on.
     const [asked, setAsked] = useState(null);
 
-    if (!unresolved(agent) || !canSteer()) {
+    if (!unresolved(agent) || !true) {
         return null;
     }
 
@@ -326,11 +326,11 @@ function Detail({ agent, title }) {
         ${agent.reporting && html`<span class="agent-chip">report on its way to Pi</span>`}
         <div class="board-actions">
             <button class="button primary" onClick=${() => open(agent)}>
-                ${state === "waiting" && canSteer() ? "Review approval" : "Open"}
+                ${state === "waiting" && true ? "Review approval" : "Open"}
             </button>
             ${
                 now &&
-                canSteer() &&
+                true &&
                 html`<button class="button board-stop" onClick=${() => stop(agent)}>Stop</button>`
             }
             <${Dismiss} agent=${agent} />
@@ -383,11 +383,11 @@ function DetailBar({ agent, title, onClose }) {
         <div class=${`board-bar-line ${state}`}>${lineOf(agent)}</div>
         <div class="board-bar-actions">
             <button class="button primary" onClick=${() => open(agent)}>
-                ${state === "waiting" && canSteer() ? "Review approval" : "Open"}
+                ${state === "waiting" && true ? "Review approval" : "Open"}
             </button>
             ${
                 live(state) &&
-                canSteer() &&
+                true &&
                 html`<button class="button" onClick=${() => stop(agent)}>Stop</button>`
             }
             <${Dismiss} agent=${agent} />

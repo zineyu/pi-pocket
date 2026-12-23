@@ -1,7 +1,7 @@
 // Background: what the session's commands print as they run, one task at a time.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { agyViewer, isAgyTask, openAgyRun } from "../transcript/agy-links.js";
-import { api, attempt, canSteer, closeSheet, notify } from "../core/store.js";
+import { api, attempt, closeSheet, notify } from "../core/store.js";
 import {
     DESKTOP,
     focusLost,
@@ -188,7 +188,7 @@ function JobStatus({ conversationId }) {
 
 /** One command and what it prints, or a row to pick one of the session's commands. */
 export function BackgroundSheet({ conversationId, task: opened, job }) {
-    const steer = canSteer();
+    const steer = true;
     const [error, setError] = useState("");
     const [tasks, setTasks] = useState(null);
     const [selected, setSelected] = useState(opened ?? null);

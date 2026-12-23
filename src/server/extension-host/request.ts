@@ -30,7 +30,7 @@ export interface ExtensionRequestDeps {
         ): Promise<unknown>;
     };
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     cwdOf(id: ConversationId): string;
     refreshViews(): void;
 }
@@ -110,7 +110,7 @@ export class ExtensionRequest implements RequestActor {
                 throw new AppError("not_found", "No such source conversation.");
             }
 
-            this.#app.requireSee(user, this.#source);
+            this.#app.requireActiveSession(this.#source);
         }
 
         return user;

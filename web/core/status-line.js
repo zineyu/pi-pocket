@@ -7,17 +7,7 @@ import { schedulesAvailable } from "../composer/commands.js";
 import { fromServer } from "./seen.js";
 import { openUsage, serverNow, sessionUsage, UsageMeter } from "../sheets/usage.js";
 import { defineItem, slotItems } from "../panels/slots.js";
-import {
-    actions,
-    api,
-    attempt,
-    canSteer,
-    closeSheet,
-    notify,
-    openSheet,
-    showsPip,
-    store,
-} from "./store.js";
+import { actions, api, attempt, closeSheet, notify, openSheet, showsPip, store } from "./store.js";
 import { prefs } from "./theme.js";
 import { hoursMinutes, percent, summary, usedShare, USAGE_ICONS } from "./usage.js";
 import {
@@ -341,7 +331,7 @@ function ContextItem() {
     }
 
     const busy = view.live?.busy === true;
-    const canAct = canSteer() && !busy;
+    const canAct = true && !busy;
 
     const applyThreshold = async (tokens) => {
         setSaving(true);

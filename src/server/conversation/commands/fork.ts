@@ -51,7 +51,7 @@ export interface ForksDeps {
     };
     agentState(id: ConversationId): Promise<AgentState | undefined>;
     conversation(id: ConversationId): Promise<Conversation>;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     workspaceScheme(cwd: string): string | undefined;
 }
@@ -308,7 +308,7 @@ export class Forks {
     #requireForkable(id: ConversationId, user: User): void {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (app.sessionMeta(id) === undefined) {
             throw new AppError("invalid", "Only sessions can be forked");

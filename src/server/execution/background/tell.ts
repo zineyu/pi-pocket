@@ -31,7 +31,7 @@ export interface BackgroundTellDeps {
         onLimitsChanged(listener: () => void): () => void;
     };
     now(): number;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 
 export class BackgroundTell {
@@ -116,7 +116,7 @@ export class BackgroundTell {
 
                 if (
                     own.requestedBy === undefined ||
-                    app.steeringUser(conversationId, own.requestedBy) === undefined
+                    app.activeOwner(conversationId, own.requestedBy) === undefined
                 ) {
                     unasked = copies;
 
@@ -213,7 +213,7 @@ export class BackgroundTell {
         try {
             if (
                 requestedBy === undefined ||
-                this.#app.steeringUser(conversationId, requestedBy) === undefined ||
+                this.#app.activeOwner(conversationId, requestedBy) === undefined ||
                 this.#app.spend.heldBack(conversationId, requestedBy) === undefined
             ) {
                 return;
@@ -243,7 +243,7 @@ export class BackgroundTell {
         const app = this.#app;
 
         return (
-            app.steeringUser(conversationId, item.requestedBy) !== undefined &&
+            app.activeOwner(conversationId, item.requestedBy) !== undefined &&
             app.spend.heldBack(conversationId, item.requestedBy) === undefined
         );
     }

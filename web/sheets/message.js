@@ -1,16 +1,6 @@
 // What a message's menu does: copy, fork from here, and send again (with this model or another).
 import { useEffect, useRef, useState } from "preact/hooks";
-import {
-    actions,
-    attempt,
-    canSteer,
-    closeSheet,
-    navigate,
-    notify,
-    openSheet,
-    scoped,
-    store,
-} from "../core/store.js";
+import { actions, attempt, closeSheet, navigate, notify, openSheet, store } from "../core/store.js";
 import {
     copyText,
     html,
@@ -262,7 +252,7 @@ export function MessageSheet({ entryId }) {
     }
 
     // Forks are new sessions: who may start one may fork.
-    const canBranch = canSteer() && !scoped() && view.conversation?.kind === "session";
+    const canBranch = true && !false && view.conversation?.kind === "session";
     // A message to Pi (from anyone), or one of its replies.
     const toPi = entry.kind === "user";
     // An input a module stored as its own kind is shown, copied, and remembered, never sent again.
@@ -447,7 +437,7 @@ export function MessageSheet({ entryId }) {
             ${!filesAlone && !noWords && !waiting && html`<div class="group-title">This text</div>`}
             ${
                 memoryAvailable() &&
-                canSteer() &&
+                true &&
                 !filesAlone &&
                 !noWords &&
                 !waiting &&

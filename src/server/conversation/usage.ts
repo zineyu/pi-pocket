@@ -5,13 +5,12 @@ import {
     type Cursor,
     type Harness,
 } from "@earendil-works/pi-durable";
-import type { User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
 
 export interface ConversationUsageDeps {
     readonly harness: Pick<Harness, "conversation" | "snapshot">;
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
+    isActiveSession(id: ConversationId): boolean;
+    requireActiveSession(id: ConversationId): void;
     conversationsOf(id: ConversationId): ConversationId[];
     parentOf(id: ConversationId): ConversationId | undefined;
     rootOf(id: ConversationId): ConversationId;
@@ -195,7 +194,7 @@ export async function conversationUsage(
             throw new AppError("not_found", "No such usage conversation.");
         }
 
-        app.requireSee(user, source);
+        app.requireActiveSession(source);
 
         return user;
     };
@@ -211,7 +210,7 @@ export async function conversationUsage(
     const values = new Map<ConversationId, UsageTotals>();
 
     for (const id of ids) {
-        if (!app.canSee(current(), id)) {
+        if (!app.isActiveSession(id)) {
             continue;
         }
 
@@ -237,12 +236,12 @@ export async function conversationUsage(
     }
 
     // Access can change while the document and entry reads wait.
-    const user = current();
+    current();
     const descendants = emptyTotals();
     let count = 0;
 
     for (const [id, totals] of values) {
-        if (id !== source && app.canSee(user, id)) {
+        if (id !== source && app.isActiveSession(id)) {
             add(descendants, totals);
             count++;
         }

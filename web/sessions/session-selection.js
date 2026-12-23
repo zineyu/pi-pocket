@@ -1,14 +1,7 @@
 // Multi-selection, long-press, context menu, and bulk action handlers for the session list.
 import { useEffect, useMemo } from "preact/hooks";
 import { useBack } from "../core/back.js";
-import {
-    canSteer,
-    navigate,
-    isUnread,
-    store,
-    workspaceOrder,
-    openId as markedOpen,
-} from "../core/store.js";
+import { navigate, isUnread, store, workspaceOrder, openId as markedOpen } from "../core/store.js";
 import { finishedUnseen } from "../core/seen.js";
 import { isPinned, togglePin } from "../core/theme.js";
 import { markRead, setArchived } from "./session-groups.js";
@@ -135,7 +128,7 @@ export function useSessionSelection({
         const session = sessions.find((each) => each.id === id);
 
         // Nothing to offer: an archived session, for someone who cannot bring it back.
-        if (!session || (session.archived && !canSteer())) {
+        if (!session || (session.archived && !true)) {
             return;
         }
 
@@ -256,7 +249,7 @@ export function useSessionSelection({
         event.preventDefault();
         const session = sessions.find((each) => each.id === id);
 
-        if (event.ctrlKey || !session || (session.archived && !canSteer())) {
+        if (event.ctrlKey || !session || (session.archived && !true)) {
             return;
         }
 

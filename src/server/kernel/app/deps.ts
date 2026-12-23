@@ -129,7 +129,7 @@ export interface AppHostAccess {
     readonly appRoot: string;
     readonly bootHead: string | undefined;
     readonly configureModels?: (models: ModelRuntime) => void;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     createHost(
         registry: Registry,
         options: {
@@ -162,7 +162,7 @@ export interface AppHostAccess {
     setModels(models: ModelRuntime): void;
     setPushStore(pushStore: PushStore): void;
     setSettings(settings: SettingsManager): void;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     streamSettings(): { timeoutMs: number; maxRetryDelayMs?: number; maxRetries?: number };
     subagentModel(id: ConversationId): SubagentModel | undefined;
     subagents(user?: User): SubagentEntry[];
@@ -192,7 +192,7 @@ export function buildCommitDeps(state: AppState, app: AppHostAccess): AppCommits
         spend: app.spend,
         surfacePending: app.surfacePending,
         transcriptRecall: app.transcriptRecall,
-        canSee: (user: User, id: ConversationId) => app.canSee(user, id),
+        isActiveSession: (id: ConversationId) => app.isActiveSession(id),
         disposeWorkspace: (cwd: string) => disposeWorkspace(state, app, cwd),
         evict: (client: Client, message: string) => evictClient(state, app, client, message),
         isClosingError: (error: unknown) => app.isClosingError(error),

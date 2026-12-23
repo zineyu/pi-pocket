@@ -1,6 +1,6 @@
 // Presentational sub-components and composer slot registrations for the message box.
 import { QuoteLayer } from "./quote-box.js";
-import { actions, attempt, canSteer, openSheet, onItsWay } from "../core/store.js";
+import { actions, attempt, openSheet, onItsWay } from "../core/store.js";
 import { defineItem } from "../panels/slots.js";
 import { TeamBar } from "../sessions/team-bar.js";
 import { TrustBar } from "../core/trust.js";
@@ -52,7 +52,7 @@ export function QueuedInbox({
                         const mine =
                             item.by !== undefined &&
                             item.by === me?.id &&
-                            canSteer() &&
+                            true &&
                             (item.mode === "steer" || item.mode === "followUp");
 
                         return html`<div
@@ -90,7 +90,7 @@ export function QueuedInbox({
                                 </button>`
                             }
                             ${
-                                canSteer() &&
+                                true &&
                                 html`<button
                                     class="icon-button small queued-remove"
                                     aria-label=${queuedReports(item) ? "Discard these reports" : "Withdraw"}

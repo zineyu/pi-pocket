@@ -40,7 +40,7 @@ export interface RepoWatchesDeps {
         ): Promise<unknown>;
     };
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     now(): number;
 }
 import { AppError, describe } from "../kernel/errors.ts";
@@ -301,7 +301,7 @@ export class RepoWatches {
             throw new AppError("conflict", "Triggers are turned off in Extensions.");
         }
 
-        if (app.steeringUser(request.target, person.id) === undefined) {
+        if (app.activeOwner(request.target, person.id) === undefined) {
             throw new AppError(
                 "not_found",
                 "Watches message sessions this person can reach, or PiP.",
@@ -353,7 +353,7 @@ export class RepoWatches {
         const now = app.now();
 
         const watch = await app.harness.commit(async (tx) => {
-            if (app.steeringUser(request.target, person.id) === undefined) {
+            if (app.activeOwner(request.target, person.id) === undefined) {
                 throw new AppError("forbidden", "A watch needs someone who can steer here.");
             }
 
@@ -675,8 +675,8 @@ export class RepoWatches {
             return runtime.commit(() => finished, context);
         }
 
-        if (app.steeringUser(watch.target as unknown as ConversationId, watch.by) === undefined) {
-            return this.#failed(id, runtime, "its person can no longer steer here", context);
+        if (app.activeOwner(watch.target as unknown as ConversationId, watch.by) === undefined) {
+            return this.#failed(id, runtime, "this session is no longer available", context);
         }
 
         // Triggers are off: the watch waits, and asks GitHub nothing.
@@ -743,7 +743,7 @@ export class RepoWatches {
         }
 
         const target = watch.target as unknown as ConversationId;
-        const person = app.steeringUser(target, watch.by);
+        const person = app.activeOwner(target, watch.by);
 
         if (person === undefined) {
             return this.#failed(

@@ -15,7 +15,7 @@ import {
 } from "../transcript/diff.js";
 import { loadFiles, suggestFiles } from "./files.js";
 import { FileView } from "../sheets/file.js";
-import { actions, canSteer, panelsBeside, store } from "../core/store.js";
+import { actions, panelsBeside, store } from "../core/store.js";
 import {
     dragWidth,
     html,
@@ -37,7 +37,7 @@ const isWorkspaceUri = (cwd) => /^[a-z][a-z0-9+.-]+:\/\//i.test(cwd ?? "");
 
 /** The tile is for people who can steer: the viewer reads local files as Pi would. */
 export const filesAvailable = () =>
-    canSteer() &&
+    true &&
     store.state.conversationId !== null &&
     !isWorkspaceUri(store.state.view.agent?.cwd) &&
     !isWorkspaceUri(store.state.view.conversation?.cwd);

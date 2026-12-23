@@ -18,7 +18,7 @@ const requester = {
 } as const;
 const canSteer = (target: ConversationId, by: string | undefined) =>
     target === id && by === requester.id;
-const steeringUser = (target: ConversationId, by: string | undefined) =>
+const activeOwner = (target: ConversationId, by: string | undefined) =>
     canSteer(target, by) ? requester : undefined;
 
 const noop = () => {};
@@ -50,7 +50,7 @@ test("queue cleanup settles only unauthorized inputs and preserves authorized me
         },
     };
     const commands = new Commands({
-        steeringUser,
+        activeOwner,
         harness: { snapshot: tx.doc, commit: (fn: (t: typeof tx) => unknown) => fn(tx) },
     } as unknown as PocketApp);
 
@@ -77,7 +77,7 @@ test("queue cleanup settles only unauthorized inputs and preserves authorized me
 
 test("startup does not create queue documents for an empty session", async () => {
     const commands = new Commands({
-        steeringUser,
+        activeOwner,
         harness: { snapshot: () => undefined, commit: () => assert.fail("no document needed") },
     } as unknown as PocketApp);
 
@@ -90,8 +90,8 @@ test("sending held messages checks the original requester separately from the dr
     const tx = { doc: (token: unknown) => (token === HeldDoc ? doc : { pending: {} }) };
     const sent: string[] = [];
     const commands = new Commands({
-        steeringUser,
-        requireSee: noop,
+        activeOwner,
+        requireActiveSession: noop,
         requireSteer: noop,
         requireDriver: noop,
         pip: { ownerOf: () => undefined },
@@ -285,8 +285,8 @@ test("a prepared input requires current steering access at admission", async () 
     let available = true;
     const tx = { submissionByRequest: () => undefined };
     const commands = new Commands({
-        steeringUser: () => (available ? requester : undefined),
-        requireSee: noop,
+        activeOwner: () => (available ? requester : undefined),
+        requireActiveSession: noop,
         requireSteer: noop,
         requireDriver: noop,
         pip: { ownerOf: () => undefined },
@@ -308,6 +308,6 @@ test("a prepared input requires current steering access at admission", async () 
 
     await assert.rejects(
         commands.submit(id, requester, { text: "message", requestId: "example" }),
-        /no longer steer/,
+        /no longer available/,
     );
 });

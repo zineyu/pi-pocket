@@ -433,7 +433,7 @@ export function createApi(options: HttpOptions, auth: Auth) {
         .all("/c/:id/browser", (ctx) => {
             const id = conversationId(ctx.params.id!);
 
-            app.requireSee(ctx.user, id);
+            app.requireActiveSession(id);
 
             return browserRoutes(
                 ctx,
@@ -445,7 +445,7 @@ export function createApi(options: HttpOptions, auth: Auth) {
         .all("/c/:id/browser/:action", (ctx) => {
             const id = conversationId(ctx.params.id!);
 
-            app.requireSee(ctx.user, id);
+            app.requireActiveSession(id);
 
             return browserRoutes(
                 ctx,
@@ -457,7 +457,7 @@ export function createApi(options: HttpOptions, auth: Auth) {
         .all("/c/:id/*", (ctx) => {
             const id = conversationId(ctx.params.id!);
 
-            app.requireSee(ctx.user, id);
+            app.requireActiveSession(id);
 
             return conversationRoutes(ctx, id, ctx.parts);
         })

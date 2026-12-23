@@ -329,7 +329,7 @@ test("files attached to a draft are this person's, and go with their sign-out", 
         const inPage = async <T>(script: string) => JSON.parse(await page.evaluate(script)) as T;
         const kept = () =>
             inPage<string[]>(
-                `return JSON.stringify(Object.keys(localStorage).filter((key) => /^pocket\\.person\\..*:attached\\./.test(key)))`,
+                `return JSON.stringify(Object.keys(localStorage).filter((key) => /^pocket\\.person\\.attached\\./.test(key)))`,
             );
 
         await page.navigate(`${base}/login?token=${encodeURIComponent(app.config.ownerToken)}`);
@@ -354,7 +354,7 @@ test("files attached to a draft are this person's, and go with their sign-out", 
         `);
         await until(async () => (await kept()).length === 1, "the file kept with the draft");
         // Under the person's own id, so another one signed in on this browser does not get it.
-        assert.deepEqual(await kept(), [`pocket.person.${app.config.owner.id}:attached.${id}`]);
+        assert.deepEqual(await kept(), [`pocket.person.attached.${id}`]);
 
         await inPage(`void (await import("/core/store.js")).signOut(); return "null"`);
         await until(

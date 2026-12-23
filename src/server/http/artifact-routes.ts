@@ -373,7 +373,7 @@ export async function artifact(
         throw new HttpError(404, "No artifact");
     }
 
-    app.requireSee(user, conversationId(conv));
+    app.requireActiveSession(conversationId(conv));
     const found = await app.artifactBody(
         conversationId(conv),
         id,

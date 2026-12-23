@@ -1426,7 +1426,7 @@ test("sandbox tool lets owner host sessions start/list/diff/stop sandboxes with 
     const driver = new FakeDriver();
     let disposeFn: (() => Promise<void> | void) | undefined;
     let settingNetworkMode: "off" | "allowlist" | "open" = "allowlist";
-    let requesterRole: "owner" | "guest" | "viewer" | undefined = "owner";
+    let requester: string | undefined = "user-1";
     let startError: Error | undefined;
     let saveChildBeforeThrow = false;
     const savedLinked: { address: string; cwd?: string }[] = [];
@@ -1444,8 +1444,7 @@ test("sandbox tool lets owner host sessions start/list/diff/stop sandboxes with 
                 scheme: string,
                 provider: Parameters<typeof app.registerWorkspaceProvider>[1],
             ) => app.registerWorkspaceProvider(scheme, provider),
-            requesterOf: () => "user-1",
-            roleOf: () => requesterRole,
+            requesterOf: () => requester,
             linkedSessions: {
                 list: async () => [...savedLinked],
                 start: async (
@@ -1510,13 +1509,13 @@ test("sandbox tool lets owner host sessions start/list/diff/stop sandboxes with 
             snapshot: async () => ({ cwd }),
         });
 
-        // 1. Non-owner is refused.
-        requesterRole = "guest";
+        // 1. Unattributed turn is refused.
+        requester = undefined;
         await assert.rejects(
             sandboxTool.execute({ action: "list" }, makeApi(repo), BACKGROUND_CONTEXT),
             /Only the owner/,
         );
-        requesterRole = "owner";
+        requester = "user-1";
 
         // 2. Isolated sandbox session is refused (both by core isolatedToolBlock and tool guard).
         const { isolatedToolBlock } =

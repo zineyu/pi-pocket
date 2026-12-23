@@ -196,7 +196,7 @@ export class PocketApp {
     pushStore: PushStore | undefined;
     readonly approvals = new Approvals(
         (id) => this.attribution.requesterOf(id),
-        (id, by) => this.steeringUser(id, by) !== undefined,
+        (id, by) => this.activeOwner(id, by) !== undefined,
     );
     readonly guard: LancetGuard;
     readonly localClassifier: LocalClassifier;
@@ -563,24 +563,24 @@ export class PocketApp {
         return rootConversationOf(this.#state, id);
     }
 
-    canSee(_user: User, id: ConversationId): boolean {
+    isActiveSession(id: ConversationId): boolean {
         const root = this.rootOf(id);
 
         return !this.#state.removed.has(String(root)) && !this.#state.removed.has(String(id));
     }
 
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined {
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined {
         const person = personId ? this.config.userById(personId) : undefined;
 
         return person !== undefined &&
             this.sessionMeta(this.rootOf(id)) !== undefined &&
-            this.canSee(person, id)
+            this.isActiveSession(id)
             ? person
             : undefined;
     }
 
-    requireSee(user: User, id: ConversationId): void {
-        if (!this.canSee(user, id)) {
+    requireActiveSession(id: ConversationId): void {
+        if (!this.isActiveSession(id)) {
             throw new AppError("not_found", "This session is not available.");
         }
     }

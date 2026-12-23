@@ -19,7 +19,7 @@ export interface InboxDeps {
         ): Promise<unknown>;
     };
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     now(): number;
     log(line: string): void;
 }
@@ -208,7 +208,7 @@ export class Inbox {
         check(delivery);
 
         const app = this.#app;
-        const person = app.steeringUser(target, delivery.by);
+        const person = app.activeOwner(target, delivery.by);
         const meta = app.sessionMeta(target);
 
         if (person === undefined || meta === undefined) {

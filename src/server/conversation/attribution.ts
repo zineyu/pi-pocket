@@ -23,7 +23,7 @@ import type { Room } from "./room.ts";
 
 export interface AttributionDeps {
     readonly harness: Pick<Harness, "commit" | "submission">;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     log(line: string): void;
 }
 
@@ -32,19 +32,13 @@ const context = BACKGROUND_CONTEXT;
 /** A message whose person its conversation's authors document misses. */
 export type Missing = { entry: EntryId; userId: string; wrote: boolean };
 
-/** Note in an authors document who wrote an entry, or (`wrote` false) whose work it is; a note stays once made. */
+/** Note in an authors document who wrote an entry; a note stays once made. */
 function noteAuthor(
-    doc: { entries: Record<string, string>; requesters?: Record<string, string> },
+    doc: { entries: Record<string, string> },
     entry: EntryId,
     userId: string,
-    wrote: boolean,
 ): void {
-    // A draft copies what is assigned to it: the map is read back from the draft before it changes.
-    if (!wrote) {
-        doc.requesters ??= {};
-    }
-
-    (wrote ? doc.entries : doc.requesters!)[String(entry)] ??= userId;
+    doc.entries[String(entry)] ??= userId;
 }
 
 export class Attribution {
@@ -123,8 +117,8 @@ export class Attribution {
                 for (const [id, missing] of unrecorded) {
                     const doc = await tx.doc(AuthorsDoc, id);
 
-                    for (const { entry, userId, wrote } of missing) {
-                        noteAuthor(doc, entry, userId, wrote);
+                    for (const { entry, userId } of missing) {
+                        noteAuthor(doc, entry, userId);
                     }
                 }
             }, context);
@@ -132,20 +126,15 @@ export class Attribution {
     }
 
     /**
-     * Store who wrote an entry, or (`wrote` false) whose work it is. Commit listeners may not call Session APIs, so
-     * this commits right after.
+     * Store who wrote a human entry (`AuthorsDoc.entries`). Commit listeners may not call Session APIs, so this
+     * commits right after.
      */
-    #noteAuthor(
-        conversationId: ConversationId,
-        entry: EntryId,
-        userId: string,
-        wrote: boolean,
-    ): void {
+    #noteAuthor(conversationId: ConversationId, entry: EntryId, userId: string): void {
         setImmediate(() => {
             this.#app.harness
                 .commit(
                     async (tx) =>
-                        noteAuthor(await tx.doc(AuthorsDoc, conversationId), entry, userId, wrote),
+                        noteAuthor(await tx.doc(AuthorsDoc, conversationId), entry, userId),
                     context,
                 )
                 .catch((error: unknown) =>
@@ -188,7 +177,13 @@ export class Attribution {
                     person !== undefined &&
                     known[String(entry)] === undefined
                 ) {
-                    missing.push({ entry, ...person });
+                    if (person.wrote) {
+                        missing.push({ entry, ...person });
+                    } else {
+                        // Do not write `AuthorsDoc.requesters`, but still restore in-memory attribution from durable submissions.
+                        this.#track(id, Number(entry), person.userId);
+                        this.#authored.add(`${String(id)}:${String(entry)}`);
+                    }
                 }
             }
 
@@ -220,8 +215,8 @@ export class Attribution {
             this.#authored.add(key);
             this.#track(conversationId, Number(record.entry), person?.userId);
 
-            if (person !== undefined) {
-                this.#noteAuthor(conversationId, record.entry, person.userId, person.wrote);
+            if (person?.wrote === true) {
+                this.#noteAuthor(conversationId, record.entry, person.userId);
             }
         }
     }
@@ -279,17 +274,14 @@ export class Attribution {
         return {};
     }
 
-    /** Select captured tasks, not whole conversations. Only recovery checks work without a recorded person. */
-    revokedRuns(busy: ReadonlyMap<ConversationId, TaskId>, personId?: string): TaskId[] {
+    /** Select captured tasks whose conversation is no longer active or whose attribution is not the owner. */
+    revokedRuns(busy: ReadonlyMap<ConversationId, TaskId>): TaskId[] {
         const revoked: TaskId[] = [];
 
         for (const [id, task] of busy) {
             const by = this.requesterOf(id);
 
-            if (
-                (personId === undefined || by === personId) &&
-                this.#app.steeringUser(id, by) === undefined
-            ) {
+            if (this.#app.activeOwner(id, by) === undefined) {
                 revoked.push(task);
             }
         }

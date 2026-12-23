@@ -16,7 +16,7 @@ import { type ActDeps, type Actor, actAs } from "./act.ts";
 
 export interface RelayDeps extends ActDeps {
     readonly harness: Pick<Harness, "abortTask" | "snapshot" | "commit">;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { controlsFor } from "./bindings.ts";
 import { cardAuthorized } from "./store.ts";
@@ -205,7 +205,7 @@ export async function recordEcho(
             echo === undefined ||
             !present(msgId) ||
             echo.isCurrent?.() !== true ||
-            !cardAuthorized(surface, (by) => app.steeringUser(id, by) !== undefined) ||
+            !cardAuthorized(surface, (by) => app.activeOwner(id, by) !== undefined) ||
             !present(echo.generation) ||
             surface.relay.generation !== echo.generation
         ) {
@@ -400,7 +400,7 @@ export async function fromRelay(
     const picked = fill === null ? numbers![2]!.split(/[ ,]+/) : [fill[2]!];
     const surfaces = (await app.harness.snapshot(SurfacesDoc, id, context))?.items ?? {};
     const matched = cardFor(surfaces, message, named);
-    const resolveActor = () => relayActor(message, app.steeringUser(id, message.by));
+    const resolveActor = () => relayActor(message, app.activeOwner(id, message.by));
     const actor = resolveActor();
 
     if (matched === undefined || message.isCurrent?.() !== true || actor === undefined) {
@@ -452,7 +452,7 @@ export async function fromRelay(
                 const current = resolveActor();
 
                 if (current === undefined) {
-                    throw new AppError("forbidden", "This connector can no longer steer here.");
+                    throw new AppError("forbidden", "This session is no longer available.");
                 }
 
                 return current;
@@ -482,7 +482,7 @@ export async function fromRelay(
                 current?.id === actor.id &&
                 current.role === actor.role &&
                 after !== undefined &&
-                cardAuthorized(after, (by) => app.steeringUser(id, by) !== undefined)
+                cardAuthorized(after, (by) => app.activeOwner(id, by) !== undefined)
             );
         };
 

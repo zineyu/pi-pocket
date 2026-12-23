@@ -48,7 +48,7 @@ test("a restored question uses its saved requester or declines; it never asks a 
         let shown = false;
         const app = {
             attribution: { requesterOf: () => current },
-            steeringUser: (_id: unknown, by: string) => (by === current ? {} : undefined),
+            activeOwner: (_id: unknown, by: string) => (by === current ? {} : undefined),
             harness: {
                 commit: (run: (tx: unknown) => unknown) =>
                     run({
@@ -82,7 +82,7 @@ for (const who of ["allowed", "revoked before commit", "missing"] as const) {
         let allowed = true;
         const service = new Schedules({
             config: { userById: () => person },
-            steeringUser: (_id: unknown, by: string | undefined) =>
+            activeOwner: (_id: unknown, by: string | undefined) =>
                 allowed && by === person.id ? person : undefined,
             sessionMeta: () => ({}),
             spend: { heldBack: () => undefined },
@@ -129,7 +129,7 @@ for (const who of ["allowed", "revoked before commit", "missing"] as const) {
 test("a resumed shell task checks the stored requester before preparing its command", async () => {
     const checked: unknown[] = [];
     const shell = new Shell({
-        steeringUser: (...args: unknown[]) => {
+        activeOwner: (...args: unknown[]) => {
             checked.push(args);
 
             return undefined;

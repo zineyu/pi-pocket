@@ -14,7 +14,7 @@ export interface UploadReferencesDeps {
     readonly managedStorage: Pick<ManagedStorage, "uploadFolder">;
     readonly harness: Pick<Harness, "commit" | "snapshot">;
     readonly workspace: { requireLocal(id: ConversationId): void };
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     log(line: string): void;
 }
 import { IssuedUploadsDoc } from "../docs.ts";
@@ -123,7 +123,7 @@ export async function createUpload(app: UploadReferencesDeps, id: ConversationId
                 }
 
                 const authorize = () => {
-                    if (!app.steeringUser(id, by)) {
+                    if (!app.activeOwner(id, by)) {
                         throw new AppError(
                             "forbidden",
                             "You can no longer upload to this session.",

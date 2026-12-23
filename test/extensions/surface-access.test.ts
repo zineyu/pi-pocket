@@ -42,13 +42,12 @@ function fixture() {
         sessionMeta: (id: ConversationId) => (id === session ? {} : undefined),
         config: {
             userById: (id: string) =>
-                id === "absent"
+                id === "absent" || !allowed.has(id)
                     ? undefined
                     : { id, role: id === "owner" ? "owner" : id === "viewer" ? "viewer" : "guest" },
         },
-        canSee: (person: { id: string }, id: ConversationId) =>
-            id === session && allowed.has(person.id),
-        steeringUser: PocketApp.prototype.steeringUser,
+        isActiveSession: (id: ConversationId) => id === session,
+        activeOwner: PocketApp.prototype.activeOwner,
         now: () => 1,
         inbox: {} as Inbox,
         log: () => {},
@@ -109,12 +108,6 @@ test("recovered actions and waits keep their own requester, never the current ow
 
     actions.note(session, state.items);
     allowed.delete("guest");
-    await actions.cancelRevoked("guest");
-    assert.deepEqual(stopped, [37]);
-    assert.equal(waiting.status, "cancelled");
-    assert.equal(guest.status, "cancelled");
-    assert.equal(guest.pending, undefined);
-    assert.equal(legacy.status, "open", "an unrelated grant change does not cancel legacy cards");
     await actions.cancelRevoked();
 
     for (const card of [absent, guest, legacy, viewer]) {
@@ -122,12 +115,15 @@ test("recovered actions and waits keep their own requester, never the current ow
         assert.equal(card.pending, undefined);
     }
 
+    assert.deepEqual(stopped, [37]);
+    assert.equal(waiting.status, "cancelled");
+
     for (const card of [peer, owner]) {
         assert.equal(card.status, "open");
         assert.equal(card.pending?.length, 1);
     }
 
-    assert.equal(pocket.steeringUser(other, "guest"), undefined);
+    assert.equal(pocket.activeOwner(other, "guest"), undefined);
     actions.close();
 });
 
@@ -172,7 +168,7 @@ test("a parked tool checks its captured requester again before returning signal 
     const checkpoint = { id: surface.id, ...surface.wait };
     const tool = createSurfaces({
         requesterOf: () => "owner",
-        canSteer: (id: ConversationId, by: string) => pocket.steeringUser(id, by) !== undefined,
+        canSteer: (id: ConversationId, by: string) => pocket.activeOwner(id, by) !== undefined,
     } as never).tools![0]! as unknown as {
         execute(
             given: unknown,
@@ -212,7 +208,7 @@ test("revoking one grant selects only that person's affected runs; recovery also
         [3, "peer"],
     ]);
     const attribution = new Attribution({
-        steeringUser: (id: number, by?: string) =>
+        activeOwner: (id: number, by?: string) =>
             by !== undefined && valid.get(id) === by ? { id: by } : undefined,
     } as never);
     const busy = new Map<ConversationId, TaskId>();
@@ -229,7 +225,6 @@ test("revoking one grant selects only that person's affected runs; recovery also
         );
     }
 
-    assert.deepEqual(attribution.revokedRuns(busy, "guest"), [13]);
     assert.deepEqual(attribution.revokedRuns(busy), [13, 14]);
 });
 

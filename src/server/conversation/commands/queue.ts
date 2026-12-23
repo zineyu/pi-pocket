@@ -53,9 +53,9 @@ export interface RunQueueDeps extends EditableInputDeps {
     ): void;
     now(): number;
     parentOf(id: ConversationId): ConversationId | undefined;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { AppError, describe } from "../../kernel/errors.ts";
 import { ownRequest, requestPerson } from "../requests.ts";
@@ -101,7 +101,7 @@ export class RunQueue {
     ): Promise<{ withdrawn: number }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         // Until the run has stopped, a message sent waits for it (`stopped`): it goes in after the Stop, not into its run.
         let ended!: () => void;
         const stopping = new Promise<void>((resolve) => {
@@ -239,10 +239,10 @@ export class RunQueue {
     }
 
     requireRequester(id: ConversationId, person: string | undefined): User {
-        const user = this.#app.steeringUser(id, person);
+        const user = this.#app.activeOwner(id, person);
 
         if (user === undefined) {
-            throw new AppError("forbidden", "This person can no longer steer this session.");
+            throw new AppError("forbidden", "This session is no longer available.");
         }
 
         return user;
@@ -405,7 +405,7 @@ export class RunQueue {
     async sendHeld(id: ConversationId, user: User): Promise<number> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (app.pip.ownerOf(id) !== undefined && !app.pip.available(user)) {
             throw new AppError("conflict", "PiP is turned off in Extensions.");
@@ -467,7 +467,7 @@ export class RunQueue {
     async dropHeld(id: ConversationId, user: User, key: string): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const item = await this.#heldItem(id, key);
 
         if (item.by !== user.id) {
@@ -484,7 +484,7 @@ export class RunQueue {
     ): Promise<{ text: string; attachments: Attachment[] }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const item = await this.#heldItem(id, key);
 
         if (item.by !== user.id) {
@@ -555,7 +555,7 @@ export class RunQueue {
     async withdraw(id: ConversationId, user: User, submissionId: number): Promise<string> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const by = await app.attribution.submitter(submissionId);
 
         if (by !== user.id) {
@@ -578,7 +578,7 @@ export class RunQueue {
     ): Promise<{ text: string; attachments: Attachment[] }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (!Number.isInteger(submissionId) || submissionId <= 0) {
             throw new AppError("invalid", "Say which queued message to edit.");
@@ -626,7 +626,7 @@ export class RunQueue {
     ): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (!Number.isInteger(submissionId) || submissionId <= 0) {
             throw new AppError("invalid", "Say which queued message to move.");

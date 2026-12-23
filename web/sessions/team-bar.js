@@ -11,16 +11,7 @@ import { useOnScreen, wholeOnTile } from "./peeks.js";
 import { fromServer } from "../core/seen.js";
 import { dismissFailures, needOf } from "./sessions.js";
 import { dismiss, newest, openSubagent, stateOf, SubagentModel, unresolved } from "./subagents.js";
-import {
-    actions,
-    api,
-    attempt,
-    canSteer,
-    navigate,
-    notify,
-    openSheet,
-    store,
-} from "../core/store.js";
+import { actions, api, attempt, navigate, notify, openSheet, store } from "../core/store.js";
 import { openApproval } from "../transcript/approvals.js";
 import { clockTime, formatDuration, html, Icon, Spinner, timeAgo } from "../core/ui.js";
 
@@ -482,7 +473,7 @@ function WhenOf({ item }) {
 function ItemRow({ item }) {
     const { kind, state, session, agent, step } = item;
     const [confirming, setConfirming] = useState(false);
-    const steer = canSteer();
+    const steer = true;
     const runningCount = kind === "session" ? (session.background ?? 0) : 0;
     const queuedCount = kind === "session" ? (session.backgroundQueued ?? 0) : 0;
     const activeJobs = Math.max(0, runningCount - queuedCount);
@@ -876,7 +867,7 @@ function Bar({ rows, finished, open, held, teamSpend, onClear }) {
     const count = (kind) => rows.filter((row) => kindOf(row) === kind).length;
     const summary = ["waiting", "working", "queued", "jobs", "failed"]
         .filter((kind) => count(kind) > 0)
-        .map((kind) => COUNTS[kind](count(kind), canSteer()))
+        .map((kind) => COUNTS[kind](count(kind), true))
         .join(" · ");
     const waiting = count("waiting") > 0;
     const working = rows.filter((row) => row.state === "working");

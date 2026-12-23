@@ -35,7 +35,7 @@ export interface MessagePrepDeps extends EditableInputDeps, TitlesDeps {
         message: string,
         conversationId?: ConversationId,
     ): void;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
 }
 import {
@@ -220,7 +220,7 @@ export class MessagePrep {
             throw new AppError("not_found", "There is no such session.");
         }
 
-        app.requireSee(user, target);
+        app.requireActiveSession(target);
 
         // Anyone in that session can name it: no invisible characters carry words past people to PiP.
         const plain = (text: string, max: number) =>

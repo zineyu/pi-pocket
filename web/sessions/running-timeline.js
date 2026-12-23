@@ -1,7 +1,7 @@
 // Running now board timeline view, schedule detail panel, needs/next-up lists, and shared time/label formatters.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Confirm } from "../composer/model-confirm.js";
-import { canSteer, store } from "../core/store.js";
+import { store } from "../core/store.js";
 import { openApproval } from "../transcript/approvals.js";
 import { formatClock, html, Icon, repeatText } from "../core/ui.js";
 
@@ -612,7 +612,7 @@ export function Needs({ needs, colorOf, onOpen, onPick }) {
         if (
             ask &&
             me &&
-            canSteer() &&
+            true &&
             ask.requestedBy === me.id &&
             sessions.find((session) => session.id === each.session)?.approval === ask
         ) {

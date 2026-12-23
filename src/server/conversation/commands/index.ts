@@ -140,7 +140,7 @@ export class Commands {
 
     constructor(app: CommandsDeps) {
         this.#app = app;
-        this.#canSteer = (id, by) => app.steeringUser(id, by) !== undefined;
+        this.#canSteer = (id, by) => app.activeOwner(id, by) !== undefined;
         this.resendTask = resendTask(this.#canSteer, (id, resend) =>
             this.#forks.resendGrants(id, resend),
         );
@@ -269,7 +269,7 @@ export class Commands {
     ): Promise<{ submissionId: SubmissionId; requestId: string }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         user = this.#queue.requireRequester(id, user.id);
 
         // PiP turned off takes nothing, from its person either: it would run without its rules, and be compacted without
@@ -621,7 +621,7 @@ export class Commands {
     async retryLimit(id: ConversationId, user: User): Promise<boolean> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         let sent = app.limits.retryNow(Number(id));
 
@@ -708,7 +708,7 @@ export class Commands {
     ): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (request.pipPanel === true && app.pip.ownerOf(id) !== user.id) {
             throw new AppError("forbidden", "Only your own PiP can use this control.");
@@ -849,7 +849,7 @@ export class Commands {
     async reset(id: ConversationId, user: User, note: unknown): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const handoff = optionalText(note, "note")?.trim() || undefined;
 
         if (handoff !== undefined && handoff.length > MAX_HANDOFF) {
@@ -881,7 +881,7 @@ export class Commands {
     async setInstructions(id: ConversationId, user: User, text: unknown): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (app.sessionMeta(id) === undefined) {
             throw new AppError("invalid", "Only sessions have instructions for Pi");
@@ -912,7 +912,7 @@ export class Commands {
     async setPlan(id: ConversationId, user: User, on: unknown): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (typeof on !== "boolean") {
             throw new AppError("invalid", "on must be true or false");
@@ -931,7 +931,7 @@ export class Commands {
     async approvePlan(id: ConversationId, user: User): Promise<{ submissionId: SubmissionId }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         this.#requireSession(id);
 
         if (!(await this.#switchPlan(id, user, false))) {
@@ -1085,7 +1085,7 @@ export class Commands {
     async mayCompact(id: ConversationId, user: User, tx?: Tx): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         // PiP's summaries are its own, written by its extension's hook with outside text left out: while PiP is off,
         // there is no hook, and Pi Durable's summary would read what came from outside as it is.

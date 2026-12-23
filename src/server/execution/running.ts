@@ -36,7 +36,7 @@ export interface RunningDeps {
     };
     readonly shell: Pick<Shell, "describe">;
     readonly spend: Pick<Spend, "spentBySession">;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     conversationTitle(id: ConversationId): Promise<string>;
     isBusy(id: ConversationId): boolean;
     rootOf(id: ConversationId): ConversationId;
@@ -383,7 +383,7 @@ export async function runningNow(
 
     for (const node of nodes) {
         // A subagent's anchor stays for as long as the subagent does, doing nothing: its work shows on its own.
-        if (node.kind === "pocket.subagent-anchor" || !app.canSee(user, node.conversationId)) {
+        if (node.kind === "pocket.subagent-anchor" || !app.isActiveSession(node.conversationId)) {
             continue;
         }
 
@@ -415,7 +415,7 @@ export async function runningNow(
     }
 
     for (const approval of app.approvals.all()) {
-        if (app.canSee(user, approval.conversationId)) {
+        if (app.isActiveSession(approval.conversationId)) {
             (await session(approval.conversationId)).approvals++;
         }
     }
@@ -547,7 +547,7 @@ export async function runningBoard(app: RunningDeps, user: User): Promise<Runnin
     >();
 
     for (const approval of app.approvals.all()) {
-        if (!app.canSee(user, approval.conversationId)) {
+        if (!app.isActiveSession(approval.conversationId)) {
             continue;
         }
 
@@ -617,7 +617,7 @@ export async function runningBoard(app: RunningDeps, user: User): Promise<Runnin
     for (const [key, meta] of Object.entries(app.sessionCatalogue())) {
         const id = Number(key) as unknown as ConversationId;
 
-        if (!scheduled.has(key) || !app.canSee(user, id)) {
+        if (!scheduled.has(key) || !app.isActiveSession(id)) {
             continue;
         }
 

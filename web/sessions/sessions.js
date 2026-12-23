@@ -23,10 +23,8 @@ import { nameOf } from "../sheets/paths.js";
 import {
     actions,
     attempt,
-    canSteer,
     notify,
     isUnread,
-    scoped,
     store,
     openFamily,
     openId as markedOpen,
@@ -180,7 +178,7 @@ const ROW_KEYS = [
 function AllSessions({ compact = false, explorer = null, canFind = false }) {
     const { sessions, sessionsLoaded, server, pinned } = store.state;
     const team = teamOf(sessions);
-    const canStart = canSteer() && !scoped();
+    const canStart = true && !false;
     const [query, setQueryState] = useState(
         () =>
             explorer?.query ??
@@ -866,7 +864,7 @@ function AllSessions({ compact = false, explorer = null, canFind = false }) {
     const count = useMemo(() => sessions.filter((session) => !session.archived).length, [sessions]);
     const filters = sessionFilters();
     const filtersOn = filters.filter((filter) => filter.on);
-    const steers = canSteer();
+    const steers = true;
     // Made again only when extensions or this person's steering change.
     const extActions = useMemo(sessionActions, [extensionsRev, steers]);
     // The ones that also show as buttons on rows, the first few in the server's order of modules.

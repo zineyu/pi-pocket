@@ -1007,13 +1007,9 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
             const reply = (said: string) => ({ output: [{ type: "text" as const, text: said }] });
             const conversationId = api.conversationId;
             const requester = host.requesterOf(conversationId);
-            const role =
-                requester !== undefined && typeof host.roleOf === "function"
-                    ? host.roleOf(requester)
-                    : undefined;
 
-            // The server's user has one Antigravity sign-in, the owner's: nobody else may spend it.
-            if (requester === undefined || role !== "owner") {
+            // Antigravity runs with the owner's own sign-in: reject unattributed turns.
+            if (requester === undefined) {
                 throw new Error(
                     "Only the owner can use Antigravity: it runs with the owner's own Antigravity sign-in.",
                 );
@@ -1061,7 +1057,6 @@ export default function createAntigravity(host: PocketHost, web: ExtensionWeb) {
                             taskId: api.taskId,
                             callId: api.callId,
                             tool: "antigravity",
-                            ownerOnly: true,
                             subject,
                             reason,
                             createdAt,

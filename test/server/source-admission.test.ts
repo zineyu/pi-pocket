@@ -56,9 +56,9 @@ function delivery(kind: Delivery) {
         sessions: () => sessions,
         sessionMeta: (id: ConversationId) => sessions.find((session) => session.id === id),
         attribution: { requesterOf: () => user.id },
-        steeringUser: (id: ConversationId, by: string) =>
+        activeOwner: (id: ConversationId, by: string) =>
             allowed.has(id) && by === user.id ? user : undefined,
-        requireSee: (_user: unknown, id: ConversationId) => assert.ok(allowed.has(id)),
+        requireActiveSession: (id: ConversationId) => assert.ok(allowed.has(id)),
         requireSteer: () => {},
         rootOf: (id: ConversationId) => id,
         parentOf: () => undefined,

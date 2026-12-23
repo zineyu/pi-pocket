@@ -172,9 +172,7 @@ function newestOf(view) {
 
 /**
  * Forget every view this tab kept, here and on the device, and keep the one it shows from being kept or named (`build`
- * null, as for a view mixed from two builds): this person's access changed (a role, the sessions shared with them),
- * another person signed in, the server runs other code, or a session left the list. Until the server answers again, a
- * kept view could show what they may no longer see.
+ * null, as for a view mixed from two builds): the server runs other code, or a session left the list.
  */
 export function forgetKept() {
     keptViews.clear();

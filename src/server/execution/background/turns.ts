@@ -14,7 +14,7 @@ export interface BackgroundTurnsDeps {
     readonly dataDir: string;
     readonly managedStorage: Pick<ManagedStorage, "root">;
     hasRunningBackground(id: ConversationId): boolean;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     conversationTitle(id: ConversationId): Promise<string>;
 }
 
@@ -172,7 +172,7 @@ export class BackgroundTurns {
                 continue;
             }
 
-            const shown = app.steeringUser(target, viewer) !== undefined;
+            const shown = app.activeOwner(target, viewer) !== undefined;
 
             turns.push({
                 ...(shown ? { title: await app.conversationTitle(target) } : {}),

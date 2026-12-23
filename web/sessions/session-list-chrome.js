@@ -1,6 +1,6 @@
 // Session list chrome components: header, search bar, tabs/filters, empty state, pager, selection bar, and focus movement.
 import { goBack, routeUnder } from "../core/back.js";
-import { canSteer, navigate, openSheet, store } from "../core/store.js";
+import { navigate, openSheet, store } from "../core/store.js";
 import { APPLE, html, Icon, Slide, useSlide } from "../core/ui.js";
 import { PAGE_SIZE, SessionCount } from "./session-groups.js";
 
@@ -432,7 +432,7 @@ export function SessionSelectBar({
                     <span class="select-word"> selected</span>
                 </span>
                 ${
-                    canSteer() &&
+                    true &&
                     html`<button class="button" onClick=${archiveChosen}>
                         ${restoring ? "Unarchive" : "Archive"}
                     </button>`

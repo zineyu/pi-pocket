@@ -244,8 +244,6 @@ export default (host, web) => {
         return { ok: true };
     });
 
-    web.route("POST", "role", (request) => ({ role: host.roleOf(String(request.body.id)) ?? null }));
-
     web.route("POST", "scroll", async (request) => {
         const page = await host.browser(Number(request.body.id), { open: true });
 

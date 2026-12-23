@@ -14,7 +14,7 @@ import {
     setBrowserOpen,
     toggleBrowser,
 } from "./browser.js";
-import { api, attempt, canSteer, notify, panelsBeside, store } from "../core/store.js";
+import { api, attempt, notify, panelsBeside, store } from "../core/store.js";
 import { APPLE, dragWidth, html, Icon, Spinner } from "../core/ui.js";
 import { VIEWPORT_SIZES } from "../core/viewport-sizes.js";
 
@@ -721,7 +721,7 @@ const REOPEN_MS = 2 * 60_000;
 
 export function BrowserPanel({ leaving = false }) {
     const { conversationId, browser: state } = store.state;
-    const steer = canSteer();
+    const steer = true;
     const visible = useVisible();
     const open = state?.open === true;
     const frame = useFrames(conversationId, open && visible);
@@ -1086,14 +1086,6 @@ export function BrowserPanel({ leaving = false }) {
                 steer=${steer}
                 onClose=${() => setShowConsole(false)}
             />`
-        }
-        ${
-            store.state.me &&
-            !steer &&
-            open &&
-            html`<div class="browser-foot muted small">
-                ${canSteer() ? "View only — the driver controls the browser." : "View only."}
-            </div>`
         }
     </section>`;
 }

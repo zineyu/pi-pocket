@@ -1,19 +1,16 @@
-// Browser-local content belongs to a person, never to the next account that uses this browser.
+// Browser-local content stays locked until sign-in is confirmed, and is wiped on sign-out.
+// Keeps the `pocket.person.` prefix so sign-out also removes legacy per-account keys.
 const PREFIX = "pocket.person.";
 
-/** What `history.js` keeps for a person, and how many records. */
+/** What `history.js` keeps for the signed-in owner, and how many records. */
 export const HISTORY = "history";
 export const HISTORY_MAX = 200;
 
 /** A blocked/full store keeps changes in memory, including deletions that would otherwise reveal an older value. */
 export function createPersonStorage(storage = () => localStorage) {
-    let person = null;
     let locked = true;
     const pending = new Map();
-    const scoped = (key, account) =>
-        !locked && account && account === person
-            ? `${PREFIX}${encodeURIComponent(account)}:${key}`
-            : null;
+    const scoped = (key) => (!locked ? `${PREFIX}${key}` : null);
 
     const removeMatching = (matches) => {
         try {
@@ -37,17 +34,18 @@ export function createPersonStorage(storage = () => localStorage) {
     };
 
     const self = {
-        identify(account) {
-            if (account === person && locked === (account === null)) {
+        identify(signedIn) {
+            const nextLocked = !signedIn;
+
+            if (locked === nextLocked) {
                 return;
             }
 
-            person = account;
-            locked = account === null;
+            locked = nextLocked;
             pending.clear();
         },
-        get(key, account = person) {
-            const name = scoped(key, account);
+        get(key) {
+            const name = scoped(key);
 
             if (name === null) {
                 return null;
@@ -64,8 +62,8 @@ export function createPersonStorage(storage = () => localStorage) {
             }
         },
         /** null removes a value. Return whether it also reached disk. */
-        set(key, value, account = person) {
-            const name = scoped(key, account);
+        set(key, value) {
+            const name = scoped(key);
 
             if (name === null) {
                 return false;
@@ -88,8 +86,8 @@ export function createPersonStorage(storage = () => localStorage) {
             }
         },
         /** Remove this editor's stored values, never a newer edit from another tab. Drop this page's fallback too. */
-        removeIf(key, values, account = person) {
-            const name = scoped(key, account);
+        removeIf(key, values) {
+            const name = scoped(key);
 
             if (name === null) {
                 return false;
@@ -112,7 +110,6 @@ export function createPersonStorage(storage = () => localStorage) {
             }
         },
         clear() {
-            person = null;
             locked = true;
             pending.clear();
             removeMatching((key) => key.startsWith(PREFIX));

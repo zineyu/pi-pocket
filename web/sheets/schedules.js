@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
     actions,
     attempt,
-    canSteer,
     closeSheet,
     openSheet,
     serverClockOffset,
@@ -785,7 +784,7 @@ export function SchedulesSheet() {
     // The schedule open in the editor: its id, "new", or none.
     const [editing, setEditing] = useState(null);
     const now = useServerSecond(schedules.length > 0);
-    const steer = canSteer();
+    const steer = true;
     const archived = store.state.sessions.some(
         (session) => session.id === store.state.conversationId && session.archived,
     );

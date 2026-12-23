@@ -48,7 +48,7 @@ export interface BackgroundWatchDeps {
         item: BackgroundTask,
         authorize?: () => void,
     ): Promise<void>;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     signal(
         conversationId: ConversationId,
         item: BackgroundTask,
@@ -144,8 +144,8 @@ export async function watchBackgroundTask(
             break;
         }
 
-        if (deps.steeringUser(conversationId, watched.requestedBy) === undefined) {
-            runaway = "its requester can no longer steer here";
+        if (deps.activeOwner(conversationId, watched.requestedBy) === undefined) {
+            runaway = "this session is no longer available";
             await deps.kill(conversationId, watched);
             break;
         }

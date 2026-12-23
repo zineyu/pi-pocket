@@ -46,7 +46,7 @@ export interface RoomDeps {
     readonly signInNeeded: SignInNeeded;
     readonly webs: { presentations(): EntryPresentations };
     readonly workspace: { head(id: ConversationId): Head | undefined };
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     conversationInfo(room: Room): Record<string, unknown>;
     conversationTitle(id: ConversationId): Promise<string>;
     cwdOf(id: ConversationId): string;
@@ -830,7 +830,7 @@ export class Room {
             // The session each linked session's message is from, by its address: only those this person may open.
             linkedPeers: Object.fromEntries(
                 Object.entries(this.peers).filter(([, id]) =>
-                    this.#app.canSee(client.user, id as unknown as ConversationId),
+                    this.#app.isActiveSession(id as unknown as ConversationId),
                 ),
             ),
             decisions: this.decisions,

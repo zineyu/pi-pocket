@@ -229,7 +229,7 @@ export function pocketFor(record) {
 
             const me = store.state.me;
 
-            return me ? { id: me.id, name: me.name, role: "owner" } : null;
+            return me ? { id: me.id, name: me.name } : null;
         },
         /** The session open in this tab, or null. */
         conversationId: () => {

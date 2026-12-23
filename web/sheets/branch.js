@@ -1,7 +1,7 @@
 // The branch picker: the git branch this session's folder has checked out, and the others to switch to or make, in a
 // menu down from the branch in the top bar.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { actions, attempt, canSteer, closeSheet, notify, scoped, store } from "../core/store.js";
+import { actions, attempt, closeSheet, notify, store } from "../core/store.js";
 import {
     anchorStyle,
     html,
@@ -15,7 +15,7 @@ import {
 } from "../core/ui.js";
 
 /** The picker is for people who can steer, in a session whose folder is in a git repository. */
-export const branchAvailable = () => canSteer() && Boolean(store.state.view.branch);
+export const branchAvailable = () => true && Boolean(store.state.view.branch);
 
 const branchAnchor = () =>
     (store.state.sheet?.from ? popAnchor(store.state.sheet.from) : null) ??
@@ -28,17 +28,9 @@ export const headLabel = (head) => head?.branch ?? head?.detached ?? "";
 /** A name typed for a new branch, as git takes one: spaces become dashes. */
 const asBranchName = (text) => text.trim().replace(/\s+/g, "-");
 
-/** Why this person cannot switch branches here now, or null when they can: the server's rules, said before a tap. */
+/** Why switching branches is unavailable right now, or null when allowed. */
 function whyNot() {
-    const { view, me } = store.state;
-
-    if (!canSteer()) {
-        return "Viewers can see the branch, not switch it.";
-    }
-
-    if (scoped()) {
-        return "You were invited to one session: switching the branch changes the whole folder.";
-    }
+    const { view } = store.state;
 
     if (view.live?.busy) {
         return "Pi is working: switch once it is done, or stop it.";

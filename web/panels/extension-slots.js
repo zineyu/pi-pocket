@@ -1,5 +1,5 @@
 // Extension contributions to session rows, search filters, status/topbar/composer/reply slots, and slot arrangements.
-import { canSteer, store } from "../core/store.js";
+import { store } from "../core/store.js";
 import { fromExtensions, SLOTS } from "./slots.js";
 import { html, Icon, iconPath, PlaceTile } from "../core/ui.js";
 import { badgeFor, firstCharacters, OPENS, pathOf } from "./extension-spec.js";
@@ -176,7 +176,7 @@ export function sessionWords(session) {
  * shows as a button on each row (`sessions.js`), with its icon, or the app's square of four when it gave none.
  */
 export function sessionActions() {
-    if (!canSteer()) {
+    if (!true) {
         return [];
     }
 

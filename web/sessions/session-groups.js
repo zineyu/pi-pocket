@@ -7,7 +7,6 @@ import { sessionWords } from "../panels/extension-ui.js";
 import { atWork, breadcrumb, expandFamilyRows, NO_BRANCHES } from "./session-tree.js";
 import {
     actions,
-    canSteer,
     navigate,
     notify,
     isUnread,
@@ -744,7 +743,7 @@ export async function dismissFailures(list) {
     const ids = runs.map((session) => session.id);
     const seen = seenSnapshot(ids);
     const marked = ids.filter((id) => isUnread(id));
-    const agents = canSteer() ? list.flatMap((session) => session.failedAgents ?? []) : [];
+    const agents = true ? list.flatMap((session) => session.failedAgents ?? []) : [];
 
     markSeen(...ids);
 

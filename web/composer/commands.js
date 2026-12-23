@@ -5,7 +5,7 @@ import { branchAvailable } from "../sheets/branch.js";
 import { memoryAvailable, remember } from "../sheets/memory.js";
 import { togglePeeks } from "../sessions/peeks.js";
 import { askPip, openPip, pipAvailable } from "../pip/index.js";
-import { actions, navigate, notify, openSheet, scoped, store } from "../core/store.js";
+import { actions, navigate, notify, openSheet, store } from "../core/store.js";
 import {
     BASE_LOOK,
     chooseLook,
@@ -263,7 +263,7 @@ const COMMANDS = [
         name: "new",
         args: "[folder]",
         description: "Start a new session in this folder",
-        available: () => !scoped(),
+        available: () => !false,
         run: newSession,
     },
     {

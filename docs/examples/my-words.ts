@@ -27,7 +27,6 @@ export default function createMyWords(_host: unknown, web: Web) {
     web.command("my-words", {
         description: "Count the words in a text",
         args: "<text>",
-        scope: "conversation",
         handler: (args) => ({
             type: "toast",
             level: "info",

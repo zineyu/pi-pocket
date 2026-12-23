@@ -25,7 +25,7 @@ export interface TranscriptsDeps {
     conversation(id: ConversationId): Promise<Conversation>;
     conversationTitle(id: ConversationId): Promise<string>;
     cwdOf(id: ConversationId): string;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
 }
 import { AuthorsDoc } from "../docs.ts";
 import { transcriptMarkdown } from "./export.ts";
@@ -302,7 +302,7 @@ export class Transcripts {
         id: ConversationId,
         user: User,
     ): Promise<{ filename: string; markdown: string }> {
-        this.#app.requireSee(user, id);
+        this.#app.requireActiveSession(id);
         const entries = await this.allEntries(id, true);
         const authors: Record<number, string> = {};
 

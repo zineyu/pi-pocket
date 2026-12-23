@@ -8,12 +8,10 @@ import { atWork } from "../sessions/session-tree.js";
 import { needOf, sessionAge, sessionMark, sessionStatus } from "../sessions/sessions.js";
 import { nameOf } from "../sheets/paths.js";
 import {
-    canSteer,
     isUnread,
     navigate,
     openFamily,
     openSheet,
-    scoped,
     store,
     toggleNavigation,
     workspaceOrder,
@@ -134,7 +132,7 @@ export function Splash() {
     const project = start.length > 10 ? nameOf(start) : start;
     const recent = workspaceOrder().slice(0, 9);
     const splash = useRef(null);
-    const canStart = canSteer() && !scoped();
+    const canStart = true && !false;
 
     useMinute();
 

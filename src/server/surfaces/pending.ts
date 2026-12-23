@@ -14,7 +14,7 @@ export interface PendingSurfacesDeps {
     readonly inbox: {
         deliver(target: ConversationId, delivery: InboxDelivery): Promise<{ sent: boolean }>;
     };
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     now(): number;
     log(line: string): void;
 }
@@ -150,18 +150,14 @@ export class PendingActions {
         this.#deferred.clear();
     }
 
-    /** Close open cards and discard undelivered actions for people who lost access. Never send a wake signal with values. */
-    async cancelRevoked(personId?: string): Promise<void> {
+    /** Close open cards and discard undelivered actions for inactive sessions or legacy non-owner ids. */
+    async cancelRevoked(): Promise<void> {
         const app = this.#app;
         const commits = [];
 
         for (const [id, people] of this.#people) {
             const denied = new Set(
-                [...people].filter(
-                    (by) =>
-                        (personId === undefined || by === personId) &&
-                        app.steeringUser(id, by) === undefined,
-                ),
+                [...people].filter((by) => app.activeOwner(id, by) === undefined),
             );
 
             if (denied.size === 0) {

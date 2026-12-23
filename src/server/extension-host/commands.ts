@@ -32,8 +32,8 @@ export interface ExtensionCommandsDeps {
     readonly webs: { command(id: string): RegisteredCommand | undefined };
     conversation(id: ConversationId): Promise<Conversation>;
     cwdOf(id: ConversationId): string;
-    requireSee(user: User, id: ConversationId): void;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    requireActiveSession(id: ConversationId): void;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     ownerNotice(level: "info" | "warning" | "error", message: string): void;
 }
 
@@ -63,7 +63,6 @@ type CommandInput = {
     commandId: string;
     selection: string;
     command: string;
-    scope: "conversation" | "global";
     args: string;
     by: string;
     name: string;
@@ -219,7 +218,7 @@ export class ExtensionCommands {
         runtime: TaskRuntime<CommandInput, { phase: "run" }, CommandOutcome, object>,
     ): Promise<CommandOutcome> {
         const current = () => {
-            const user = this.#app.steeringUser(runtime.conversationId, input.by);
+            const user = this.#app.activeOwner(runtime.conversationId, input.by);
 
             if (user === undefined) {
                 throw new AppError(
@@ -231,13 +230,13 @@ export class ExtensionCommands {
             return user;
         };
 
-        await this.#authorize(runtime.conversationId, current(), input.scope);
+        this.#app.requireActiveSession(runtime.conversationId);
         const user = current();
 
         const answer = await awaitWithContext(
             Promise.resolve(
                 command.handler(input.args, {
-                    user: { id: user.id, name: user.name, role: "owner" },
+                    user: { id: user.id, name: user.name },
                     conversationId: runtime.conversationId,
                     cwd: this.#app.cwdOf(runtime.conversationId),
                     signal: runtime.signal,
@@ -288,18 +287,6 @@ export class ExtensionCommands {
         };
     }
 
-    async #authorize(
-        id: ConversationId,
-        user: User,
-        scope: "conversation" | "global",
-    ): Promise<void> {
-        this.#app.requireSee(user, id);
-
-        if (scope === "global") {
-            return;
-        }
-    }
-
     /** How many runs a person has going: chosen and not started yet, or running. */
     #runningFor(user: string): number {
         return (
@@ -320,7 +307,7 @@ export class ExtensionCommands {
     ): Promise<CommandReceipt> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         await app.conversation(id);
 
         if (
@@ -351,11 +338,7 @@ export class ExtensionCommands {
         ];
         let taskId = sent === undefined ? undefined : await this.#same(sent, commandId, args);
 
-        if (taskId !== undefined) {
-            const input = (await app.harness.getTask(taskId, context))!.input as CommandInput;
-
-            await this.#authorize(id, user, input.scope);
-        } else {
+        if (taskId === undefined) {
             taskId = await this.#start(id, user, commandId, args, requestId);
         }
 
@@ -418,8 +401,6 @@ export class ExtensionCommands {
             );
         }
 
-        await this.#authorize(id, user, command.scope);
-
         if (this.#runningFor(user.id) >= MAX_RUNNING) {
             throw new AppError(
                 "rate_limited",
@@ -466,7 +447,6 @@ export class ExtensionCommands {
                         commandId,
                         selection,
                         command: command.name,
-                        scope: command.scope,
                         args,
                         by: user.id,
                         name: user.name,
@@ -495,7 +475,7 @@ export class ExtensionCommands {
     async stop(id: ConversationId, user: User, taskId: number): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const task = Number.isSafeInteger(taskId)
             ? await app.harness.getTask(taskId as TaskId, context)
             : undefined;
@@ -509,8 +489,8 @@ export class ExtensionCommands {
         }
     }
 
-    /** A run's command name and scope, for Running now: never its arguments. */
-    async named(taskId: TaskId): Promise<Pick<RegisteredCommand, "name" | "scope"> | undefined> {
+    /** A run's command name, for Running now: never its arguments. */
+    async named(taskId: TaskId): Promise<Pick<RegisteredCommand, "name"> | undefined> {
         const task = await this.#app.harness.getTask(taskId, context);
 
         if (task?.kind !== TASK) {
@@ -519,6 +499,6 @@ export class ExtensionCommands {
 
         const input = task.input as CommandInput;
 
-        return { name: input.command, scope: input.scope };
+        return { name: input.command };
     }
 }

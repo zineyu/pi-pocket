@@ -52,7 +52,7 @@ export interface LinkedSessionsReadDeps {
     readonly limits: { waits(): readonly { conversationId: number }[] };
     agentState(id: ConversationId): Promise<AgentState | undefined>;
     backgroundCount(id: ConversationId): number;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     conversation(id: ConversationId): Promise<Conversation>;
     cwdOf(id: ConversationId): string;
     inboxCount(id: ConversationId): number;
@@ -60,7 +60,7 @@ export interface LinkedSessionsReadDeps {
     isIsolatedConversation(id: ConversationId): boolean;
     linkedFamilyIds(source: ConversationId, user: User): number[];
     now(): number;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     runAt(id: ConversationId): number | undefined;
     runFailure(id: ConversationId): string | undefined;
     runStop(id: ConversationId): RunStop | undefined;
@@ -83,7 +83,7 @@ export interface LinkedSessionsReadDeps {
         stopped?: RunStop;
     }[];
     setStep(id: ConversationId, step: SessionMeta["step"]): void;
-    steeringUser(id: ConversationId, userId?: string): User | undefined;
+    activeOwner(id: ConversationId, userId?: string): User | undefined;
     stopToolCall(id: ConversationId, callId: string): Promise<boolean>;
     workspaceScheme(cwd: string): string | undefined;
     stopToolCall(id: ConversationId, callId: string): Promise<boolean>;
@@ -211,8 +211,8 @@ export class LinkedSessionsRead {
         if (
             target === undefined ||
             !this.#leads(source, target as unknown as ConversationId) ||
-            !this.#app.steeringUser(source, by) ||
-            !this.#app.steeringUser(target as unknown as ConversationId, by)
+            !this.#app.activeOwner(source, by) ||
+            !this.#app.activeOwner(target as unknown as ConversationId, by)
         ) {
             return false;
         }
@@ -229,7 +229,7 @@ export class LinkedSessionsRead {
             return false;
         }
 
-        await this.#app.commands.abort(id, this.#app.steeringUser(id, by)!, {
+        await this.#app.commands.abort(id, this.#app.activeOwner(id, by)!, {
             by: "deadline",
             ...(request.quiet === undefined ? {} : { note: request.quiet }),
         });
@@ -518,12 +518,12 @@ export class LinkedSessionsRead {
         if (
             targetMeta === undefined ||
             targetMeta.pip !== undefined ||
-            !app.canSee(user, id) ||
+            !app.isActiveSession(id) ||
             !this.inFamily(source, target, user)
         ) {
             throw new AppError(
                 "not_found",
-                "That session is not linked here, or not shared with the person Pi works for.",
+                "That session is not linked here, or is no longer available.",
             );
         }
 

@@ -46,7 +46,7 @@ export interface SchedulesDeps {
     log(line: string): void;
     now(): number;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { AppError, describe } from "../kernel/errors.ts";
 import { FROM_PREFIX } from "../conversation/entry-format.ts";
@@ -625,7 +625,7 @@ export class Schedules {
     }
 
     /**
-     * Why a schedule may not go out anymore, and who set it up: the person it is for can no longer steer here, or a
+     * Why a schedule may not go out anymore, and who set it up: the session is no longer available, or a
      * spend limit is reached. Undefined when it may go out.
      */
     #stopped(
@@ -648,10 +648,10 @@ export class Schedules {
         };
         const who = schedule.by === undefined ? pi : named;
 
-        if (app.steeringUser(conversationId, userId) === undefined) {
+        if (app.activeOwner(conversationId, userId) === undefined) {
             return {
                 who,
-                why: `${schedule.by === undefined ? named.name : "they"} can no longer steer here`,
+                why: "this session is no longer available",
             };
         }
 
@@ -730,7 +730,7 @@ export class Schedules {
         return app.harness.commit(async (tx) => {
             const doc = await tx.doc(ScheduleDoc, conversationId);
 
-            if (app.steeringUser(conversationId, by?.id ?? request.requestedBy) === undefined) {
+            if (app.activeOwner(conversationId, by?.id ?? request.requestedBy) === undefined) {
                 throw new AppError("forbidden", "A schedule needs someone who can steer here.");
             }
 

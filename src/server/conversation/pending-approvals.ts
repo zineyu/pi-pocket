@@ -1,6 +1,6 @@
 /** Read-only approval observations, filtered for the person and the whole audience of a source session. */
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { ConfigStore, User } from "../kernel/config.ts";
+import type { ConfigStore } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
 import { AppError } from "../kernel/errors.ts";
 
@@ -11,8 +11,8 @@ export interface PendingApprovalsDeps {
     };
     readonly attribution: { requesterOf(id: ConversationId): string | undefined };
     readonly config: Pick<ConfigStore, "userById">;
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
+    isActiveSession(id: ConversationId): boolean;
+    requireActiveSession(id: ConversationId): void;
     rootOf(id: ConversationId): ConversationId;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     log(line: string): void;
@@ -103,7 +103,7 @@ export function pendingApprovalsFor(app: PendingApprovalsDeps): PendingApprovals
             );
         }
 
-        app.requireSee(user, source);
+        app.requireActiveSession(source);
 
         return user.id;
     }
@@ -119,8 +119,8 @@ export function pendingApprovalsFor(app: PendingApprovalsDeps): PendingApprovals
             meta.pip === undefined &&
             target !== undefined &&
             target.pip === undefined &&
-            app.canSee(user, source) &&
-            app.canSee(user, request.conversationId)
+            app.isActiveSession(source) &&
+            app.isActiveSession(request.conversationId)
         );
     }
 

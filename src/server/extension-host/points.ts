@@ -78,7 +78,7 @@ export interface AskDeps {
     readonly approvals: {
         request(request: ApprovalRequest, context: Context): Promise<ApprovalAnswer>;
     };
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 
 export async function ask(
@@ -178,7 +178,7 @@ export async function ask(
         pinned === null ||
         pinned.by === null ||
         app.attribution.requesterOf(conversationId) !== pinned.by ||
-        !app.steeringUser(conversationId, pinned.by)
+        !app.activeOwner(conversationId, pinned.by)
     ) {
         return { answered: false, by: "Pi Pocket" };
     }

@@ -74,7 +74,6 @@ import { SubagentsBoard } from "./sessions/subagents-board.js";
 import {
     actions,
     attempt,
-    canSteer,
     dismiss,
     filesShown,
     holdNotice,
@@ -84,7 +83,6 @@ import {
     openId,
     openSheet,
     panelsBeside,
-    scoped,
     start,
     store,
     toggleNavigation,
@@ -267,7 +265,7 @@ function Topbar() {
             // Questions are personal. The list does not say which calls are owner-only or who can act on a card.
             forYou:
                 me &&
-                canSteer() &&
+                true &&
                 others.every(
                     ({ approval }) =>
                         approval?.requestedBy !== undefined &&
@@ -1060,7 +1058,7 @@ addEventListener("keydown", (event) => {
             return;
         }
 
-        if (event.code === "KeyN" && canSteer() && !scoped()) {
+        if (event.code === "KeyN" && true && !false) {
             event.preventDefault();
             openSheet({ type: "cwd", mode: "new" });
 
@@ -1191,7 +1189,7 @@ function stopOnSecondEscape() {
     const { view, sheet, launcher, board, page, drawer } = store.state;
 
     // Esc closes these first.
-    if (sheet || launcher || board || page || drawer || !view.live?.busy || !canSteer()) {
+    if (sheet || launcher || board || page || drawer || !view.live?.busy || !true) {
         return;
     }
 

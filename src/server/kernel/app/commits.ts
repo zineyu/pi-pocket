@@ -32,12 +32,10 @@ import {
     type RunStop,
     type SessionMeta,
     SessionsDoc,
-    SpendDoc,
     SubagentsDoc,
     SurfacesDoc,
 } from "../../docs.ts";
 import { describe } from "../errors.ts";
-import type { User } from "../config.ts";
 import type { AppEventBus } from "../app-events.ts";
 import type { ApprovalRequest } from "../../extension-host/host.ts";
 import {
@@ -90,7 +88,7 @@ export interface AppCommitsDeps {
     };
     readonly seen: { forgetSession(id: number): void };
     readonly spend: {
-        usageChanged(id: ConversationId, state: UsageState | null, alreadyPaid: boolean): void;
+        usageChanged(id: ConversationId, state: UsageState | null): void;
         teamRoot(id: ConversationId): ConversationId;
         runEnded(id: ConversationId): void;
     };
@@ -99,7 +97,7 @@ export interface AppCommitsDeps {
         note(id: ConversationId, items: Record<string, Surface> | undefined): void;
     };
     readonly transcriptRecall: { observeCommit(publication: CommitPublication): void };
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     disposeWorkspace(cwd: string): void;
     evict(client: Client, message: string): void;
     isClosingError(error: unknown): boolean;
@@ -202,7 +200,6 @@ export function handleCommitted(
     publication: CommitPublication,
 ): void {
     let sessionsChanged = false;
-    let alreadyPaid = false;
     const failedNow = new Map<ConversationId, string>();
     const abortedNow = new Set<ConversationId>();
     const settledNow = new Map<ConversationId, Set<number>>();
@@ -246,23 +243,12 @@ export function handleCommitted(
     for (const change of publication.changes) {
         if (
             change.type === "document" &&
-            change.record.kind === SpendDoc.definition.kind &&
-            change.kind === "change"
-        ) {
-            alreadyPaid = true;
-        }
-    }
-
-    for (const change of publication.changes) {
-        if (
-            change.type === "document" &&
             change.record.kind === UsageDoc.definition.kind &&
             change.conversationId !== undefined
         ) {
             deps.spend.usageChanged(
                 change.conversationId,
                 change.kind === "change" ? (change.value as UsageState) : null,
-                alreadyPaid,
             );
 
             const root = deps.rootOf(change.conversationId);
@@ -579,13 +565,13 @@ function handleDocumentCommitted(
         for (const client of [...state.clients]) {
             if (
                 client.conversationId !== undefined &&
-                !deps.canSee(client.user, client.conversationId)
+                !deps.isActiveSession(client.conversationId)
             ) {
                 deps.evict(client, "This session was removed.");
             }
 
             for (const peek of client.peeks ?? []) {
-                if (!deps.canSee(client.user, peek)) {
+                if (!deps.isActiveSession(peek)) {
                     client.peeks?.delete(peek);
                     deps.unpeek(client, peek);
                 }

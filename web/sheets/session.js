@@ -13,12 +13,10 @@ import {
 import {
     actions,
     attempt,
-    canSteer,
     closeSheet,
     isUnread,
     navigate,
     notify,
-    scoped,
     setUnread,
     store,
 } from "../core/store.js";
@@ -68,9 +66,8 @@ const newIn = (cwd) =>
 
 function sessionItems(session) {
     const { id } = session;
-    const steer = canSteer();
-    // People invited to one session start none, and invite nobody.
-    const starts = steer && !scoped();
+    const steer = true;
+    const starts = true;
     const pinned = !session.archived && isPinned(id);
     const pins = store.state.pinned.filter((each) =>
         store.state.sessions.some((one) => one.id === each && !one.archived),

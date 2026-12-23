@@ -20,7 +20,7 @@ export interface SubagentFailuresDeps {
     readonly harness: Pick<Harness, "snapshot" | "commit">;
     isBusy(id: ConversationId): boolean;
     parentOf(id: ConversationId): ConversationId | undefined;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     log(line: string): void;
 }
 import { STOPPED, type SubagentRecord, SubagentsDoc } from "../../docs.ts";
@@ -281,7 +281,7 @@ export class SubagentFailures {
     async dismissSubagent(id: ConversationId, user: User, at: unknown): Promise<Dismissal> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (typeof at !== "number" || !Number.isFinite(at)) {
             throw new AppError("invalid", "at must be the time of the failure seen");
@@ -308,7 +308,7 @@ export class SubagentFailures {
     ): Promise<Hiding> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (typeof hidden !== "boolean") {
             throw new AppError("invalid", "hidden must be true or false");

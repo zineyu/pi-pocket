@@ -3,7 +3,7 @@
 // page keeps its sandbox: it never gets the app, its cookies, or a way to make Pi act. Only the frame's first page is
 // heard (over a channel it opens as it starts), only while its session shows, and the app's rights decide, not the page.
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { api, canSteer, insertIntoComposer, notify, store } from "../core/store.js";
+import { api, insertIntoComposer, notify, store } from "../core/store.js";
 
 /** The most a follow-up's text and its selection (as JSON) may take, and how often a frame may send one. */
 const TEXT_MAX = 2000;
@@ -142,12 +142,6 @@ export function attachBridge(ref, settings = {}) {
         }
 
         lastFollowUp = now;
-
-        if (!canSteer()) {
-            notify("info", `${capital(source)} offered a message, but you can only view here.`);
-
-            return answer({ ok: false, error: "View only" });
-        }
 
         insertIntoComposer(followUpText(data.text.trim(), data.selection, source));
         notify("info", `${capital(source)} added a message to your box: read it, then send it.`);

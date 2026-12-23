@@ -17,12 +17,10 @@ import {
     actions,
     api,
     attempt,
-    canSteer,
     closeSheet,
     navigate,
     notify,
     openSheet,
-    scoped,
     setUnread,
     store,
 } from "../core/store.js";
@@ -425,7 +423,7 @@ function trustHint() {
 function sessionAccess() {
     const { view } = store.state;
     const conversation = view.conversation;
-    const steer = canSteer();
+    const steer = true;
 
     return { conversation, session: conversation?.kind === "session", steer };
 }
@@ -531,7 +529,7 @@ function workspaceGroups() {
                   )
                 : conversation &&
                   steer &&
-                  !scoped() &&
+                  !false &&
                   item(
                       "Working directory",
                       () => openSheet({ type: "cwd", mode: "change" }),

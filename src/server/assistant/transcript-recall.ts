@@ -32,7 +32,7 @@ export interface TranscriptRecallDeps {
     parentOf(id: ConversationId): ConversationId | undefined;
     rootOf(id: ConversationId): ConversationId;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import {
     isCitableEntry,
@@ -636,7 +636,7 @@ export class TranscriptRecall {
         if (
             this.#app.sessionMeta(this.#app.rootOf(id)) === undefined ||
             by === undefined ||
-            this.#app.steeringUser(id, by) === undefined
+            this.#app.activeOwner(id, by) === undefined
         ) {
             throw new Error("Total Recall requires an authorized steering user in this session.");
         }

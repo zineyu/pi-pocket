@@ -14,44 +14,6 @@
 
 > 执行顺序：`A1 → B2 → B1 → B3 → A3 → C1 → C2 → R1 → R2 → C3 → A2 → C4`（按依赖关系与“先减虚假复杂、再划边界、后收口管道与边缘”排序）。
 
----
-
-### Phase 1：先清退幽灵复杂度
-
-#### 1. [A1 · 抽象尺度] 拆除单人化后的「多人权限 / 归属 / 分账」幽灵抽象层
-
-```text
-目标：系统清理单人化之后残留在服务端与前端的多人权限、分享策略、僵尸分账与多账号切换代码，让权限和状态模型回归单人（single-owner）的真实复杂度。
-
-1. 从最原始材料出发：
-   - 用 `git show 538c2c60 15d92ae7 ca871f8c` 还原单人化收拢的完整历史上下文，确认哪些代码是刻意保留的兼容壳，哪些是漏删的死逻辑。
-   - 全量检索并分类每一个出现点：
-     - `canSee`、`requireSee`、`steeringUser`、`canSteer`、`ownerOnly`、`roleOf`、`userById`、`requestedBy`、`createdBy`
-     - `src/server/workspace/file-policy.ts` 与 `workspace.ts` 中的 `#requestPolicy` / `onlyHere`
-     - `src/server/models/spend.ts` 中的 `SpendDoc`（`pocket.spend`）与 `#owed`/`#count`/`payer`
-     - `src/server/kernel/config.ts` 中的 `StoredInvite` / `addInvite` / `removeInvite` 与 `http/sign-in.ts`
-     - `src/server/conversation/attribution.ts` 与 `AuthorsDoc`
-     - `web/core/store.js`、`web/core/person-storage.js`、`web/core/auth-flow.js` 中的多账号切换逻辑（`PERSON_KEY`、`pocket.account`、`accountChanged`）及 `src/launcher/options.ts` 过期文案
-   - 核查哪些测试（如 `test/server/queued-access.test.ts`、`test/server/deferred-requester.test.ts`、`test/server/spend.test.ts`、`test/server/readable-file.test.ts`、`test/web/person-storage.test.ts`、`test/web/account-cover-ui.test.ts`）测试的是真正仍有效的「已删除会话/隔离工作区/防未认证访问」不变量，哪些测试的只是已不存在的多人权限分支。
-
-2. 方法与工具：
-   - 逐项区分三类逻辑：(1) **真正的安全不变量**（已删除会话不可访问、sandbox/isolated 工作区边界、上传文件签发校验 `uploadGrant`、CSRF 与登出清理）；(2) **纯多人空转死代码**（恒为 `undefined` 的 `#requestPolicy`、只写不读的 `SpendDoc` 循环、死 `StoredInvite`）；(3) **公开 API 兼容外壳**（`types/pocket.d.ts` 上的 `Role`、`Person`、`roleOf`、`requesterOf`）。
-   - 用 SQLite 事务计数探针在 `node test/serve.ts` 或集成测试中观测去掉 `SpendDoc` 250ms 写入前后的单轮对话 commit 次数变化。
-
-3. 先做原型/实验以裁决工程方案，并基于观测结果推荐：
-   - 针对 `canSee`/`steeringUser` 的语义收敛做原型：把「会话是否存活（未移除）」与「是否已认证 owner」清晰分开（如 `isActiveSession(id)`），对比保留空壳 `canSee(_user, id)` vs 显式替换调用点的改动量、可读性与错误文案准确度（消除 `"This session is not shared with you."` 等误导提示）。
-   - 实测停止写入 `SpendDoc`（仅保留只读兼容定义）对 `test/server/spend.test.ts`、启动恢复耗时和 SQLite 写放大（commits/turn）的实际影响，并给出推荐。
-
-4. 留给我拍板的产品/兼容性决策：
-   - Pi Pocket 未来 12 个月内是否明确不再恢复多人协作/访客分享？如果确认单人长期不变，是否允许简化 `attribution.ts` / `AuthorsDoc` 仅保留必要记录？
-   - 公开扩展 API（`types/pocket.d.ts`）里的 `Person.role: "owner"`、`host.roleOf`、`host.requesterOf`、`web.command({ scope: "conversation" | "global" })` 是否保留为只读兼容字段不破坏现有 drop-in？
-   - `web/core/person-storage.js` 在单人模式下是否仍需区分「token 轮换/换部署实例时的本地缓存隔离」（若需要，应改按 `server/profile` 标识而非多账号切换模型）。
-
-5. 外部客观验收标准：
-   - `workspace/file-policy.ts` 死策略代码与 `config.ts` 死邀请代码清零；`SpendDoc` 在正常对话与重启恢复期间写入事务数降为 **0**（实测可验证）。
-   - 服务端与前端不再出现误导性的多人分享错误文案（如 `"not shared with you"`、`"multiplayer"`）。
-   - 所有安全边界测试（`isolated-workspaces.test.ts`、`upload-receipts.test.ts`、`signins.test.ts`、`session-cache-signout-ui.test.ts`）与 `npm run check && npm run lint && npm test` 全绿。
-```
 
 ---
 

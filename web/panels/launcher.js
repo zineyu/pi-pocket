@@ -29,12 +29,10 @@ import {
     actions,
     attempt,
     api,
-    canSteer,
     isUnread,
     navigate,
     notify,
     openSheet,
-    scoped,
     setUnread,
     signOut,
     openId,
@@ -134,8 +132,8 @@ function actionItems() {
     const { view, conversationId, me, folderFavorites, server } = store.state;
     const conversation = conversationId !== null ? view.conversation : null;
     const session = conversation?.kind === "session";
-    const steer = canSteer();
-    const canStart = steer && !scoped();
+    const steer = true;
+    const canStart = steer && !false;
     const sessionEntry = session
         ? store.state.sessions.find((each) => each.id === conversation.id)
         : null;
@@ -343,7 +341,7 @@ function actionItems() {
               }
             : conversation &&
               steer &&
-              !scoped() && {
+              !false && {
                   label: "Working directory",
                   detail: shortPath(view.agent?.cwd, server?.home),
                   keywords: "folder cwd",

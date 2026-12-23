@@ -667,12 +667,8 @@ export default function createGondolin(
                 typeof host.requesterOf === "function"
                     ? host.requesterOf(api.conversationId)
                     : undefined;
-            const role =
-                requester !== undefined && typeof host.roleOf === "function"
-                    ? host.roleOf(requester)
-                    : undefined;
 
-            if (role !== "owner") {
+            if (requester === undefined) {
                 throw new Error("Only the owner can start or inspect Gondolin sandboxes.");
             }
 

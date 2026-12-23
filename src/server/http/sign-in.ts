@@ -1,4 +1,4 @@
-/** The pages outside the app: signing in with a link, joining with an invite, and a share that arrived too early. */
+/** The pages outside the app: signing in with a link, and a share that arrived too early. */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { type Auth, setAuthCookie } from "../kernel/auth.ts";
 import { HttpError } from "../kernel/errors.ts";
@@ -48,7 +48,7 @@ export async function login(
             page(
                 "Pi Pocket",
                 once === null
-                    ? `<h1>Link expired</h1><p>That login link is not valid. Use the link Pi Pocket prints when it starts, or ask the owner for a new invite.</p><p><a href="/">Back to sign in</a></p>`
+                    ? `<h1>Link expired</h1><p>That login link is not valid. Use the link Pi Pocket prints when it starts.</p><p><a href="/">Back to sign in</a></p>`
                     : `<h1>Link expired</h1><p>This one-time sign-in link was used already, or it is more than a minute old. Open Pi Pocket again from its icon in the menu bar or the notification area.</p><p><a href="/">Back to sign in</a></p>`,
             ),
             "text/html; charset=utf-8",

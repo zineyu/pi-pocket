@@ -43,7 +43,7 @@ function fixture() {
     let beforeSignal: (() => void) | undefined;
     let beforeDoc: (() => void) | undefined;
     const app = {
-        steeringUser: (session: ConversationId, by: string) =>
+        activeOwner: (session: ConversationId, by: string) =>
             session === id && steering.has(by)
                 ? { id: by, name: by, role: by === "owner" ? "owner" : "guest" }
                 : undefined,

@@ -36,7 +36,7 @@ const Runs = defineDoc({
 const count = (ctx) => ctx.commit(async (tx) => { (await tx.doc(Runs, ctx.conversationId)).count++; });
 export default (_host, web) => {
     web.command("count-here", {
-        description: "Count", scope: "conversation",
+        description: "Count",
         handler: async (args, ctx) => {
             if (args === "throw") {
                 throw new Error("a secret path");
@@ -51,7 +51,7 @@ export default (_host, web) => {
         },
     });
     web.command("count-all", {
-        description: "Count for the owner", scope: "global",
+        description: "Count for the owner",
         handler: async (_args, ctx) => {
             await count(ctx);
             return { type: "toast", level: "info", message: "Counted." };
@@ -134,7 +134,7 @@ test("a failed reload keeps the commands, and turning the module off takes them 
     writeFileSync(
         join(app.dataDir, "extensions", FILE),
         `export default (_host, web) => {
-            web.command("count-here", { description: "Count", scope: "global", handler() {} });
+            web.command("count-here", { description: "Count", handler() {} });
             throw new Error("broken");
         };`,
     );

@@ -1,15 +1,6 @@
 // Things shared to Pi Pocket from another app: a link, some text, a screenshot. The service worker keeps them (see
 // sw.js), and this sheet puts them into the message box of a session, to send from there.
-import {
-    actions,
-    attempt,
-    canSteer,
-    closeSheet,
-    insertIntoComposer,
-    navigate,
-    scoped,
-    store,
-} from "./store.js";
+import { actions, attempt, closeSheet, insertIntoComposer, navigate, store } from "./store.js";
 import { html, Icon, Loader, shortPath, Sheet, timeAgo } from "./ui.js";
 
 const SHARE_CACHE = "pocket-share";
@@ -97,33 +88,26 @@ export function ShareSheet({ share }) {
                 ${share.files.map((file) => html`<span class="chip">📎 ${file.name}</span>`)}
             </div>`
         }
+        <p class="muted small">
+            Opens as a draft — nothing sends automatically.
+        </p>
+        <button class="list-item" onClick=${startNew}>
+            <span><${Icon} name="plus" size=${15} /> New session</span>
+            <span class="muted small mono">
+                ${shortPath(recent[0]?.cwd ?? server?.defaultCwd, server?.home)}
+            </span>
+        </button>
         ${
-            !canSteer()
-                ? html`<p class="muted">You can view sessions here but not send to Pi.</p>`
-                : html`<p class="muted small">
-                    Opens as a draft — nothing sends automatically.
-                </p>
-                ${
-                    !scoped() &&
-                    html`<button class="list-item" onClick=${startNew}>
-                        <span><${Icon} name="plus" size=${15} /> New session</span>
-                        <span class="muted small mono">
-                            ${shortPath(recent[0]?.cwd ?? server?.defaultCwd, server?.home)}
-                        </span>
-                    </button>`
-                }
-                ${
-                    (!sessionsLoaded || recent.length > 0) &&
-                    html`<div class="group-title">Recent sessions</div>`
-                }
-                ${!sessionsLoaded && html`<${Loader} label="Loading sessions" />`}
-                ${recent.map(
-                    (session) =>
-                        html`<button class="list-item" onClick=${() => deliver(session.id)}>
-                            <span>${session.title ?? "New session"}</span>
-                            <span class="muted small">${timeAgo(session.updatedAt)}</span>
-                        </button>`,
-                )}`
+            (!sessionsLoaded || recent.length > 0) &&
+            html`<div class="group-title">Recent sessions</div>`
         }
+        ${!sessionsLoaded && html`<${Loader} label="Loading sessions" />`}
+        ${recent.map(
+            (session) =>
+                html`<button class="list-item" onClick=${() => deliver(session.id)}>
+                    <span>${session.title ?? "New session"}</span>
+                    <span class="muted small">${timeAgo(session.updatedAt)}</span>
+                </button>`,
+        )}
     <//>`;
 }

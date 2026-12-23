@@ -2,7 +2,7 @@
 // pill. The work bar above the message box (`team-bar.js`) and the subagents board (`subagents-board.js`) draw them.
 import { modelText } from "./agent-now.js";
 import { fromServer } from "../core/seen.js";
-import { api, canSteer, navigate, store } from "../core/store.js";
+import { api, navigate, store } from "../core/store.js";
 import { formatDuration, html } from "../core/ui.js";
 
 // The work bar and the board name a subagent's model the way a peek tile does (`agent-now.js`).
@@ -35,14 +35,14 @@ export const dismiss = (agent) =>
 
 /** A failure shown to someone who can deal with it, who opens the subagent: seen, it needs nobody now. */
 export function seeFailure(agent) {
-    if (agent && unresolved(agent) && canSteer()) {
+    if (agent && unresolved(agent) && true) {
         dismiss(agent).catch(() => {});
     }
 }
 
 /** A hidden subagent someone who can steer opens shows in its session's bar again. */
 export function showHidden(agent) {
-    if (agent?.hidden && canSteer()) {
+    if (agent?.hidden && true) {
         api(`c/${agent.conversationId}/hidden`, { hidden: false }).catch(() => {});
     }
 }

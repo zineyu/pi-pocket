@@ -82,7 +82,7 @@ export function clearAuthCookie(response: ServerResponse): void {
     response.setHeader("set-cookie", [COOKIE, PUSH_COOKIE].map(expireCookie));
 }
 
-/** Invites live in `config.json` (by their codes' hashes), so one that lasts a day or a week outlives a restart. */
+/** Owner authentication using the login cookie, bearer token, or a short-lived one-time sign-in link. */
 export class Auth {
     readonly #config: ConfigStore;
     /** One-time sign-in links for the owner: the code, and when it ends. Only in memory, so a restart ends them. */

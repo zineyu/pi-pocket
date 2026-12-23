@@ -1,7 +1,7 @@
 // The cards that wait on a person: Pi asks (its picks and typed answers kept until sent) and a tool's approval.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { personStorage } from "../core/person-storage.js";
-import { actions, attempt, canSteer, navigate, store, viewSynced } from "../core/store.js";
+import { actions, attempt, navigate, store, viewSynced } from "../core/store.js";
 import { settledFor } from "./shared.js";
 import { html, Icon } from "../core/ui.js";
 
@@ -280,7 +280,7 @@ function AskCard({ approval, fresh }) {
             if (
                 mine &&
                 !busy &&
-                canSteer() &&
+                true &&
                 !board &&
                 !page &&
                 !sheet &&
@@ -388,7 +388,7 @@ function AskCard({ approval, fresh }) {
         }
         ${
             me &&
-            canSteer() &&
+            true &&
             html`<div class="approval-actions">
                 <button type="button" class="button deny" disabled=${busy} onClick=${() => answer(false)}>
                     Decline
@@ -457,29 +457,25 @@ export function ApprovalCard({ approval }) {
         </div>
         <pre class="cmd">${approval.tool === "bash" && html`<span class="cmd-sign">$ </span>`}${words(approval.subject)}</pre>
         ${
-            !canSteer()
-                ? html`<div class="muted small">Waiting for someone who can steer to answer.</div>`
-                : html`${
-                      ownCall &&
-                      html`<div class="muted small">
-                          Someone else has to allow this: it came from your message. You can deny it.
-                      </div>`
-                  }
-                <div class="approval-actions">
-                    <button class="button deny" disabled=${busy} onClick=${() => answer(false)}>
-                        Deny
-                    </button>
-                    ${
-                        !ownCall &&
-                        html`<button
-                            class="button primary"
-                            disabled=${busy}
-                            onClick=${() => answer(true)}
-                        >
-                            Allow
-                        </button>`
-                    }
-                </div>`
+            ownCall &&
+            html`<div class="muted small">
+                Someone else has to allow this: it came from your message. You can deny it.
+            </div>`
         }
+        <div class="approval-actions">
+            <button class="button deny" disabled=${busy} onClick=${() => answer(false)}>
+                Deny
+            </button>
+            ${
+                !ownCall &&
+                html`<button
+                    class="button primary"
+                    disabled=${busy}
+                    onClick=${() => answer(true)}
+                >
+                    Allow
+                </button>`
+            }
+        </div>
     </div>`;
 }

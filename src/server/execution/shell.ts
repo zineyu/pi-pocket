@@ -25,8 +25,8 @@ export interface ShellDeps {
     readonly harness: Pick<Harness, "abortTask" | "commit" | "getTask">;
     readonly hidden: Pick<HiddenValues, "replace">;
     conversation(id: ConversationId): Promise<Conversation>;
-    requireSee(user: User, id: ConversationId): void;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    requireActiveSession(id: ConversationId): void;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 import { ShellRequestsDoc } from "../docs.ts";
 import { SHELL_ENTRY, type ShellData } from "../conversation/entry-format.ts";
@@ -94,7 +94,7 @@ export class Shell {
                 run: async (task, runtime, context) => {
                     const taskId = Number(task.id);
                     const permitted = () =>
-                        app.steeringUser(runtime.conversationId, task.input.by) !== undefined;
+                        app.activeOwner(runtime.conversationId, task.input.by) !== undefined;
 
                     if (!permitted()) {
                         return runtime.commit(() => finished, context);
@@ -245,7 +245,7 @@ export class Shell {
             : `shell:${data.taskId}`;
         const conversation = await app.conversation(id);
 
-        if (app.steeringUser(id, data.by) !== undefined) {
+        if (app.activeOwner(id, data.by) !== undefined) {
             await conversation.submit({ type: "write", entry, requestId }, context);
         }
     }
@@ -261,7 +261,7 @@ export class Shell {
     ): Promise<{ taskId: number }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         await app.conversation(id);
         const command = typeof request.command === "string" ? request.command.trim() : "";
 
@@ -345,7 +345,7 @@ export class Shell {
     async stop(id: ConversationId, user: User, taskId: number): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const task = Number.isInteger(taskId)
             ? await app.harness.getTask(taskId as unknown as TaskId, BACKGROUND_CONTEXT)
             : undefined;

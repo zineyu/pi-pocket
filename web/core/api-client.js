@@ -33,7 +33,7 @@ export function isNetworkError(error) {
  */
 export async function api(path, body, options = {}) {
     if (changingAccount) {
-        throw new ApiError(401, "The account changed. Reload Pi Pocket.");
+        throw new ApiError(401, "Signed out. Reload Pi Pocket.");
     }
 
     const init = {

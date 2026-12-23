@@ -7,7 +7,7 @@ import { jumpToEntry } from "./jump.js";
 import { fingerprint, parseDiff } from "./diff-parse.js";
 import { personStorage } from "../core/person-storage.js";
 import { branchAvailable } from "../sheets/branch.js";
-import { actions, attempt, canSteer, notify, openSheet, store } from "../core/store.js";
+import { actions, attempt, notify, openSheet, store } from "../core/store.js";
 import { html, Icon, Loader, openFile, shortPath } from "../core/ui.js";
 import {
     ChangeCounts,
@@ -486,7 +486,7 @@ function ReviewFile({
         </button>`
     }
     ${
-        canSteer() &&
+        true &&
         file.kind !== "renamed" &&
         html`<button
             class=${`icon-button dv-tool ${undoing ? "danger" : ""}`}

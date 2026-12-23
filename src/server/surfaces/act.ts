@@ -26,9 +26,9 @@ import { deliverPending, MAX_PENDING, type PendingSurfacesDeps } from "./pending
 export interface ActDeps extends PendingSurfacesDeps {
     readonly harness: Pick<Harness, "abortTask" | "commit" | "snapshot">;
     readonly config: Pick<ConfigStore, "userById">;
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    isActiveSession(id: ConversationId): boolean;
+    requireActiveSession(id: ConversationId): void;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     log(line: string): void;
 }
 import { SurfaceActed } from "./signal.ts";
@@ -134,13 +134,13 @@ export async function actOnSurface(
     sid: string,
     raw: unknown,
 ): Promise<ActResult> {
-    app.requireSee(user, id);
+    app.requireActiveSession(id);
 
     return actAs(app, id, user, sid, raw, {
         resolveActor: () => {
             const current = app.config.userById(user.id);
 
-            if (current === undefined || !app.canSee(current, id)) {
+            if (current === undefined || !app.isActiveSession(id)) {
                 throw new AppError("forbidden", "You may not act on this card");
             }
 
@@ -201,7 +201,7 @@ export async function actAs(
         const checkedActor = () => {
             checkRoute?.(doc.items);
 
-            if (!cardAuthorized(surface, (by) => app.steeringUser(id, by) !== undefined)) {
+            if (!cardAuthorized(surface, (by) => app.activeOwner(id, by) !== undefined)) {
                 throw new AppError("forbidden", ACCESS_ENDED);
             }
 

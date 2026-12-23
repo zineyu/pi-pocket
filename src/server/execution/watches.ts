@@ -57,7 +57,7 @@ export interface WatchesDeps {
     now(): number;
     rootOf(id: ConversationId): ConversationId;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     workspaceScheme(cwd: string): string | undefined;
 }
 import { AppError, describe } from "../kernel/errors.ts";
@@ -390,7 +390,7 @@ export class Watches {
             );
         }
 
-        const person = app.steeringUser(id, personId);
+        const person = app.activeOwner(id, personId);
 
         if (person === undefined) {
             throw new AppError("forbidden", "A watch works for someone who can steer here.");
@@ -530,7 +530,7 @@ export class Watches {
             const doc = await tx.doc(WatchDoc, id);
             const current = doc.watch;
 
-            if (app.steeringUser(id, person.id) === undefined) {
+            if (app.activeOwner(id, person.id) === undefined) {
                 throw new AppError("forbidden", "A watch needs someone who can steer here.");
             }
 
@@ -802,8 +802,8 @@ export class Watches {
             return runtime.commit(() => finished, context);
         }
 
-        if (app.steeringUser(id, watch.by) === undefined) {
-            return this.#end(runtime, "failed", context, "its person can no longer steer here");
+        if (app.activeOwner(id, watch.by) === undefined) {
+            return this.#end(runtime, "failed", context, "this session is no longer available");
         }
 
         // Triggers are off: the watch waits, and asks GitHub nothing.
@@ -953,10 +953,10 @@ export class Watches {
             return runtime.commit(() => finished, context);
         }
 
-        const person = app.steeringUser(id, watch.by);
+        const person = app.activeOwner(id, watch.by);
 
         if (person === undefined) {
-            return this.#end(runtime, "failed", context, "its person can no longer steer here");
+            return this.#end(runtime, "failed", context, "this session is no longer available");
         }
 
         const key = clientKey(`watch-${String(runtime.taskId)}-${watch.sent}`);

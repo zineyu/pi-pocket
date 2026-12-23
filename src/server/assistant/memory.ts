@@ -21,8 +21,8 @@ export interface MemoryDeps {
     readonly harness: Pick<Harness, "commit" | "snapshot">;
     readonly config: Pick<ConfigStore, "userById">;
     readonly clients: ReadonlySet<{ user: User; send(event: string, data: unknown): void }>;
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
+    isActiveSession(id: ConversationId): boolean;
+    requireActiveSession(id: ConversationId): void;
     cwdOf(id: ConversationId): string;
     rootOf(id: ConversationId): ConversationId;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
@@ -753,7 +753,7 @@ export class Memory {
             this.#requirePendingOwner(this.#person(user), id);
         }
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const owner = true;
         const project = pendingOnly ? undefined : await this.project(id, app.cwdOf(id));
         const applying = pendingOnly
@@ -791,7 +791,7 @@ export class Memory {
                     createdAt: lesson.createdAt,
                     ...(lesson.updatedAt === undefined ? {} : { updatedAt: lesson.updatedAt }),
                     pending: lesson.pending === true,
-                    ...(seen && app.canSee(user, source)
+                    ...(seen && app.isActiveSession(source)
                         ? {
                               from: {
                                   id: from!.conversationId,
@@ -840,7 +840,7 @@ export class Memory {
     ): Promise<Lesson> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         return this.add(id, app.cwdOf(id), this.#person(user), {
             text: request.text,
@@ -866,7 +866,7 @@ export class Memory {
             this.#requirePendingOwner(this.#person(user), id);
         }
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         return this.change(
             id,

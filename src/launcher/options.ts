@@ -6,7 +6,7 @@ import { parseSocketPath, socketArgument } from "../server/infra/socket-path.ts"
 import { ACCESS_MODES, type AccessMode, isAccessMode } from "./access.ts";
 import { restoreTerminal } from "./term.ts";
 
-const HELP = `Pi Pocket: a durable, multiplayer, mobile-first web app for Pi agents.
+const HELP = `Pi Pocket: a durable, mobile-first web app for Pi agents.
 
 Usage: pi-pocket [options]
 

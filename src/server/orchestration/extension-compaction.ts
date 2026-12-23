@@ -21,7 +21,7 @@ export interface ExtensionCompactionDeps {
         compacting(id: ConversationId, user: User, taskId: TaskId<CompactionResult>): Promise<void>;
         mayCompact(id: ConversationId, user: User, tx: Tx): Promise<void>;
     };
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
     conversation(id: ConversationId): Promise<Conversation>;
 }
 import { LinkedSessionCallsDoc } from "../docs.ts";
@@ -99,7 +99,7 @@ export class ExtensionCompaction implements CompactionApi {
             return previous;
         }
 
-        const user = app.steeringUser(source, app.attribution.requesterOf(source));
+        const user = app.activeOwner(source, app.attribution.requesterOf(source));
 
         if (user === undefined) {
             throw new AppError("forbidden", "A compaction starts only where Pi works for someone.");
@@ -124,11 +124,8 @@ export class ExtensionCompaction implements CompactionApi {
             }
 
             // The checks in the commit that admits the task: access, the turn, or PiP that changed meanwhile count.
-            if (app.steeringUser(source, user.id) === undefined) {
-                throw new AppError(
-                    "forbidden",
-                    "The person Pi works for can no longer steer here.",
-                );
+            if (app.activeOwner(source, user.id) === undefined) {
+                throw new AppError("forbidden", "This session is no longer available.");
             }
 
             await app.commands.mayCompact(source, user, tx);

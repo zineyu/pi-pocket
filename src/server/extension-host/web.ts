@@ -563,10 +563,10 @@ export class ExtensionWebs {
         }
 
         if (typeof command !== "object" || command === null) {
-            throw new Error(`web.command: /${name}: give it { description, scope, handler }`);
+            throw new Error(`web.command: /${name}: give it { description, handler }`);
         }
 
-        const { description, args, scope, handler } = command as Partial<ExtensionCommand>;
+        const { description, args, handler } = command as Partial<ExtensionCommand>;
 
         if (typeof description !== "string" || description.trim() === "") {
             throw new Error(`web.command: /${name} needs a description`);
@@ -584,10 +584,6 @@ export class ExtensionWebs {
 
         if (part.commands.length >= MAX_COMMANDS) {
             throw new Error(`web.command: a module has ${MAX_COMMANDS} commands at most`);
-        }
-
-        if (scope !== "conversation" && scope !== "global") {
-            throw new Error(`web.command: /${name}: scope is "conversation" or "global"`);
         }
 
         if (typeof handler !== "function") {
@@ -609,7 +605,6 @@ export class ExtensionWebs {
             file: part.file,
             name,
             description,
-            scope,
             handler,
             ...(args === undefined ? {} : { args }),
         };
@@ -974,7 +969,7 @@ export class ExtensionWebs {
         return {
             routes: part.routes.map((route) => `${route.method} ${route.path}`),
             client: part.client !== undefined,
-            commands: part.commands.map((command) => `${command.scope} /${command.name}`),
+            commands: part.commands.map((command) => `/${command.name}`),
             service: part.service !== undefined,
             settings: part.settings !== undefined,
         };

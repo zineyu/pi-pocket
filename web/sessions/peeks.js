@@ -18,7 +18,6 @@ import {
     actions,
     api,
     attempt,
-    canSteer,
     closeSheet,
     filesShown,
     navigate,
@@ -843,7 +842,7 @@ const someAgents = (count) => (count === 1 ? "a subagent" : `${count} subagents`
 /** What each tile shows, from the state: plain values and objects that keep their identity until they change. */
 function tileProps(tiles, compact) {
     const state = store.state;
-    const steer = canSteer();
+    const steer = true;
     const order = new Map(workspaceOrder().map((session, index) => [session.id, index]));
 
     return tiles.map((session) => {
@@ -936,7 +935,7 @@ function awayJumps(list, away, across) {
             inline: "nearest",
             behavior: motionLevel() === "reduced" ? "instant" : "smooth",
         });
-    const verb = canSteer() ? ["needs you", "need you"] : ["waiting", "waiting"];
+    const verb = true ? ["needs you", "need you"] : ["waiting", "waiting"];
 
     const jump = (ids, side, pick) => {
         if (ids.length === 0) {

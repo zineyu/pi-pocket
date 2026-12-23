@@ -170,7 +170,7 @@ export function cardAuthorized(
     );
 }
 
-export const ACCESS_ENDED = "Cancelled because the requester can no longer steer this session.";
+export const ACCESS_ENDED = "Cancelled because this session is no longer available.";
 
 /** End a surface: its status leaves `open`, its inputs lock, and its final text is what a fork and an export show. */
 export function endSurface(

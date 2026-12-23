@@ -67,8 +67,8 @@ export interface AutomationsDeps {
         stop(id: ConversationId): Promise<PrWatch | undefined>;
     };
     readonly access?: { readonly url?: string };
-    canSee(user: User, id: ConversationId): boolean;
-    requireSee(user: User, id: ConversationId): void;
+    isActiveSession(id: ConversationId): boolean;
+    requireActiveSession(id: ConversationId): void;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
 }
 import { AppError, describe, optionalFlag, optionalText } from "../../kernel/errors.ts";
@@ -96,7 +96,7 @@ export class Automations {
     ): Promise<Schedule> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const zone = optionalText(request.zone, "zone");
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
 
@@ -139,7 +139,7 @@ export class Automations {
     ): Promise<Schedule> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const zone = optionalText(request.zone, "zone");
         const version = optionalText(request.version, "version");
         const compactBefore = optionalFlag(request.compactBefore, "compactBefore");
@@ -197,7 +197,7 @@ export class Automations {
     ): Promise<Schedule> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (typeof paused !== "boolean") {
             throw new AppError("invalid", "paused must be true or false");
@@ -215,7 +215,7 @@ export class Automations {
     async cancelSchedule(id: ConversationId, user: User, scheduleId: string): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const schedule = await app.schedules.cancel(id, scheduleId);
 
         if (schedule === undefined) {
@@ -227,7 +227,7 @@ export class Automations {
     async watchPr(id: ConversationId, user: User, pr: unknown): Promise<{ number: number }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         app.spend.check(user, id);
         const asked = optionalText(pr, "pr");
         const watch = await app.watches.start(
@@ -243,7 +243,7 @@ export class Automations {
     async unwatchPr(id: ConversationId, user: User): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         await app.watches.stop(id);
     }
 
@@ -263,7 +263,7 @@ export class Automations {
                 targetTitle:
                     meta?.pip !== undefined
                         ? "PiP"
-                        : app.canSee(user, target)
+                        : app.isActiveSession(target)
                           ? (meta?.title ?? "New session")
                           : "a session you cannot open",
                 pip: meta?.pip !== undefined,
@@ -280,7 +280,7 @@ export class Automations {
                 targetTitle:
                     meta?.pip !== undefined
                         ? "PiP"
-                        : app.canSee(user, target)
+                        : app.isActiveSession(target)
                           ? (meta?.title ?? "New session")
                           : "a session you cannot open",
                 pip: meta?.pip !== undefined,
@@ -328,7 +328,7 @@ export class Automations {
     async setGoal(id: ConversationId, user: User, command: unknown): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
 
         if (app.sessionMeta(id) === undefined) {
             throw new AppError("invalid", "Only sessions can have a goal");
@@ -341,7 +341,7 @@ export class Automations {
     async clearGoal(id: ConversationId, user: User): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         await app.goals.clear(id);
     }
 }

@@ -1,7 +1,7 @@
 // Pure helpers, constants, draft scroll-position tracking, and small composer buttons.
 import { planAvailable } from "./commands.js";
 import { mentionAt } from "../panels/files.js";
-import { actions, attempt, canSteer, openSheet, store } from "../core/store.js";
+import { actions, attempt, openSheet, store } from "../core/store.js";
 import { fingerprint } from "../core/text-hash.js";
 import { FROM } from "./bars.js";
 import { onTheWay, PASTED } from "./drafts.js";
@@ -102,7 +102,7 @@ addEventListener("storage", ({ key }) => {
 export function savePosition(id, element, top) {
     const { me } = store.state;
 
-    if (!draftPositions || !me || !canSteer() || onTheWay.has(id)) {
+    if (!draftPositions || !me || !true || onTheWay.has(id)) {
         return;
     }
 

@@ -6,7 +6,7 @@ import { jumpToHistoricalEntry } from "./jump.js";
 import { resendable } from "./entry-presentation.js";
 import { fromServer } from "../core/seen.js";
 import { defineItem, slotItems } from "../panels/slots.js";
-import { actions, attempt, canSteer, notify, openSheet, store } from "../core/store.js";
+import { actions, attempt, notify, openSheet, store } from "../core/store.js";
 import { says } from "./turns.js";
 import { copyText, html, Icon, Markdown, replyText, Spinner, writtenText } from "../core/ui.js";
 import { clock, settledFor } from "./shared.js";
@@ -111,7 +111,7 @@ export function TurnRecovery({ kind, errorText = "" }) {
     const { view } = store.state;
     const [working, setWorking] = useState(false);
 
-    if (!canSteer() || view.live?.busy) {
+    if (!true || view.live?.busy) {
         return null;
     }
 

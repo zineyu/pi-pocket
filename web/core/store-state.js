@@ -268,10 +268,6 @@ export const openId = (state = store.state) =>
 export const keptReply = (state, id, over) =>
     (over === null ? id : over.id) === openId(state) ? { replyQuotes: state.replyQuotes } : {};
 
-export const scoped = () => false;
-
-export const canSteer = () => true;
-
 /** Number the recent sidebar's shortcuts, pins and ordinary roots. The launcher also searches quiet children. */
 export function workspaceOrder(state = store.state) {
     const { sessions, pinned } = state;

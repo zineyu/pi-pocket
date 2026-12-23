@@ -23,7 +23,6 @@ import { personStorage } from "../core/person-storage.js";
 import {
     actions,
     attempt,
-    canSteer,
     drafts,
     insertIntoComposer,
     dropQuote,
@@ -1145,7 +1144,7 @@ export function Composer({ focusOnOpen = true }) {
 
     useDock(dock);
     const unavailable = view.workspaceUnavailable ?? null;
-    const writes = unavailable === null && canSteer();
+    const writes = unavailable === null && true;
 
     useEffect(() => {
         if (!writes) {
@@ -1167,7 +1166,7 @@ export function Composer({ focusOnOpen = true }) {
                 <span><strong>Read-only.</strong> ${unavailable}</span>
                 ${
                     !archived &&
-                    canSteer() &&
+                    true &&
                     html`<button
                         class="button small"
                         onClick=${() =>
@@ -1178,28 +1177,6 @@ export function Composer({ focusOnOpen = true }) {
                         Archive session
                     </button>`
                 }
-            </div>
-            <${StatusLine} />
-        </footer>`;
-    }
-
-    if (!canSteer()) {
-        return html`<footer class="composer-wrap" data-part="composer">
-            <div class="dock" data-part="dock" ref=${dock}>
-                ${
-                    inbox.length > 0 &&
-                    html`<div class="queue-count">
-                        ${inbox.length} ${inbox.length === 1 ? "message" : "messages"} waiting for Pi
-                    </div>`
-                }
-                <${PlanBar} blocked=${true} />
-                <${GoalBar} />
-                <${WatchBar} />
-                <${TeamBar} />
-            </div>
-            <${ParentSessionButton} />
-            <div class="view-only">
-                <span><strong>View only.</strong> You can read along here.</span>
             </div>
             <${StatusLine} />
         </footer>`;

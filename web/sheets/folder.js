@@ -8,12 +8,10 @@ import {
     actions,
     api,
     attempt,
-    canSteer,
     closeSheet,
     navigate,
     notify,
     openSheet,
-    scoped,
     store,
 } from "../core/store.js";
 import { sessionStarted } from "../panels/extension-ui.js";
@@ -242,7 +240,7 @@ export function CwdSheet({ mode, fromList = false }) {
         }
     };
 
-    const mayStar = canSteer() && !scoped();
+    const mayStar = true && !false;
     const starred = target !== null && favorites.includes(target);
 
     /** Star or unstar a folder. The list changes when the server says it did, on every device. */

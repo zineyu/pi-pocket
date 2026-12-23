@@ -18,7 +18,7 @@ export interface AlertsDeps {
     readonly harness: Pick<Harness, "conversation" | "snapshot">;
     readonly pip: { reportsOn(sessionId: ConversationId, userId: string): Promise<boolean> };
     readonly pushStore: PushStore | undefined;
-    canSee(user: User, id: ConversationId): boolean;
+    isActiveSession(id: ConversationId): boolean;
     cannotAllow(user: User, request: ApprovalRequest): string | undefined;
     classifyRunOutcome(
         id: ConversationId,
@@ -79,7 +79,7 @@ export class Alerts {
 
         return (
             user !== undefined &&
-            app.canSee(user, id) &&
+            app.isActiveSession(id) &&
             (app.pushStore?.prefs(userId) ?? DEFAULT_PREFS)[kind] &&
             !app.watching(userId, id)
         );

@@ -35,7 +35,7 @@ export interface BackgroundStopDeps {
     ): Pick<BackgroundTask, "outputBytes" | "lastOutputAt">;
     tellTask(tx: Tx, conversationId: ConversationId, id: string): Promise<TaskId>;
     control<T>(conversationId: ConversationId, jobKey: string, run: () => Promise<T>): Promise<T>;
-    steeringUser(id: ConversationId, personId: string | undefined): User | undefined;
+    activeOwner(id: ConversationId, personId: string | undefined): User | undefined;
 }
 
 export async function stopBackgroundTask(
@@ -208,7 +208,7 @@ export async function stopBackgroundJob(
         checkCurrent?.();
         signal?.throwIfAborted();
 
-        if (deps.steeringUser(conversationId, requestedBy) === undefined) {
+        if (deps.activeOwner(conversationId, requestedBy) === undefined) {
             throw new AppError("forbidden", "Stopping a job needs someone who can steer here.");
         }
     };

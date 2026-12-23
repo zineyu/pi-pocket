@@ -738,8 +738,8 @@ export const GoalDoc = defineDoc<{ goal?: Goal }>({
 });
 
 /**
- * What Pi spent: `counted` is how much of each conversation's spend is stored already, so every dollar is counted
- * once, also across restarts. `people` is kept for old profiles.
+ * Legacy spend ledger, no longer read or written at runtime (`spend.ts` reads `UsageDoc` directly).
+ * Kept so profiles created by earlier versions retain their stored document definition.
  */
 export const SpendDoc = defineDoc<{
     people: Record<string, number>;

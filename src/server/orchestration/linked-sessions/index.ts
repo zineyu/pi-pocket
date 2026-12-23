@@ -109,7 +109,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const app = this.#app;
         const meta = app.sessionMeta(source);
         const requester = by ?? app.attribution.requesterOf(source);
-        const user = app.steeringUser(source, requester);
+        const user = app.activeOwner(source, requester);
 
         if (meta === undefined || meta.pip !== undefined || user === undefined) {
             throw new AppError(
@@ -118,7 +118,7 @@ export class LinkedSessions implements LinkedSessionsApi {
             );
         }
 
-        app.requireSee(user, source);
+        app.requireActiveSession(source);
 
         return user;
     }
@@ -190,7 +190,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         const child = await tx.doc(AgentDoc, target);
         const user = actor.current();
 
-        this.#app.requireSee(user, target);
+        this.#app.requireActiveSession(target);
         this.#app.spend.check(user, source);
         this.#app.spend.check(user, target);
 
@@ -296,7 +296,7 @@ export class LinkedSessions implements LinkedSessionsApi {
                     const current = actor.current();
 
                     actor.checkSource(sourceAgent);
-                    app.requireSee(current, target);
+                    app.requireActiveSession(target);
                     app.spend.check(current, source);
                     app.spend.check(current, target);
 
@@ -339,10 +339,13 @@ export class LinkedSessions implements LinkedSessionsApi {
                     peers.map((each) => each.id),
                     actor,
                 );
-                const user = actor.current();
+
+                actor.current();
 
                 return peers
-                    .filter((each) => this.#app.canSee(user, each.id as unknown as ConversationId))
+                    .filter((each) =>
+                        this.#app.isActiveSession(each.id as unknown as ConversationId),
+                    )
                     .map((each) => ({
                         conversationId: each.id as unknown as ConversationId,
                         address: addresses.get(each.id)!,
@@ -1192,7 +1195,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         if (!this.#read.inFamily(source, target, user)) {
             throw new AppError(
                 "not_found",
-                "That session is not linked here, or not shared with the person Pi works for.",
+                "That session is not linked here, or is no longer available.",
             );
         }
 
@@ -1279,7 +1282,7 @@ export class LinkedSessions implements LinkedSessionsApi {
 
         user = actor?.current() ?? user;
 
-        app.requireSee(user, target);
+        app.requireActiveSession(target);
 
         if (fast?.skipExistingCheck !== true) {
             const requestId = requestFor(user.id, token);
@@ -1306,7 +1309,7 @@ export class LinkedSessions implements LinkedSessionsApi {
         if (actor !== undefined) {
             await app.harness.commit(async (tx) => {
                 await this.#authorize(tx, source, actor);
-                app.requireSee(actor.current(), target);
+                app.requireActiveSession(target);
             }, actor.context);
         }
 
@@ -1344,7 +1347,7 @@ export class LinkedSessions implements LinkedSessionsApi {
                           beforeSubmit: async () => {
                               const current = this.#person(source, user.id);
 
-                              app.requireSee(current, target);
+                              app.requireActiveSession(target);
 
                               return { user: current, context };
                           },

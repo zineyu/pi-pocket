@@ -43,7 +43,7 @@ export interface SessionCommandsDeps extends LiveBackgroundTaskStateDeps {
     busyConversations(): ConversationId[];
     cwdOf(id: ConversationId): string;
     log(line: string): void;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     resolveCwd(cwd: string, signal?: AbortSignal): Promise<string>;
     sessionMeta(id: ConversationId): SessionMeta | undefined;
     sessions(): readonly { id: number; title?: string }[];
@@ -456,7 +456,7 @@ export class SessionCommands {
     ): Promise<void> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         const worktree = app.sessionMeta(id)?.worktree;
 
         if (app.workspaceScheme(app.cwdOf(id)) !== undefined) {
@@ -831,7 +831,7 @@ export class SessionCommands {
     ): Promise<{ repeating: number }> {
         const app = this.#app;
 
-        app.requireSee(user, id);
+        app.requireActiveSession(id);
         optionalText(patch.title, "title");
 
         if (patch.archived !== undefined && typeof patch.archived !== "boolean") {

@@ -5,9 +5,9 @@ const { createPersonStorage } = (await import(
     new URL("../../web/core/person-storage.js", import.meta.url).href
 )) as {
     createPersonStorage(storage: () => Storage): {
-        identify(person: string | null): void;
-        get(key: string, person?: string): string | null;
-        set(key: string, value: string | null, person?: string): boolean;
+        identify(signedIn: string | null): void;
+        get(key: string): string | null;
+        set(key: string, value: string | null): boolean;
         clear(): void;
     };
 };
@@ -29,32 +29,36 @@ function memory(entries: Record<string, string> = {}): Storage {
 
 const keys = (disk: Storage) => Array.from({ length: disk.length }, (_, index) => disk.key(index));
 
-test("a person reads only their own drafts, and only once known", () => {
+test("drafts stay locked until sign-in is confirmed and use an unbucketed prefix", () => {
     const disk = memory();
     const drafts = createPersonStorage(() => disk);
 
     assert.equal(drafts.set("draft.home", "nobody's"), false);
+    assert.equal(drafts.get("draft.home"), null);
     drafts.identify("owner");
     drafts.set("draft.home", "the owner's draft");
-    drafts.identify("guest");
-    assert.equal(drafts.get("draft.home"), null);
-    // A late callback of the owner's page writes nothing while the guest is signed in.
-    assert.equal(drafts.set("history", "late", "owner"), false);
+    assert.deepEqual(keys(disk), ["pocket.person.draft.home"]);
+
     const reloaded = createPersonStorage(() => disk);
 
+    assert.equal(reloaded.get("draft.home"), null);
     reloaded.identify("owner");
     assert.equal(reloaded.get("draft.home"), "the owner's draft");
-    assert.equal(reloaded.get("history"), null);
+
+    reloaded.identify(null);
+    assert.equal(reloaded.get("draft.home"), null);
 });
 
-test("sign-out clears all drafts but not preferences", () => {
-    const disk = memory({ "pocket.prefs": "theme" });
+test("sign-out clears new and legacy drafts but not preferences", () => {
+    const disk = memory({
+        "pocket.prefs": "theme",
+        "pocket.person.guest:draft.1": "legacy guest draft",
+        "pocket.person.owner:draft.1": "legacy owner draft",
+    });
     const drafts = createPersonStorage(() => disk);
 
-    drafts.identify("guest");
-    drafts.set("draft.1", "the guest's draft");
     drafts.identify("owner");
-    drafts.set("draft.1", "the owner's draft");
+    drafts.set("draft.2", "current draft");
     drafts.clear();
     assert.deepEqual(keys(disk), ["pocket.prefs"]);
 });
@@ -71,7 +75,7 @@ test("storage that fails keeps the newest value in memory, a removal too", () =>
     };
 
     assert.equal(drafts.set("draft.home", "newer"), false);
-    // The same person again, as a reconnect's hello says.
+    // The same signed-in state again, as a reconnect's hello says.
     drafts.identify("owner");
     assert.equal(drafts.get("draft.home"), "newer");
     drafts.set("draft.home", null);

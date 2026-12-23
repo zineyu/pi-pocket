@@ -539,7 +539,6 @@ test("by default each run waits for the owner's approval", { skip }, async () =>
         const card = app.approvals.forConversation(id)[0]!;
 
         assert.equal(card.tool, "antigravity");
-        assert.equal(card.ownerOnly, true);
         assert.match(card.subject, new RegExp(`approve me ${allow}`));
         assert.equal(await app.answerApproval(card.id, allow, owner(app)), true);
         await (await app.harness.submission(submissionId, context))!.wait(context);

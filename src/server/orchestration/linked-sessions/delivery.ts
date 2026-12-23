@@ -78,7 +78,7 @@ export interface LinkedSessionsDeliveryDeps {
         conversationId?: ConversationId,
     ): void;
     now(): number;
-    requireSee(user: User, id: ConversationId): void;
+    requireActiveSession(id: ConversationId): void;
     runFailure(id: ConversationId): string | undefined;
     runStop(id: ConversationId): RunStop | undefined;
     scheduleRoom(id: ConversationId): void;
@@ -90,7 +90,7 @@ export interface LinkedSessionsDeliveryDeps {
         busy?: boolean;
         linkedFrom?: { id: number; by?: string };
     }[];
-    steeringUser(id: ConversationId, userId?: string): User | undefined;
+    activeOwner(id: ConversationId, userId?: string): User | undefined;
 }
 
 export type DeliverLinkedMessage = (
@@ -433,11 +433,11 @@ export class LinkedSessionsDelivery {
         const user = this.#person(id);
         const token = callKey(id, `run-end:${end.outcome}:${String(end.anchor)}`);
 
-        app.requireSee(user, lead);
+        app.requireActiveSession(lead);
 
         const owed = `${String(id)}:${token}`;
 
-        if (!app.steeringUser(id, user.id) || !app.steeringUser(lead, user.id)) {
+        if (!app.activeOwner(id, user.id) || !app.activeOwner(lead, user.id)) {
             this.#owed.delete(owed);
 
             return;
@@ -687,8 +687,7 @@ export class LinkedSessionsDelivery {
                         const userId = requestPerson(
                             (await tx.submission(item.id))?.requestId,
                         )?.userId;
-                        const user =
-                            userId === undefined ? undefined : app.steeringUser(id, userId);
+                        const user = userId === undefined ? undefined : app.activeOwner(id, userId);
 
                         if (user === undefined || app.spend.heldBack(id, user.id) !== undefined) {
                             return;
