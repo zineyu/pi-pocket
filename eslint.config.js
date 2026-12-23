@@ -12,6 +12,7 @@ export default [
             "dist/**",
             "docs-site/dist/**",
             "docs-site/.astro/**",
+            "v2/**",
         ],
     },
     {

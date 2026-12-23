@@ -1,0 +1,31 @@
+{
+    "name": "pi-pocket-v2",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "workspaces": [
+        "packages/*",
+        "apps/*"
+    ],
+    "engines": {
+        "node": ">=22.19"
+    },
+    "scripts": {
+        "dev:server": "npm -w @pi-pocket/server run dev",
+        "dev:web": "npm -w @pi-pocket/web run dev",
+        "build": "npm -w @pi-pocket/shared run build && npm -w @pi-pocket/server run build && npm -w @pi-pocket/web run build",
+        "check": "npm -w @pi-pocket/shared run check && npm -w @pi-pocket/server run check && npm -w @pi-pocket/web run check",
+        "lint": "eslint .",
+        "format": "prettier --write .",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@types/node": "^24.0.0",
+        "eslint": "^10.12.0",
+        "eslint-config-prettier": "^10.1.8",
+        "prettier": "^3.9.10",
+        "typescript": "^5.9.3",
+        "typescript-eslint": "^8.71.1",
+        "vitest": "^5.1.2"
+    }
+}

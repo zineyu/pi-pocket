@@ -3,6 +3,7 @@ dist/
 data/
 package-lock.json
 flake.lock
+v2/
 
 *.png
 *.woff2

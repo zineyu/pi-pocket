@@ -17,3 +17,6 @@ result-*
 
 # What `npm pack` makes.
 /*.tgz
+
+# Greenfield v2 runtime data.
+v2/data/
