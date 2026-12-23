@@ -2,9 +2,9 @@
 import { isAbsolute, normalize } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Harness } from "@earendil-works/pi-durable";
-import type { User } from "./config.ts";
+import type { User } from "../kernel/config.ts";
 import { FolderFavoritesDoc } from "../docs.ts";
-import { AppError } from "./errors.ts";
+import { AppError } from "../kernel/errors.ts";
 
 export interface FolderFavoritesDeps {
     readonly harness: Pick<Harness, "snapshot" | "commit">;

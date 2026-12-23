@@ -3,8 +3,8 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Harness } from "@earendil-works/pi-durable";
-import { describe } from "../errors.ts";
-import type { ExtensionLoader } from "../../extension-host/reload.ts";
+import { describe } from "../kernel/errors.ts";
+import type { ExtensionLoader } from "../extension-host/reload.ts";
 import { type AppState, CLEANUP_LIMIT_MS } from "./types.ts";
 
 const context = BACKGROUND_CONTEXT;

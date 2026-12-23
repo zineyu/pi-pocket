@@ -7,8 +7,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { marked } from "marked";
-import type { PocketApp } from "../kernel/app/index.ts";
-import { origin } from "../kernel/auth.ts";
+import type { PocketApp } from "../app/index.ts";
+import { origin } from "./auth.ts";
 import type { User } from "../kernel/config.ts";
 import type { ArtifactType } from "../docs.ts";
 import { HttpError } from "../kernel/errors.ts";

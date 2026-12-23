@@ -3,11 +3,11 @@
  */
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { User } from "../config.ts";
-import { describe } from "../errors.ts";
-import type { BrowserState } from "../../browser/page.ts";
-import type { EmbedderMessage } from "../../infra/push.ts";
-import type { Client, Room } from "../../conversation/room.ts";
+import type { User } from "../kernel/config.ts";
+import { describe } from "../kernel/errors.ts";
+import type { BrowserState } from "../browser/page.ts";
+import type { EmbedderMessage } from "../infra/push.ts";
+import type { Client, Room } from "../conversation/room.ts";
 import {
     canRefreshUsage,
     type UsageProvider,
@@ -15,9 +15,9 @@ import {
     type UsageRefreshResult,
     type UsageSnapshot,
     type UsageStore,
-} from "../../models/usage.ts";
-import type { LimitGate } from "../../models/limit-gate.ts";
-import type { Providers } from "../../models/providers.ts";
+} from "../models/usage.ts";
+import type { LimitGate } from "../models/limit-gate.ts";
+import type { Providers } from "../models/providers.ts";
 import { type AppState, MAX_PEEKS, type SubagentEntry } from "./types.ts";
 
 export interface AppClientsDeps {

@@ -2,7 +2,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { User } from "../kernel/config.ts";
 import { posix } from "node:path";
-import type { PocketApp } from "../kernel/app/index.ts";
+import type { PocketApp } from "../app/index.ts";
 
 /** Artifacts must keep an opaque origin, including assets opened in their own tabs. */
 export const ARTIFACT_CSP =

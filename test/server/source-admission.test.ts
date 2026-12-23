@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
-import { PocketApp } from "../../src/server/kernel/app/index.ts";
+import { PocketApp } from "../../src/server/app/index.ts";
 import { Commands } from "../../src/server/conversation/commands/index.ts";
 import { LinkedSessionCallsDoc, LinkedSessionPeersDoc, PlanDoc } from "../../src/server/docs.ts";
 import { ExtensionSessions } from "../../src/server/orchestration/extension-sessions.ts";

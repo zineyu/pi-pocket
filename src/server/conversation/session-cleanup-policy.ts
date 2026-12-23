@@ -5,7 +5,7 @@ import { lstatSync } from "node:fs";
 import { lstat, opendir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { RemovedSession, SessionMeta } from "../docs.ts";
-import { isEnvFile } from "../kernel/secrets.ts";
+import { isEnvFile } from "./core-secrets.ts";
 import { git } from "../workspace/git.ts";
 
 export const ENV_STAYS = "Its worktree has an env file that git ignores. Move or delete it first.";

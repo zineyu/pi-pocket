@@ -54,7 +54,7 @@ import {
     globalModelSettings,
     projectModelDefault,
     rememberedLevel,
-} from "../../kernel/project-model.ts";
+} from "../../models/project-model.ts";
 import {
     createWorktree,
     discardHalfMade,

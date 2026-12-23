@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { type ConversationId, InboxDoc } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../../src/server/kernel/app/index.ts";
+import type { PocketApp } from "../../src/server/app/index.ts";
 import { Commands } from "../../src/server/conversation/commands/index.ts";
 import { HeldDoc } from "../../src/server/docs.ts";
 import { interruptTask, resendTask, StopUnderway } from "../../src/server/conversation/resend.ts";

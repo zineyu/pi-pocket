@@ -17,7 +17,7 @@ import type { FauxResponseStep, OAuthCredential } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { agentInfo, modelList } from "../../src/server/models/models.ts";
 
-const { PocketApp } = await import("../../src/server/kernel/app/index.ts");
+const { PocketApp } = await import("../../src/server/app/index.ts");
 
 const route: FauxResponseStep = () => {
     return fauxAssistantMessage([fauxText("ok")]);

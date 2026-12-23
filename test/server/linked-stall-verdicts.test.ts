@@ -7,7 +7,7 @@ import { afterAll, beforeAll, test } from "vitest";
 import { createProvider, type ClassifierResult } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, LiveDoc } from "@earendil-works/pi-durable";
-import { PocketApp } from "../../src/server/kernel/app/index.ts";
+import { PocketApp } from "../../src/server/app/index.ts";
 import { type Held, verdictsFor } from "../../src/server/extensions/agent-teams.ts";
 import { STALL_LOOK } from "../../src/server/orchestration/stall-facts.ts";
 import {

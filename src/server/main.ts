@@ -13,7 +13,7 @@ import { networkInterfaces } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs as parseCliArgs } from "node:util";
 // Only types from the app here: its modules load below, after the signal handlers (loading takes a moment).
-import type { AccessInfo, PocketApp } from "./kernel/app/index.ts";
+import type { AccessInfo, PocketApp } from "./app/index.ts";
 import { dataDir } from "./kernel/config.ts";
 import type { createHandler } from "./http/index.ts";
 import {
@@ -250,7 +250,7 @@ try {
 server.on("error", (error) => console.error("Server error:", error));
 
 const [{ PocketApp: App }, { createHandler: makeHandler }] = await Promise.all([
-    import("./kernel/app/index.ts"),
+    import("./app/index.ts"),
     import("./http/index.ts"),
 ]);
 const opened = await App.open({

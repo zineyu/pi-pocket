@@ -27,7 +27,7 @@ afterAll(async () => {
 });
 
 test("a scheduled message due while the machine slept goes out once it wakes, not when the old timer ends", async () => {
-    const { PocketApp } = await import("../../src/server/kernel/app/index.ts");
+    const { PocketApp } = await import("../../src/server/app/index.ts");
     const model = scriptedModel();
     let offset = 0;
 
@@ -68,7 +68,7 @@ test("a scheduled message due while the machine slept goes out once it wakes, no
 
 test("a scheduled message whose time comes after the machine woke goes out at its time, not when the old timer ends", async () => {
     await app?.close();
-    const { PocketApp } = await import("../../src/server/kernel/app/index.ts");
+    const { PocketApp } = await import("../../src/server/app/index.ts");
     const model = scriptedModel();
     let offset = 0;
 
@@ -114,7 +114,7 @@ test("a scheduled message whose time comes after the machine woke goes out at it
 
 test("a schedule due while the server starts waits for the start: PiP's tuning and the steering checks come first", async () => {
     await app?.close();
-    const { PocketApp } = await import("../../src/server/kernel/app/index.ts");
+    const { PocketApp } = await import("../../src/server/app/index.ts");
     const { Pip } = await import("../../src/server/assistant/pip/index.ts");
     let answeredAt: number | undefined;
     // Pi's answer to the scheduled message says when it went out.

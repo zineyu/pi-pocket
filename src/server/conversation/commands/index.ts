@@ -97,7 +97,7 @@ import { type Attachment, checkedUploads, uploadInput } from "../../artifacts/up
 import type { Worktree } from "../../workspace/worktrees/index.ts";
 import { forModel, issuedModelImage } from "../../models/images.ts";
 import { isThinkingLevel, THINKING_LEVELS } from "../../models/models.ts";
-import { piGlobalSettings, rememberedLevel } from "../../kernel/project-model.ts";
+import { piGlobalSettings, rememberedLevel } from "../../models/project-model.ts";
 import { expandPromptTemplate, expandSkillCommand } from "../../models/prompts.ts";
 import { clientKey, ownRequest, requestFor } from "../requests.ts";
 import { afterStops, type CanSteer, type Interrupt, interruptTask, resendTask } from "../resend.ts";

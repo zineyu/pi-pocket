@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { FauxResponseStep } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { type ConversationId, UsageDoc } from "@earendil-works/pi-durable";
-import type { PocketApp } from "../../src/server/kernel/app/index.ts";
+import type { PocketApp } from "../../src/server/app/index.ts";
 import type { Attachment } from "../../src/server/conversation/commands/index.ts";
 import type { User } from "../../src/server/kernel/config.ts";
 import type { LimitTuning } from "../../src/server/models/limit-gate.ts";
@@ -89,7 +89,7 @@ export async function openApp(
     now?: () => number,
     limits?: Partial<LimitTuning>,
 ): Promise<App> {
-    const { PocketApp } = await import("../../src/server/kernel/app/index.ts");
+    const { PocketApp } = await import("../../src/server/app/index.ts");
 
     return PocketApp.open({
         dataDir,

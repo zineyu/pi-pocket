@@ -8,8 +8,8 @@ import {
     ProjectTrustStore,
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { AppError } from "./errors.ts";
-import { isThinkingLevel } from "../models/models.ts";
+import { AppError } from "../kernel/errors.ts";
+import { isThinkingLevel } from "./models.ts";
 
 /** Fresh global defaults and trust policy for this creation only. Never reload or replace the shared app reader. */
 export function globalModelSettings(cwd: string): SettingsManager {

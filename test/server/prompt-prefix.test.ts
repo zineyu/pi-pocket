@@ -20,7 +20,7 @@ import { afterAll, test } from "vitest";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { getCurrentSystemPrompt, resolveTranscript } from "@earendil-works/pi-ai/utils/transcript";
-import { PocketApp } from "../../src/server/kernel/app/index.ts";
+import { PocketApp } from "../../src/server/app/index.ts";
 import { blockedInPlanMode } from "../../src/server/extensions/plan.ts";
 
 const HEAD_A = "1111111111111111111111111111111111111111";

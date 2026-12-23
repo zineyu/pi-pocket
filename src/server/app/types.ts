@@ -15,18 +15,18 @@ import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { CodingTools, createCodingTools } from "@earendil-works/pi-durable/tools";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
-import type { ManagedFolderProof } from "../../infra/managed-storage.ts";
-import type { RunStop, SessionMeta, SubagentRecord } from "../../docs.ts";
-import { describe } from "../errors.ts";
-import type { ModelRequestShaper, WorkspaceProvider } from "../../extension-host/host.ts";
-import type { LimitTuning } from "../../models/limit-gate.ts";
-import type { ReserveModel } from "../../conversation/compaction.ts";
-import type { Client, Room, subagentView } from "../../conversation/room.ts";
+import type { ManagedFolderProof } from "../infra/managed-storage.ts";
+import type { RunStop, SessionMeta, SubagentRecord } from "../docs.ts";
+import { describe } from "../kernel/errors.ts";
+import type { ModelRequestShaper, WorkspaceProvider } from "../extension-host/host.ts";
+import type { LimitTuning } from "../models/limit-gate.ts";
+import type { ReserveModel } from "../conversation/compaction.ts";
+import type { Client, Room, subagentView } from "../conversation/room.ts";
 import {
     subagentState,
     type SubagentState,
     whyUnanswered,
-} from "../../orchestration/subagent-runs.ts";
+} from "../orchestration/subagent-runs.ts";
 
 /** How other devices reach this server, as reported by the launcher (`bin/pi-pocket.js`). */
 export type AccessInfo = {
@@ -93,7 +93,7 @@ export type SubagentsValue = {
 
 export type SubagentsOf = { agents: Record<string, SubagentRecord>; reporting: Set<string> };
 
-export type { ArtifactOverviewEntry } from "../../artifacts/reads.ts";
+export type { ArtifactOverviewEntry } from "../artifacts/reads.ts";
 export { subagentState, type SubagentState };
 
 /** One subagent on the subagents board: the subagents bar's view, the session it works in, and the call it waits on. */

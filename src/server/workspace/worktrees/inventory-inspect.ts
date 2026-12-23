@@ -12,7 +12,7 @@ import { git } from "../git.ts";
 import type { ManagedStorage } from "../../infra/managed-storage.ts";
 import { openNoFollow } from "../../infra/no-follow.ts";
 import { workspaceScheme } from "../../kernel/paths.ts";
-import { isEnvFile } from "../../kernel/secrets.ts";
+import { isEnvFile } from "../../conversation/core-secrets.ts";
 import type { Worktree } from "./index.ts";
 
 export const INVENTORY_LIMITS = {

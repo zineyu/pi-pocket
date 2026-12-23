@@ -22,28 +22,24 @@ import {
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-import { DecisionsDoc, RunFailureDoc, type RunStop, type SessionMeta } from "../../docs.ts";
-import { helloUser, type ConfigStore, type User } from "../config.ts";
-import { AppError, describe } from "../errors.ts";
-import { workspaceScheme } from "../paths.ts";
-import { pocketVersion } from "../versions.ts";
-import type { ApprovalRequest, WorkspaceProvider } from "../../extension-host/host.ts";
-import type { ExtensionLoader } from "../../extension-host/reload.ts";
-import type { ExtensionWebs } from "../../extension-host/web.ts";
-import { checkValues } from "../../extension-host/points.ts";
-import { compactionReader, type ReserveModel } from "../../conversation/compaction.ts";
-import { wrapEnv } from "../../conversation/hidden.ts";
-import { withQuietLimit } from "../../execution/deadline.ts";
-import { PIP_EXTENSION } from "../../assistant/pip/index.ts";
-import { modelList } from "../../models/models.ts";
-import { readGitHeadSync } from "../../workspace/git.ts";
-import {
-    boardSubagents,
-    countSubagents,
-    failedSubagents,
-} from "../../orchestration/subagent-runs.ts";
-import type { RunOutcomes } from "../../extensions/run-outcomes.ts";
-import type { Room, SubagentModel } from "../../conversation/room.ts";
+import { DecisionsDoc, RunFailureDoc, type RunStop, type SessionMeta } from "../docs.ts";
+import { helloUser, type ConfigStore, type User } from "../kernel/config.ts";
+import { AppError, describe } from "../kernel/errors.ts";
+import { workspaceScheme } from "../kernel/paths.ts";
+import { pocketVersion } from "../kernel/versions.ts";
+import type { ApprovalRequest, WorkspaceProvider } from "../extension-host/host.ts";
+import type { ExtensionLoader } from "../extension-host/reload.ts";
+import type { ExtensionWebs } from "../extension-host/web.ts";
+import { checkValues } from "../extension-host/points.ts";
+import { compactionReader, type ReserveModel } from "../conversation/compaction.ts";
+import { wrapEnv } from "../conversation/hidden.ts";
+import { withQuietLimit } from "../execution/deadline.ts";
+import { PIP_EXTENSION } from "../assistant/pip/index.ts";
+import { modelList } from "../models/models.ts";
+import { readGitHeadSync } from "../workspace/git.ts";
+import { boardSubagents, countSubagents, failedSubagents } from "../orchestration/subagent-runs.ts";
+import type { RunOutcomes } from "../extensions/run-outcomes.ts";
+import type { Room, SubagentModel } from "../conversation/room.ts";
 import {
     type AppState,
     ASK_REASON,

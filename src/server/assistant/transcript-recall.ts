@@ -16,7 +16,7 @@ import type { Attribution } from "../conversation/attribution.ts";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
 import type { HiddenValues } from "../conversation/hidden.ts";
-import type { CoreSecrets } from "../kernel/secrets.ts";
+import type { CoreSecrets } from "../conversation/core-secrets.ts";
 
 export interface TranscriptRecallDeps {
     readonly attribution: Pick<Attribution, "requesterOf">;

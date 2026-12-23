@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join, normalize, sep } from "node:path";
-import { Auth } from "../kernel/auth.ts";
+import { Auth } from "./auth.ts";
 import { helloUser } from "../kernel/config.ts";
 import { describe, HttpError } from "../kernel/errors.ts";
 import { createApi } from "./api.ts";

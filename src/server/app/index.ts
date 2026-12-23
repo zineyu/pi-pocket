@@ -14,81 +14,74 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { ManagedStorage } from "../../infra/managed-storage.ts";
-import type { EmbedderMessage, PushStore } from "../../infra/push.ts";
-import { Alerts } from "../../conversation/alerts.ts";
-import { AssistantTurns } from "../../assistant/assistant-turns.ts";
+import { ManagedStorage } from "../infra/managed-storage.ts";
+import type { EmbedderMessage, PushStore } from "../infra/push.ts";
+import { Alerts } from "../conversation/alerts.ts";
+import { AssistantTurns } from "../assistant/assistant-turns.ts";
 import {
     artifactAsset,
     artifactBody,
     artifactBundle,
     artifactOverview,
     type ArtifactOverviewEntry,
-} from "../../artifacts/reads.ts";
-import { Attribution } from "../../conversation/attribution.ts";
-import type { Browsers } from "../../browser/index.ts";
-import { Commands } from "../../conversation/commands/index.ts";
-import { CommandEnvs, HiddenValues } from "../../conversation/hidden.ts";
-import { Inbox } from "../../conversation/inbox.ts";
-import { type Client, Room, type SubagentModel } from "../../conversation/room.ts";
-import { SeenLooks } from "../../conversation/seen.ts";
-import { SessionCleanup } from "../../conversation/session-cleanup.ts";
-import { SessionCompaction } from "../../conversation/session-compact.ts";
-import { Transcripts } from "../../conversation/transcripts.ts";
-import { TurnNotes } from "../../conversation/turn-notes.ts";
-import { ExtensionCommands } from "../../extension-host/commands.ts";
-import type { ExtensionWebs } from "../../extension-host/web.ts";
-import {
-    type ApprovalRequest,
-    Approvals,
-    type WorkspaceProvider,
-} from "../../extension-host/host.ts";
-import { type ExtensionInfo, ExtensionLoader } from "../../extension-host/reload.ts";
-import { BackgroundTasks } from "../../execution/background/index.ts";
-import { Goals } from "../../execution/goals.ts";
-import { Hooks } from "../../execution/hooks.ts";
-import { RepoWatches } from "../../execution/repo-watches.ts";
-import { Schedules } from "../../execution/schedules.ts";
-import { Shell } from "../../execution/shell.ts";
-import { Watches } from "../../execution/watches.ts";
-import type { CacheKeeper } from "../../models/cache-keeper.ts";
-import { CustomProviders } from "../../models/custom-providers.ts";
-import type { LancetGuard, GuardStatus } from "../../models/lancet.ts";
-import type { LimitGate } from "../../models/limit-gate.ts";
-import type {
-    LocalClassifier,
-    LocalClassifierStatus,
-} from "../../models/local-classifier/index.ts";
-import type { PromptTemplate, SkillCommand } from "../../models/prompts.ts";
-import { Providers } from "../../models/providers.ts";
-import type { ProjectTrust, TrustChoice } from "../../models/skills.ts";
-import { SkillsContext } from "../../models/skills-context.ts";
-import { Spend } from "../../models/spend.ts";
+} from "../artifacts/reads.ts";
+import { Attribution } from "../conversation/attribution.ts";
+import type { Browsers } from "../browser/index.ts";
+import { Commands } from "../conversation/commands/index.ts";
+import { CommandEnvs, HiddenValues } from "../conversation/hidden.ts";
+import { Inbox } from "../conversation/inbox.ts";
+import { type Client, Room, type SubagentModel } from "../conversation/room.ts";
+import { SeenLooks } from "../conversation/seen.ts";
+import { SessionCleanup } from "../conversation/session-cleanup.ts";
+import { SessionCompaction } from "../conversation/session-compact.ts";
+import { Transcripts } from "../conversation/transcripts.ts";
+import { TurnNotes } from "../conversation/turn-notes.ts";
+import { ExtensionCommands } from "../extension-host/commands.ts";
+import type { ExtensionWebs } from "../extension-host/web.ts";
+import { type ApprovalRequest, Approvals, type WorkspaceProvider } from "../extension-host/host.ts";
+import { type ExtensionInfo, ExtensionLoader } from "../extension-host/reload.ts";
+import { BackgroundTasks } from "../execution/background/index.ts";
+import { Goals } from "../execution/goals.ts";
+import { Hooks } from "../execution/hooks.ts";
+import { RepoWatches } from "../execution/repo-watches.ts";
+import { Schedules } from "../execution/schedules.ts";
+import { Shell } from "../execution/shell.ts";
+import { Watches } from "../execution/watches.ts";
+import type { CacheKeeper } from "../models/cache-keeper.ts";
+import { CustomProviders } from "../models/custom-providers.ts";
+import type { LancetGuard, GuardStatus } from "../models/lancet.ts";
+import type { LimitGate } from "../models/limit-gate.ts";
+import type { LocalClassifier, LocalClassifierStatus } from "../models/local-classifier/index.ts";
+import type { PromptTemplate, SkillCommand } from "../models/prompts.ts";
+import { Providers } from "../models/providers.ts";
+import type { ProjectTrust, TrustChoice } from "../models/skills.ts";
+import { SkillsContext } from "../models/skills-context.ts";
+import { Spend } from "../models/spend.ts";
 import type {
     UsageRefresher,
     UsageRefreshResult,
     UsageSnapshot,
     UsageStore,
-} from "../../models/usage.ts";
-import { ExtensionCompaction } from "../../orchestration/extension-compaction.ts";
-import { ExtensionSessions } from "../../orchestration/extension-sessions.ts";
-import { LinkedSessions } from "../../orchestration/linked-sessions/index.ts";
-import { subagentState, type SubagentState } from "../../orchestration/subagent-runs.ts";
-import { Memory } from "../../assistant/memory.ts";
-import { Pip } from "../../assistant/pip/index.ts";
-import { PipCompaction } from "../../assistant/pip/compact.ts";
-import { TranscriptRecall } from "../../assistant/transcript-recall.ts";
-import { PendingActions } from "../../surfaces/pending.ts";
-import type { Themes } from "../../themes/index.ts";
-import { readGitHeadSync } from "../../workspace/git.ts";
-import { Workspace } from "../../workspace/workspace.ts";
-import type { RunStop, SessionMeta } from "../../docs.ts";
-import { AppEventBus } from "../app-events.ts";
-import { presentedBuild } from "../../conversation/entry-presentation.ts";
-import { serverBuild } from "../build.ts";
-import { APP_ROOT, ConfigStore, type User } from "../config.ts";
-import { AppError, describe } from "../errors.ts";
-import { FolderFavorites } from "../folder-favorites.ts";
+} from "../models/usage.ts";
+import { ExtensionCompaction } from "../orchestration/extension-compaction.ts";
+import { ExtensionSessions } from "../orchestration/extension-sessions.ts";
+import { LinkedSessions } from "../orchestration/linked-sessions/index.ts";
+import { subagentState, type SubagentState } from "../orchestration/subagent-runs.ts";
+import { Memory } from "../assistant/memory.ts";
+import { Pip } from "../assistant/pip/index.ts";
+import { PipCompaction } from "../assistant/pip/compact.ts";
+import { TranscriptRecall } from "../assistant/transcript-recall.ts";
+import { PendingActions } from "../surfaces/pending.ts";
+import type { Themes } from "../themes/index.ts";
+import { readGitHeadSync } from "../workspace/git.ts";
+import { Workspace } from "../workspace/workspace.ts";
+import type { RunStop, SessionMeta } from "../docs.ts";
+import { AppEventBus } from "../kernel/app-events.ts";
+import { presentedBuild } from "../conversation/entry-presentation.ts";
+import { serverBuild } from "../kernel/build.ts";
+import { APP_ROOT, ConfigStore, type User } from "../kernel/config.ts";
+import { AppError, describe } from "../kernel/errors.ts";
+import { FolderFavorites } from "../workspace/folder-favorites.ts";
 import {
     allowSubagentModel,
     classifierModels,
@@ -112,9 +105,9 @@ import {
     setupGuardModel,
     setupLocalClassifier,
     themeDefaultStillHere,
-} from "../owner-settings.ts";
-import { workspaceScheme } from "../paths.ts";
-import type { CoreSecrets } from "../secrets.ts";
+} from "./owner-settings.ts";
+import { workspaceScheme } from "../kernel/paths.ts";
+import type { CoreSecrets } from "../conversation/core-secrets.ts";
 import {
     type AccessInfo,
     BROWSER_EXTENSION,

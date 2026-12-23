@@ -34,19 +34,19 @@ import {
     SessionsDoc,
     SubagentsDoc,
     SurfacesDoc,
-} from "../../docs.ts";
-import { describe } from "../errors.ts";
-import type { AppEventBus } from "../app-events.ts";
-import type { ApprovalRequest } from "../../extension-host/host.ts";
+} from "../docs.ts";
+import { describe } from "../kernel/errors.ts";
+import type { AppEventBus } from "../kernel/app-events.ts";
+import type { ApprovalRequest } from "../extension-host/host.ts";
 import {
     type Client,
     reportingOf,
     ROOM_DOCS,
     type SubagentModel,
     subagentView,
-} from "../../conversation/room.ts";
-import type { Missing } from "../../conversation/attribution.ts";
-import type { Surface } from "../../surfaces/types.ts";
+} from "../conversation/room.ts";
+import type { Missing } from "../conversation/attribution.ts";
+import type { Surface } from "../surfaces/types.ts";
 import { type AppState, failureText, type SubagentEntry, type SubagentsValue } from "./types.ts";
 
 const context = BACKGROUND_CONTEXT;

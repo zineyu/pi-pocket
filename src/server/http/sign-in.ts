@@ -1,6 +1,6 @@
 /** The pages outside the app: signing in with a link, and a share that arrived too early. */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type Auth, setAuthCookie } from "../kernel/auth.ts";
+import { type Auth, setAuthCookie } from "./auth.ts";
 import { HttpError } from "../kernel/errors.ts";
 import { escapeHtml, readBody, send } from "./io.ts";
 
