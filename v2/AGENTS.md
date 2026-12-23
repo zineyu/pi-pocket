@@ -1,0 +1,64 @@
+# Working on Pi Pocket v2
+
+`v2/` is a greenfield rewrite of Pi Pocket with **zero backward compatibility** with v1 data directories, persisted document schemas, or dynamic extensions.
+
+- **Do not edit v1 files** (`../src/`, `../web/`, `../test/`) while working on v2 tickets. Treat v1 strictly as read-only reference for salvaging pure domain logic.
+- **Do not test on live data.** Tests must use `:memory:` or temporary SQLite databases, never `v2/data/pocket.db`.
+
+## Workspace Map
+
+Uses **npm workspaces** (Node `>=22.19`, built on Node 24's `node:sqlite`):
+
+- `packages/shared` (`@pi-pocket/shared`): Zod 4 schemas, `AppError` / HTTP status map, WS event & client message envelopes, and canonical `KNOWN_FENCED_TAGS` / `defang` / `wrapFencedBlock`.
+- `apps/server` (`@pi-pocket/server`): Hono 5 + `@hono/node-server` + `@hono/zod-validator` + `ws` + `node:sqlite` (WAL). Exports `type ApiRoutes` for end-to-end RPC typing.
+- `apps/web` (`@pi-pocket/web`): Vite 8 + SolidJS 1.9 + Tailwind CSS v4 + Kobalte 0.13 + TanStack Solid Query 5 + Hono RPC (`hc<ApiRoutes>("/api")`).
+- `tickets/`: Sequential implementation backlog (`01`–`15`). See [`tickets/README.md`](./tickets/README.md).
+
+### Pinned Dependency Notes
+
+- Keep `solid-js` on `^1.9.x` and `@kobalte/core` on `^0.13.x` (`vite-plugin-solid` and `@tanstack/solid-query` require Solid 1.x).
+- Attach `ws` directly to `@hono/node-server`'s HTTP `Server` (do not add `@hono/node-ws`, which targets Hono 4).
+- Core install must stay pure JS/TS; optional native ML runtimes are downloaded on demand via `RuntimeManager` (Ticket 14).
+
+## Commands
+
+Run from `v2/`:
+
+```bash
+npm run dev:server   # node --watch src/index.ts (http://127.0.0.1:3100)
+npm run dev:web      # vite dev server (http://127.0.0.1:5173, proxies /api and /ws)
+npm run format       # prettier --write . (4 spaces, 100 columns)
+npm run build        # build shared, server, and web dist outputs
+npm run check        # strict tsc --noEmit across all workspaces
+npm run lint         # eslint . (enforces layer boundaries)
+npm test             # vitest run
+```
+
+Run `npm run format`, `npm run build`, `npm run check`, `npm run lint`, and `npm test` after changes. Build `shared` and `server` before checking `web` whenever `@pi-pocket/shared` or `ApiRoutes` changes.
+
+## Architectural Invariants
+
+1. **Single source of truth in `@pi-pocket/shared`**: Define shared Zod schemas, DTOs, error codes, WS event shapes, and fence tags in `packages/shared` first. Never duplicate protocol types or tag lists across packages.
+2. **Strict layer boundaries** (enforced by `v2/eslint.config.js`):
+    - `packages/shared` must not import from `apps/*`.
+    - `apps/web` must not import `node:*` or server runtime code — only `import type { ApiRoutes }` from `@pi-pocket/server`.
+3. **One SQLite database (`pocket.db`)**: Persist all server state via numbered, transactional SQL migrations in `apps/server/src/db/migrations.ts` (`PRAGMA journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`). Do not add standalone JSON state files.
+4. **Zero module-level mutable singletons on the server**: Construct and own all runtime state inside `createPocketServer()` service instances so dual-instance in-process tests stay completely isolated.
+5. **One error model**: Throw `AppError(code, message)` from `@pi-pocket/shared` and let `apps/server/src/http/errors.ts` (`onError`) map errors to `{ error: { code, message } }`. Do not introduce `HttpError`, `BrowserError`, or ad-hoc error shapes.
+6. **Static built-in features**: Register optional features in `apps/server/src/features/registry.ts` and gate them with SQLite settings flags. Do not re-introduce dynamic `extension-host` / `jiti` hot-reload.
+7. **Fence all untrusted external input**: Any external or cross-agent payload must pass through `wrapFencedBlock` / `defang` using `KNOWN_FENCED_TAGS` (never hand-coded tag strings).
+8. **Chained Hono routes**: Keep route handlers chained in `apps/server/src/http/routes.ts` (or composed sub-routers) so `ReturnType<typeof createApiRoutes>` preserves full Hono RPC inference.
+
+## SolidJS & UI Conventions
+
+- **Strict TSX + Tailwind v4**: Never use `htm` templates or add monolithic global CSS files. Define theme colors purely via CSS custom properties for `[data-theme="pocket"]` and `[data-theme="lantern"]` in `apps/web/src/styles/app.css`.
+- **Two-tier responsive layout**: Use only the `md` (`768px`) breakpoint split (mobile drawer `< md`, desktop split pane `>= md`). Do not scatter custom pixel breakpoints.
+- **Accessible primitives**: Use `@kobalte/core` for dialogs, popovers, dropdown menus, and tabs. Do not use `window.confirm()`, hand-rolled focus traps, or per-component `Escape` listeners.
+- **SolidJS reactivity**: Never destructure component `props`. Use `createSignal` / `createMemo`, `<For>` / `<Show>`, and `@tanstack/solid-query` for server state (no hand-rolled `useEffect` + `let live = true` fetchers).
+
+## Ticket & VCS Discipline
+
+- Work through [`tickets/README.md`](./tickets/README.md) in numerical order (`01`–`15`).
+- Keep **one commit per ticket** (`jj --no-pager describe -m "..." && jj --no-pager new`), updating ticket status (`todo` → `done`) in both the ticket file and `tickets/README.md`.
+- Avoid speculative abstractions with zero callers. Prefer small, proven libraries and direct implementations that delete duplication immediately.
+- Code style is Prettier (`.prettierrc.json`: 4 spaces, 100 columns) plus `curly: ["error", "all"]` in `eslint.config.js`.
