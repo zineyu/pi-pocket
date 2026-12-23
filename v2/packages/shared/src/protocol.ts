@@ -2,6 +2,26 @@ import { z } from "zod";
 
 export const ThemeIdSchema = z.enum(["pocket", "lantern"]);
 export type ThemeId = z.infer<typeof ThemeIdSchema>;
+export const DEFAULT_THEME: ThemeId = "pocket";
+
+export const ModelSpecSchema = z.object({
+    provider: z.string().trim().min(1),
+    modelId: z.string().trim().min(1),
+    thinkingLevel: z.string().trim().min(1).optional(),
+});
+export type ModelSpec = z.infer<typeof ModelSpecSchema>;
+
+export const AutoCompactDefaultsSchema = z.object({
+    enabled: z.boolean(),
+    thresholdTokens: z.number().int().positive(),
+});
+export type AutoCompactDefaults = z.infer<typeof AutoCompactDefaultsSchema>;
+
+export const DEFAULT_AUTO_COMPACT_DEFAULTS: AutoCompactDefaults = {
+    enabled: true,
+    thresholdTokens: 80_000,
+};
+export const DEFAULT_LIMIT_WAIT_HOURS = 6;
 
 export const FeatureDescriptorSchema = z.object({
     id: z.string(),
@@ -14,12 +34,18 @@ export type FeatureDescriptor = z.infer<typeof FeatureDescriptorSchema>;
 export const SettingsSchema = z.object({
     theme: ThemeIdSchema,
     features: z.record(z.string(), z.boolean()),
+    defaultModel: ModelSpecSchema.nullable(),
+    limitWaitHours: z.number().int().min(0).max(168),
+    autoCompactDefaults: AutoCompactDefaultsSchema,
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
 export const PatchSettingsSchema = z.object({
     theme: ThemeIdSchema.optional(),
     features: z.record(z.string(), z.boolean()).optional(),
+    defaultModel: ModelSpecSchema.nullable().optional(),
+    limitWaitHours: z.number().int().min(0).max(168).optional(),
+    autoCompactDefaults: AutoCompactDefaultsSchema.partial().optional(),
 });
 export type PatchSettings = z.infer<typeof PatchSettingsSchema>;
 

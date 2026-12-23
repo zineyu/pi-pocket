@@ -2,7 +2,7 @@ import { hc } from "hono/client";
 import type { ApiRoutes } from "@pi-pocket/server";
 import { AppError, ErrorPayloadSchema } from "@pi-pocket/shared";
 
-export const api = hc<ApiRoutes>("/api");
+export const api = hc<ApiRoutes>("/api", { headers: { "X-Pocket": "1" } });
 
 /** Unwrap a Hono RPC response, throwing a typed `AppError` on non-2xx responses. */
 export async function unwrap<T>(response: Response): Promise<T> {

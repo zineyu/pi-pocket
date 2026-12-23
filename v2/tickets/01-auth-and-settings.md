@@ -2,7 +2,7 @@
 
 - **ID**: `01`
 - **Stage**: Stage 1 · Foundation
-- **Status**: `todo`
+- **Status**: `done`
 - **Depends on**: scaffold
 - **Estimated scope**: `packages/shared`, `apps/server`, `apps/web`
 
@@ -44,3 +44,7 @@ Add multi-user session authentication (HTTP-only cookie + one-time sign-in links
 - One-time sign-in link works once, expires properly, and rejects replay with `401`/`404`.
 - `settings` edits persist across server reopen on a real temp `pocket.db` file.
 - Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.
+
+## Delivery Note
+
+Implemented with a user scope override: no login, accounts, roles, sign-in links, or `/api/me`. Delivered `X-Pocket: 1` CSRF enforcement on non-GET/HEAD `/api/*`, expanded `SettingsSchema` (`theme`, `features`, `defaultModel`, `limitWaitHours`, `autoCompactDefaults: { enabled, thresholdTokens }`), SQLite persistence across reopen, and a Kobalte Settings dialog for theme and feature toggles. Acceptance criteria about 401 responses, sign-in link replay, and roles do not apply under this override.

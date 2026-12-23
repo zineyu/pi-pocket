@@ -6,7 +6,7 @@ Execute these tickets **in numerical order** from the `v2/` workspace. Each tick
 
 | #   | Stage                            | Ticket                                                                             | Status | Depends on     |
 | --- | -------------------------------- | ---------------------------------------------------------------------------------- | ------ | -------------- |
-| 01  | Stage 1 · Foundation             | [Auth, CSRF & Settings](./01-auth-and-settings.md)                                 | `todo` | scaffold       |
+| 01  | Stage 1 · Foundation             | [Auth, CSRF & Settings](./01-auth-and-settings.md)                                 | `done` | scaffold       |
 | 02  | Stage 1 · Foundation             | [Hardened WebSocket Sync & Binary Channel](./02-ws-sync-protocol.md)               | `todo` | 01             |
 | 03  | Stage 1 · Foundation             | [SQLite Durable Task Runner & Idempotency](./03-durable-runner-and-idempotency.md) | `todo` | 01             |
 | 04  | Stage 2 · Core Agent             | [Sessions, Pi Agent Loop & Turn Queue](./04-sessions-and-agent-loop.md)            | `todo` | 02, 03         |

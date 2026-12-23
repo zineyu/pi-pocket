@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import type { Bootstrap, Session, Settings, ThemeId } from "@pi-pocket/shared";
+import type { Bootstrap, Session, ThemeId } from "@pi-pocket/shared";
+import { SettingsDialog } from "./components/settings/SettingsDialog";
 import { Button } from "./components/ui/Button";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { api, unwrap } from "./lib/api";
@@ -11,6 +12,7 @@ export function App() {
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
     const [newTitle, setNewTitle] = createSignal("");
     const [deleting, setDeleting] = createSignal<Session | null>(null);
+    const [settingsOpen, setSettingsOpen] = createSignal(false);
 
     const bootstrap = createQuery(() => ({
         queryKey: ["bootstrap"],
@@ -77,11 +79,6 @@ export function App() {
         document.documentElement.dataset.theme = theme();
     });
 
-    const updateTheme = createMutation(() => ({
-        mutationFn: async (nextTheme: ThemeId) =>
-            unwrap<Settings>(await api.settings.$patch({ json: { theme: nextTheme } })),
-    }));
-
     const createSession = createMutation(() => ({
         mutationFn: async (title: string) =>
             unwrap<Session>(await api.sessions.$post({ json: { title, cwd: "." } })),
@@ -120,13 +117,8 @@ export function App() {
                             WS: {ws.status()} · seq {ws.lastSeq()}
                         </p>
                     </div>
-                    <Button
-                        variant="ghost"
-                        onClick={() =>
-                            updateTheme.mutate(theme() === "pocket" ? "lantern" : "pocket")
-                        }
-                    >
-                        {theme() === "pocket" ? "Lantern" : "Pocket"}
+                    <Button variant="ghost" onClick={() => setSettingsOpen(true)}>
+                        Settings
                     </Button>
                 </header>
 
@@ -193,7 +185,10 @@ export function App() {
                                     {(feature) => (
                                         <span class="rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-muted">
                                             {feature.title}
-                                            {feature.enabled ? " ✓" : " (off)"}
+                                            {(bootstrap.data?.settings.features[feature.id] ??
+                                            feature.enabled)
+                                                ? " ✓"
+                                                : " (off)"}
                                         </span>
                                     )}
                                 </For>
@@ -214,6 +209,17 @@ export function App() {
                     )}
                 </Show>
             </main>
+
+            <Show when={bootstrap.data}>
+                {(data) => (
+                    <SettingsDialog
+                        open={settingsOpen()}
+                        settings={data().settings}
+                        features={data().features}
+                        onOpenChange={setSettingsOpen}
+                    />
+                )}
+            </Show>
 
             <ConfirmDialog
                 open={deleting() !== null}

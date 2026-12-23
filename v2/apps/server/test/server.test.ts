@@ -1,17 +1,41 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import WebSocket from "ws";
-import { defang, wrapFencedBlock, type ServerEvent } from "@pi-pocket/shared";
-import { createPocketServer, type PocketServer } from "../src/app.ts";
+import { defang, wrapFencedBlock, type ServerEvent, type Settings } from "@pi-pocket/shared";
+import { createPocketServer, type PocketServer, type PocketServerOptions } from "../src/app.ts";
 
 const servers: PocketServer[] = [];
+const tempDirs: string[] = [];
+const WRITE_HEADERS = { "content-type": "application/json", "x-pocket": "1" };
+const CSRF_HEADERS = { "x-pocket": "1" };
 
-function startServer() {
-    const server = createPocketServer({ dbPath: ":memory:" });
+function startServer(options: PocketServerOptions = { dbPath: ":memory:" }) {
+    const server = createPocketServer(options);
 
     servers.push(server);
 
     return server;
+}
+
+async function stopServer(server: PocketServer) {
+    const index = servers.indexOf(server);
+
+    if (index >= 0) {
+        servers.splice(index, 1);
+    }
+
+    await server.close();
+}
+
+function tempDbPath() {
+    const dir = mkdtempSync(join(tmpdir(), "pi-pocket-settings-"));
+
+    tempDirs.push(dir);
+
+    return join(dir, "pocket.db");
 }
 
 function waitForMessages(ws: WebSocket, count: number): Promise<ServerEvent[]> {
@@ -42,6 +66,10 @@ afterEach(async () => {
     while (servers.length > 0) {
         await servers.pop()!.close();
     }
+
+    while (tempDirs.length > 0) {
+        rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    }
 });
 
 describe("pi-pocket v2 server scaffold", () => {
@@ -54,22 +82,19 @@ describe("pi-pocket v2 server scaffold", () => {
 
         const patch = await server.app.request("/api/settings", {
             method: "PATCH",
-            headers: { "content-type": "application/json" },
+            headers: WRITE_HEADERS,
             body: JSON.stringify({ theme: "lantern", features: { voice: true } }),
         });
 
         assert.equal(patch.status, 200);
-        const patched = (await patch.json()) as {
-            theme: string;
-            features: Record<string, boolean>;
-        };
+        const patched = (await patch.json()) as Settings;
 
         assert.equal(patched.theme, "lantern");
         assert.equal(patched.features.voice, true);
 
         const bootstrap = await server.app.request("/api/bootstrap");
         const body = (await bootstrap.json()) as {
-            settings: { theme: string; features: Record<string, boolean> };
+            settings: Settings;
             latestSeq: number;
         };
 
@@ -81,7 +106,7 @@ describe("pi-pocket v2 server scaffold", () => {
         const server = startServer();
         const bad = await server.app.request("/api/sessions", {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: WRITE_HEADERS,
             body: JSON.stringify({ title: "" }),
         });
 
@@ -90,7 +115,7 @@ describe("pi-pocket v2 server scaffold", () => {
 
         const createdRes = await server.app.request("/api/sessions", {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: WRITE_HEADERS,
             body: JSON.stringify({ title: "First session", cwd: "/tmp" }),
         });
 
@@ -99,7 +124,7 @@ describe("pi-pocket v2 server scaffold", () => {
 
         const updatedRes = await server.app.request(`/api/sessions/${created.id}`, {
             method: "PATCH",
-            headers: { "content-type": "application/json" },
+            headers: WRITE_HEADERS,
             body: JSON.stringify({ title: "Renamed", archived: true }),
         });
 
@@ -108,6 +133,7 @@ describe("pi-pocket v2 server scaffold", () => {
 
         const missing = await server.app.request("/api/sessions/does-not-exist", {
             method: "DELETE",
+            headers: CSRF_HEADERS,
         });
 
         assert.equal(missing.status, 404);
@@ -115,6 +141,131 @@ describe("pi-pocket v2 server scaffold", () => {
             ((await missing.json()) as { error: { code: string } }).error.code,
             "not_found",
         );
+    });
+
+    test("non-GET API requests require X-Pocket while safe methods do not", async () => {
+        const server = startServer();
+        const allowedRead = await server.app.request("/api/settings");
+
+        assert.equal(allowedRead.status, 200);
+
+        const blockedPost = await server.app.request("/api/sessions", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ title: "Blocked" }),
+        });
+
+        assert.equal(blockedPost.status, 403);
+        assert.equal(
+            ((await blockedPost.json()) as { error: { code: string } }).error.code,
+            "forbidden",
+        );
+
+        const blockedPatch = await server.app.request("/api/settings", {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ theme: "lantern" }),
+        });
+
+        assert.equal(blockedPatch.status, 403);
+        assert.equal(
+            ((await (await server.app.request("/api/settings")).json()) as Settings).theme,
+            "pocket",
+        );
+
+        const allowedWrite = await server.app.request("/api/sessions", {
+            method: "POST",
+            headers: WRITE_HEADERS,
+            body: JSON.stringify({ title: "Allowed" }),
+        });
+
+        assert.equal(allowedWrite.status, 201);
+    });
+
+    test("settings defaults, partial patches, and validation", async () => {
+        const server = startServer();
+        const defaults = (await (await server.app.request("/api/settings")).json()) as Settings;
+
+        assert.equal(defaults.theme, "pocket");
+        assert.equal(defaults.defaultModel, null);
+        assert.equal(defaults.limitWaitHours, 6);
+        assert.deepEqual(defaults.autoCompactDefaults, {
+            enabled: true,
+            thresholdTokens: 80_000,
+        });
+        assert.equal(defaults.features.voice, false);
+
+        const patch = await server.app.request("/api/settings", {
+            method: "PATCH",
+            headers: WRITE_HEADERS,
+            body: JSON.stringify({
+                defaultModel: { provider: "openai", modelId: "gpt-5", thinkingLevel: "high" },
+                limitWaitHours: 12,
+                autoCompactDefaults: { thresholdTokens: 40_000 },
+            }),
+        });
+
+        assert.equal(patch.status, 200);
+        const patched = (await patch.json()) as Settings;
+
+        assert.deepEqual(patched.defaultModel, {
+            provider: "openai",
+            modelId: "gpt-5",
+            thinkingLevel: "high",
+        });
+        assert.equal(patched.limitWaitHours, 12);
+        assert.deepEqual(patched.autoCompactDefaults, {
+            enabled: true,
+            thresholdTokens: 40_000,
+        });
+
+        for (const invalid of [
+            { limitWaitHours: -1 },
+            { autoCompactDefaults: { thresholdTokens: 0 } },
+            { defaultModel: { provider: " ", modelId: "gpt-5" } },
+        ]) {
+            const response = await server.app.request("/api/settings", {
+                method: "PATCH",
+                headers: WRITE_HEADERS,
+                body: JSON.stringify(invalid),
+            });
+
+            assert.equal(response.status, 400);
+        }
+    });
+
+    test("settings edits persist across server reopen on a real pocket.db file", async () => {
+        const dbPath = tempDbPath();
+        const first = startServer({ dbPath });
+        const patch = await first.app.request("/api/settings", {
+            method: "PATCH",
+            headers: WRITE_HEADERS,
+            body: JSON.stringify({
+                theme: "lantern",
+                defaultModel: { provider: "anthropic", modelId: "claude-sonnet-4" },
+                limitWaitHours: 24,
+                autoCompactDefaults: { enabled: false, thresholdTokens: 120_000 },
+                features: { voice: true },
+            }),
+        });
+
+        assert.equal(patch.status, 200);
+        await stopServer(first);
+
+        const second = startServer({ dbPath });
+        const reopened = (await (await second.app.request("/api/settings")).json()) as Settings;
+
+        assert.equal(reopened.theme, "lantern");
+        assert.deepEqual(reopened.defaultModel, {
+            provider: "anthropic",
+            modelId: "claude-sonnet-4",
+        });
+        assert.equal(reopened.limitWaitHours, 24);
+        assert.deepEqual(reopened.autoCompactDefaults, {
+            enabled: false,
+            thresholdTokens: 120_000,
+        });
+        assert.equal(reopened.features.voice, true);
     });
 
     test("WebSocket broadcasts monotonic seq and replays missed events on reconnect", async () => {

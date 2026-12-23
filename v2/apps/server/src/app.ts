@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { AppError } from "@pi-pocket/shared";
 import { openDatabase, type PocketDatabase } from "./db/index.ts";
 import { handleError } from "./http/errors.ts";
+import { csrfProtection } from "./http/middleware.ts";
 import { createApiRoutes } from "./http/routes.ts";
 import { WsHub } from "./http/ws.ts";
 import { SessionsService } from "./services/sessions.ts";
@@ -51,6 +52,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     const app = new Hono();
 
     app.onError(handleError);
+    app.use("/api/*", csrfProtection);
     app.route("/api", createApiRoutes({ version, settings, sessions, ws }));
     app.all("/api/*", () => {
         throw new AppError("not_found", "API route not found");

@@ -248,3 +248,9 @@
    - `Escape` 栈与响应式媒体查询收敛到统一原语；`max-width: 700px` 与 `min-width: 700px` 的 1px 断点碰撞归零；CSS 分析脚本可机检无新增非法断点或同文件重复选择器。
    - 所有 `web/**` 通过 `node --check`，`npm run build && npm run check && npm run lint` 与全部 `test/web/*.test.ts` 全绿。
 ```
+
+---
+
+## Pi Pocket v2
+
+- Ticket 01 的登录/多用户范围已按用户决定移除（无 login、accounts、sign-in links、`/api/me`，仅 CSRF + 设置）。后续 Ticket 02 与 Ticket 15 仍提到 `AuthService` 和首次启动登录链接，实施前需按该决定调整范围。
