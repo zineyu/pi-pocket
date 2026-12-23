@@ -1,7 +1,6 @@
 /**
  * Run viewer cache/diff helpers, worker installation, and owner steer formatting for Antigravity.
  */
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { cp, lstat, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
@@ -9,6 +8,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { fileURLToPath } from "node:url";
 import type { BackgroundTask } from "../../execution/background/index.ts";
 import type { ExtensionWeb } from "../../extension-host/host.ts";
+import { runProcess } from "../../infra/run-process.ts";
 import { swapDirectory } from "../../infra/staged-swap.ts";
 import type { StepParser } from "./steps.ts";
 
@@ -76,15 +76,16 @@ function attrSourceWorks(): Promise<boolean> {
     let known = attrSourceByPath.get(key);
 
     if (known === undefined) {
-        known = new Promise((settle) => {
-            const child = spawn("git", [`--attr-source=${EMPTY_TREE}`, "version"], {
-                env: gitEnv(),
-                stdio: "ignore",
-            });
-
-            child.on("error", () => settle(false));
-            child.on("close", (code) => settle(code === 0));
-        });
+        known = runProcess("git", [`--attr-source=${EMPTY_TREE}`, "version"], {
+            env: gitEnv(),
+            timeoutMs: 5_000,
+            killGraceMs: 0,
+            maxBytes: 1024,
+            captureStderr: false,
+        }).then(
+            (result) => !result.timedOut && result.code === 0,
+            () => false,
+        );
         attrSourceByPath.set(key, known);
     }
 
@@ -130,61 +131,32 @@ async function git(
         ...neutral,
     ];
 
-    return new Promise((settle) => {
-        let done = false;
-
-        const finish = (value: GitOut | undefined) => {
-            if (!done) {
-                done = true;
-                clearTimeout(timer);
-                settle(value);
-            }
-        };
-
-        const child = spawn("git", [...flags, ...args], {
+    try {
+        const result = await runProcess("git", [...flags, ...args], {
             cwd,
             env: gitEnv(),
-            stdio: ["ignore", "pipe", "ignore"],
+            timeoutMs: 5_000,
+            killGraceMs: 0,
+            maxBytes: limit,
+            captureMode: "kill-on-limit",
+            captureStderr: false,
         });
-        const parts: Buffer[] = [];
-        let size = 0;
-        let clipped = false;
-        const timer = setTimeout(() => {
-            child.kill("SIGKILL");
-            finish(undefined);
-        }, 5_000);
 
-        child.stdout.on("data", (chunk: Buffer) => {
-            if (clipped) {
-                return;
-            }
+        if (result.timedOut) {
+            return undefined;
+        }
 
-            const room = limit - size;
+        // Stopped at the limit: what it printed is there, and a diff that long has changes.
+        if (result.clipped) {
+            return { code: 1, out: result.stdout, clipped: true };
+        }
 
-            if (chunk.length > room) {
-                parts.push(chunk.subarray(0, room));
-                size = limit;
-                clipped = true;
-                child.kill("SIGKILL");
-
-                return;
-            }
-
-            parts.push(chunk);
-            size += chunk.length;
-        });
-        child.on("error", () => finish(undefined));
-        child.on("close", (code) => {
-            const out = Buffer.concat(parts).toString("utf8");
-
-            // Stopped at the limit: what it printed is there, and a diff that long has changes.
-            if (clipped) {
-                finish({ code: 1, out, clipped });
-            } else {
-                finish(code === null ? undefined : { code, out, clipped });
-            }
-        });
-    });
+        return result.code === null
+            ? undefined
+            : { code: result.code, out: result.stdout, clipped: false };
+    } catch {
+        return undefined;
+    }
 }
 
 /** The filter driver git's attributes name for `file`, read without running it; `""` when none. */

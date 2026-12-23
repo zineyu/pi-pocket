@@ -1,11 +1,11 @@
 /**
  * Antigravity CLI catalog, command builder, stream parser, summary formatter, and sidecar pruning helpers.
  */
-import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, readdir, realpath, rmdir, stat, unlink } from "node:fs/promises";
 import { delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { defang, quoted } from "../../infra/fence.ts";
+import { runProcess } from "../../infra/run-process.ts";
 import { ANSI, CONVERSATION_ID, type StepUsage, usageOf } from "./steps.ts";
 
 export const ANTIGRAVITY_EXTENSION = "pocket-antigravity";
@@ -201,106 +201,55 @@ export function parseAgyAgents(output: string): AgyAgent[] {
 }
 
 /** Run a short read-only `agy <subcommand>` query (never reads credentials or config directly). */
-function runAgyQuery(binary: string, subcommand: string, signal?: AbortSignal): Promise<string> {
-    return new Promise((resolveOut, rejectOut) => {
-        if (signal?.aborted) {
-            rejectOut(new Error(`agy ${subcommand} was cancelled.`));
+async function runAgyQuery(
+    binary: string,
+    subcommand: string,
+    signal?: AbortSignal,
+): Promise<string> {
+    if (signal?.aborted) {
+        throw new Error(`agy ${subcommand} was cancelled.`);
+    }
 
-            return;
-        }
+    let result;
 
-        const child = spawn(binary, [subcommand], {
-            stdio: ["ignore", "pipe", "pipe"],
+    try {
+        result = await runProcess(binary, [subcommand], {
+            timeoutMs: CLI_QUERY_TIMEOUT_MS,
+            signal,
+            maxBytes: MAX_CLI_QUERY_OUTPUT,
+            captureMode: "head",
         });
-        let stdout = "";
-        let stderr = "";
-        let settled = false;
-        let timedOut = false;
+    } catch (error) {
+        throw new Error(`Could not run agy ${subcommand}: ${(error as Error).message}`);
+    }
 
-        const finish = (fn: () => void) => {
-            if (settled) {
-                return;
-            }
+    if (result.aborted) {
+        throw new Error(`agy ${subcommand} was cancelled.`);
+    }
 
-            settled = true;
-            clearTimeout(timer);
-            signal?.removeEventListener("abort", onAbort);
-            fn();
-        };
+    if (result.timedOut) {
+        throw new Error(
+            `agy ${subcommand} timed out after ${Math.round(CLI_QUERY_TIMEOUT_MS / 1000)}s.`,
+        );
+    }
 
-        const kill = () => {
-            try {
-                child.kill("SIGTERM");
-            } catch {
-                // Already exited.
-            }
-        };
+    if (result.code !== 0) {
+        const detail = (result.stderr || result.stdout)
+            .replace(ANSI, "")
+            .split(/\r?\n/)
+            .map(cleanCliLine)
+            .filter((line) => line !== "")
+            .slice(-3)
+            .join(" ");
 
-        const onAbort = () => {
-            kill();
-            finish(() => rejectOut(new Error(`agy ${subcommand} was cancelled.`)));
-        };
+        throw new Error(
+            detail !== ""
+                ? `agy ${subcommand} exited with ${result.code ?? "a signal"}: ${detail}`
+                : `agy ${subcommand} exited with ${result.code ?? "a signal"}.`,
+        );
+    }
 
-        const timer = setTimeout(() => {
-            timedOut = true;
-            kill();
-            finish(() =>
-                rejectOut(
-                    new Error(
-                        `agy ${subcommand} timed out after ${Math.round(CLI_QUERY_TIMEOUT_MS / 1000)}s.`,
-                    ),
-                ),
-            );
-        }, CLI_QUERY_TIMEOUT_MS);
-
-        signal?.addEventListener("abort", onAbort, { once: true });
-
-        child.stdout.on("data", (chunk: Buffer) => {
-            if (stdout.length < MAX_CLI_QUERY_OUTPUT) {
-                stdout += chunk.toString("utf8").slice(0, MAX_CLI_QUERY_OUTPUT - stdout.length);
-            }
-        });
-
-        child.stderr.on("data", (chunk: Buffer) => {
-            if (stderr.length < MAX_CLI_QUERY_OUTPUT) {
-                stderr += chunk.toString("utf8").slice(0, MAX_CLI_QUERY_OUTPUT - stderr.length);
-            }
-        });
-
-        child.once("error", (error) => {
-            finish(() => rejectOut(new Error(`Could not run agy ${subcommand}: ${error.message}`)));
-        });
-
-        child.once("close", (code) => {
-            if (timedOut) {
-                return;
-            }
-
-            if (code !== 0) {
-                const detail = (stderr || stdout)
-                    .replace(ANSI, "")
-                    .split(/\r?\n/)
-                    .map(cleanCliLine)
-                    .filter((line) => line !== "")
-                    .slice(-3)
-                    .join(" ");
-
-                finish(() =>
-                    rejectOut(
-                        new Error(
-                            detail !== ""
-                                ? `agy ${subcommand} exited with ${code ?? "a signal"}: ${detail}`
-                                : `agy ${subcommand} exited with ${code ?? "a signal"}.`,
-                        ),
-                    ),
-                );
-
-                return;
-            }
-
-            finish(() => resolveOut(stdout));
-        });
-    });
+    return result.stdout;
 }
 
 export async function listAgyModels(binary: string, signal?: AbortSignal): Promise<AgyModel[]> {

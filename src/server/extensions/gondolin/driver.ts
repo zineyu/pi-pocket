@@ -3,7 +3,7 @@
  * Supports Linux (`libkrun` or `qemu` with `/dev/kvm`) and macOS Apple Silicon (`libkrun` via Hypervisor.framework,
  * or `qemu`). Mounts NO host directories into the VM — `/workspace` lives on the VM's own private disk.
  */
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
     accessSync,
@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { runProcess } from "../../infra/run-process.ts";
 import type {
     Backend,
     CheckLine,
@@ -790,35 +791,34 @@ export class GondolinDriver implements SandboxDriver {
     }
 }
 
-function runCommand(
+async function runCommand(
     command: string,
     args: string[],
     cwd: string,
     progress: (line: string) => void,
     signal: AbortSignal,
 ): Promise<void> {
-    return new Promise((resolve, reject) => {
-        const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"], signal });
-        let tail = "";
+    const result = await runProcess(command, args, {
+        cwd,
+        signal,
+        maxBytes: 2000,
+        captureMode: "tail",
+        onLine: (line) => {
+            const clean = line.trim();
 
-        const note = (data: Buffer) => {
-            for (const line of data.toString("utf8").split("\n")) {
-                const clean = line.trim();
-
-                if (clean !== "") {
-                    tail = `${tail}\n${clean}`.slice(-2000);
-                    progress(clean.slice(0, 300));
-                }
+            if (clean !== "") {
+                progress(clean.slice(0, 300));
             }
-        };
-
-        child.stdout.on("data", note);
-        child.stderr.on("data", note);
-        child.once("error", reject);
-        child.once("close", (code) =>
-            code === 0
-                ? resolve()
-                : reject(new Error(`${command} ${args[0]} failed (${code}):${tail}`)),
-        );
+        },
     });
+
+    if (result.aborted) {
+        throw signal.reason instanceof Error ? signal.reason : new Error(`${command} was aborted`);
+    }
+
+    if (result.code !== 0) {
+        const tail = `${result.stdout}${result.stderr}`.slice(-2000);
+
+        throw new Error(`${command} ${args[0]} failed (${result.code}):\n${tail}`);
+    }
 }

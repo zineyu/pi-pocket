@@ -10,15 +10,12 @@
  * - Applying creates a **new local git branch** via a disposable temporary worktree with hooks and filters disabled,
  *   never touching the owner's live working tree or index.
  */
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { runProcess } from "../../infra/run-process.ts";
 import { cleanGitEnv } from "./guest.ts";
-
-const execFileAsync = promisify(execFile);
 
 /** Maximum patch size accepted from a sandbox (10 MiB). */
 export const MAX_PATCH_BYTES = 10 * 1024 * 1024;
@@ -589,41 +586,26 @@ async function runHardenedGit(
     args: readonly string[],
     stdin?: string,
 ): Promise<{ stdout: string; stderr: string }> {
-    if (stdin === undefined) {
-        return execFileAsync("git", [...HARDENED_GIT_FLAGS, ...args], {
-            cwd,
-            env: cleanGitEnv(),
-            maxBuffer: MAX_PATCH_BYTES,
-        });
+    const result = await runProcess("git", [...HARDENED_GIT_FLAGS, ...args], {
+        cwd,
+        env: cleanGitEnv(),
+        stdin,
+        timeoutMs: 60_000,
+        maxBytes: MAX_PATCH_BYTES,
+        captureMode: "head",
+    });
+
+    if (result.timedOut) {
+        throw new Error(`git ${args[0]} timed out`);
     }
 
-    const { spawn } = await import("node:child_process");
+    if (result.code !== 0) {
+        throw new Error(
+            result.stderr.trim() || `git ${args[0]} failed with exit code ${result.code}`,
+        );
+    }
 
-    return new Promise((resolve, reject) => {
-        const child = spawn("git", [...HARDENED_GIT_FLAGS, ...args], {
-            cwd,
-            env: cleanGitEnv(),
-            stdio: ["pipe", "pipe", "pipe"],
-        });
-        let stdout = "";
-        let stderr = "";
-
-        child.stdout.on("data", (chunk: Buffer) => {
-            stdout += chunk.toString("utf8");
-        });
-        child.stderr.on("data", (chunk: Buffer) => {
-            stderr += chunk.toString("utf8");
-        });
-        child.once("error", reject);
-        child.once("close", (code) => {
-            if (code === 0) {
-                resolve({ stdout, stderr });
-            } else {
-                reject(new Error(stderr.trim() || `git ${args[0]} failed with exit code ${code}`));
-            }
-        });
-        child.stdin.end(stdin, "utf8");
-    });
+    return { stdout: result.stdout, stderr: result.stderr };
 }
 
 export function validBranchName(name: string): boolean {

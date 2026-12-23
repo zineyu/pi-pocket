@@ -2,10 +2,11 @@
 // `extensions/local-models/local-model.ts`, Hush and Pippen voice), and its one loader for the whole process. On Linux
 // and macOS two installs loaded into one process collide on the versioned symbols of `libonnxruntime.so.1` (the
 // dynamic linker keeps the first by SONAME and refuses the second addon), so the first one loaded is shared.
-import { spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { resolveNpmRun } from "./npm-install.ts";
+import { runProcess } from "./run-process.ts";
 import { swapDirectory } from "./staged-swap.ts";
 
 let shared: Promise<unknown> | undefined;
@@ -98,12 +99,6 @@ export async function installStagedNpmPackages(options: StagedNpmInstall): Promi
                 { flag: "wx", mode: 0o600 },
             );
 
-            const bin = dirname(process.execPath);
-            const bundledNpmCli =
-                options.npmCli ??
-                (process.platform === "win32"
-                    ? join(bin, "node_modules", "npm", "bin", "npm-cli.js")
-                    : join(bin, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"));
             const installArgs = [
                 "install",
                 ...options.packages,
@@ -113,55 +108,38 @@ export async function installStagedNpmPackages(options: StagedNpmInstall): Promi
                 "--no-fund",
                 "--no-update-notifier",
             ];
-            const env: NodeJS.ProcessEnv = {
-                ...process.env,
-                ONNXRUNTIME_NODE_INSTALL: "skip",
-                NPM_CONFIG_UPDATE_NOTIFIER: "false",
-                NPM_CONFIG_FUND: "false",
-                NPM_CONFIG_AUDIT: "false",
-            };
-            const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
-
-            env[pathKey] = `${bin}${process.platform === "win32" ? ";" : ":"}${env[pathKey] ?? ""}`;
-
-            const useBundled = existsSync(bundledNpmCli);
-            const command = useBundled
-                ? process.execPath
-                : process.platform === "win32"
-                  ? "npm.cmd"
-                  : "npm";
-            const args = useBundled ? [bundledNpmCli, ...installArgs] : installArgs;
-            const combined = AbortSignal.any([signal, AbortSignal.timeout(NPM_INSTALL_TIMEOUT_MS)]);
-
-            await new Promise<void>((resolveInstall, rejectInstall) => {
-                const child = spawn(command, args, {
-                    cwd: staging,
-                    env,
-                    shell: !useBundled && process.platform === "win32",
-                    stdio: ["ignore", "pipe", "pipe"],
-                    signal: combined,
-                });
-                let tail = "";
-
-                const collect = (chunk: Buffer) => {
-                    tail = (tail + chunk.toString("utf8")).slice(-2000);
-                };
-
-                child.stdout.on("data", collect);
-                child.stderr.on("data", collect);
-                child.once("error", rejectInstall);
-                child.once("close", (code) => {
-                    if (code === 0) {
-                        resolveInstall();
-                    } else {
-                        rejectInstall(
-                            new Error(
-                                `${options.failure} failed (exit ${code ?? "unknown"})${tail.trim() ? `: ${tail.trim()}` : ""}`,
-                            ),
-                        );
-                    }
-                });
+            const { command, args, shell, env } = resolveNpmRun(installArgs, {
+                npmCli: options.npmCli,
+                env: {
+                    ...process.env,
+                    ONNXRUNTIME_NODE_INSTALL: "skip",
+                    NPM_CONFIG_FUND: "false",
+                    NPM_CONFIG_AUDIT: "false",
+                },
             });
+            const result = await runProcess(command, args, {
+                cwd: staging,
+                env,
+                shell,
+                timeoutMs: NPM_INSTALL_TIMEOUT_MS,
+                signal,
+                maxBytes: 2000,
+                captureMode: "tail",
+            });
+
+            if (result.aborted) {
+                throw signal.reason instanceof Error
+                    ? signal.reason
+                    : new Error(`${options.failure} was cancelled`);
+            }
+
+            if (result.timedOut || result.code !== 0) {
+                const tail = `${result.stdout}${result.stderr}`.slice(-2000).trim();
+
+                throw new Error(
+                    `${options.failure} failed (exit ${result.code ?? "unknown"})${tail ? `: ${tail}` : ""}`,
+                );
+            }
 
             options.verify(staging);
         },
