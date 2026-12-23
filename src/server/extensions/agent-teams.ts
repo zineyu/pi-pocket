@@ -17,6 +17,7 @@ import {
 } from "@earendil-works/pi-durable";
 // At run time this module uses nothing of Pi Pocket's but the host and web, and pure helpers: model facts, stall facts,
 // defang, and the classifier helpers (`classify.ts`, `classifier-activity.ts`).
+import { REBASED } from "../kernel/durable.ts";
 import { defang } from "../infra/fence.ts";
 import type { ExtensionWeb, LinkedSession, PocketHost } from "../extension-host/host.ts";
 import { modelLine } from "../agent/facts.ts";
@@ -266,7 +267,7 @@ const Stalls = defineDoc<{
     scope: "conversation",
     history: "latest",
     fork: "initial",
-    checkpointWhen: (_value, _ops, { deltasSinceBase }) => deltasSinceBase >= 64,
+    ...REBASED,
     initial: () => ({ spells: {}, stops: {} }),
 });
 

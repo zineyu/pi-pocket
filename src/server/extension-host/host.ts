@@ -1,6 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import { awaitWithContext } from "@earendil-works/chord/context";
 import type { JsonSchema } from "@earendil-works/pi-schema";
+import { Emitter } from "../kernel/emitter.ts";
 import type { ProviderConfig, Skill } from "@earendil-works/pi-coding-agent";
 import type { Api, ClassifierAnswer, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type {
@@ -437,7 +438,7 @@ export class Approvals {
         string,
         { request: ApprovalRequest; resolve: (answer: ApprovalAnswer) => void }
     >();
-    readonly #listeners = new Set<(conversationId: ConversationId) => void>();
+    readonly #listeners = new Emitter<ConversationId>();
     readonly #observers = new Set<(change: ApprovalTransition) => void>();
     readonly #gates = new Set<(request: ApprovalRequest) => string | undefined>();
     readonly #requesterOf: (conversationId: ConversationId) => string | undefined;
@@ -525,9 +526,7 @@ export class Approvals {
     }
 
     subscribe(listener: (conversationId: ConversationId) => void): () => void {
-        this.#listeners.add(listener);
-
-        return () => this.#listeners.delete(listener);
+        return this.#listeners.subscribe(listener);
     }
 
     /**
@@ -554,9 +553,7 @@ export class Approvals {
     }
 
     #emit(conversationId: ConversationId): void {
-        for (const listener of this.#listeners) {
-            listener(conversationId);
-        }
+        this.#listeners.emit(conversationId);
     }
 }
 

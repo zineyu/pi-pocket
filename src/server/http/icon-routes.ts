@@ -1,5 +1,6 @@
 /** `/app-icon.png?frame=&card=&ring1=&ring2=&pi=&size=&maskable=1`: the app icon in those colors (hex, no `#`), as `icon-render.ts` draws it. */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { BoundedCache } from "../kernel/cache.ts";
 import { HttpError } from "../kernel/errors.ts";
 import { storedIconColors } from "../infra/icon-store.ts";
 import { APP_ICON, type IconColors, MIN_ICON, renderIcon } from "../infra/icon-render.ts";
@@ -9,7 +10,7 @@ const MAX_SIZE = 192;
 const CACHE = 32;
 /** New drawings a second, for the whole server: a client that changes a color in each request never finds one kept. */
 const DRAWS_PER_SECOND = 8;
-const drawn = new Map<string, Buffer>();
+const drawn = new BoundedCache<string, Buffer>({ maxSize: CACHE, lru: true });
 const budget = { second: 0, draws: 0 };
 
 /**
@@ -22,9 +23,6 @@ function draw(colors: IconColors, size: number, maskable = false): Buffer | null
     const kept = drawn.get(key);
 
     if (kept !== undefined) {
-        drawn.delete(key);
-        drawn.set(key, kept);
-
         return kept;
     }
 
@@ -44,10 +42,6 @@ function draw(colors: IconColors, size: number, maskable = false): Buffer | null
     if (png !== null) {
         budget.draws++;
         drawn.set(key, png);
-
-        if (drawn.size > CACHE) {
-            drawn.delete(drawn.keys().next().value!);
-        }
     }
 
     return png;

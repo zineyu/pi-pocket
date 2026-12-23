@@ -11,6 +11,7 @@ import type {
     Harness,
     Storage,
 } from "@earendil-works/pi-durable";
+import { BoundedCache } from "../kernel/cache.ts";
 import type { Attribution } from "./attribution.ts";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import type { SessionMeta } from "../docs.ts";
@@ -127,7 +128,10 @@ type ControlCache = {
 
 export class TranscriptRecall {
     readonly #app: TranscriptRecallDeps;
-    readonly #budgets = new Map<string, TurnBudget>();
+    readonly #budgets = new BoundedCache<string, TurnBudget>({
+        maxSize: MAX_BUDGET_KEYS,
+        lru: true,
+    });
     readonly #controls = new Map<ConversationId, ControlCache>();
     readonly #building = new Map<ConversationId, Promise<void>>();
     #epoch = 0;
@@ -417,18 +421,7 @@ export class TranscriptRecall {
         const existing = this.#budgets.get(key);
 
         if (existing !== undefined) {
-            this.#budgets.delete(key);
-            this.#budgets.set(key, existing);
-
             return existing;
-        }
-
-        if (this.#budgets.size >= MAX_BUDGET_KEYS) {
-            const oldest = this.#budgets.keys().next().value;
-
-            if (oldest !== undefined) {
-                this.#budgets.delete(oldest);
-            }
         }
 
         const created: TurnBudget = { calls: 0, chars: 0 };

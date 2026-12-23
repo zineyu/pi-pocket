@@ -9,7 +9,6 @@ import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Message } from "@earendil-works/pi-ai";
 import {
-    type CheckpointInfo,
     type Conversation,
     type ConversationId,
     defineDoc,
@@ -20,6 +19,7 @@ import {
     type TaskId,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import { REBASED } from "../kernel/durable.ts";
 import type { User } from "../kernel/config.ts";
 import type { HiddenValues } from "../conversation/hidden.ts";
 
@@ -34,10 +34,7 @@ import { SHELL_ENTRY, type ShellData } from "../conversation/entry-format.ts";
 import { AppError, describe } from "../kernel/errors.ts";
 import { ownRequest } from "../conversation/requests.ts";
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /**
  * The `!` commands people started here, by request id (`user:request`), oldest first: a request sent again after its

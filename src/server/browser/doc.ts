@@ -1,9 +1,7 @@
-import { type CheckpointInfo, defineDoc } from "@earendil-works/pi-durable";
+import { defineDoc } from "@earendil-works/pi-durable";
+import { REBASED } from "../kernel/durable.ts";
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /**
  * The page a conversation's browser last showed, and its size, to open it again after a restart. The page itself lives

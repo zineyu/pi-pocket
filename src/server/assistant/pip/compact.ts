@@ -26,7 +26,6 @@ import {
 import type { SettingsManager } from "@earendil-works/pi-coding-agent";
 import {
     type AgentState,
-    type CheckpointInfo,
     type ContextView,
     type Conversation,
     type ConversationId,
@@ -38,6 +37,7 @@ import {
     defineDoc,
     UsageDoc,
 } from "@earendil-works/pi-durable";
+import { REBASED } from "../../kernel/durable.ts";
 import type { ConfigStore, User } from "../../kernel/config.ts";
 
 export interface PipCompactionDeps {
@@ -67,10 +67,7 @@ import { clip, defang } from "../../infra/fence.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /**
  * PiP's compactions whose summary PiP wrote itself (`pip-compact.ts`), by task id: their cost is in `pi.usage`, added

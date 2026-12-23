@@ -4,7 +4,6 @@
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
-    type CheckpointInfo,
     CompactionEntry,
     type Conversation,
     type ConversationId,
@@ -13,6 +12,7 @@ import {
     defineDoc,
     ResetEntry,
 } from "@earendil-works/pi-durable";
+import { REBASED } from "../../kernel/durable.ts";
 import { AuthorsDoc } from "../../docs.ts";
 import {
     type EntryPresentations,
@@ -29,10 +29,7 @@ import { NAMED_IN_ENTRIES, NAMED_IN_PAGE } from "./format.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /**
  * Which provider pays, as PiP was last told to ask its person (`pip.ts`): the models their words named, at more than one

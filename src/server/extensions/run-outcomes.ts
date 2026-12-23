@@ -1,4 +1,5 @@
 /** Run outcomes labels parent reports, completion notifications, and PiP follow reports from Pi's final answer. */
+import { BoundedCache } from "../kernel/cache.ts";
 import { classifierFor, type ClassifyRequest } from "../models/classify.ts";
 import { classifyFor } from "../models/classifier-activity.ts";
 import type { ExtensionWeb, PocketHost } from "../extension-host/host.ts";
@@ -54,7 +55,10 @@ export default function createRunOutcomes(host: PocketHost, web?: ExtensionWeb):
         return;
     }
 
-    const answers = new Map<string, Promise<RunOutcomeLabel | undefined>>();
+    const answers = new BoundedCache<string, Promise<RunOutcomeLabel | undefined>>({
+        maxSize: MAX_ANSWERS,
+        lru: false,
+    });
     let disposed = false;
 
     web.settings([
@@ -106,10 +110,6 @@ export default function createRunOutcomes(host: PocketHost, web?: ExtensionWeb):
                 });
 
                 answers.set(cacheKey, pending);
-
-                if (answers.size > MAX_ANSWERS) {
-                    answers.delete(answers.keys().next().value!);
-                }
             }
 
             const label = await pending;

@@ -6,6 +6,7 @@
 import { readFile } from "node:fs/promises";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { formatDimensionNote, resizeImage } from "@earendil-works/pi-coding-agent";
+import { BoundedCache } from "../kernel/cache.ts";
 import { HEIC_TYPES, heicToJpeg } from "../infra/heic.ts";
 import { type BoundUpload, withUploadBytes } from "../uploads/upload-content.ts";
 
@@ -38,7 +39,7 @@ export type ModelImage = { image: ImageContent; note?: string };
 type IssuedImage = BoundUpload & { mime: string };
 const cacheKey = ({ path, mime, content }: IssuedImage) =>
     JSON.stringify([path, mime, content.size, content.sha256]);
-const prepared = new Map<string, Promise<ModelImage>>();
+const prepared = new BoundedCache<string, Promise<ModelImage>>({ maxSize: KEPT, lru: false });
 let running = 0;
 const queue: (() => void)[] = [];
 
@@ -133,10 +134,6 @@ export function prepareModelImage(file: IssuedImage): void {
         }
     });
     prepared.set(key, made);
-
-    while (prepared.size > KEPT) {
-        prepared.delete(prepared.keys().next().value!);
-    }
 }
 
 /** Reuse only a conversion of the bytes and MIME from the validated upload receipt. */

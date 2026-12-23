@@ -5,6 +5,7 @@ import { closeSync, openSync, readSync, statSync } from "node:fs";
 import type { ConversationId, TaskRuntime } from "@earendil-works/pi-durable";
 import type { BackgroundJobSummary, BackgroundTask } from "../../docs.ts";
 import { AppError } from "../../kernel/errors.ts";
+import { sleep } from "../../kernel/timers.ts";
 import { DEFAULT_QUIET_MINUTES, DEFAULT_TASK_QUIET_MINUTES } from "../deadline.ts";
 export { BACKGROUND_MARKER } from "../processes/index.ts";
 
@@ -315,22 +316,7 @@ export function ending(item: BackgroundView): string {
 
 /** Wait `ms`, or less when `signal` aborts; it leaves no listener behind either way. */
 export function wait(ms: number, signal?: AbortSignal): Promise<void> {
-    // An aborted signal fires no more: an abort listener added now would never run.
-    if (signal?.aborted) {
-        return Promise.resolve();
-    }
-
-    return new Promise((resolve) => {
-        const done = () => {
-            clearTimeout(timer);
-            signal?.removeEventListener("abort", done);
-            resolve();
-        };
-
-        const timer = setTimeout(done, ms);
-
-        signal?.addEventListener("abort", done, { once: true });
-    });
+    return sleep(ms, { signal, unref: true });
 }
 
 // ─── Bytes ──────────────────────────────────────────────────────────────────

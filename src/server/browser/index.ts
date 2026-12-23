@@ -9,6 +9,7 @@
  * conversations. Pages are memory only: a restart closes them, and each conversation's last address and size come back
  * from its saved state when its page is next opened.
  */
+import { Emitter } from "../kernel/emitter.ts";
 import { BrowserError, Chromium } from "./cdp.ts";
 import { findBrowser, profileFolder } from "./discovery.ts";
 import { BrowserPage, type BrowserState, type Saved, wait } from "./page.ts";
@@ -50,7 +51,7 @@ export class Browsers {
     #chromium: Promise<Chromium> | undefined;
     readonly #pages = new Map<number, BrowserPage>();
     readonly #opening = new Map<number, Promise<BrowserPage>>();
-    readonly #listeners = new Set<(conversationId: number, state: BrowserState) => void>();
+    readonly #listeners = new Emitter<[number, BrowserState]>();
     readonly #pending = new Map<number, NodeJS.Timeout>();
     readonly #problems = new Map<number, string>();
     readonly #reaper: NodeJS.Timeout;
@@ -80,9 +81,9 @@ export class Browsers {
     }
 
     subscribe(listener: (conversationId: number, state: BrowserState) => void): () => void {
-        this.#listeners.add(listener);
-
-        return () => this.#listeners.delete(listener);
+        return this.#listeners.subscribe(([conversationId, state]) =>
+            listener(conversationId, state),
+        );
     }
 
     /** A conversation's page as it is now; a closed one has no address. */
@@ -126,11 +127,7 @@ export class Browsers {
 
         const timer = setTimeout(() => {
             this.#pending.delete(conversationId);
-            const state = this.state(conversationId);
-
-            for (const listener of this.#listeners) {
-                listener(conversationId, state);
-            }
+            this.#listeners.emit([conversationId, this.state(conversationId)]);
         }, 120);
 
         timer.unref();

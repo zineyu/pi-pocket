@@ -5,13 +5,13 @@
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
-    type CheckpointInfo,
     type ConversationId,
     type Cursor,
     defineDoc,
     type Harness,
     type Tx,
 } from "@earendil-works/pi-durable";
+import { REBASED } from "../kernel/durable.ts";
 import type { User } from "../kernel/config.ts";
 
 export type ArtifactsDeps = { readonly harness: Pick<Harness, "snapshot" | "commit"> };
@@ -21,10 +21,7 @@ import { AppError } from "../kernel/errors.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /**
  * Asset hashes that deleted artifacts used, each with the number of when it came: `artifacts.ts` retires an asset's bytes

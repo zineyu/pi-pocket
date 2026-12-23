@@ -8,7 +8,6 @@ import { join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
-    type CheckpointInfo,
     type ConversationId,
     defineDocFamily,
     defineTask,
@@ -17,6 +16,7 @@ import {
     type TaskId,
     type Tx,
 } from "@earendil-works/pi-durable";
+import { REBASED } from "../../kernel/durable.ts";
 import type { AppEventBus } from "../../kernel/app-events.ts";
 import type { ConfigStore, User } from "../../kernel/config.ts";
 import {
@@ -98,10 +98,7 @@ export {
 
 const context = BACKGROUND_CONTEXT;
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /** One compact receipt per keyed start. Trimming task rows or logs never permits a second launch. */
 export const BackgroundCallDoc = defineDocFamily<{ attemptId: string; requestedBy?: string }, null>(

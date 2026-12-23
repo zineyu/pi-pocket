@@ -5,25 +5,15 @@
  */
 import type { JsonValue } from "@earendil-works/chord/json";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import {
-    type CheckpointInfo,
-    type ConversationId,
-    defineDoc,
-    type Harness,
-} from "@earendil-works/pi-durable";
+import { type ConversationId, defineDoc, type Harness } from "@earendil-works/pi-durable";
+import { REBASED_ON_DELETE } from "../kernel/durable.ts";
 import type { User } from "../kernel/config.ts";
 import { ArtifactsDoc } from "../docs.ts";
 import { AppError } from "../kernel/errors.ts";
 
 export type ArtifactStateDeps = { readonly harness: Pick<Harness, "snapshot" | "commit"> };
 
-const rebasedOnDelete = {
-    checkpointWhen: (_value: unknown, ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64 ||
-        (ops as readonly (readonly [string, (readonly unknown[])?])[]).some(
-            (op) => op[0] === "d" && (op[1]?.length ?? 0) <= 2,
-        ),
-};
+const rebasedOnDelete = REBASED_ON_DELETE;
 
 /** What one person saved for one artifact (`artifact-state.ts`): a JSON value, the page's schema label, and when. */
 export type ArtifactStateValue = { value: JsonValue; schema?: string; at: number };

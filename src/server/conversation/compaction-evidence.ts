@@ -1,11 +1,9 @@
 import type { Message } from "@earendil-works/pi-ai";
-import { type CheckpointInfo, defineDoc, type EntryRecord } from "@earendil-works/pi-durable";
+import { defineDoc, type EntryRecord } from "@earendil-works/pi-durable";
+import { REBASED } from "../kernel/durable.ts";
 import { COMMAND_ENTRY, SHELL_ENTRY } from "./entry-format.ts";
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 export type CompactionPointAnchor = {
     section: string;

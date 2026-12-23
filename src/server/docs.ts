@@ -6,13 +6,13 @@
  */
 import type { JsonValue } from "@earendil-works/chord/json";
 import {
-    type CheckpointInfo,
     type ConversationId,
     defineDoc,
     defineDocFamily,
     type EntryId,
     type TaskId,
 } from "@earendil-works/pi-durable";
+import { REBASED, REBASED_ON_DELETE } from "./kernel/durable.ts";
 import type { ManagedFolderProof } from "./infra/managed-storage.ts";
 
 /**
@@ -20,22 +20,8 @@ import type { ManagedFolderProof } from "./infra/managed-storage.ts";
  * cold read replays them all: without a new base now and then, a busy one (the sessions list) replays tens of
  * thousands. Writing a base drops the revisions before it. Not part of the stored semantics, so safe to change.
  */
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
-
-/**
- * A change that deletes a whole item (`items.<id>`) is a base too: the storage drops the revisions before it, so what
- * was deleted (`artifacts.ts`) is not kept in them.
- */
-const rebasedOnDelete = {
-    checkpointWhen: (_value: unknown, ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64 ||
-        (ops as readonly (readonly [string, (readonly unknown[])?])[]).some(
-            (op) => op[0] === "d" && (op[1]?.length ?? 0) <= 2,
-        ),
-};
+const rebased = REBASED;
+const rebasedOnDelete = REBASED_ON_DELETE;
 
 /** A session's git worktree, stored in its session metadata and removed-session record. */
 export type Worktree = {

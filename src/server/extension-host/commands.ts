@@ -9,7 +9,6 @@ import {
     withAbortSignal,
 } from "@earendil-works/chord/context";
 import {
-    type CheckpointInfo,
     type Conversation,
     type ConversationId,
     defineDocFamily,
@@ -19,6 +18,7 @@ import {
     type TaskId,
     type TaskRuntime,
 } from "@earendil-works/pi-durable";
+import { REBASED } from "../kernel/durable.ts";
 import type { User } from "../kernel/config.ts";
 import { COMMAND_ENTRY, type CommandData } from "../conversation/entry-format.ts";
 import { AppError, describe, HttpError } from "../kernel/errors.ts";
@@ -40,10 +40,7 @@ export interface ExtensionCommandsDeps {
 
 const context = BACKGROUND_CONTEXT;
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /**
  * The extensions' commands one person ran here, keyed by the person's id: each request id with its task, oldest first.

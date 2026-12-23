@@ -1,9 +1,7 @@
-import { type CheckpointInfo, defineDoc } from "@earendil-works/pi-durable";
+import { defineDoc } from "@earendil-works/pi-durable";
+import { REBASED } from "../kernel/durable.ts";
 
-const rebased = {
-    checkpointWhen: (_value: unknown, _ops: unknown, info: CheckpointInfo) =>
-        info.deltasSinceBase >= 64,
-};
+const rebased = REBASED;
 
 /**
  * What each call to start or message a linked session did, by its key hashed with the session: the session it made or
