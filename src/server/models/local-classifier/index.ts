@@ -9,13 +9,17 @@
  * from the official release URL) and per-file SHA-256 digests in `manifest.json`, and run
  * completely offline on CPU.
  */
-import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ClassifierAnswer } from "@earendil-works/pi-ai";
 import { type ClassifyRequest, LOCAL_CLASSIFIER_SPEC } from "../classify.ts";
+import {
+    fetchKeepingHttps,
+    parseBundleManifest,
+    sha256Hex as sha256Of,
+} from "../../infra/model-bundle.ts";
 import { swapDirectory } from "../../infra/staged-swap.ts";
 import { BoundedCache } from "../../kernel/cache.ts";
 import { APP_ROOT } from "../../kernel/config.ts";
@@ -79,7 +83,6 @@ const REQUIRED_FILES = [
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_BUNDLE_FILE_BYTES = 256 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
-const SHA256_HEX = /^[0-9a-f]{64}$/;
 const MAX_CACHE = 512;
 
 export interface PulseNanoManifest {
@@ -129,71 +132,33 @@ interface LoadedRuntime {
     generation: number;
 }
 
-function sha256Of(buffer: Buffer): string {
-    return createHash("sha256").update(buffer).digest("hex");
-}
-
-function isSafeFilename(name: string): boolean {
-    return (
-        name !== "" &&
-        basename(name) === name &&
-        !name.includes("..") &&
-        !name.includes("/") &&
-        !name.includes("\\")
-    );
-}
-
-function parseManifest(
+const parseManifest = (
     rawBuffer: Buffer,
     pinned?: { bytes: number; sha256: string },
-): PulseNanoManifest {
-    if (rawBuffer.byteLength === 0 || rawBuffer.byteLength > MAX_MANIFEST_BYTES) {
-        throw new Error("manifest.json is empty or larger than allowed");
+): PulseNanoManifest =>
+    parseBundleManifest(rawBuffer, {
+        maxBytes: MAX_MANIFEST_BYTES,
+        maxFileBytes: MAX_BUNDLE_FILE_BYTES,
+        requiredFiles: REQUIRED_FILES,
+        pinned,
+        pinError: "manifest.json failed its pinned SHA-256 checksum",
+        checkAllEntries: true,
+    }) as PulseNanoManifest;
+
+function lstatRegular(path: string, kind: "file" | "dir", label: string) {
+    let stat;
+
+    try {
+        stat = lstatSync(path);
+    } catch {
+        throw new Error(`${label} is missing`);
     }
 
-    if (
-        pinned !== undefined &&
-        (rawBuffer.byteLength !== pinned.bytes || sha256Of(rawBuffer) !== pinned.sha256)
-    ) {
-        throw new Error("manifest.json failed its pinned SHA-256 checksum");
+    if (!(kind === "dir" ? stat.isDirectory() : stat.isFile())) {
+        throw new Error(`${label} is not a regular ${kind === "dir" ? "directory" : "file"}`);
     }
 
-    const manifest = JSON.parse(rawBuffer.toString("utf8")) as PulseNanoManifest;
-
-    if (
-        manifest.schemaVersion !== 1 ||
-        typeof manifest.files !== "object" ||
-        manifest.files === null ||
-        Array.isArray(manifest.files)
-    ) {
-        throw new Error("manifest.json has an unsupported schema");
-    }
-
-    for (const required of REQUIRED_FILES) {
-        if (!Object.hasOwn(manifest.files, required)) {
-            throw new Error(`manifest.json is missing ${required}`);
-        }
-    }
-
-    for (const [name, expected] of Object.entries(manifest.files)) {
-        if (!isSafeFilename(name)) {
-            throw new Error(`invalid bundle filename: ${name}`);
-        }
-
-        if (
-            typeof expected !== "object" ||
-            expected === null ||
-            !Number.isSafeInteger(expected.bytes) ||
-            expected.bytes <= 0 ||
-            expected.bytes > MAX_BUNDLE_FILE_BYTES ||
-            typeof expected.sha256 !== "string" ||
-            !SHA256_HEX.test(expected.sha256)
-        ) {
-            throw new Error(`invalid manifest entry for ${name}`);
-        }
-    }
-
-    return manifest;
+    return stat;
 }
 
 /** Verify a Pulse Nano bundle directory against its `manifest.json` sizes and SHA-256 digests. */
@@ -201,46 +166,15 @@ export function verifyLocalBundle(
     directory: string,
     options: { pinnedManifest?: { bytes: number; sha256: string } } = {},
 ): PulseNanoManifest {
-    let dirStat;
-
-    try {
-        dirStat = lstatSync(directory);
-    } catch {
-        throw new Error("bundle directory is missing");
-    }
-
-    if (!dirStat.isDirectory()) {
-        throw new Error("bundle path is not a regular directory");
-    }
-
+    lstatRegular(directory, "dir", "bundle path");
     const manifestPath = join(directory, "manifest.json");
-    let manifestStat;
 
-    try {
-        manifestStat = lstatSync(manifestPath);
-    } catch {
-        throw new Error("manifest.json is missing");
-    }
-
-    if (!manifestStat.isFile()) {
-        throw new Error("manifest.json is not a regular file");
-    }
-
+    lstatRegular(manifestPath, "file", "manifest.json");
     const manifest = parseManifest(readFileSync(manifestPath), options.pinnedManifest);
 
     for (const [name, expected] of Object.entries(manifest.files)) {
         const filePath = join(directory, name);
-        let fileStat;
-
-        try {
-            fileStat = lstatSync(filePath);
-        } catch {
-            throw new Error(`bundle file ${name} is missing`);
-        }
-
-        if (!fileStat.isFile()) {
-            throw new Error(`bundle file ${name} is not a regular file`);
-        }
+        const fileStat = lstatRegular(filePath, "file", `bundle file ${name}`);
 
         if (fileStat.size !== expected.bytes) {
             throw new Error(`${name} size mismatch (${fileStat.size} !== ${expected.bytes})`);
@@ -252,9 +186,7 @@ export function verifyLocalBundle(
             throw new Error(`${name} size mismatch (${raw.byteLength} !== ${expected.bytes})`);
         }
 
-        const digest = sha256Of(raw);
-
-        if (digest !== expected.sha256) {
+        if (sha256Of(raw) !== expected.sha256) {
             throw new Error(`${name} checksum mismatch`);
         }
     }
@@ -275,7 +207,7 @@ async function fetchBounded(
     },
 ): Promise<Buffer> {
     const signal = AbortSignal.any([options.signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]);
-    const response = await fetchImpl(url, { redirect: "follow", signal });
+    const response = await fetchKeepingHttps(url, signal, fetchImpl);
 
     if (!response.ok) {
         throw new Error(`Could not download ${options.label} (HTTP ${response.status}).`);
@@ -731,16 +663,6 @@ export class LocalClassifier {
                                     label: name,
                                 },
                             );
-
-                            if (data.byteLength !== expected.bytes) {
-                                throw new Error(
-                                    `${name} size mismatch (${data.byteLength} !== ${expected.bytes}).`,
-                                );
-                            }
-
-                            if (sha256Of(data) !== expected.sha256) {
-                                throw new Error(`${name} SHA-256 checksum mismatch.`);
-                            }
 
                             writeFileSync(join(staging, name), data, { flag: "wx", mode: 0o600 });
                         }

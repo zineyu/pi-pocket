@@ -7,11 +7,15 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ExtensionWeb } from "../../extension-host/host.ts";
+import {
+    type BundleManifest,
+    fetchKeepingHttps,
+    parseBundleManifest,
+} from "../../infra/model-bundle.ts";
 import { installStagedNpmPackages, ONNX_RUNTIME_NODE_VERSION } from "../../infra/onnx-runtime.ts";
 import { swapDirectory } from "../../infra/staged-swap.ts";
 
-const MAX_MANIFEST_BYTES = 64 * 1024;
-const MAX_REDIRECTS = 5;
+export { fetchKeepingHttps };
 
 export const INSTALL_TIMEOUT_MS = 10 * 60_000;
 /** Idle timeout before unloading an engine child process. */
@@ -19,12 +23,7 @@ export const DEFAULT_IDLE_MS = 3 * 60_000;
 
 type LocalModelState = "missing" | "installing" | "ready" | "failed" | "unavailable";
 
-export type ModelManifest = {
-    schemaVersion?: unknown;
-    version: string;
-    sampleRate?: number;
-    files: Record<string, { bytes: number; sha256: string }>;
-};
+export type ModelManifest = BundleManifest;
 
 interface ModelPin {
     readonly version: string;
@@ -43,8 +42,6 @@ interface LocalModelStatus {
     updateError?: string;
 }
 
-const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
-
 /** On Linux, cap glibc arenas and trim thresholds at 1 MB to keep engine RSS low. */
 function engineEnv(): NodeJS.ProcessEnv {
     if (process.platform !== "linux") {
@@ -59,41 +56,6 @@ function engineEnv(): NodeJS.ProcessEnv {
     };
 }
 
-/** Follow redirects manually so an HTTPS download can never downgrade to HTTP or another scheme. */
-export async function fetchKeepingHttps(
-    url: string,
-    signal: AbortSignal,
-    fetchImpl: typeof fetch = fetch,
-): Promise<Response> {
-    let current = new URL(url);
-
-    for (let hop = 0; ; hop += 1) {
-        const response = await fetchImpl(current, { signal, redirect: "manual" });
-        const location = response.headers.get("location");
-
-        if (response.status < 300 || response.status >= 400 || location === null) {
-            return response;
-        }
-
-        await response.body?.cancel();
-
-        if (hop >= MAX_REDIRECTS) {
-            throw new Error(`${url}: more than ${MAX_REDIRECTS} redirects`);
-        }
-
-        const next = new URL(location, current);
-
-        if (
-            (next.protocol !== "https:" && next.protocol !== "http:") ||
-            (current.protocol === "https:" && next.protocol !== "https:")
-        ) {
-            throw new Error(`${url}: the download was redirected off HTTPS`);
-        }
-
-        current = next;
-    }
-}
-
 export async function readModelManifest(
     base: string,
     signal: AbortSignal,
@@ -106,52 +68,22 @@ export async function readModelManifest(
         fetchImpl?: typeof fetch;
     },
 ): Promise<ModelManifest> {
-    const fetchImpl = options.fetchImpl ?? fetch;
-    const response = await fetchKeepingHttps(`${base}/manifest.json`, signal, fetchImpl);
+    const response = await fetchKeepingHttps(
+        `${base}/manifest.json`,
+        signal,
+        options.fetchImpl ?? fetch,
+    );
 
     if (!response.ok) {
         throw new Error(`manifest.json: the download answered ${response.status}`);
     }
 
-    const raw = Buffer.from(await response.arrayBuffer());
-
-    if (raw.length === 0 || raw.length > MAX_MANIFEST_BYTES) {
-        throw new Error("manifest.json is empty or too large");
-    }
-
-    if (
-        base === options.defaultUrl &&
-        (raw.length !== options.pin.bytes || sha256(raw) !== options.pin.sha256)
-    ) {
-        throw new Error("manifest.json does not match its pinned checksum");
-    }
-
-    const manifest = JSON.parse(raw.toString("utf8")) as ModelManifest;
-
-    if (
-        manifest.schemaVersion !== 1 ||
-        typeof manifest.files !== "object" ||
-        manifest.files === null
-    ) {
-        throw new Error(`manifest.json has a schema ${options.feature} does not know`);
-    }
-
-    for (const name of options.files) {
-        const entry = manifest.files[name];
-
-        if (
-            typeof entry !== "object" ||
-            entry === null ||
-            !Number.isSafeInteger(entry.bytes) ||
-            entry.bytes <= 0 ||
-            entry.bytes > options.maxFileBytes ||
-            !/^[0-9a-f]{64}$/.test(String(entry.sha256))
-        ) {
-            throw new Error(`manifest.json has no valid entry for ${name}`);
-        }
-    }
-
-    return manifest;
+    return parseBundleManifest(Buffer.from(await response.arrayBuffer()), {
+        maxFileBytes: options.maxFileBytes,
+        requiredFiles: options.files,
+        pinned: base === options.defaultUrl ? options.pin : undefined,
+        schemaError: `manifest.json has a schema ${options.feature} does not know`,
+    });
 }
 
 async function downloadVerifiedFile(
