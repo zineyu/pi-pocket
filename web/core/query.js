@@ -1,47 +1,41 @@
-/**
- * Reactive API query hook with AbortController cancellation, optional exponential-backoff retries,
- * and visibility-aware non-overlapping polling.
- */
+/** Reactive API query hook with AbortController cancellation and optional retries. */
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { apiRequest } from "./api-client.js";
-import { onPageVisibility, pageVisible } from "./host.js";
 
 function waitAbortable(ms, signal) {
     return new Promise((resolve) => {
         if (signal.aborted) {
-            resolve(false);
-
-            return;
+            return resolve(false);
         }
-
-        const timer = setTimeout(() => {
-            signal.removeEventListener("abort", onAbort);
-            resolve(true);
-        }, ms);
 
         const onAbort = () => {
             clearTimeout(timer);
             resolve(false);
         };
 
+        const timer = setTimeout(() => {
+            signal.removeEventListener("abort", onAbort);
+            resolve(true);
+        }, ms);
+
         signal.addEventListener("abort", onAbort, { once: true });
     });
 }
 
 /**
- * Fetch `/api/${path}` reactively and cancel in-flight requests on unmount, path change, or reload.
- * Returns `{ data, error, loading, reload, setData }`.
+ * Run `/api/${source}` (string) or an async `(signal) => Promise` fetcher reactively,
+ * cancelling in-flight requests on unmount, dependency change, or `reload()`.
  */
 export function useApiQuery(
-    path,
+    source,
     {
         enabled = true,
         responseType = "json",
         retry = 0,
         retryDelayMs = 1000,
-        pollMs = 0,
-        pauseHidden = true,
         deps = [],
+        resetKey,
+        clearOnError = false,
         onSuccess,
         onError,
         transform,
@@ -49,55 +43,45 @@ export function useApiQuery(
 ) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
-    const [loading, setLoading] = useState(Boolean(enabled && path));
+    const [loading, setLoading] = useState(Boolean(enabled && source));
     const [version, setVersion] = useState(0);
+    const callbacks = useRef({ source, onSuccess, onError, transform });
+    const prevKey = useRef(resetKey);
 
-    const callbacks = useRef({ onSuccess, onError, transform });
-
-    callbacks.current = { onSuccess, onError, transform };
-
+    callbacks.current = { source, onSuccess, onError, transform };
     const reload = useCallback(() => setVersion((count) => count + 1), []);
 
     useEffect(() => {
-        if (!enabled || !path) {
+        if (resetKey !== undefined && prevKey.current !== resetKey) {
+            prevKey.current = resetKey;
+            setData(null);
+        }
+
+        if (!enabled || !source) {
             setLoading(false);
 
             return;
         }
 
         let disposed = false;
-        let controller = null;
-        let pollTimer = null;
-        let stopVisibility = null;
+        const controller = new AbortController();
 
-        const clearPoll = () => {
-            if (pollTimer !== null) {
-                clearTimeout(pollTimer);
-                pollTimer = null;
-            }
-        };
+        setLoading(true);
+        setError(null);
 
-        const runOnce = async (showLoading) => {
-            controller?.abort();
-            const current = new AbortController();
-
-            controller = current;
-
-            if (showLoading) {
-                setLoading(true);
-                setError(null);
-            }
-
-            let attempt = 0;
-
-            for (;;) {
+        (async () => {
+            for (let attempt = 0; ; attempt += 1) {
                 try {
-                    const raw = await apiRequest(path, undefined, {
-                        signal: current.signal,
-                        responseType,
-                    });
+                    const current = callbacks.current.source;
+                    const raw =
+                        typeof current === "function"
+                            ? await current(controller.signal)
+                            : await apiRequest(current, undefined, {
+                                  signal: controller.signal,
+                                  responseType,
+                              });
 
-                    if (disposed || current.signal.aborted) {
+                    if (disposed || controller.signal.aborted) {
                         return;
                     }
 
@@ -112,7 +96,7 @@ export function useApiQuery(
 
                     return;
                 } catch (err) {
-                    if (disposed || current.signal.aborted || err?.name === "AbortError") {
+                    if (disposed || controller.signal.aborted || err?.name === "AbortError") {
                         return;
                     }
 
@@ -120,6 +104,10 @@ export function useApiQuery(
                         typeof err?.status === "number" && err.status >= 400 && err.status < 500;
 
                     if (attempt >= retry || clientError) {
+                        if (clearOnError) {
+                            setData(null);
+                        }
+
                         setError(err);
                         setLoading(false);
                         callbacks.current.onError?.(err);
@@ -127,59 +115,28 @@ export function useApiQuery(
                         return;
                     }
 
-                    const delay = retryDelayMs * 2 ** attempt;
-
-                    attempt += 1;
-
-                    if (!(await waitAbortable(delay, current.signal))) {
+                    if (!(await waitAbortable(retryDelayMs * 2 ** attempt, controller.signal))) {
                         return;
                     }
                 }
             }
-        };
-
-        const scheduleNext = () => {
-            clearPoll();
-
-            if (disposed || pollMs <= 0) {
-                return;
-            }
-
-            if (pauseHidden && !pageVisible()) {
-                return;
-            }
-
-            pollTimer = setTimeout(async () => {
-                pollTimer = null;
-
-                if (disposed || (pauseHidden && !pageVisible())) {
-                    return;
-                }
-
-                await runOnce(false);
-                scheduleNext();
-            }, pollMs);
-        };
-
-        if (pollMs > 0 && pauseHidden) {
-            stopVisibility = onPageVisibility(() => {
-                if (pageVisible()) {
-                    void runOnce(false).then(scheduleNext);
-                } else {
-                    clearPoll();
-                }
-            });
-        }
-
-        void runOnce(true).then(scheduleNext);
+        })();
 
         return () => {
             disposed = true;
-            clearPoll();
-            stopVisibility?.();
-            controller?.abort();
+            controller.abort();
         };
-    }, [enabled, path, responseType, retry, retryDelayMs, pollMs, pauseHidden, version, ...deps]);
+    }, [
+        enabled,
+        typeof source === "string" ? source : null,
+        responseType,
+        retry,
+        retryDelayMs,
+        resetKey,
+        clearOnError,
+        version,
+        ...deps,
+    ]);
 
-    return { data, error, loading, reload, setData };
+    return { data, error, loading, reload, setData, setError };
 }

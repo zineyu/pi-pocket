@@ -1,6 +1,6 @@
 // Session list grouping, priority ordering, search matching, archive/dismiss/read actions, and count helpers.
 import { Component } from "preact";
-import { useLayoutEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { isNetworkError, NETWORK_ERROR_MESSAGE } from "../core/api-client.js";
 import { goHome } from "../core/back.js";
 import { sessionWords } from "../ext-host/extension-ui.js";
@@ -13,6 +13,7 @@ import {
     setUnread,
     stillMoving,
     store,
+    useStore,
 } from "../core/store.js";
 import { dismiss as dismissSubagent } from "../core/subagents.js";
 import { finishedUnseen, markSeen, restoreSeen, seenSnapshot } from "../core/seen.js";
@@ -26,9 +27,7 @@ export const toSessions = () => goHome(() => navigate(null, { replace: true }));
 
 /** Warn about stale rows without redrawing the list on each reconnect. */
 export function SessionCount({ count }) {
-    const [connection, setConnection] = useState(store.state.connection);
-
-    useLayoutEffect(() => store.subscribe((state) => setConnection(state.connection)), []);
+    const connection = useStore((state) => state.connection);
 
     if (count !== undefined && connection !== "open") {
         return html`<span

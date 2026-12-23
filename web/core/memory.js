@@ -1,6 +1,6 @@
 // Memory: the lessons Pi keeps, for this session's project, for everywhere, and for this session alone.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, attempt, closeSheet, navigate, notify, openSheet, store } from "./store.js";
+import { api, attempt, closeSheet, navigate, notify, openSheet, store, useStore } from "./store.js";
 import { ErrorBanner } from "./controls.js";
 import { focusLost, html, Loader, Sheet, timeAgo } from "./ui.js";
 
@@ -49,18 +49,10 @@ function useMemoryState(conversationId, pendingOnly = false) {
     const { me } = store.state;
     const key = `${me?.id}:${id}:${pendingOnly ? "pending" : "applying"}`;
     // Followed here, not read from the render: a call's card in the conversation is not drawn again on every change.
-    const revision = (state) =>
-        `${state.memoryRev ?? 0}:${state.streamId ?? ""}:${state.server?.extensions?.includes("pocket-memory") === true}:${state.me?.id ?? ""}`;
-    const [rev, setRev] = useState(() => revision(store.state));
-
-    useEffect(() => {
-        const stop = store.subscribe((state) => setRev(revision(state)));
-
-        // A change between the first draw and this effect told no one: read the state once more.
-        setRev(revision(store.state));
-
-        return stop;
-    }, []);
+    const rev = useStore(
+        (state) =>
+            `${state.memoryRev ?? 0}:${state.streamId ?? ""}:${state.server?.extensions?.includes("pocket-memory") === true}:${state.me?.id ?? ""}`,
+    );
     const on = memoryAvailable(id) && (!pendingOnly || me != null);
     const [data, setData] = useState(last?.key === key ? last : null);
     const [error, setError] = useState(null);

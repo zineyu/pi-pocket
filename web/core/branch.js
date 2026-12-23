@@ -1,6 +1,7 @@
 // The branch picker: the git branch this session's folder has checked out, and the others to switch to or make, in a
 // menu down from the branch in the top bar.
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useApiQuery } from "./query.js";
 import { actions, attempt, closeSheet, notify, store } from "./store.js";
 import {
     anchorStyle,
@@ -66,8 +67,6 @@ function Track({ upstream }) {
 export function BranchPicker() {
     const { view, server } = store.state;
     const [query, setQuery] = useState(store.state.sheet?.query ?? "");
-    const [branches, setBranches] = useState(null);
-    const [error, setError] = useState(null);
     const [switching, setSwitching] = useState(false);
     const [picked, setPicked] = useState(0);
     const box = useRef(null);
@@ -77,6 +76,14 @@ export function BranchPicker() {
     const keyed = useRef(false);
 
     const anchor = usePicker(box, search, list, branchAnchor);
+    // Read each time the picker opens and when the branch changes while it is open.
+    const opened = store.state.sheet;
+    const head = JSON.stringify(view.branch);
+    const { data: branches, error: branchError } = useApiQuery(() => actions.branches(), {
+        enabled: opened?.type === "branch",
+        deps: [opened, head],
+    });
+    const error = branchError?.message ?? null;
     const blocked = whyNot();
     const needle = query.trim().toLowerCase();
     const matches = (name) => needle === "" || name.toLowerCase().includes(needle);
@@ -102,27 +109,6 @@ export function BranchPicker() {
     // The list can change while the picker is open.
     const active = Math.max(0, Math.min(picked, rows.length - 1));
 
-    // Read each time the picker opens and when the branch changes while it is open.
-    const opened = store.state.sheet;
-    const head = JSON.stringify(view.branch);
-
-    useEffect(() => {
-        if (opened?.type !== "branch") {
-            return;
-        }
-
-        let live = true;
-
-        setError(null);
-        actions.branches().then(
-            (each) => live && setBranches(each),
-            (failure) => live && setError(failure.message),
-        );
-
-        return () => {
-            live = false;
-        };
-    }, [opened, head]);
     useEffect(() => {
         if (opened?.type === "branch" && opened.query !== undefined) {
             setQuery(opened.query);

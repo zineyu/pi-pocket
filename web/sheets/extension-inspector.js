@@ -7,6 +7,7 @@ import {
     safeMode,
 } from "../ext-host/extension-ui.js";
 import { useBack } from "../core/back.js";
+import { useApiQuery } from "../core/query.js";
 import { api, attempt, openSheet, store } from "../core/store.js";
 import { focusLost, html, Icon, Loader, Switch } from "../core/ui.js";
 import { iconOf, stateOf, summaryOf } from "../lib/extension-library-model.js";
@@ -109,32 +110,23 @@ function SettingChoice({ id, field, value, disabled, invalid, describedBy, onCha
  * shows only whether it is set; typing a new one replaces it, and Clear puts its default back.
  */
 function ModuleSettings({ module, onChanged }) {
-    const [shown, setShown] = useState(null);
     const [draft, setDraft] = useState({});
-    const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const [saved, setSaved] = useState(false);
     const [invalid, setInvalid] = useState(null);
     const path = `extension-settings/${encodeURIComponent(module)}`;
     const errorId = `ext-settings-error-${module}`;
     const fieldId = (name) => `ext-setting-${module}-${name}`;
-
-    useEffect(() => {
-        // Only the answer for the module shown now: a slower one for another module never takes its place.
-        let live = true;
-
-        setShown(null);
-        setDraft({});
-        setError(null);
-        api(path).then(
-            (answer) => live && setShown(answer),
-            (failure) => live && setError(failure.message),
-        );
-
-        return () => {
-            live = false;
-        };
-    }, [module]);
+    const {
+        data: shown,
+        error: rawError,
+        setData: setShown,
+        setError,
+    } = useApiQuery(path, {
+        resetKey: module,
+        onSuccess: () => setDraft({}),
+    });
+    const error = typeof rawError === "string" ? rawError : (rawError?.message ?? null);
 
     if (error && !shown) {
         return html`<div class="error-box small">${error}</div>`;

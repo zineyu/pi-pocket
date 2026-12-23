@@ -6,6 +6,7 @@ import { mentionText } from "../core/files.js";
 import { highlightLines, langOf } from "../lib/highlight.js";
 import { HtmlPreview } from "../transcript/rich.js";
 import { RunFrame } from "../core/run-frame.js";
+import { useApiQuery } from "../core/query.js";
 import { actions, closeSheet, insertIntoComposer, notify, store } from "../core/store.js";
 import {
     APPLE,
@@ -63,8 +64,13 @@ export function FileView({
     header,
     inlineTools,
 }) {
-    const [file, setFile] = useState(null);
-    const [error, setError] = useState(null);
+    const { data: file, error: failure } = useApiQuery(() => actions.view(path), {
+        deps: [path, refresh],
+        resetKey: path,
+        clearOnError: true,
+        onSuccess: onLoad,
+    });
+    const error = failure?.message ?? null;
     const markdown = isMarkdown(path);
     const page = isPage(path);
     const [preview, setPreview] = useState(markdown && line === undefined);
@@ -73,7 +79,6 @@ export function FileView({
     const body = useRef(null);
     // The first line Show all adds takes the focus its button had.
     const grown = useRef(false);
-    const shownPath = useRef(path);
     const { lines, colored } = useLines(file, file?.path ?? path);
     // The same element while the file and the marked line stay the same: Preact then skips its rows on every update of
     // the app, instead of comparing thousands of them.
@@ -82,35 +87,6 @@ export function FileView({
         [lines, colored, all, line],
     );
 
-    useEffect(() => {
-        let live = true;
-
-        // The same file asked for again keeps its text until the new text arrives; another file shows the loader.
-        if (shownPath.current !== path) {
-            shownPath.current = path;
-            setFile(null);
-        }
-
-        setError(null);
-        actions.view(path).then(
-            (each) => {
-                if (live) {
-                    setFile(each);
-                    onLoad?.(each);
-                }
-            },
-            (failure) => {
-                if (live) {
-                    setFile(null);
-                    setError(failure.message);
-                }
-            },
-        );
-
-        return () => {
-            live = false;
-        };
-    }, [path, refresh]);
     useEffect(() => {
         setPreview(markdown && line === undefined);
         setRunning(false);
