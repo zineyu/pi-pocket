@@ -87,7 +87,6 @@ import {
     classifierModels,
     extensions,
     extensionSettings,
-    GUARD_FILE,
     guardStatus,
     localClassifierStatus,
     type OwnerSettingsAccess,
@@ -112,6 +111,7 @@ import {
     type AccessInfo,
     BROWSER_EXTENSION,
     createAppState,
+    GUARD_FILE,
     installRequestShaping,
     MAX_PEEKS,
     type OpenOptions,
@@ -262,6 +262,7 @@ export class PocketApp {
     };
     readonly #bootHead: string | undefined;
     readonly #appRoot: string;
+    readonly #extraModuleDir: string | undefined;
     readonly #home: string;
     readonly now: () => number;
     reloadsPaused = false;
@@ -274,6 +275,7 @@ export class PocketApp {
     private constructor(options: OpenOptions) {
         this.#configureModels = options.configureModels;
         this.#appRoot = options.appRoot ?? APP_ROOT;
+        this.#extraModuleDir = options.extraModuleDir;
         this.#bootHead = readGitHeadSync(this.#appRoot);
         this.#home = options.home ?? (process.env.HOME || homedir());
         this.now = options.now ?? Date.now;
@@ -334,6 +336,9 @@ export class PocketApp {
                 appRoot: app.#appRoot,
                 bootHead: app.#bootHead,
                 clockCheckMs: app.#clockCheckMs,
+                ...(app.#extraModuleDir === undefined
+                    ? {}
+                    : { extraModuleDir: app.#extraModuleDir }),
                 configureModels: app.#configureModels,
                 lockFile: app.#lockFile,
                 setHarness: (harness) => (app.harness = harness),
@@ -842,9 +847,7 @@ export class PocketApp {
         return guardStatus(this);
     }
 
-    extensions(
-        user: User,
-    ): Promise<{ modules: ExtensionInfo[]; guard: GuardStatus; dropIns?: string }> {
+    extensions(user: User): Promise<{ modules: ExtensionInfo[]; guard: GuardStatus }> {
         return extensions(this, user);
     }
 

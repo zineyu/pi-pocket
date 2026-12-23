@@ -3,34 +3,18 @@
  * replaces them in one step: a tool call already running finishes on the old code, the next one uses the new code.
  * Web files only need the browsers to reload.
  *
- * Modules come from two folders: Pi Pocket's own (`src/server/extensions/`), and the owner's drop-ins
- * (`extensions/` in the data folder), which load after them and stay off until the owner turns them on. The owner
- * can turn modules off and on from the app. A module that is off is not loaded, and turning one off uninstalls what
- * it installed; a tool call already running still finishes. What a module adds to the app (routes, a browser module,
- * commands) is kept by `ExtensionWebs` and goes in and out with its extensions.
+ * Built-in modules come from Pi Pocket's own folder (`src/server/extensions/`); tests may add a second internal
+ * folder through the options, but the app never reads user-supplied modules. The owner can turn built-in modules off
+ * and on from the app. A module that is off is not loaded, and turning one off uninstalls what it installed; a tool
+ * call already running still finishes. What a module adds to the app (routes, a browser module, commands) is kept by
+ * `ExtensionWebs` and goes in and out with its extensions.
  */
-import {
-    accessSync,
-    constants,
-    existsSync,
-    type FSWatcher,
-    lstatSync,
-    mkdirSync,
-    readdirSync,
-    readFileSync,
-    realpathSync,
-    rmSync,
-    statSync,
-    symlinkSync,
-    watch,
-    writeFileSync,
-} from "node:fs";
-import { basename, dirname, join, normalize } from "node:path";
+import { existsSync, type FSWatcher, readdirSync, readFileSync, statSync, watch } from "node:fs";
+import { basename, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Extension, Registry } from "@earendil-works/pi-durable";
 import { describe } from "../kernel/errors.ts";
-import { documentImports } from "./document-imports.ts";
-import { ExtensionWebs, OLDEST_POCKET_API, POCKET_API } from "./web.ts";
+import { ExtensionWebs } from "./web.ts";
 import type { ExtensionModule, PocketHost } from "./host.ts";
 
 /**
@@ -72,10 +56,6 @@ const ORDER = [
     "pippen-voice.ts",
 ];
 
-/** The built-in modules' names (their files' without `.ts`): a drop-in with one of them is never loaded. */
-export const BUILT_IN_MODULES: ReadonlySet<string> = new Set(
-    ORDER.map((file) => file.replace(/\.ts$/, "")),
-);
 /** Modules the app cannot work without: always on. */
 const REQUIRED = new Set(["prompt.ts"]);
 const OFF_BY_DEFAULT = new Set([
@@ -116,13 +96,6 @@ const TITLES: Record<string, string> = {
     "pippen-voice.ts": "Pippen voice",
 };
 
-/**
- * Names Pi Pocket keeps for itself, whether the module that uses them is on or off. Installing an extension, or a tool,
- * with a name already taken replaces it in place, so a drop-in that used one would quietly replace a built-in (or be
- * replaced by it when the built-in is turned on), and turning the drop-in off would remove the built-in too.
- */
-export const RESERVED_EXTENSIONS = /^(pocket-.*|coding-tools)$/;
-
 /** The tools of Pi Durable's coding tools and of the built-in modules, kept in step with what they install by hand. */
 export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
     "read",
@@ -157,21 +130,13 @@ export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
     "ui",
 ]);
 
-/** Pi Pocket's own modules, or the owner's from the drop-in folder. */
-export type ModuleSource = "built-in" | "drop-in";
-
 export interface ExtensionInfo {
     file: string;
     title: string;
-    source: ModuleSource;
-    /** Where a drop-in's file is. */
-    path?: string;
     /** The first sentence of the module's doc comment. */
     summary: string;
     enabled: boolean;
     required: boolean;
-    /** Its extensions also go to PiP's conversation: the module says so (`export const pip = true`). */
-    pip?: boolean;
     /**
      * What the module installed: each extension's tools (and which of them say they only read), the hooks' handlers,
      * prompt sections, and the tools and sections it wraps (`tool bash`).
@@ -200,7 +165,7 @@ export interface ExtensionInfo {
     error?: string;
 }
 
-type Module = { file: string; directory: string; source: ModuleSource };
+type Module = { file: string; directory: string; origin: "built-in" | "extra" };
 
 /** Extension modules in a folder: `.ts` files, except tests and files starting with `_`. A missing folder has none. */
 function moduleFiles(directory: string): string[] {
@@ -213,153 +178,17 @@ function moduleFiles(directory: string): string[] {
     }
 }
 
-/**
- * Make the drop-in folder, with a `node_modules` link to Pi Pocket's own packages for editors; drop-ins import them
- * without it too. A `node_modules` folder the owner made stays; a link to another place is replaced. Where npm split
- * the packages between folders, the link leads to a hidden folder with a link to each. A link the system refuses is
- * left out: the first such error comes back, for one line in the log.
- */
-export function prepareDropInFolder(
-    directory: string,
-    appModules: string,
-    packageModules: Readonly<Record<string, string>> = {},
-): unknown {
-    mkdirSync(directory, { recursive: true });
-    // A junction on Windows: no administrator rights needed.
-    const type = process.platform === "win32" ? "junction" : "dir";
-    let target = appModules;
-    let failure: unknown;
-
-    const link = (path: string, to: string) => {
-        try {
-            keepLink(path, to, type);
-        } catch (error) {
-            failure ??= error;
-        }
-    };
-
-    // All in one folder, as in a checkout and most installs: one link to it, as before.
-    if (Object.values(packageModules).some((modules) => modules !== appModules)) {
-        target = join(directory, ".pocket-packages");
-        mkdirSync(target, { recursive: true });
-
-        for (const [name, modules] of Object.entries(packageModules)) {
-            if (existsSync(join(modules, name))) {
-                mkdirSync(dirname(join(target, name)), { recursive: true });
-                link(join(target, name), join(modules, name));
-            }
-        }
-    }
-
-    link(join(directory, "node_modules"), target);
-
-    return failure;
-}
-
-/** The first line of a copy of the types that Pi Pocket made where it cannot link: it refreshes only such a copy. */
-const TYPES_COPY =
-    "// A copy of Pi Pocket's types/pocket.d.ts: Pi Pocket refreshes it at each start. Edits here are lost.\n";
-
-/**
- * Link `_pocket.d.ts` in the drop-in folder to Pi Pocket's public types (`types/pocket.d.ts`), so a drop-in imports them
- * from beside it on any machine. Its leading `_` keeps it from loading as a module. A link that leads to a file that can
- * be read stays as it is, wherever it leads (the owner's own checkout, say); a link to nowhere is made again. A file the
- * owner made stays as it is. Where links cannot be made (Windows, or a system that refuses them), it is a copy
- * instead, refreshed when the types change.
- */
-export function linkTypes(directory: string, types: string): void {
-    const link = join(directory, "_pocket.d.ts");
-    let found: ReturnType<typeof lstatSync> | undefined;
-
-    try {
-        found = lstatSync(link);
-    } catch {
-        // Missing: made below.
-    }
-
-    if (found?.isSymbolicLink() === true) {
-        try {
-            accessSync(link, constants.R_OK);
-
-            if (statSync(link).isFile()) {
-                return;
-            }
-        } catch {
-            // A link to nowhere, or to something unreadable: made again below.
-        }
-
-        rmSync(link, { force: true });
-    } else if (found !== undefined) {
-        if (found.isFile() && readFileSync(link, "utf8").startsWith(TYPES_COPY)) {
-            copyTypes(link, types);
-        }
-
-        return;
-    }
-
-    if (process.platform !== "win32") {
-        try {
-            symlinkSync(types, link, "file");
-
-            return;
-        } catch {
-            // Refused (`EPERM`, `EACCES`, a policy): a copy instead, below.
-        }
-    }
-
-    copyTypes(link, types);
-}
-
-/** Write a copy of the types at `link`, unless it is the same already. */
-function copyTypes(link: string, types: string): void {
-    const content = TYPES_COPY + readFileSync(types, "utf8");
-
-    try {
-        if (readFileSync(link, "utf8") === content) {
-            return;
-        }
-    } catch {
-        // Missing: written below.
-    }
-
-    writeFileSync(link, content);
-}
-
-/** Make `link` lead to `target`, unless it does already, or is a file or folder of its own. */
-function keepLink(link: string, target: string, type: "dir" | "file" | "junction"): void {
-    let current: string | undefined;
-
-    try {
-        if (!lstatSync(link).isSymbolicLink()) {
-            return;
-        }
-
-        current = realpathSync(link);
-    } catch {
-        // Missing, or a link to nowhere: made below.
-    }
-
-    if (current === realpathSync(target)) {
-        return;
-    }
-
-    rmSync(link, { force: true });
-    symlinkSync(target, link, type);
-}
-
 export class ExtensionLoader {
     readonly #registry: Registry;
     readonly #host: PocketHost;
     readonly #builtIn: string;
-    readonly #dropIn: string | undefined;
+    readonly #extra: string | undefined;
     readonly #choice: (file: string) => boolean | undefined;
     readonly #webs: ExtensionWebs;
     /** Extension names each file installed, to uninstall the ones a new version no longer provides. */
     readonly #installed = new Map<string, Extension[]>();
     readonly #errors = new Map<string, string>();
     readonly #timers = new Map<string, NodeJS.Timeout>();
-    /** Drop-ins already reported for having a built-in module's name, so each is reported once. */
-    readonly #clashes = new Set<string>();
     readonly #watchers: FSWatcher[] = [];
     readonly #notify: (level: "info" | "warning" | "error", message: string) => void;
     /**
@@ -368,69 +197,60 @@ export class ExtensionLoader {
      */
     readonly #generations = new Map<string, number>();
     readonly #loadLimitMs: number;
-    readonly #stopDocumentImports: () => void;
-    /** The folder of each file's latest load: its removal from that folder takes that version away. */
-    readonly #sources = new Map<string, string>();
     /** Each module file's stamp at its latest load (`stampOf`): an event that leaves the file so loads nothing. */
     readonly #stamps = new Map<string, string | undefined>();
     /** How to end each load still waiting for its module: the server stopping ends them. */
     readonly #waiting = new Set<() => void>();
-    /** The files whose installed extensions also go to PiP (`export const pip = true`). */
-    readonly #pip = new Set<string>();
-    readonly #pipChanged: () => void;
+    /** Config keys each module declared (`refreshOn`), to rebuild it when one changes. */
+    readonly #refreshKeys = new Map<string, readonly string[]>();
     #closed = false;
 
     /**
-     * `folders` are where the built-in modules and the owner's drop-ins are. `choice` says whether the owner turned a
-     * module on (true) or off (false), or never chose (undefined, so the module's default applies). It is read again
-     * on every load. `webs` keeps what modules add to the app. `notify` tells about modules (loaded, failed, removed):
-     * the owner's, as a module's errors can name the server's folders or quote what a provider said.
+     * `folders.builtIn` holds Pi Pocket's built-in modules; `folders.extra` is for tests only. `choice` says whether
+     * the owner turned a module on (true) or off (false), or never chose (undefined, so the module's default applies).
+     * It is read again on every load. `webs` keeps what modules add to the app. `notify` tells about modules (loaded,
+     * failed, removed): the owner's, as a module's errors can name the server's folders or quote what a provider said.
      */
     constructor(
         registry: Registry,
         host: PocketHost,
-        folders: { builtIn: string; dropIn?: string },
+        folders: { builtIn: string; extra?: string },
         choice: (file: string) => boolean | undefined = () => undefined,
         options: {
             webs?: ExtensionWebs;
             notify?: (level: "info" | "warning" | "error", message: string) => void;
             /** How long a load may take; tests make it short. */
             loadLimitMs?: number;
-            /** Called after a module whose extensions go to PiP installs, goes, or stops sending them there. */
-            pipChanged?: () => void;
         } = {},
     ) {
         this.#registry = registry;
         this.#host = host;
         this.#builtIn = folders.builtIn;
-        this.#dropIn = folders.dropIn;
+        this.#extra = folders.extra;
         this.#choice = choice;
         this.#webs = options.webs ?? new ExtensionWebs();
         this.#notify = options.notify ?? ((level, message) => host.notice(level, message));
         this.#loadLimitMs = options.loadLimitMs ?? LOAD_LIMIT_MS;
-        this.#pipChanged = options.pipChanged ?? (() => {});
-        this.#stopDocumentImports =
-            this.#dropIn === undefined ? () => {} : documentImports(this.#dropIn);
     }
 
-    /** Every module, built-in ones first in install order. A drop-in with a built-in's name is left out. */
+    /** Every module, built-in ones first in install order, then the test folder's. */
     #modules(): Module[] {
         const present = moduleFiles(this.#builtIn);
         const builtIn = [
             ...ORDER.filter((file) => present.includes(file)),
             ...present.filter((file) => !ORDER.includes(file)).sort(),
         ];
-        const dropIns = this.#dropIn === undefined ? [] : moduleFiles(this.#dropIn).sort();
+        const extra = this.#extra === undefined ? [] : moduleFiles(this.#extra).sort();
 
         return [
             ...builtIn.map((file) => ({
                 file,
                 directory: this.#builtIn,
-                source: "built-in" as const,
+                origin: "built-in" as const,
             })),
-            ...dropIns
+            ...extra
                 .filter((file) => !builtIn.includes(file))
-                .map((file) => ({ file, directory: this.#dropIn!, source: "drop-in" as const })),
+                .map((file) => ({ file, directory: this.#extra!, origin: "extra" as const })),
         ];
     }
 
@@ -438,32 +258,11 @@ export class ExtensionLoader {
         return this.#modules().find((module) => module.file === file);
     }
 
-    /** Tell the owner about drop-ins that have a built-in module's name, each once: they are never loaded. */
-    #reportClashes(): void {
-        if (this.#dropIn === undefined) {
-            return;
-        }
-
-        const builtIn = moduleFiles(this.#builtIn);
-
-        for (const file of moduleFiles(this.#dropIn)) {
-            if (!builtIn.includes(file) || this.#clashes.has(file)) {
-                continue;
-            }
-
-            this.#clashes.add(file);
-            this.#notify(
-                "warning",
-                `The drop-in extension ${file} has the name of a built-in one and is not loaded. Rename it.`,
-            );
-        }
-    }
-
     #isOn(module: Module): boolean {
         return (
             REQUIRED.has(module.file) ||
             (this.#choice(module.file) ??
-                (module.source === "built-in" && !OFF_BY_DEFAULT.has(module.file)))
+                (module.origin === "built-in" && !OFF_BY_DEFAULT.has(module.file)))
         );
     }
 
@@ -479,8 +278,6 @@ export class ExtensionLoader {
 
     /** Load every module that is on. A module that fails to load at startup is reported and skipped. */
     async loadAll(): Promise<void> {
-        this.#reportClashes();
-
         // One limit for them all: modules that hang cannot each hold up the start by the whole of it.
         const spent = Date.now() + this.#loadLimitMs;
 
@@ -520,7 +317,7 @@ export class ExtensionLoader {
      */
     async apply(file: string): Promise<void> {
         if (!this.files().includes(file)) {
-            throw new Error(`There is no extension module ${file}`);
+            throw new Error(`There is no module ${file}`);
         }
 
         if (this.enabled(file)) {
@@ -529,13 +326,12 @@ export class ExtensionLoader {
             return;
         }
 
-        this.#uninstall(file);
+        await this.#uninstall(file);
     }
 
-    #uninstall(file: string): void {
+    async #uninstall(file: string): Promise<void> {
         // A load still running for it installs nothing.
         this.#generation(file);
-        this.#sources.delete(file);
 
         for (const extension of this.#installed.get(file) ?? []) {
             try {
@@ -549,14 +345,11 @@ export class ExtensionLoader {
             }
         }
 
-        this.#webs.remove(file);
+        await this.#webs.remove(file);
         this.#installed.delete(file);
         this.#errors.delete(file);
         this.#stamps.delete(file);
-
-        if (this.#pip.delete(file)) {
-            this.#pipChanged();
-        }
+        this.#refreshKeys.delete(file);
     }
 
     /**
@@ -612,12 +405,9 @@ export class ExtensionLoader {
             return {
                 file,
                 title: titleOf(file),
-                source: module.source,
-                ...(module.source === "drop-in" ? { path: join(module.directory, file) } : {}),
                 summary: summary(join(module.directory, file)),
                 enabled: this.#isOn(module),
                 required: REQUIRED.has(file),
-                ...(this.#pip.has(file) ? { pip: true } : {}),
                 extensions: (this.#installed.get(file) ?? []).map(declared),
                 ...(web === undefined ? {} : { web }),
                 ...(error === undefined ? {} : { error }),
@@ -629,25 +419,35 @@ export class ExtensionLoader {
         return [...this.#installed.values()].flat().map((extension) => extension.name);
     }
 
-    /**
-     * The extensions that also go to PiP, as their modules say, in the order the modules installed. From what is
-     * installed, not from the folders: a file an editor removes for a moment while it saves keeps its place.
-     */
-    pipExtensions(): string[] {
-        return [...this.#installed].flatMap(([file, extensions]) =>
-            this.#pip.has(file) ? extensions.map((extension) => extension.name) : [],
-        );
+    /** Rebuild every module that declared `key` in its `refreshOn` export. */
+    async reloadFor(key: string): Promise<void> {
+        let failure: unknown;
+
+        for (const [file, keys] of [...this.#refreshKeys]) {
+            if (!keys.includes(key) || !this.enabled(file)) {
+                continue;
+            }
+
+            try {
+                await this.reload(file);
+            } catch (error) {
+                failure ??= error;
+            }
+        }
+
+        if (failure !== undefined) {
+            throw failure;
+        }
     }
 
     async #load(file: string, cacheBust: boolean, until?: number): Promise<Extension[]> {
         const module = this.#module(file);
 
         if (module === undefined) {
-            throw new Error(`There is no extension module ${file}`);
+            throw new Error(`There is no module ${file}`);
         }
 
-        // Nothing loads once the server stops, and a module that is off never runs: the name may lead to the other
-        // folder's module by now (a built-in removed while the server starts leaves its drop-in), whose choice counts.
+        // Nothing loads once the server stops, and a module that is off never runs.
         if (this.#closed || !this.#isOn(module)) {
             throw new Overtaken(file);
         }
@@ -656,7 +456,6 @@ export class ExtensionLoader {
         // Its own limit, or less when the server's start has spent the shared one.
         const deadline = Math.min(Date.now() + this.#loadLimitMs, until ?? Infinity);
 
-        this.#sources.set(file, module.directory);
         this.#stamps.set(file, stampOf(join(module.directory, file)));
 
         try {
@@ -698,27 +497,14 @@ export class ExtensionLoader {
             throw new Error("the module has no default export function");
         }
 
-        const needs = loaded.pocketApi;
-
-        if (typeof needs === "number" && Number.isInteger(needs) && needs < OLDEST_POCKET_API) {
-            throw new Error(
-                `the module was written for version ${String(needs)} of Pi Pocket's extension API, and this Pi Pocket loads ${OLDEST_POCKET_API} to ${POCKET_API}: update the module`,
-            );
-        }
+        const refreshOn = loaded.refreshOn;
 
         if (
-            needs !== undefined &&
-            (typeof needs !== "number" || !Number.isInteger(needs) || !(needs <= POCKET_API))
+            refreshOn !== undefined &&
+            (!Array.isArray(refreshOn) ||
+                refreshOn.some((key) => typeof key !== "string" || key === ""))
         ) {
-            throw new Error(
-                `the module needs version ${String(needs)} of Pi Pocket's extension API, and this Pi Pocket has ${POCKET_API}: update Pi Pocket`,
-            );
-        }
-
-        const pip: unknown = loaded.pip;
-
-        if (pip !== undefined && typeof pip !== "boolean") {
-            throw new Error("the module's `pip` export must be true or false");
+            throw new Error("the module's `refreshOn` export must be a list of config keys");
         }
 
         // What it adds to the app counts only once it installed; a version that fails leaves the one before in place,
@@ -762,43 +548,24 @@ export class ExtensionLoader {
                 throw new Error(`the module returns two extensions named ${twice}`);
             }
 
-            if (module.source === "drop-in") {
-                this.#checkNames(file, extensions);
-            }
-
-            // PiP's runs end in the commit that settles their inputs, which assistant mode's `seenAt` needs (`pip.ts`).
-            const late = extensions.find((extension) =>
-                (extension.hooks ?? []).some((each) => "afterRun" in each.handlers),
-            );
-
-            if (pip === true && late !== undefined) {
-                throw new Error(
-                    `the module sends its extensions to PiP, but ${late.name} has an afterRun hook, which PiP's runs cannot have`,
-                );
-            }
-
-            // A new array, so that one the module froze or keeps is not changed.
-            const installed =
-                module.source === "drop-in" ? extensions.map(keepsContent) : extensions;
+            const installed = extensions;
 
             this.#webs.check(part);
             this.#replace(installed, this.#installed.get(file) ?? []);
             this.#installed.set(file, installed);
             this.#errors.delete(file);
+
+            if (refreshOn === undefined) {
+                this.#refreshKeys.delete(file);
+            } else {
+                this.#refreshKeys.set(file, [...refreshOn] as string[]);
+            }
+
             this.#webs.commit(
                 part,
                 installed.flatMap((extension) => declared(extension).tools),
             );
             committed = true;
-
-            // PiP's list changes when this version sends its extensions there, or the one before did.
-            if (this.#pip.delete(file) || pip === true) {
-                if (pip === true) {
-                    this.#pip.add(file);
-                }
-
-                this.#pipChanged();
-            }
 
             return installed;
         } finally {
@@ -913,57 +680,6 @@ export class ExtensionLoader {
         }
     }
 
-    /**
-     * Refuse a drop-in that would take a name Pi Pocket keeps, or one another module installed: installing it would
-     * replace that one. Throws before anything is installed, so a version that loaded before keeps running.
-     */
-    #checkNames(file: string, extensions: readonly Extension[]): void {
-        const owners = new Map<string, string>();
-        const tools = new Map<string, string>();
-
-        for (const [other, installed] of this.#installed) {
-            if (other === file) {
-                continue;
-            }
-
-            for (const extension of installed) {
-                owners.set(extension.name, other);
-
-                for (const tool of extension.tools ?? []) {
-                    tools.set(tool.name, other);
-                }
-            }
-        }
-
-        for (const extension of extensions) {
-            if (RESERVED_EXTENSIONS.test(extension.name)) {
-                throw new Error(
-                    `the extension name ${extension.name} is Pi Pocket's own: give it a name of your own`,
-                );
-            }
-
-            if (owners.has(extension.name)) {
-                throw new Error(
-                    `${owners.get(extension.name)} already installs an extension named ${extension.name}: give it a name of your own`,
-                );
-            }
-
-            for (const tool of extension.tools ?? []) {
-                if (BUILT_IN_TOOLS.has(tool.name)) {
-                    throw new Error(
-                        `the tool name ${tool.name} is a built-in tool's: give it a name of your own`,
-                    );
-                }
-
-                if (tools.has(tool.name)) {
-                    throw new Error(
-                        `${tools.get(tool.name)} already has a tool named ${tool.name}: give it a name of your own`,
-                    );
-                }
-            }
-        }
-    }
-
     /** While an update moves the checkout, edits load nothing: the restart after it loads the new version. */
     #paused = false;
 
@@ -981,11 +697,11 @@ export class ExtensionLoader {
         }
     }
 
-    /** Watch both folders and reload a module shortly after it changes. Keeps the old code when the new one fails. */
+    /** Watch the module folders and reload a module shortly after it changes. Keeps the old code when the new one fails. */
     watch(): void {
         this.#webs.watch();
 
-        for (const directory of [this.#builtIn, this.#dropIn]) {
+        for (const directory of [this.#builtIn, this.#extra]) {
             if (directory === undefined) {
                 continue;
             }
@@ -993,7 +709,7 @@ export class ExtensionLoader {
             const warn = (error: unknown) =>
                 this.#notify(
                     "warning",
-                    `Extensions in ${directory} are not reloaded when edited: ${describe(error)}`,
+                    `Modules in ${directory} are not reloaded when edited: ${describe(error)}`,
                 );
 
             try {
@@ -1032,13 +748,9 @@ export class ExtensionLoader {
             return;
         }
 
-        if (directory === this.#dropIn) {
-            this.#reportClashes();
-        }
-
         // A moment later, for an edit and a removal alike: an editor that saves by writing a new file and renaming it
         // over the old one removes the file for an instant, and that is no removal. One wait for each file in each
-        // folder: a built-in's edit and a drop-in's of the same name do not share one.
+        // folder.
         const key = `${directory}\0${file}`;
 
         clearTimeout(this.#timers.get(key));
@@ -1046,32 +758,24 @@ export class ExtensionLoader {
             key,
             setTimeout(() => {
                 this.#timers.delete(key);
-                this.#settle(file, directory);
+                void this.#settle(file, directory);
             }, 300),
         );
     }
 
-    /** After a module's file changed: take away a drop-in that is gone, or load the new version of one that is on. */
-    #settle(file: string, directory: string): void {
+    /** After a module's file changed: take away a module that is gone, or load the new version of one that is on. */
+    async #settle(file: string, directory: string): Promise<void> {
         const module = this.#module(file);
 
-        // Gone from the folder its version came from (or from both folders): that version goes, and a load of it still
-        // running (its first, say) installs nothing. A module of that name in the other folder is not loaded by this.
-        if (
-            !existsSync(join(directory, file)) &&
-            (module === undefined || this.#sources.get(file) === directory)
-        ) {
+        // Gone from the folder it was loaded from: that version goes, and a load of it still running (its first, say)
+        // installs nothing.
+        if (!existsSync(join(directory, file))) {
             const installed = this.#installed.has(file);
 
-            this.#uninstall(file);
+            await this.#uninstall(file);
 
             if (installed) {
-                this.#notify(
-                    "info",
-                    directory === this.#dropIn
-                        ? `Removed the drop-in extension ${file}.`
-                        : `Removed the extension module ${file}.`,
-                );
+                this.#notify("info", `Removed the module ${file}.`);
             }
 
             return;
@@ -1112,7 +816,6 @@ export class ExtensionLoader {
     close(): Promise<void> {
         // Loads still running install nothing, and those waiting for their module end now.
         this.#closed = true;
-        this.#stopDocumentImports();
 
         for (const stop of this.#waiting) {
             stop();
@@ -1133,49 +836,6 @@ class Overtaken extends Error {
     constructor(file: string) {
         super(`a newer load of ${file} replaced this one`);
     }
-}
-
-/**
- * Pi Durable 1.2 renamed a tool result's `content` to `output`. A drop-in written before still returns `content`, and
- * would give the model nothing: read it as `output`, so those modules keep working.
- */
-function keepsContent(extension: Extension): Extension {
-    if (extension.tools === undefined) {
-        return extension;
-    }
-
-    const tools = extension.tools.map((tool) =>
-        withValues(tool, {
-            execute: async (...args: Parameters<typeof tool.execute>) => {
-                const result = await tool.execute(...args);
-
-                if (typeof result !== "object" || result === null) {
-                    return result;
-                }
-
-                const { content, ...rest } = result as typeof result & { content?: unknown };
-
-                return content === undefined || result.output !== undefined
-                    ? result
-                    : ({ ...rest, output: content } as typeof result);
-            },
-        }),
-    );
-
-    return withValues(extension, { tools });
-}
-
-/** A copy of `object` with these values replaced: its prototype, getters, and other properties stay as they were. */
-function withValues<T extends object>(object: T, values: Partial<T>): T {
-    return Object.create(Object.getPrototypeOf(object), {
-        ...Object.getOwnPropertyDescriptors(object),
-        ...Object.fromEntries(
-            Object.entries(values).map(([key, value]) => [
-                key,
-                { value, enumerable: true, writable: true, configurable: true },
-            ]),
-        ),
-    }) as T;
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -1208,7 +868,7 @@ function declared(extension: Extension): ExtensionInfo["extensions"][number] {
     };
 }
 
-/** A module's title in the Extensions sheet: a built-in's own, or a drop-in's file name. */
+/** A module's title in the Extensions sheet. */
 function titleOf(file: string): string {
     return TITLES[file] ?? file.replace(/\.ts$/, "");
 }

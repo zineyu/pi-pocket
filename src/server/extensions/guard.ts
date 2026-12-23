@@ -14,6 +14,10 @@ function oneLine(text: string, max = 200): string {
 }
 
 export default function createGuard(host: PocketHost) {
+    if (typeof host.guard.warm === "function") {
+        void host.guard.warm().catch(() => {});
+    }
+
     return defineExtension({
         name: "pocket-guard",
         hooks: [

@@ -919,11 +919,10 @@ test("gondolin browser module conforms to Pi Pocket extension UI contract", asyn
     const moduleUrl = new URL("../../src/server/extensions/gondolin/index.js", import.meta.url)
         .href;
     const mod = (await import(moduleUrl)) as {
-        pocketApi: number;
         default: (pocket: Record<string, unknown>) => void;
     };
 
-    assert.equal(mod.pocketApi, 2);
+    assert.equal(typeof mod.default, "function");
 
     const sheets: Record<string, unknown>[] = [];
     const menus: Record<string, unknown>[] = [];

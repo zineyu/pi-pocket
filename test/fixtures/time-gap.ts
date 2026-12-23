@@ -1,7 +1,8 @@
 /**
  * Time gap: tells Pi how long a session was quiet when a person writes after a long silence.
  */
-import type { Host, Turn, Web } from "../../types/pocket.d.ts";
+import type { ExtensionWeb, PocketHost } from "../../src/server/extension-host/host.ts";
+import type { Turn } from "../../src/server/conversation/turn-notes.ts";
 
 const HOUR = 3_600_000;
 
@@ -21,7 +22,7 @@ function gap(turn: Turn): string | undefined {
     return hours < 36 ? `About ${Math.round(hours)} hours` : `About ${days} days`;
 }
 
-export default function createTimeGap(host: Host, web: Web) {
+export default function createTimeGap(host: PocketHost, web: ExtensionWeb) {
     // A server older than 0.30.0 has no turn notes: do nothing there.
     if (typeof host.annotateTurns !== "function") {
         return;

@@ -26,9 +26,8 @@ import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { openNodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { ArtifactsDoc, AuthorsDoc, SubagentsDoc } from "../docs.ts";
-import { APP_ROOT, type ConfigStore, modulesWith } from "../kernel/config.ts";
+import { APP_ROOT, type ConfigStore } from "../kernel/config.ts";
 import { describe } from "../kernel/errors.ts";
-import { pocketPackage } from "../kernel/versions.ts";
 import { takeLock } from "../infra/lock.ts";
 import { configureHttp } from "../infra/net.ts";
 import { PushStore } from "../infra/push.ts";
@@ -37,8 +36,7 @@ import { isolatedToolBlock } from "../workspace/isolated-workspace.ts";
 import { LOCAL_CLASSIFIER_SPEC } from "../models/local-classifier/index.ts";
 import { createModelRuntime } from "../models/pi-only-providers.ts";
 import { measureModelStreams } from "../kernel/timing.ts";
-import { writeDropInConfig } from "../extension-host/dropin-config.ts";
-import { ExtensionLoader, linkTypes, prepareDropInFolder } from "../extension-host/reload.ts";
+import { ExtensionLoader } from "../extension-host/reload.ts";
 import type { PocketHost } from "../extension-host/host.ts";
 import type { ExtensionWebs } from "../extension-host/web.ts";
 import type { BrowserState } from "../browser/page.ts";
@@ -50,6 +48,8 @@ export interface AppOpenDeps {
     readonly dataDir: string;
     readonly defaultCwd: string;
     readonly lockFile: string;
+    /** Internal modules folder for tests only (synthetic built-in modules beside the bundled ones). */
+    readonly extraModuleDir?: string;
     readonly config: Pick<
         ConfigStore,
         "classifierModel" | "extensionChoice" | "pushCredential" | "rotateOwnerToken"
@@ -229,65 +229,17 @@ export async function openPocketApp(
     });
 
     state.registry = registry;
-    const dropIn = join(deps.dataDir, "extensions");
-    const packageModules = Object.fromEntries(
-        Object.keys(pocketPackage.dependencies ?? {}).map((name) => [name, modulesWith(name)]),
-    );
-
-    try {
-        const refused = prepareDropInFolder(
-            dropIn,
-            modulesWith("@earendil-works/pi-durable"),
-            packageModules,
-        );
-
-        if (refused !== undefined) {
-            deps.log(`The drop-in folder has no node_modules link: ${describe(refused)}`);
-        }
-    } catch (error) {
-        deps.log(`The drop-in folder cannot be made: ${describe(error)}`);
-    }
-
-    try {
-        writeDropInConfig(dropIn, packageModules);
-    } catch (error) {
-        deps.log(`The drop-in folder has no tsconfig.json: ${describe(error)}`);
-    }
-
-    try {
-        linkTypes(dropIn, join(APP_ROOT, "types", "pocket.d.ts"));
-    } catch (error) {
-        deps.log(`The drop-in folder has no _pocket.d.ts: ${describe(error)}`);
-    }
-
     const loader = new ExtensionLoader(
         registry,
         host,
-        { builtIn: join(APP_ROOT, "src", "server", "extensions"), dropIn },
+        {
+            builtIn: join(APP_ROOT, "src", "server", "extensions"),
+            ...(deps.extraModuleDir === undefined ? {} : { extra: deps.extraModuleDir }),
+        },
         (file) => deps.config.extensionChoice(file),
         {
             webs: deps.webs,
             notify: (level, message) => deps.ownerNotice(level, message),
-            pipChanged: () => {
-                if (state.pipTuned && state.closing === undefined) {
-                    clearTimeout(state.pipTuneTimer);
-                    state.pipTuneTimer = setTimeout(() => {
-                        state.pipTuneTimer = undefined;
-
-                        if (state.closing !== undefined) {
-                            return;
-                        }
-
-                        void deps.pip
-                            .tuneAll((line) => deps.log(line))
-                            .catch((error: unknown) => {
-                                if (!deps.isClosingError(error)) {
-                                    deps.log(`PiP's extensions not updated: ${describe(error)}`);
-                                }
-                            });
-                    }, 200);
-                }
-            },
         },
     );
 

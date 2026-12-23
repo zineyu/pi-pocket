@@ -1,8 +1,6 @@
 // The Classifier Hub, for the owner: a menu row and a launcher action that open a sheet with counts of every
 // classifier call since the hub started, and the recent provider verdicts. It keeps nothing: the server sends
 // only numbers and verdict words. It uses only `pocket`.
-export const pocketApi = 1;
-
 /** Lucide's activity icon. */
 const ICON =
     "M22 12h-2.48a2 2 0 0 0-1.92 1.45l-2.21 8.06a2 2 0 0 1-3.92 0L6.99 2.49a2 2 0 0 0-3.92 0L.86 10.55A2 2 0 0 1 0 12";

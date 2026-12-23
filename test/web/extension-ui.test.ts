@@ -23,7 +23,6 @@ import { findBrowser } from "../../src/server/browser/discovery.ts";
 import type { BrowserPage } from "../../src/server/browser/page.ts";
 import type { ExtensionWeb } from "../../src/server/extension-host/host.ts";
 import { createHandler } from "../../src/server/http/index.ts";
-import type { Pocket } from "../../types/pocket.d.ts";
 import { pocketVersion } from "../../src/server/kernel/versions.ts";
 
 const chromium = findBrowser();
@@ -34,11 +33,10 @@ const DESKTOP = { width: 1440, height: 900, scale: 1, mobile: false };
 const dropIns = join(root, "data", "extensions");
 const seen = globalThis as unknown as { meterWeb?: ExtensionWeb };
 
-/** `Pocket`'s members in the public types: `npm run check` holds this to them, and the first test holds `pocket` to it. */
-const POCKET_MEMBERS: Record<keyof Pocket, true> = {
+/** The members of the internal `pocket` API that built-in browser modules use: the first test holds `pocket` to it. */
+const POCKET_MEMBERS: Record<string, true> = {
     settings: true,
     onSettings: true,
-    version: true,
     pocketVersion: true,
     module: true,
     title: true,
@@ -113,9 +111,7 @@ export default function (_host, web) {
 }
 `;
 
-const METER_JS = `export const pocketApi = 1;
-
-export default function (pocket) {
+const METER_JS = `export default function (pocket) {
 	const { html, useEffect, useState } = pocket;
 
 	function Meter() {
@@ -252,22 +248,6 @@ beforeAll(async () => {
 `,
     );
 
-    // Browser modules for API 2 (this one), 3 (a newer app's), and 0 (older than the oldest): only the first loads.
-    for (const [name, api] of [
-        ["fresh", 2],
-        ["future", 3],
-        ["past", 0],
-    ] as const) {
-        writeFileSync(
-            join(dropIns, `${name}.ts`),
-            `/** ${name}: a browser module for API ${api}. */\nexport default (_host, web) => { web.client("${name}.js"); };\n`,
-        );
-        writeFileSync(
-            join(dropIns, `${name}.js`),
-            `export const pocketApi = ${api};\nexport default (pocket) => { pocket.rail({ id: "x", title: "${name}", run() {} }); };\n`,
-        );
-    }
-
     app = await openApp(scriptedModel());
 
     // Broken is turned on in its own test: its notice would cover the top bar's buttons in the others.
@@ -338,7 +318,7 @@ test(
         assert.deepEqual(
             await withMeter<string[]>(`return JSON.stringify(Object.keys(pocket).sort())`),
             Object.keys(POCKET_MEMBERS).sort(),
-            "pocket has the members of Pocket in types/pocket.d.ts",
+            "pocket has the members built-in browser modules use",
         );
         await clickNavigation(page, { selector: rail("Meter") });
         await until(
@@ -685,40 +665,6 @@ test(
 
         assert.deepEqual([...after].sort(), [...before].sort(), "each button once, none lost");
         await withMeter(`pocket.arrange("topbar", {}); return "null";`);
-    },
-);
-
-test(
-    "a browser module for API 2 loads, and one for a newer API says why it does not",
-    real,
-    async () => {
-        await app.setExtensionEnabled(owner(app), "fresh.ts", true);
-        await app.setExtensionEnabled(owner(app), "future.ts", true);
-        await app.setExtensionEnabled(owner(app), "past.ts", true);
-        await page.navigate(`${base}/s/${session}`);
-        await until(
-            async () =>
-                (await notices()).some((each) =>
-                    each.includes(
-                        "it needs version 3 of the app's extension API, and this app has 2",
-                    ),
-                ),
-            "the newer API's notice",
-        );
-        await until(
-            async () =>
-                (await notices()).some((each) =>
-                    each.includes("it was written for version 0 of the app's extension API"),
-                ),
-            "the older API's notice",
-        );
-        await openTools();
-        await until(() => has(rail("fresh")), "the API 2 module's button");
-        assert.equal(await has(rail("future")), false);
-        assert.equal(await has(rail("past")), false);
-        await app.setExtensionEnabled(owner(app), "fresh.ts", false);
-        await app.setExtensionEnabled(owner(app), "future.ts", false);
-        await app.setExtensionEnabled(owner(app), "past.ts", false);
     },
 );
 

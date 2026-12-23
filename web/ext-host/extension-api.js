@@ -47,7 +47,6 @@ import {
     MESSAGE_TEXT,
     MESSAGES_MAX,
     pathOf,
-    POCKET_API,
     reason,
     sameSpec,
     SETTINGS_EVENT,
@@ -197,7 +196,6 @@ export function pocketFor(record) {
     const folder = () => new URL(".", new URL(record.url, location.href));
 
     return Object.freeze({
-        version: POCKET_API,
         get pocketVersion() {
             return store.state.server?.pocketVersion;
         },

@@ -2,8 +2,6 @@
 // access, clean transcript tool-call cards, and one canonical owner-wide defaults editor.
 import { createRunView } from "./run-view.js";
 
-export const pocketApi = 2;
-
 const CUSTOM = "__custom__";
 const EFFORTS = [
     { value: "default", label: "Antigravity's default" },

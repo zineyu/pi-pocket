@@ -93,8 +93,6 @@ beforeAll(async () => {
 import { Type } from "typebox";
 import { defineExtension, defineTool, hook, ToolTask } from "@earendil-works/pi-durable";
 
-export const pocketApi = 2;
-
 const TARGET = ["ref", "selector", "label", "x", "y"];
 
 export default (host, web) => {

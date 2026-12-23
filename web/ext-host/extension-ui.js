@@ -6,14 +6,7 @@ import { markdownChanged } from "../lib/markdown-ext.js";
 import { leaveSafeMode, onSafeModeEnd, safeMode } from "../core/safe-mode.js";
 import { closeSheet, notify, openSheet, panelsBeside, store } from "../core/store.js";
 import { html, Icon, iconPath, Loader, railState, Sheet } from "../core/ui.js";
-import {
-    badgeFor,
-    KINDS,
-    OLDEST_POCKET_API,
-    pathOf,
-    POCKET_API,
-    reason,
-} from "./extension-spec.js";
+import { badgeFor, KINDS, pathOf, reason } from "./extension-spec.js";
 import { componentId, Drawn, Guard } from "./extension-guard.js";
 import {
     activate,
@@ -65,7 +58,6 @@ export {
     onExtensionsGone,
     openExtPanel,
     openPage,
-    POCKET_API,
     sessionActions,
     sessionChips,
     sessionFilters,
@@ -231,24 +223,6 @@ async function load(entry) {
 
         if (record.gone) {
             return;
-        }
-
-        const needs = loaded.pocketApi;
-
-        if (
-            needs !== undefined &&
-            !(
-                typeof needs === "number" &&
-                Number.isInteger(needs) &&
-                needs >= OLDEST_POCKET_API &&
-                needs <= POCKET_API
-            )
-        ) {
-            throw new Error(
-                typeof needs === "number" && needs < OLDEST_POCKET_API
-                    ? `it was written for version ${needs} of the app's extension API, and this app loads ${OLDEST_POCKET_API} to ${POCKET_API}`
-                    : `it needs version ${needs} of the app's extension API, and this app has ${POCKET_API}`,
-            );
         }
 
         if (typeof loaded.default !== "function") {

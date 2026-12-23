@@ -3,10 +3,8 @@
  * approval rule, limit waits, module settings, PiP compaction, the default theme and model, the classifier model, and the
  * models subagents may use. The app keeps each as a method that calls the function here.
  */
-import { join } from "node:path";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
-import type { Browsers } from "../browser/index.ts";
 import { maxAutoCompactThreshold, minAutoCompactThreshold } from "../conversation/compaction.ts";
 import type { ConfigStore, User } from "../kernel/config.ts";
 import { AppError, describe } from "../kernel/errors.ts";
@@ -24,10 +22,8 @@ import type { ExtensionInfo } from "../extension-host/reload.ts";
 import type { CoreSecrets } from "../conversation/core-secrets.ts";
 import { BASE_THEME, DEFAULT_COLORS, type Themes } from "../themes/index.ts";
 import { THEME_ID } from "../themes/format.ts";
-import { TRANSCRIPT_RECALL_FILE } from "../assistant/transcript-recall.ts";
 
 export interface OwnerSettingsDeps {
-    readonly browsers: Pick<Browsers, "closeAll">;
     readonly config: Pick<
         ConfigStore,
         | "classifierModel"
@@ -50,6 +46,7 @@ export interface OwnerSettingsDeps {
         enabled(file: string): boolean;
         list(): ExtensionInfo[];
         reload(file: string): Promise<unknown>;
+        reloadFor(key: string): Promise<void>;
     };
     readonly localClassifier: Pick<
         LocalClassifier,
@@ -57,20 +54,12 @@ export interface OwnerSettingsDeps {
     >;
     readonly models: ModelRuntime;
     readonly pip: {
-        stopAll(): Promise<void>;
         tuneAll(log?: (line: string) => void): Promise<void>;
     };
     readonly pipCompaction: Pick<PipCompaction, "compactAt">;
     readonly secrets: Pick<CoreSecrets, "sync">;
-    readonly sessionCleanup: {
-        readonly autoWorktreeCleanup: {
-            onExtensionDisabled(): void;
-            onExtensionEnabled(): void;
-        };
-    };
     readonly settings: SettingsManager;
     readonly themes: Pick<Themes, "failure" | "hasColors" | "list">;
-    readonly transcriptRecall: { onDisabled(): void };
     readonly webs: {
         settingsChanged(module: string): void;
         settingsOf(module: string): SettingField[] | undefined;
@@ -80,15 +69,6 @@ export interface OwnerSettingsDeps {
     ownerNotice(level: "info" | "warning" | "error", message: string): void;
 }
 
-/** The extension module that runs Lancet Guard on tool calls. */
-export const GUARD_FILE = "guard.ts";
-/** The extension module with the browser tool. While it is off, the Browser panel is off too. */
-const BROWSER_FILE = "browser.ts";
-/** The extension module that is PiP. */
-const PIP_FILE = "pip.ts";
-/** The extension module with the subagent tool, rebuilt when the models subagents may use change. */
-const SUBAGENTS_FILE = "subagents.ts";
-const SESSION_CLEANUP_FILE = "session-cleanup.ts";
 /** The hours a run may wait for a provider's limit, as the owner may choose them (0: not at all). */
 const LIMIT_WAIT_CHOICES = [0, 1, 6, 12, 24];
 /** The most models the owner may allow subagents. */
@@ -121,11 +101,10 @@ export async function guardStatus(app: OwnerSettingsDeps): Promise<GuardStatus> 
 export async function extensions(
     app: OwnerSettingsDeps,
     _user?: User,
-): Promise<{ modules: ExtensionInfo[]; guard: GuardStatus; dropIns?: string }> {
+): Promise<{ modules: ExtensionInfo[]; guard: GuardStatus }> {
     // A load error can name the server's folders too.
-    const modules = app.loader.list().map(({ path, error, web, ...module }) => ({
+    const modules = app.loader.list().map(({ error, web, ...module }) => ({
         ...module,
-        ...(path === undefined ? {} : { path }),
         ...(web === undefined ? {} : { web }),
         ...(error === undefined ? {} : { error }),
     }));
@@ -134,7 +113,6 @@ export async function extensions(
     return {
         modules,
         guard: await app.guard.status({ verifyClassifier: app.guardOn() }),
-        dropIns: join(app.dataDir, "extensions"),
     };
 }
 
@@ -162,14 +140,6 @@ export async function setExtensionEnabled(
 
     app.config.setExtensionEnabled(file, enabled);
 
-    if (file === TRANSCRIPT_RECALL_FILE && !enabled) {
-        app.transcriptRecall.onDisabled();
-    }
-
-    if (file === SESSION_CLEANUP_FILE && !enabled) {
-        app.sessionCleanup.autoWorktreeCleanup.onExtensionDisabled();
-    }
-
     try {
         await app.loader.apply(file);
     } catch (error) {
@@ -181,22 +151,6 @@ export async function setExtensionEnabled(
         // A module that came or went changes which of its stored values are secret.
         app.secrets.sync();
         await internal.refreshClients();
-    }
-
-    if (file === GUARD_FILE && enabled) {
-        void app.guard.warm().catch(() => {});
-    }
-
-    if (file === BROWSER_FILE && !enabled) {
-        await app.browsers.closeAll();
-    }
-
-    if (file === PIP_FILE && !enabled) {
-        await app.pip.stopAll();
-    }
-
-    if (file === SESSION_CLEANUP_FILE && enabled) {
-        app.sessionCleanup.autoWorktreeCleanup.onExtensionEnabled();
     }
 
     app.notice(
@@ -801,13 +755,11 @@ async function saveSubagentModels(
     app.config.subagentModels = chosen;
 
     // The tool offers a model only while some are allowed: rebuilt now, for the next request of every session.
-    if (app.loader.enabled(SUBAGENTS_FILE)) {
-        try {
-            await app.loader.reload(SUBAGENTS_FILE);
-        } catch (error) {
-            // A module's error can name the server's folders: the owner's to read.
-            app.ownerNotice("error", `Subagents failed to reload: ${describe(error)}`);
-        }
+    try {
+        await app.loader.reloadFor("subagentModels");
+    } catch (error) {
+        // A module's error can name the server's folders: the owner's to read.
+        app.ownerNotice("error", `Subagents failed to reload: ${describe(error)}`);
     }
 
     await internal.refreshClients();

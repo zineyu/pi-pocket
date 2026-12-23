@@ -15,8 +15,6 @@ export const PIP_NAME = "PiP";
  * The extensions PiP runs with, in order. Not the system prompt (PiP's extension has its own) nor anything that works
  * on files and commands beyond reading: PiP hands hands-on work to sessions. None has an `afterRun` hook: assistant mode's
  * `seenAt` needs a run's inputs to settle in the commit that ends the run (`assistant-turns.ts`, `app.ts` `#endedBy`).
- * After them come the extensions of the modules that send theirs to PiP too (`export const pip = true`), which the
- * loader refuses with such a hook (`reload.ts`).
  */
 export const PIP_EXTENSIONS = [
     "coding-tools",

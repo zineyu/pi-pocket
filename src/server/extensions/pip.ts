@@ -266,6 +266,8 @@ function scheduleLine(item: Schedule): string {
 }
 
 export default function createPip(host: PocketHost, web?: ExtensionWeb) {
+    web?.onDisable(() => host.pip.stopAll());
+
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const instructions = ownerInstructions(host);
 

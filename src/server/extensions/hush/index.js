@@ -3,8 +3,6 @@
 // words come back as results, as the browser's own speech recognition gives them. Nothing is stored in the browser.
 import { registerLocalModelExtension, setAudioSession } from "/pip/local-model-setup.js";
 
-export const pocketApi = 2;
-
 /** About this much audio goes in one request, and at most one request is on its way at a time. */
 const SEND_SAMPLES = 16_000 / 4;
 const MAX_SAMPLES = 16_000 * 3;

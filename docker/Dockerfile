@@ -2,7 +2,7 @@
 #
 # Pi Pocket in a container. The app runs straight from its source (Node strips the
 # TypeScript), so this image only installs the runtime packages and the tools Pi's
-# built-in extensions use: git, GitHub's gh, ripgrep, fd, Chromium, and cloudflared.
+# built-in features use: git, GitHub's gh, ripgrep, fd, Chromium, and cloudflared.
 #
 # Build from the repository root:
 #   podman build -f docker/Dockerfile -t pi-pocket .

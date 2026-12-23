@@ -7,7 +7,7 @@
  * input serialization at the `models.completeSimple` boundary correlated via `HarnessOptions.telemetry`'s
  * `"pi.durable.phase"` span (`task.name === "pi.compaction"`, `phase === "summarize"`).
  *
- * Because PiP (`pocket-pip`) and drop-in `beforeCompact` hooks decide in `CompactionTask`'s `select` phase,
+ * Because PiP (`pocket-pip`) and module `beforeCompact` hooks decide in `CompactionTask`'s `select` phase,
  * they automatically take precedence and never enter `summarize`.
  *
  * The serializer:

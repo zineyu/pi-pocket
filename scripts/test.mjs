@@ -249,7 +249,6 @@ function affectedTests(changed) {
         }
 
         if (file.startsWith("docs/")) {
-            add("test/extensions/docs-examples.test.ts");
             add("test/server/docs.test.ts");
         }
     }

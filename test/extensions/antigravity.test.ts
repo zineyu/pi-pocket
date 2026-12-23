@@ -590,7 +590,7 @@ test(
         });
 
         assert.equal(ownerClient.status, 200);
-        assert.match(await ownerClient.text(), /export const pocketApi = 2/);
+        assert.match(await ownerClient.text(), /export default function setup/);
 
         const first = await fetch(`${baseUrl}/api/x/antigravity/models`, {
             headers: { cookie: ownerCookie, "X-Pocket": "1" },

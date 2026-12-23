@@ -11,7 +11,6 @@
         "bin/",
         "src/",
         "web/",
-        "types/",
         "docs/",
         "AGENTS.md",
         "npm-shrinkwrap.json"
@@ -23,7 +22,7 @@
         "start": "node bin/pi-pocket.js",
         "dev": "node bin/pi-pocket.js --cwd .",
         "build": "node scripts/build.mjs",
-        "check": "tsc --noEmit -p . && node test/types-file.ts && npm run build",
+        "check": "tsc --noEmit -p . && node scripts/check-boundaries.mjs && npm run build",
         "test": "node scripts/test.mjs ci",
         "test:unit": "node scripts/test.mjs unit",
         "test:changed": "node scripts/test.mjs changed",
@@ -31,7 +30,8 @@
         "test:integration": "node scripts/test.mjs ci",
         "format": "eslint --fix . && prettier --write .",
         "format:check": "prettier --check . && eslint .",
-        "lint": "eslint ."
+        "lint": "eslint .",
+        "boundaries": "node scripts/check-boundaries.mjs"
     },
     "dependencies": {
         "@csstools/css-tokenizer": "^4.0.3",

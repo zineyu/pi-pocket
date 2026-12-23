@@ -42,6 +42,8 @@ function recallFrom(host: PocketHost): NonNullable<PocketHost["transcriptRecall"
 }
 
 export default function createTranscriptRecall(host: PocketHost, web?: ExtensionWeb) {
+    web?.onDisable(() => host.transcriptRecall?.onDisabled?.());
+
     web?.settings([
         {
             name: "compactionCitations",

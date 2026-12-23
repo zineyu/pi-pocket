@@ -39,6 +39,8 @@ export type AccessInfo = {
 /** How long the server waits, when it stops, for extension modules' cleanups that wait. */
 export const CLEANUP_LIMIT_MS = 3000;
 export const BROWSER_EXTENSION = "pocket-browser";
+/** The internal module that runs Lancet Guard on tool calls. */
+export const GUARD_FILE = "guard.ts";
 
 /**
  * The most conversations a tab gets live peeks for at once: the sessions on its screen, and the subagents working
@@ -127,6 +129,8 @@ export interface OpenOptions {
     restart?: () => void;
     /** Where Pi Pocket's own code is, for its updates; tests give a checkout of their own. */
     appRoot?: string;
+    /** Tests add synthetic internal modules from here; the app never reads user-supplied modules. */
+    extraModuleDir?: string;
 }
 
 export interface AppState {

@@ -809,6 +809,7 @@ export interface PocketHost {
     /** Archived sessions cleaned up and removed from the app. */
     readonly sessionCleanup: Pick<
         SessionCleanup,
+        | "autoWorktreeCleanup"
         | "plan"
         | "cleanUp"
         | "remove"
@@ -848,10 +849,11 @@ export interface PocketHost {
     /** Sessions' goals: the goals extension runs their checks and counts them. */
     readonly goals: Pick<Goals, "get" | "run" | "record" | "mayContinue">;
     /** The built-in browser: a page per conversation, which the people in it watch and use too. */
-    readonly browsers: Pick<Browsers, "open">;
+    readonly browsers: Pick<Browsers, "open" | "closeAll">;
     /** PiP, the owner's assistant: what its tools do, each as PiP's person (`pip.ts`). */
     readonly pip: Pick<
         Pip,
+        | "stopAll"
         | "ownerOf"
         | "ownerName"
         | "task"
@@ -886,13 +888,17 @@ export interface PocketHost {
     /** Current-session pre-compaction recall (`transcript-recall.ts`), for the transcript-recall module. */
     readonly transcriptRecall?: Pick<
         TranscriptRecall,
-        "enabled" | "compactionCitationsEnabled" | "crossProviderEnabled" | "search" | "read"
+        | "enabled"
+        | "onDisabled"
+        | "compactionCitationsEnabled"
+        | "crossProviderEnabled"
+        | "search"
+        | "read"
     >;
     /**
      * Surfaces in a chat (`surfaces/relay.ts`), for the relay: the numbered text of a card and where it went, and a
-     * message from a chat read as an action on it. Internal: the relay's module is the one caller. `fromRelay` trusts the
-     * `ownerIds` its caller gives it, as `inbox.deliver` trusts a `trusted` sender: every module runs in the server with
-     * the owner's own rights, and the owner turns drop-ins on, so a module that lies here could do more by other ways.
+     * message from a chat read as an action on it. Internal: the relay's module is the one caller. Every built-in
+     * module runs in the server with the owner's own rights.
      */
     readonly surfaces?: SurfacesRelayApi;
     /**
@@ -903,7 +909,7 @@ export interface PocketHost {
     readonly text: { quoted(text: string, max?: number): string; defang(text: string): string };
     /** The thinking levels, lowest first, as a model and a session name them. */
     readonly thinkingLevels: readonly ModelThinkingLevel[];
-    /** The names of the tools that the modules that are on install now, built-in and drop-in. */
+    /** The names of the tools that the modules that are on install now. */
     toolNames(): string[];
 }
 
@@ -1004,8 +1010,6 @@ export interface PresentEntry {
  * loads; they go with it when it reloads or is turned off.
  */
 export interface ExtensionWeb {
-    /** The version of this API (`POCKET_API` in `extension-web.ts`). */
-    readonly api: number;
     /** The module's name: its file's, without `.ts`. Its routes are under `/api/x/<module>/`. */
     readonly module: string;
     /** Answer `method` requests to `/api/x/<module>/<path>`. A part of `path` written `:name` matches any one part. */
@@ -1034,6 +1038,11 @@ export interface ExtensionWeb {
      * may return a promise: a stopping server waits for it, up to 3 s.
      */
     onDispose(dispose: () => unknown): void;
+    /**
+     * Run `disable` when the owner turns this module off or removes it, not when a reload replaces it or the server
+     * stops. A module that owns a core service's resources closes them here.
+     */
+    onDisable(disable: () => unknown): void;
     /**
      * A command run from the message box as `/name`, while the module loads. It goes with this version of the module,
      * as routes do.
@@ -1064,15 +1073,13 @@ export interface ExtensionWeb {
     onSettings(listener: () => void): () => void;
 }
 
-/** The shape of every module in `src/server/extensions/`: a default export building one or more extensions. */
+/** The shape of every built-in module in `src/server/extensions/`: a default export building one or more extensions. */
 export type ExtensionModule = {
     /** Builds the module's extensions; a module that only adds to the app returns nothing. It may be async. */
     default: (
         host: PocketHost,
         web: ExtensionWeb,
     ) => Extension | readonly Extension[] | void | Promise<Extension | readonly Extension[] | void>;
-    /** The version of the extension API the module needs, when it says: a newer one than the app's is not loaded. */
-    pocketApi?: unknown;
-    /** True: the module's extensions also go to PiP's conversation (`pip.ts`). Anything but a boolean is refused. */
-    pip?: unknown;
+    /** Config keys whose change rebuilds this module (`subagentModels`). */
+    refreshOn?: unknown;
 };

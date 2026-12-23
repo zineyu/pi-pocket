@@ -20,7 +20,11 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { User } from "../../src/server/kernel/config.ts";
 import type { ApprovalRequest } from "../../src/server/extension-host/host.ts";
-import type { PendingApproval, PendingApprovals, ResolvedApproval } from "../../types/pocket.d.ts";
+import type {
+    PendingApproval,
+    PendingApprovalsApi as PendingApprovals,
+    ResolvedApproval,
+} from "../../src/server/conversation/pending-approvals.ts";
 
 const SECRET = "private-token-never-observable";
 const data = join(root, "data");

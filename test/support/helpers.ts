@@ -1,6 +1,6 @@
 // What the server tests share: an isolated Pi install and data folder, a scripted model, and small helpers. Import
 // this before anything from src/: it points Pi's config at a temporary folder first.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -90,6 +90,22 @@ export async function openApp(
     limits?: Partial<LimitTuning>,
 ): Promise<App> {
     const { PocketApp } = await import("../../src/server/app/index.ts");
+    const extraModuleDir = join(dataDir, "extensions");
+
+    // Synthetic internal modules the tests add here import Pi Pocket's packages by name, as the repo's modules do.
+    mkdirSync(extraModuleDir, { recursive: true });
+
+    if (!existsSync(join(extraModuleDir, "node_modules"))) {
+        try {
+            symlinkSync(
+                new URL("../../node_modules", import.meta.url),
+                join(extraModuleDir, "node_modules"),
+                process.platform === "win32" ? "junction" : "dir",
+            );
+        } catch {
+            // A system that refuses links leaves the tests' plain modules working; package-import tests skip.
+        }
+    }
 
     return PocketApp.open({
         dataDir,
@@ -98,6 +114,7 @@ export async function openApp(
         log: () => {},
         configureModels: (models) => models.registerNativeProvider(model.provider),
         home,
+        extraModuleDir,
         ...(now === undefined ? {} : { now }),
         ...(limits === undefined ? {} : { limits }),
     });

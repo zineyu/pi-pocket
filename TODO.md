@@ -20,34 +20,6 @@
 ### Phase 2：重划目录与扩展边界
 
 
-#### 3. [B1 · 边界划分] 拆分「核心内置能力」与「drop-in 扩展 SDK」边界，收敛双向穿透
-
-```text
-目标：重构 Pi Pocket 的内置扩展与 drop-in 扩展边界，消除核心与内置模块之间的双向穿透，让 `PocketHost` / `ExtensionWeb` / `types/pocket.d.ts` 与其真实承载的扩展复杂度对齐。
-
-1. 从最原始材料出发（不要依赖二手审计结论）：
-   - 直接解析 `src/server/extension-host/{host.ts,host-factory.ts,web.ts,reload.ts}`、`types/pocket.d.ts`、`src/server/kernel/owner-settings.ts`、`src/server/extensions/*.ts`（含子目录）与 `docs/examples/*` 的真实 AST/导入图。
-   - 用脚本统计：(a) 每个内置模块对非 `extension-host` 内部模块的运行期值导入；(b) `PocketHost` 每个成员在内置扩展、drop-in 示例与测试（`test/extensions/*.test.ts`、`test/types-file.ts`）中的实际调用点；(c) 核心服务端与 `web/` 中硬编码扩展文件名、扩展 ID（`pocket-*`）与 `/api/x/<module>` 路由的每一处位置；(d) 核实 `src/server/extensions/stall-classifier.ts` 是否真的被 `ExtensionLoader` 误加载报错。
-   - 查看 `git log` 确认 `pocketApi`（1/2）稳定承诺与 `@experimental` 标记的演进意图。
-
-2. 方法与工具：
-   - 编写一次性 Node/TS AST 或正则静态分析脚本导出「内置模块 × 依赖方式」矩阵与「扩展关闭后各路由/UI 行为」对照表。
-   - 使用 `tsc --noEmit -p .`、`node test/types-file.ts`、`node scripts/test.mjs ci -- test/extensions/` 验证扩展契约与热重载语义。
-   - 核查将 `web.provide`/`use`/`settings`（模块热重载作用域能力）与纯 Web 路由/前端能力在内部实现和接口上解耦的可行性。
-
-3. 先做原型/实验以裁决工程方案，并基于观测结果推荐：
-   - 针对「核心内置特性的挂载机制」做最小原型对比（例如：(A) 内置核心模块改用内部 `CoreFeature` 注册钩子直接接管工具/生命周期，不再伪装成 drop-in；vs (B) 保留统一 loader，但拆分内部 `InternalHost` 适配器并让模块通过 `onEnable/onDisable` 自管理生命周期、消灭 `owner-settings.ts` 里的文件名 switchboard）。
-   - 用实际改动面、热重载延迟（`reload.ts`）、以及 `PocketHost` 成员缩减数与 `owner-settings.ts` 硬编码清零数来量化对比并给出推荐。
-
-4. 留给我拍板的产品/兼容性决策（不要擅自决定）：
-   - 对 `types/pocket.d.ts` 中当前零调用的公开成员（`Host`/`ExtensionWeb`/`Pocket`）是保持稳定兼容、标记 `@deprecated`，还是推进 `POCKET_API` 主版本移除？
-   - 关闭 `artifacts`、`surfaces`、`memory`、`background` 等内置开关时，产品预期是「仅移除 LLM 工具，保留已有历史内容与 UI 查看/交互」，还是「连同 HTTP 路由与前端入口彻底关闭」？
-   - `gondolin`、`antigravity`、`hush`、`pippen-voice` 是定位为一等核心集成，还是严格按 drop-in 契约移除核心硬编码？
-
-5. 外部客观验收标准：
-   - 新增可运行的边界守卫测试（或检查脚本）：`owner-settings.ts` 不再硬编码单个内置扩展文件名触发核心服务副作用；`src/server/extensions/` 下不存在会被 loader 误报的辅助文件；新增/修改后的内部与公开边界矩阵可机检复现。
-   - `npm run check`（含 `node test/types-file.ts`）、`npm run lint`、`test/extensions/*.test.ts` 与 `test/server/app.test.ts` 全绿；在 `node test/serve.ts` 独立数据目录实测开关各内置扩展与热重载无报错、无残留资源。
-```
 
 #### 4. [B3 · 边界划分] 归位名实不符的领域目录并去中心化 `src/server/docs.ts` 单模块私有文档
 

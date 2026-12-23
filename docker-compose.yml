@@ -4,7 +4,7 @@
 #   docker compose up -d --build
 #   podman compose up -d --build
 #
-# The folders under ./data are yours: edit extensions and themes there, keep
+# The folders under ./data are yours: edit themes there, keep
 # Pi's sign-ins in ./data/pi, and put the projects Pi works on in ./data/workspace.
 # Set the variables in .env (or the shell) to use folders anywhere else on the host.
 #
@@ -48,8 +48,6 @@ services:
             - ${PI_POCKET_APP:-pi-pocket-app}:/app
             # Pi Pocket's database, people, settings, uploads, worktrees, and themes.
             - ${PI_POCKET_DATA:-./data}:/data
-            # The owner's drop-in extensions, loaded from this external folder.
-            - ${PI_POCKET_EXTENSIONS:-./data/extensions}:/data/extensions
             # The owner's themes, loaded from this external folder.
             - ${PI_POCKET_THEMES:-./data/themes}:/data/themes
             # Pi's own folder: auth.json, settings.json, AGENTS.md, skills, prompts,

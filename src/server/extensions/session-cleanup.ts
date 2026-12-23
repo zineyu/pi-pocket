@@ -17,6 +17,8 @@ export default function createSessionCleanup(host: PocketHost, web?: ExtensionWe
 
     // The owner's alone: the browser module and every route (`access` is the owner by default).
     web.client("session-cleanup");
+    cleanup.autoWorktreeCleanup?.onExtensionEnabled();
+    web.onDisable(() => cleanup.autoWorktreeCleanup?.onExtensionDisabled());
 
     /** The sessions a request names by id. A change acts only on those its confirm showed. */
     const named = (request: WebRequest): unknown[] => {

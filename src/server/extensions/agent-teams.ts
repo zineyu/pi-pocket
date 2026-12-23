@@ -44,7 +44,7 @@ import {
     minutesSetting,
     STALLED_MINUTES,
     STOP_MINUTES,
-} from "./stall-classifier.ts";
+} from "../orchestration/stall-classifier.ts";
 
 /** How a session that can start linked sessions hands work to them. */
 const GUIDE = `When you hand work off, use team start by default: builds, fixes, investigations, research, parallel parts, or work the user may want to watch, steer, or resume. Use a subagent only for a review, a second opinion, or a small single task (a quick search, one test run, a summary). If unsure, start a linked session. Each is an ordinary session in this folder: for parallel edits to the same files, use worktree: true (merge after) or run in turn. No shared history: brief it fully (goal, paths, what is known, limits, the checks to run). Start them, end your turn, and wait: final answers, failures, or stops wake you. Do not poll or ask for routine reports. Before treating silence as a stall or duplicating the work, check team list once. A working status proves neither progress nor failure. Ask the worker for the missing fact only if you still need it.`;

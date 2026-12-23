@@ -59,10 +59,6 @@
 
           checks = {
             default = pi-pocket;
-            extension-management = pkgs.runCommand "pi-pocket-extension-management" { } ''
-              ${pkgs.bash}/bin/bash ${./nix/tests/extensions.sh} ${./nix/manage-extensions.sh}
-              touch "$out"
-            '';
           };
           formatter = pkgs.nixfmt;
         };

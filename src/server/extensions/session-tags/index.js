@@ -2,8 +2,6 @@
 // launcher, a filter beside the search, and sheets to edit tags (Edit tags on a held row, for selected sessions, or in
 // the open session's top bar).
 // It uses only `pocket`. Tags are shared; the filter is this tab's own.
-export const pocketApi = 2;
-
 /** Lucide's tag and list-filter icons. */
 const TAG_PATH =
     "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z M7.5 7.5h.01";

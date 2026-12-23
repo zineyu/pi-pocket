@@ -44,7 +44,7 @@ let app: App;
 beforeAll(async () => {
     mkdirSync(join(dataDir, "extensions"), { recursive: true });
     copyFileSync(
-        fileURLToPath(new URL("../../docs/examples/time-gap.ts", import.meta.url)),
+        fileURLToPath(new URL("../fixtures/time-gap.ts", import.meta.url)),
         join(dataDir, "extensions", "time-gap.ts"),
     );
     app = await openApp(model, dataDir, now);

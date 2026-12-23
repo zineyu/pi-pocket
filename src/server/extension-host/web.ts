@@ -32,15 +32,6 @@ import {
 import { checkSettings, type SettingField, type SettingValue, settingValue } from "./settings.ts";
 import { checkComponentSpec, type RegisteredComponent } from "../surfaces/components.ts";
 
-/**
- * The version of the extension API: the server's `web` and the app's `pocket`. It goes up only when something modules
- * use changes in a way that breaks them; additions keep it. 2 since 0.19.0: Pi Durable 1.2 renamed a tool result's
- * `content` to `output`, which breaks a hook or a wrap that returns `content`.
- */
-export const POCKET_API = 2;
-/** The oldest version that modules can still be written for: they load (rule A9 of api-stability.md). */
-export const OLDEST_POCKET_API = 1;
-
 const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 /** A module with a web part needs a name that is one part of an address as it is. */
 const MODULE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -158,6 +149,8 @@ export class WebPart {
     /** The tools the module installed with this version: its browser module may describe only their calls. */
     tools: readonly string[] = [];
     readonly disposers: (() => void)[] = [];
+    /** Cleanups that run only when the owner turns the module off or removes it. */
+    readonly disablers: (() => unknown)[] = [];
     /** The browser module's folders that are watched, by path. */
     readonly watchers = new Map<string, FSWatcher>();
     /** Registering ends when the module's default export returns. */
@@ -251,7 +244,6 @@ export class ExtensionWebs {
         };
 
         const web: ExtensionWeb = {
-            api: POCKET_API,
             module: part.module,
             route: (method, path, handle) => {
                 open("route");
@@ -448,6 +440,17 @@ export class ExtensionWebs {
                 }
 
                 part.disposers.push(dispose);
+            },
+            onDisable: (disable) => {
+                if (typeof disable !== "function") {
+                    throw new Error("web.onDisable: give it a function");
+                }
+
+                if (part.disposed) {
+                    return;
+                }
+
+                part.disablers.push(disable);
             },
         };
 
@@ -788,8 +791,8 @@ export class ExtensionWebs {
         void this.#dispose(part);
     }
 
-    /** The module was turned off or deleted. */
-    remove(file: string): void {
+    /** The module was turned off or deleted: its disable cleanups run, then its disposers. */
+    async remove(file: string): Promise<void> {
         const part = this.#parts.get(moduleName(file));
 
         if (part === undefined || part.file !== file) {
@@ -798,7 +801,12 @@ export class ExtensionWebs {
 
         this.#parts.delete(part.module);
         this.#presentations = undefined;
-        void this.#dispose(part);
+        const disabled = part.disablers
+            .splice(0)
+            .reverse()
+            .map((disable) => runDispose(disable, part, this.#options.log));
+        const disposed = this.#dispose(part);
+        const settling = Promise.allSettled([...disabled, disposed]);
 
         if (part.client !== undefined) {
             this.#changed(part);
@@ -813,6 +821,8 @@ export class ExtensionWebs {
         if (part.service !== undefined) {
             this.#serviceChanged(part.module);
         }
+
+        await settling;
     }
 
     /**

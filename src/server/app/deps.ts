@@ -212,6 +212,7 @@ export function buildOpenDeps(
         appRoot: string;
         bootHead: string | undefined;
         clockCheckMs: number;
+        extraModuleDir?: string;
         configureModels: ((models: ModelRuntime) => void) | undefined;
         lockFile: string;
         setHarness(harness: Harness): void;
@@ -254,6 +255,7 @@ export function buildOpenDeps(
         dataDir: app.dataDir,
         defaultCwd: app.defaultCwd,
         lockFile: extras.lockFile,
+        ...(extras.extraModuleDir === undefined ? {} : { extraModuleDir: extras.extraModuleDir }),
         config: app.config,
         alerts: app.alerts,
         approvals: app.approvals,

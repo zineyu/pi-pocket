@@ -1,7 +1,7 @@
 /**
  * A throwaway Pi Pocket for checking a change by hand: the code in this folder, a data folder of its own (a temporary
  * one, deleted on exit), and a scripted model that answers "echo: …" and costs nothing. It prints sign-in links for
- * an owner and a guest. Web files and extension modules reload as they do in the real server; other server changes
+ * an owner and a guest. Web files and built-in modules reload as they do in the real server; other server changes
  * need this process restarted.
  *
  *   node test/serve.ts [port] [host]     (defaults: 8899 and 127.0.0.2)
@@ -23,7 +23,7 @@ const app = await openApp(scriptedModel());
 const server = createServer(createHandler({ app, listen: { host, port }, restart: () => {} }));
 const stopWatching = watchTree(join(APP_ROOT, "web"), (file) => app.reloadClients(file));
 
-// Extension modules reload when saved, as in the real server (`app.close()` stops this).
+// Built-in modules reload when saved, as in the real server (`app.close()` stops this).
 app.loader.watch();
 // Theme folders too.
 app.themes.watch();

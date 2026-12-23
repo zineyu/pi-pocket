@@ -76,7 +76,7 @@ export interface PipDeps {
         "abortTask" | "commit" | "conversation" | "createConversation" | "snapshot"
     >;
     readonly hooks: { list(user: User): Promise<readonly HookView[]> };
-    readonly loader: { extensionNames(): readonly string[]; pipExtensions(): string[] };
+    readonly loader: { extensionNames(): readonly string[] };
     readonly models: ModelRuntime;
     readonly providers: Pick<Providers, "problem">;
     readonly repoWatches: {
@@ -377,16 +377,9 @@ export class Pip {
         );
     }
 
-    /**
-     * What PiP runs with: its own extensions, then those of the modules that are on and send theirs to PiP too. A module
-     * turned off takes its extensions from the registry, so PiP has them no more, also before the next tune.
-     */
+    /** What PiP runs with: its own extensions. */
     extensions(): string[] {
-        const added = this.#app.loader
-            .pipExtensions()
-            .filter((name) => !PIP_EXTENSIONS.includes(name));
-
-        return [...PIP_EXTENSIONS, ...new Set(added)];
+        return PIP_EXTENSIONS;
     }
 
     /** Normal per-model compaction overrides so ordinary-session thresholds never affect PiP. */

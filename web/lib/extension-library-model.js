@@ -1,4 +1,4 @@
-// Only group modules the server actually lists. New built-ins and drop-ins need no catalog entry.
+// Only group modules the server actually lists. New internal modules need no catalog entry.
 const GROUPS = {
     "Agents & automation": {
         "agent-teams": ["fork", "Delegate to linked sessions."],
@@ -49,15 +49,12 @@ const catalog = new Map(
 
 const order = new Map([...catalog.keys()].map((file, index) => [file, index]));
 
-export const groupOrder = [...Object.keys(GROUPS), "Other features", "Added extensions"];
-const metadata = (module) => module?.source === "built-in" && catalog.get(module.file);
+export const groupOrder = [...Object.keys(GROUPS), "Other features"];
+const metadata = (module) => catalog.get(module.file);
 
 export const iconOf = (module) => metadata(module)?.icon ?? "grid";
 export const stateOf = (module) => (module.required ? "Always on" : module.enabled ? "On" : "Off");
-export const groupOf = (module) =>
-    module?.source !== "built-in"
-        ? "Added extensions"
-        : (metadata(module)?.group ?? "Other features");
+export const groupOf = (module) => metadata(module)?.group ?? "Other features";
 
 export function summaryOf(module) {
     const title = module.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

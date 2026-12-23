@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { browserModuleState } from "../ext-host/extension-ui.js";
 import { api, closeSheet, store } from "../core/store.js";
-import { focusLost, html, Icon, Loader, Sheet, shortPath } from "../core/ui.js";
+import { focusLost, html, Icon, Loader, Sheet } from "../core/ui.js";
 import { ModuleInspector, SafeMode } from "./extension-inspector.js";
 import { groupOrder, iconOf, libraryRows, matchesRow } from "../lib/extension-library-model.js";
 
@@ -292,15 +292,7 @@ export function ExtensionsContent({ bookmark, selectedFile, onSelect, onBack, on
                     </section>`
                     );
                 })}
-                ${data && !visible.length && html`<p class="library-empty">No installed extensions match.</p>`}
-                ${
-                    owner &&
-                    data?.dropIns &&
-                    html`<details class="library-guide">
-                    <summary>Add your own extension</summary>
-                    <p>Put a <code>.ts</code> module in <code>${shortPath(data.dropIns, store.state.server?.home)}</code>. It stays off until you enable it.</p>
-                </details>`
-                }
+                ${data && !visible.length && html`<p class="library-empty">No installed modules match.</p>`}
             </div>
         </div>
         <section

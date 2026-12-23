@@ -1,7 +1,5 @@
 // Gondolin sandboxes browser module: owner-only Sandbox sheet (setup, create sandboxed session, manage VMs,
 // and review/export/apply diffs onto a new host branch) plus a status indicator on sandboxed sessions.
-export const pocketApi = 2;
-
 const SHIELD_PATH = "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z M9 12l2 2 4-4";
 
 function folderName(path) {

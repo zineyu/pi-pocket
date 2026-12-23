@@ -3,8 +3,6 @@
 // via Web Audio, reports live RMS levels (~30 Hz) to `onlevel`, and stops immediately on abort.
 import { registerLocalModelExtension, setAudioSession } from "/pip/local-model-setup.js";
 
-export const pocketApi = 2;
-
 const LEVEL_INTERVAL_MS = 33;
 const LEVEL_WINDOW_SEC = 0.035;
 const FIRST_CHUNK_LEAD_SEC = 0.02;

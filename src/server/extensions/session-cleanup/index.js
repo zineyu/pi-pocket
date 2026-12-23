@@ -1,6 +1,4 @@
 // The owner's alone. It uses only `pocket`.
-export const pocketApi = 2;
-
 /** Lucide's archive-x icon. */
 const ICON_PATH =
     "M3 3h18v5H3z M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8 M9.5 12.5l5 5 M14.5 12.5l-5 5";

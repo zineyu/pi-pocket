@@ -25,8 +25,6 @@ import {
 } from "./gondolin/manager.ts";
 import { applyPatchToNewBranch, validBranchName } from "./gondolin/patch.ts";
 
-export const pocketApi = 2;
-
 const EXTENSION_NAME = "pocket-gondolin";
 const MAX_AGENT_SANDBOXES = 10;
 const MAX_TOOL_PATCH_CHARS = 12_000;

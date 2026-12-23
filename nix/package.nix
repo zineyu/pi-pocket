@@ -46,7 +46,6 @@ stdenv.mkDerivation {
       ../test
       ../nix/tests/installed.mjs
       ../docs
-      ../types
       ../package.json
       ../package-lock.json
       ../tsconfig.json
@@ -115,7 +114,7 @@ stdenv.mkDerivation {
     # node refuses to strip typescript under node_modules; keep the app outside it
     app="$out/share/pi-pocket"
     mkdir -p "$app" "$out/bin"
-    cp -r bin src web docs types node_modules package.json README.md AGENTS.md LICENSE "$app/"
+    cp -r bin src web docs node_modules package.json README.md AGENTS.md LICENSE "$app/"
     # npm's hidden lock contains build-time tarball paths, not runtime dependencies
     rm -f "$app/node_modules/.package-lock.json"
 
@@ -130,7 +129,6 @@ stdenv.mkDerivation {
     runHook preInstallCheck
     "$out/bin/pi-pocket" --help
     PI_POCKET_TEST_PACKAGE="$out" \
-      PI_POCKET_TEST_EXTENSION=${./tests/extension.ts} \
       node --test nix/tests/installed.mjs
     runHook postInstallCheck
   '';

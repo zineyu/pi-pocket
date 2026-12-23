@@ -8,7 +8,7 @@ import {
 } from "../ext-host/extension-ui.js";
 import { useBack } from "../core/back.js";
 import { api, attempt, openSheet, store } from "../core/store.js";
-import { focusLost, html, Icon, Loader, shortPath, Switch } from "../core/ui.js";
+import { focusLost, html, Icon, Loader, Switch } from "../core/ui.js";
 import { iconOf, stateOf, summaryOf } from "../lib/extension-library-model.js";
 
 /** What Lancet Guard does here, given the module's switch and Pi's own setting. */
@@ -406,10 +406,11 @@ const NEW_PROFILE_NOTES = {
 
 // A module's description is plain text: never parse it as Markdown.
 function description(module) {
-    const summary = summaryOf(module);
-    const text = module.source === "built-in" ? summary.replaceAll("in Menu → ", "in ") : summary;
+    const summary = summaryOf(module).replaceAll("in Menu → ", "in ");
 
-    return text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? html`<code>${part}</code>` : part));
+    return summary
+        .split(/`([^`\n]+)`/)
+        .map((part, i) => (i % 2 ? html`<code>${part}</code>` : part));
 }
 
 export function ModuleInspector(props) {
@@ -422,20 +423,17 @@ function Inspector({ module, data, onChanged }) {
     const [confirm, setConfirm] = useState(false);
     const cancel = useRef(null);
     const trigger = useRef(null);
-    const dropIn = module.source === "drop-in";
-    const guard = !dropIn && module.file === "guard.ts";
-    const pip = !dropIn && module.file === "pip.ts";
+    const guard = module.file === "guard.ts";
+    const pip = module.file === "pip.ts";
     const slug = module.file.replace(/\.ts$/, "");
     const here = browserModuleState(slug);
     const customSettings = owner && module.enabled ? moduleSettingsSheet(slug) : null;
     const guardOff = guard && module.enabled;
     const state = stateOf(module);
-    const source = !dropIn ? "Built in" : "Local drop-in";
     const note = guard && data?.guard ? guardNote(module, data.guard) : null;
-    const profileNote = !dropIn && NEW_PROFILE_NOTES[module.file];
+    const profileNote = NEW_PROFILE_NOTES[module.file];
     const settings = owner && module.enabled && (guard || pip || module.web?.settings);
-    const showConfirm =
-        confirm && owner && !module.required && (guardOff || (!module.enabled && dropIn));
+    const showConfirm = confirm && owner && !module.required && guardOff;
 
     useBack(showConfirm, () => setConfirm(false));
     useEffect(() => {
@@ -468,7 +466,7 @@ function Inspector({ module, data, onChanged }) {
     const path = `extensions/${encodeURIComponent(module.file)}`;
 
     const toggle = (event) => {
-        if (guardOff || (!module.enabled && dropIn)) {
+        if (guardOff) {
             trigger.current = event.currentTarget;
             setConfirm(!confirm);
         } else {
@@ -496,7 +494,6 @@ function Inspector({ module, data, onChanged }) {
                 ${icon ? html`<${Icon} name=${icon} size=${24} />` : module.title.charAt(0)}
             </span>
             ${
-                !dropIn &&
                 module.file === "agent-teams.ts" &&
                 html`<svg class="ext-team-branches" viewBox="0 0 160 72" aria-hidden="true">
                 <path stroke-dasharray="2 5" opacity=".45" d="M0 12h160M0 36h160M0 60h160" />
@@ -513,7 +510,7 @@ function Inspector({ module, data, onChanged }) {
             }
             <div class="ext-inspector-title">
                 <h3>${module.title}</h3>
-                <span class="muted small">${source}</span>
+                <span class="muted small">Built in</span>
             </div>
             ${module.summary && html`<p>${description(module)}</p>`}
         </header>
@@ -638,16 +635,13 @@ function Inspector({ module, data, onChanged }) {
         }
         <details class="ext-inspector-details">
             <summary><${Icon} name="terminal" size=${15} /> Technical details</summary>
-            <div class="small mono">${
-                module.path ? shortPath(module.path, store.state.server?.home) : module.file
-            }</div>
+            <div class="small mono">${module.file}</div>
             <${WebPart} module=${module} />
             ${
                 module.enabled &&
                 ["loading", "off"].includes(here?.status) &&
                 html`<div class="small muted">Browser module: ${here.status} in this tab</div>`
             }
-            ${module.pip && html`<div class="small muted">Its extensions run in PiP too.</div>`}
             ${(module.extensions ?? []).map(
                 (ext) => html`<div class="small muted mono" key=${ext.name}>
                 ${ext.name}

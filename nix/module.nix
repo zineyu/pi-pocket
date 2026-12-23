@@ -7,7 +7,6 @@
 }:
 let
   cfg = config.services.pi-pocket;
-  extensionNames = map builtins.baseNameOf cfg.extensions;
   # The serve mode asks tailscaled for the node's name and certificates before it starts, and exits 1 when the daemon is
   # not up yet: without this ordering the first start after boot is a Restart=on-failure loop.
   needsTailscaled = cfg.access == "tailscale-serve";
@@ -55,7 +54,7 @@ in
     dataDir = lib.mkOption {
       type = lib.types.path;
       default = "/var/lib/pi-pocket";
-      description = "Directory for the database, settings, uploads, and extensions.";
+      description = "Directory for the database, settings, uploads, and themes.";
     };
 
     cwd = lib.mkOption {
@@ -133,23 +132,6 @@ in
       '';
     };
 
-    extensions = lib.mkOption {
-      type = lib.types.listOf lib.types.path;
-      default = [ ];
-      example = lib.literalExpression "[ ./extensions/my-extension.ts ]";
-      description = ''
-        Drop-in extension files, copied under their original filenames. Files must have
-        distinct names ending in .ts, without line breaks. The .nix-managed-extensions
-        file in the extensions directory tracks these copies. Each service start
-        restores declared files and removes previously managed files no longer listed,
-        including when this list is empty. Owner-created extensions are preserved;
-        a new declaration colliding with an unmanaged file fails rather than overwrites
-        it. Existing extensions directories must not be symlinks. Copies are writable
-        and can be live-edited until the next service start. New extensions stay off
-        until the owner turns them on in the app's Extensions sheet.
-      '';
-    };
-
     environment = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = { };
@@ -176,16 +158,6 @@ in
 
   config = lib.mkIf cfg.enable {
     assertions = [
-      {
-        assertion = lib.all (
-          name: lib.hasSuffix ".ts" name && !(lib.hasInfix "\n" name) && !(lib.hasInfix "\r" name)
-        ) extensionNames;
-        message = "services.pi-pocket.extensions must contain .ts files without line breaks in their filenames.";
-      }
-      {
-        assertion = lib.length (lib.unique extensionNames) == lib.length extensionNames;
-        message = "services.pi-pocket.extensions must have distinct filenames.";
-      }
       {
         # The launcher refuses `--access tailscale-serve --host`: tailscaled proxies to loopback, so an address of its
         # own would contradict the mode the panel shows. Catch that at evaluation, not on the next start.
@@ -236,15 +208,6 @@ in
           mkdir -p -- "$agent_dir"
           ln -s -- ${skillsDir} "$skills_dir"
         ''}
-
-        ${pkgs.bash}/bin/bash ${./manage-extensions.sh} \
-          ${lib.escapeShellArgs (
-            [ "${cfg.dataDir}/extensions" ]
-            ++ lib.concatMap (source: [
-              "${source}"
-              (builtins.baseNameOf source)
-            ]) cfg.extensions
-          )}
       '';
       environment = {
         HOME = config.users.users.${cfg.user}.home;

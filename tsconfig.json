@@ -12,11 +12,5 @@
         "noUnusedLocals": true,
         "types": ["node"]
     },
-    "include": [
-        "src/**/*.ts",
-        "test/**/*.ts",
-        "docker/**/*.ts",
-        "docs/examples/**/*.ts",
-        "vitest.config.ts"
-    ]
+    "include": ["src/**/*.ts", "test/**/*.ts", "docker/**/*.ts", "vitest.config.ts"]
 }

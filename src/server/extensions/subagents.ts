@@ -43,7 +43,7 @@ import {
     minutesSetting,
     STALLED_MINUTES,
     STOP_MINUTES,
-} from "./stall-classifier.ts";
+} from "../orchestration/stall-classifier.ts";
 
 /** Pi Pocket's options on a tool definition, beside Pi Durable's own. */
 export interface ToolOptions {
@@ -103,6 +103,9 @@ export {
     type SubagentLoopCheck,
     type SubagentVerdictOf,
 };
+
+/** The config key whose change rebuilds this module: the subagent tool's model parameter. */
+export const refreshOn = ["subagentModels"];
 
 export default function createSubagents(host: PocketHost, web?: ExtensionWeb) {
     // The guide, for tool search to show where this section never does: when Pi calls subagent through codemode.

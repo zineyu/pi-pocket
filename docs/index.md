@@ -3,8 +3,6 @@
 Pi Pocket's code is the source of truth.
 
 - [AGENTS.md](../AGENTS.md): how to work on the code from inside Pi Pocket.
-- [Public extension API](../types/pocket.d.ts): the types an extension module uses.
-- [Examples](examples/): working extension modules.
 
 Before you change Pi Pocket's code:
 

@@ -2,14 +2,6 @@
 import { parseKeys } from "../core/box-keys.js";
 import { iconPath } from "../core/ui.js";
 
-/**
- * The version of `pocket`. It goes up only when something extensions use changes in a way that breaks them; additions
- * keep it. The server's `web.api` is the same number: 2 since 0.19.0 (`extension-web.ts`).
- */
-export const POCKET_API = 2;
-/** The oldest version that browser modules can still be written for: they load. */
-export const OLDEST_POCKET_API = 1;
-
 /** What a browser module can add, each kept by its id. */
 export const KINDS = [
     "rail",

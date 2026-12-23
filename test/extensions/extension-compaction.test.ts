@@ -30,8 +30,6 @@ const COMPACT_NOW = `/** Compact now: a tool that compacts its own session. */
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 
-export const pocketApi = 2;
-
 export default (host) =>
 	defineExtension({
 		name: "compact-now",

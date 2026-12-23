@@ -1,38 +1,23 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    realpathSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
-import { noDirectoryWatch } from "../../test/support/directory-watch.ts";
 
 test(
-    "installed Pocket loads, reloads and preserves owner extensions across restarts",
+    "installed Pocket loads, toggles built-in modules, and preserves choices across restarts",
     {
         timeout: 120_000,
     },
     async (t) => {
         const packageDir = process.env.PI_POCKET_TEST_PACKAGE;
-        const source = readFileSync(process.env.PI_POCKET_TEST_EXTENSION, "utf8");
         const root = mkdtempSync(join(tmpdir(), "pi-pocket-installed-"));
         const data = join(root, "data");
-        const extensions = join(data, "extensions");
-        const file = join(extensions, "extension.ts");
         const jsonFile = (name) => JSON.parse(readFileSync(join(data, name), "utf8"));
-
-        mkdirSync(extensions, { recursive: true });
-        writeFileSync(file, source);
 
         // Use a free loopback port, rather than colliding with a real Pocket instance.
         const listener = createServer();
@@ -163,37 +148,8 @@ test(
             return result;
         }
 
-        const module = async () =>
-            (await api("extensions")).modules.find((each) => each.file === "extension.ts");
-
-        async function loaded(version) {
-            await until(async () => {
-                const current = await module();
-
-                assert.equal(
-                    current?.error,
-                    undefined,
-                    "the drop-in imports installed runtime dependencies",
-                );
-
-                return current?.extensions.some((each) => each.name === `runtime-${version}`);
-            }, `extension ${version} to be installed`);
-            const current = await module();
-
-            assert.equal(current.enabled, true);
-            // A drop-in with tools alone installs no read-only tools, hooks, sections, or wraps.
-            assert.deepEqual(current.extensions, [
-                {
-                    name: `runtime-${version}`,
-                    tools: [`probe_${version}`],
-                    readOnlyTools: [],
-                    hooks: [],
-                    sections: [],
-                    wraps: [],
-                },
-            ]);
-            assert.equal(jsonFile("runtime-probe.json").version, version);
-        }
+        const module = async (file) =>
+            (await api("extensions")).modules.find((each) => each.file === file);
 
         start();
         await ready();
@@ -223,54 +179,35 @@ test(
             assert.ok((await response.text()).length > 0, `${asset} is not empty`);
         }
 
-        assert.equal(
-            realpathSync(join(extensions, "node_modules")),
-            realpathSync(join(packageDir, "share/pi-pocket/node_modules")),
-        );
-        assert.equal(
-            realpathSync(join(extensions, "_pocket.d.ts")),
-            realpathSync(join(packageDir, "share/pi-pocket/types/pocket.d.ts")),
-        );
-        assert.equal((await module()).enabled, false);
-        assert.deepEqual((await module()).extensions, []);
-        assert.equal(
-            existsSync(join(data, "runtime-probe.json")),
-            false,
-            "disabled modules are not executed",
-        );
+        const listing = await api("extensions");
+        const listed = listing.modules;
 
-        await api("extensions/extension.ts", { enabled: true });
-        await loaded("v1");
-        const serverPid = jsonFile("runtime-probe.json").pid;
+        assert.equal(listing.dropIns, undefined, "no drop-in folder is offered");
+        assert.ok(listed.length > 0, "built-in modules are listed");
+        assert.ok(
+            listed.every((each) => each.error === undefined),
+            `all built-in modules load: ${JSON.stringify(listed.filter((each) => each.error))}`,
+        );
+        assert.ok(listed.every((each) => !("source" in each) && !("path" in each)));
 
-        writeFileSync(file, source.replaceAll("v1", "v2"));
+        const started = await module("subagents.ts");
 
-        if (noDirectoryWatch) {
-            t.diagnostic(noDirectoryWatch + "; the edit must load on restart instead");
-        } else {
-            await loaded("v2");
-            assert.equal(
-                jsonFile("runtime-probe.json").pid,
-                serverPid,
-                "hot reload does not restart the server",
-            );
-        }
+        assert.equal(started.enabled, true);
+        await api("extensions/subagents.ts", { enabled: false });
+        assert.equal((await module("subagents.ts")).enabled, false);
 
         // Restart through Pocket's actual supervisor, not by reopening an in-process app.
         await api("restart", {});
-        await until(
-            () => jsonFile("runtime-probe.json").pid !== serverPid,
-            "the supervisor to restart the server",
-        );
         await ready();
-        await loaded("v2");
+        assert.equal((await module("subagents.ts")).enabled, false);
 
-        // A full installed-launcher restart also preserves owner-created files and enabled choices.
+        await api("extensions/subagents.ts", { enabled: true });
+
+        // A full installed-launcher restart also preserves choices and the database.
         await stop();
         start();
         await ready();
-        await loaded("v2");
-        assert.equal(readFileSync(file, "utf8"), source.replaceAll("v1", "v2"));
+        assert.equal((await module("subagents.ts")).enabled, true);
         assert.equal(jsonFile("config.json").ownerToken, token);
         assert.ok(
             (await api("sessions")).some(

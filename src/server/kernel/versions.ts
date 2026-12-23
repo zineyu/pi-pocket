@@ -4,12 +4,11 @@ import { join } from "node:path";
 import semver from "semver";
 import { APP_ROOT } from "./config.ts";
 
-/** Pi Pocket's own package: its version, and the packages a drop-in can import by name. */
-export const pocketPackage: { version?: string; dependencies?: Record<string, string> } = (() => {
+/** Pi Pocket's own package: its version. */
+export const pocketPackage: { version?: string } = (() => {
     try {
         return JSON.parse(readFileSync(join(APP_ROOT, "package.json"), "utf8")) as {
             version?: string;
-            dependencies?: Record<string, string>;
         };
     } catch {
         return {};
