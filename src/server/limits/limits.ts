@@ -244,22 +244,28 @@ function epochMs(value: number): number {
 }
 
 /** A moment from a header or a body: epoch seconds or milliseconds, or a date. */
-function moment(value: string | number | undefined): number | undefined {
+export function moment(value: string | number | undefined, requireTz = true): number | undefined {
     if (value === undefined || value === "") {
         return undefined;
     }
 
-    const number = typeof value === "number" ? value : Number(value);
+    const text = typeof value === "string" ? value.trim() : value;
 
-    if (Number.isFinite(number)) {
-        return epochMs(number);
-    }
-
-    if (!/(?:Z|[+-]\d{2}:?\d{2}|\bUTC|\bGMT)$/i.test(String(value))) {
+    if (text === "") {
         return undefined;
     }
 
-    const parsed = Date.parse(String(value));
+    const number = typeof text === "number" ? text : Number(text);
+
+    if (Number.isFinite(number)) {
+        return Math.round(epochMs(number));
+    }
+
+    if (requireTz && !/(?:Z|[+-]\d{2}:?\d{2}|\bUTC|\bGMT)$/i.test(String(text))) {
+        return undefined;
+    }
+
+    const parsed = Date.parse(String(text));
 
     return Number.isNaN(parsed) ? undefined : parsed;
 }

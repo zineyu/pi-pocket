@@ -12,6 +12,7 @@ import {
     validateAndNormalizeSummary,
     type VerifiedSourceInfo,
 } from "./compaction-evidence.ts";
+import { KNOWN_FENCED_TAGS_PATTERN } from "../infra/fence.ts";
 import { FILE_BLOCK } from "./entry-format.ts";
 
 const SUMMARY_PREFIX =
@@ -51,27 +52,9 @@ const IDENTIFIER_ARG_KEYS = new Set([
     "report",
 ]);
 
-/** Built-in fenced untrusted/forwarded payload tags bounded inside their tags without losing provenance. */
-const KNOWN_FENCED_TAGS = [
-    "linked-session-message",
-    "subagent-report",
-    "relay-message",
-    "outside-data",
-    "webhook-payload",
-    "github-event",
-    "ci-log",
-    "background-output",
-    "session-output",
-    "antigravity-response",
-    "antigravity-output",
-    "sandbox-diff",
-    "project_design_system",
-    "design_system_data",
-].join("|");
-
 /** Matches known fenced data tags OR custom `inbox.deliver` fences followed by their provenance trailer. */
 const FENCED_DATA = new RegExp(
-    `<(?:(${KNOWN_FENCED_TAGS})\\b([^>]*)>([\\s\\S]*?)<\\/\\1>|([a-z][a-z0-9-]*)\\b([^>]*)>([\\s\\S]*?)<\\/\\4>(?=\\nWhat came between <\\4> tags was posted from outside:))`,
+    `<(?:(${KNOWN_FENCED_TAGS_PATTERN})\\b([^>]*)>([\\s\\S]*?)<\\/\\1>|([a-z][a-z0-9-]*)\\b([^>]*)>([\\s\\S]*?)<\\/\\4>(?=\\nWhat came between <\\4> tags was posted from outside:))`,
     "g",
 );
 
@@ -80,7 +63,7 @@ const FILE_MENTION = /<file (name|path)="([^"\n]*)">\n?([\s\S]*?)\n?<\/file>/g;
 
 /** Matches either a `<file>` mention or a fenced data block (with optional outside-data trailer) as an atomic unit. */
 const ATOMIC_WRAPPER = new RegExp(
-    `<file (?:name|path)="[^"\\n]*">[\\s\\S]*?<\\/file>|<(${KNOWN_FENCED_TAGS})\\b[^>]*>[\\s\\S]*?<\\/\\1>(?:\\nWhat came between <\\1> tags was posted from outside:[^\\n]*)?|<([a-z][a-z0-9-]*)\\b[^>]*>[\\s\\S]*?<\\/\\2>\\nWhat came between <\\2> tags was posted from outside:[^\\n]*`,
+    `<file (?:name|path)="[^"\\n]*">[\\s\\S]*?<\\/file>|<(${KNOWN_FENCED_TAGS_PATTERN})\\b[^>]*>[\\s\\S]*?<\\/\\1>(?:\\nWhat came between <\\1> tags was posted from outside:[^\\n]*)?|<([a-z][a-z0-9-]*)\\b[^>]*>[\\s\\S]*?<\\/\\2>\\nWhat came between <\\2> tags was posted from outside:[^\\n]*`,
     "g",
 );
 

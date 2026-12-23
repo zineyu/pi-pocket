@@ -9,7 +9,7 @@
  */
 import { readFileSync } from "node:fs";
 import { writeJsonAtomicSync } from "../kernel/json-file.ts";
-import { responseFacts, retryAfter } from "./limits.ts";
+import { durationMs, moment, responseFacts, retryAfter } from "./limits.ts";
 
 /** A window is low under this many percent left. */
 export const LOW_AT = 15;
@@ -74,50 +74,17 @@ export type UsageFacts = { status: number; headers: Record<string, string> };
 
 const LIMITED_STATUS = /^(rejected|limited|exhausted|blocked|denied)$/i;
 
-/** A time as epoch milliseconds: epoch seconds or milliseconds, or an RFC 3339 date. Undefined when it is neither. */
-function timeOf(value: string | undefined): number | undefined {
-    if (value === undefined) {
+const timeOf = (value: string | undefined): number | undefined => moment(value, false);
+
+const durationOf = (value: string | undefined): number | undefined => {
+    const text = value?.trim() ?? "";
+
+    if (text === "") {
         return undefined;
     }
 
-    const text = value.trim();
-
-    if (/^\d+(\.\d+)?$/.test(text)) {
-        const number = Number(text);
-
-        // Seconds until about the year 33658; milliseconds are far above that.
-        return number < 1e12 ? Math.round(number * 1000) : Math.round(number);
-    }
-
-    const parsed = Date.parse(text);
-
-    return Number.isNaN(parsed) ? undefined : parsed;
-}
-
-/** A duration such as `6m0s`, `1.5s`, `20ms`, or plain seconds, in milliseconds. */
-function durationOf(value: string | undefined): number | undefined {
-    if (value === undefined) {
-        return undefined;
-    }
-
-    const text = value.trim();
-
-    if (/^\d+(\.\d+)?$/.test(text)) {
-        return Math.round(Number(text) * 1000);
-    }
-
-    const parts = [...text.matchAll(/(\d+(?:\.\d+)?)(ms|d|h|m|s)/g)];
-
-    if (parts.length === 0 || parts.map((part) => part[0]).join("") !== text) {
-        return undefined;
-    }
-
-    const unit = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
-
-    return Math.round(
-        parts.reduce((sum, part) => sum + Number(part[1]) * unit[part[2] as keyof typeof unit], 0),
-    );
-}
+    return /^\d+(\.\d+)?$/.test(text) ? Math.round(Number(text) * 1000) : durationMs(text);
+};
 
 function numberOf(value: string | undefined): number | undefined {
     if (value === undefined || value.trim() === "") {

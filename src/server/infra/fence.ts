@@ -47,6 +47,26 @@ export function quoted(text: string, max = 120): string {
     return `“${line.replace(/</g, "‹").replace(/[“”]/g, '"')}”`;
 }
 
+/** Canonical fenced external/forwarded payload tags shared across compaction, PiP, and recall. */
+export const KNOWN_FENCED_TAGS = [
+    "linked-session-message",
+    "subagent-report",
+    "relay-message",
+    "outside-data",
+    "webhook-payload",
+    "github-event",
+    "ci-log",
+    "background-output",
+    "session-output",
+    "antigravity-response",
+    "antigravity-output",
+    "sandbox-diff",
+    "project_design_system",
+    "design_system_data",
+] as const;
+
+export const KNOWN_FENCED_TAGS_PATTERN = KNOWN_FENCED_TAGS.join("|");
+
 /** Text cut to `max` characters, keeping its lines (`snippet` makes one line). */
 export function clip(text: string, max: number): string {
     const trimmed = text.trim();

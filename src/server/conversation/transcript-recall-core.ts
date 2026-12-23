@@ -20,7 +20,7 @@ import {
     type VerifiedSourceInfo,
 } from "./compaction-evidence.ts";
 import { FROM_PREFIX } from "./entry-format.ts";
-import { defang } from "../infra/fence.ts";
+import { defang, KNOWN_FENCED_TAGS_PATTERN } from "../infra/fence.ts";
 
 /** Reference to one `entry.edits[editIndex]` override without copying any user/replacement text. */
 export type RecallEditRef = {
@@ -210,8 +210,7 @@ export type ControlIndexResult = {
 
 export const LINE_FROM_PREFIX = /^([ \t]*)\[from:\s*([^\]\n]{1,60})\]/gm;
 
-export const FENCED_EXTERNAL_DATA_RE =
-    /<(?:file|linked-session-message|subagent-report|relay-message|outside-data|webhook-payload|github-event|ci-log|background-output|session-output|antigravity-response)\b/i;
+export const FENCED_EXTERNAL_DATA_RE = new RegExp(`<(?:file|${KNOWN_FENCED_TAGS_PATTERN})\\b`, "i");
 
 const EVIDENCE_OPEN =
     '<historical-transcript-evidence archived_non_authoritative="true" scope="current-session-only">\n';

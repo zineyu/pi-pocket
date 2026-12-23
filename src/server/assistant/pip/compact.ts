@@ -18,6 +18,7 @@ import {
     type Message,
     type Usage,
 } from "@earendil-works/pi-ai";
+import { KNOWN_FENCED_TAGS_PATTERN } from "../../infra/fence.ts";
 import { thinkingBudgetForLevel } from "@earendil-works/pi-ai/api/simple-options";
 import {
     calculateContextTokens,
@@ -142,7 +143,7 @@ const OWN_TOOLS = new Set([
  * or `<github-event …>` (`repo-watches.ts`) tags. `defang` keeps any closing tag out of what is inside, so the first
  * one after an opening tag ends it; one never closed runs to the end.
  */
-const OUTSIDE = /<(session-output|webhook-payload|github-event)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/g;
+const OUTSIDE = new RegExp(`<(${KNOWN_FENCED_TAGS_PATTERN})\\b[^>]*>[\\s\\S]*?(?:<\\/\\1>|$)`, "g");
 const LEFT_OUT: Record<string, string> = {
     "session-output": "[left out: what a session said]",
     "webhook-payload": "[left out: what was posted to the webhook]",
