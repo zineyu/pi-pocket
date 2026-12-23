@@ -10,9 +10,10 @@ See [`tickets/README.md`](./tickets/README.md) for the sequential implementation
 
 ## Commands
 
-Run from `v2/`:
+Run from `v2/` (use `nix develop` or `direnv allow` to get `node` 24, `pnpm` 10, `sqlite`, and `nixfmt` on `PATH`):
 
 ```bash
+nix develop       # optional: reproducible dev shell
 pnpm install
 pnpm dev:server   # http://127.0.0.1:3100 (data in ./data/pocket.db)
 pnpm dev:web      # http://127.0.0.1:5173 (proxies /api and /ws)
@@ -20,4 +21,6 @@ pnpm check        # strict tsc across all workspaces
 pnpm lint         # eslint + layer boundary rules
 pnpm build        # build shared, server, and web dist outputs
 pnpm test         # vitest suite
+nix build path:.  # sandboxed Nix package build + checks
+nix fmt           # format Nix files with nixfmt
 ```

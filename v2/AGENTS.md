@@ -7,7 +7,7 @@
 
 ## Workspace Map
 
-Uses **pnpm workspaces** (`pnpm@10.34.10`, Node `>=22.19`, built on Node 24's `node:sqlite`):
+Uses **pnpm workspaces** (`pnpm@10.34.5`, Node `>=22.19`, built on Node 24's `node:sqlite`) and a self-contained **Nix flake** (`flake.nix`, `.envrc`):
 
 - `packages/shared` (`@pi-pocket/shared`): Zod 4 schemas, `AppError` / HTTP status map, WS event & client message envelopes, and canonical `KNOWN_FENCED_TAGS` / `defang` / `wrapFencedBlock`.
 - `apps/server` (`@pi-pocket/server`): Hono 5 + `@hono/node-server` + `@hono/zod-validator` + `ws` + `node:sqlite` (WAL). Exports `type ApiRoutes` for end-to-end RPC typing.
@@ -22,9 +22,10 @@ Uses **pnpm workspaces** (`pnpm@10.34.10`, Node `>=22.19`, built on Node 24's `n
 
 ## Commands
 
-Run from `v2/`:
+Run from `v2/` (enter `nix develop` first, or use `direnv allow` with `.envrc`, to get `node` 24, `pnpm` 10, `sqlite`, and `nixfmt` on `PATH`):
 
 ```bash
+nix develop          # or direnv allow
 pnpm install
 pnpm dev:server      # node --watch src/index.ts (http://127.0.0.1:3100)
 pnpm dev:web         # vite dev server (http://127.0.0.1:5173, proxies /api and /ws)
@@ -33,6 +34,8 @@ pnpm build           # build shared, server, and web dist outputs
 pnpm check           # strict tsc --noEmit across all workspaces
 pnpm lint            # eslint . (enforces layer boundaries)
 pnpm test            # vitest run
+nix build path:.     # reproducible sandboxed build (runs check, lint, test)
+nix fmt              # format Nix files with nixfmt
 ```
 
 Run `pnpm format`, `pnpm build`, `pnpm check`, `pnpm lint`, and `pnpm test` after changes. Build `shared` and `server` before checking `web` whenever `@pi-pocket/shared` or `ApiRoutes` changes.
