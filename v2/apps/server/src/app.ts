@@ -27,6 +27,9 @@ import { InboxService } from "./services/inbox.ts";
 import { SlidingWindowLimiter } from "./services/rate-limit.ts";
 import { SessionsService } from "./services/sessions.ts";
 import { SettingsService } from "./services/settings.ts";
+import { WorkspaceFilesService } from "./workspace/files.ts";
+import { WorkspaceGitService } from "./workspace/git.ts";
+import { WorktreesService } from "./workspace/worktrees.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
@@ -59,6 +62,8 @@ export interface PocketServerOptions {
         defaultBudgetChars?: number;
     };
     stall?: StallWatchOptions;
+    worktreesDir?: string;
+    worktreeCleanupIntervalMs?: number;
 }
 
 export interface PocketServer {
@@ -76,6 +81,9 @@ export interface PocketServer {
     readonly compaction: CompactionService;
     readonly subagents: SubagentsService;
     readonly stallWatch: StallWatchService;
+    readonly workspaceFiles: WorkspaceFilesService;
+    readonly workspaceGit: WorkspaceGitService;
+    readonly worktrees: WorktreesService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -167,6 +175,27 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         settings,
     });
     const stallWatch = new StallWatchService({ durable, sessions, inbox }, options.stall);
+    const ownsWorktreesDir = options.worktreesDir === undefined && options.dbPath === ":memory:";
+    const worktreesDir = resolve(
+        options.worktreesDir ??
+            (options.dbPath === ":memory:"
+                ? mkdtempSync(join(tmpdir(), "pi-pocket-worktrees-"))
+                : join(dirname(resolve(options.dbPath)), "worktrees")),
+    );
+    const workspaceFiles = new WorkspaceFilesService({
+        db: db.sqlite,
+        sessions,
+        now: options.now,
+    });
+    const workspaceGit = new WorkspaceGitService();
+    const worktrees = new WorktreesService({
+        db: db.sqlite,
+        durable,
+        sessions,
+        worktreesDir,
+        cleanupIntervalMs: options.worktreeCleanupIntervalMs,
+        now: options.now,
+    });
 
     durable.start();
 
@@ -186,6 +215,9 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             attachments,
             durable,
             subagents,
+            workspaceFiles,
+            workspaceGit,
+            worktrees,
             providers,
             limits,
         }),
@@ -236,6 +268,9 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         compaction,
         subagents,
         stallWatch,
+        workspaceFiles,
+        workspaceGit,
+        worktrees,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {
@@ -270,6 +305,10 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
 
             if (ownsUploadsDir) {
                 rmSync(uploadsDir, { recursive: true, force: true });
+            }
+
+            if (ownsWorktreesDir) {
+                rmSync(worktreesDir, { recursive: true, force: true });
             }
         },
     };

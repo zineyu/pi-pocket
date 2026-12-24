@@ -102,6 +102,7 @@ export type CreateSession = z.infer<typeof CreateSessionSchema>;
 
 export const PatchSessionSchema = z.object({
     title: z.string().trim().min(1).max(200).optional(),
+    cwd: z.string().trim().min(1).max(1024).optional(),
     archived: z.boolean().optional(),
     modelSpec: z.string().trim().min(1).max(200).nullable().optional(),
     thinkingLevel: ThinkingLevelSchema.nullable().optional(),
@@ -503,6 +504,156 @@ export const SubagentInfoSchema = SessionSchema.extend({
     running: z.boolean(),
 });
 export type SubagentInfo = z.infer<typeof SubagentInfoSchema>;
+
+export const FsDirectorySchema = z.object({
+    name: z.string(),
+    path: z.string(),
+});
+export type FsDirectory = z.infer<typeof FsDirectorySchema>;
+
+export const FolderFavoriteSchema = z.object({
+    userId: z.string(),
+    path: z.string(),
+    label: z.string().nullable(),
+    createdAt: z.number(),
+});
+export type FolderFavorite = z.infer<typeof FolderFavoriteSchema>;
+
+export const FsBrowseSchema = z.object({
+    path: z.string(),
+    parent: z.string().nullable(),
+    home: z.string(),
+    dirs: z.array(FsDirectorySchema),
+    favorites: z.array(FolderFavoriteSchema),
+});
+export type FsBrowse = z.infer<typeof FsBrowseSchema>;
+
+export const FsPostSchema = z.object({
+    path: z.string().trim().min(1).max(4096),
+    label: z.string().trim().max(200).optional(),
+    favorite: z.boolean().optional(),
+    starred: z.boolean().optional(),
+    create: z.boolean().optional(),
+});
+export type FsPost = z.infer<typeof FsPostSchema>;
+
+export const FsPostResultSchema = z.object({
+    path: z.string().optional(),
+    favorites: z.array(FolderFavoriteSchema).optional(),
+});
+export type FsPostResult = z.infer<typeof FsPostResultSchema>;
+
+export const WorkspaceEntrySchema = z.object({
+    path: z.string(),
+    name: z.string(),
+    kind: z.enum(["file", "directory"]),
+    size: z.number().int().nonnegative().nullable(),
+});
+export type WorkspaceEntry = z.infer<typeof WorkspaceEntrySchema>;
+
+export const WorkspaceFilesSchema = z.object({
+    root: z.string(),
+    entries: z.array(WorkspaceEntrySchema),
+    files: z.array(WorkspaceEntrySchema),
+    truncated: z.boolean(),
+    version: z.string(),
+});
+export type WorkspaceFiles = z.infer<typeof WorkspaceFilesSchema>;
+
+export const WorkspaceFilePreviewSchema = z.object({
+    path: z.string(),
+    name: z.string(),
+    size: z.number().int().nonnegative(),
+    kind: z.enum(["text", "image", "binary"]),
+    mime: z.string(),
+    text: z.string().optional(),
+    truncated: z.boolean().optional(),
+    modifiedAt: z.number(),
+});
+export type WorkspaceFilePreview = z.infer<typeof WorkspaceFilePreviewSchema>;
+
+export const GitChangeStatusSchema = z.enum([
+    "modified",
+    "added",
+    "deleted",
+    "renamed",
+    "copied",
+    "untracked",
+    "conflicted",
+    "typechange",
+]);
+export type GitChangeStatus = z.infer<typeof GitChangeStatusSchema>;
+
+export const GitChangeSchema = z.object({
+    path: z.string(),
+    status: GitChangeStatusSchema,
+    staged: z.boolean(),
+    oldPath: z.string().optional(),
+});
+export type GitChange = z.infer<typeof GitChangeSchema>;
+
+export const WorkspaceChangesSchema = z.object({
+    repo: z
+        .object({
+            root: z.string(),
+            branch: z.string().nullable(),
+        })
+        .nullable(),
+    files: z.array(GitChangeSchema),
+    more: z.boolean(),
+});
+export type WorkspaceChanges = z.infer<typeof WorkspaceChangesSchema>;
+
+export const WorkspaceDiffSchema = z.object({
+    path: z.string(),
+    diff: z.string(),
+    truncated: z.boolean(),
+});
+export type WorkspaceDiff = z.infer<typeof WorkspaceDiffSchema>;
+
+export const RevertChangeSchema = z.object({
+    path: z.string().trim().min(1).max(4096),
+});
+export type RevertChange = z.infer<typeof RevertChangeSchema>;
+
+export const WorkspaceBranchesSchema = z.object({
+    root: z.string(),
+    current: z.string().nullable(),
+    detached: z.boolean(),
+    local: z.array(z.string()),
+    remote: z.array(z.string()),
+    more: z.boolean(),
+});
+export type WorkspaceBranches = z.infer<typeof WorkspaceBranchesSchema>;
+
+export const SwitchBranchSchema = z.object({
+    name: z.string().trim().min(1).max(200),
+    create: z.boolean().optional(),
+    track: z.string().trim().min(1).max(200).optional(),
+});
+export type SwitchBranch = z.infer<typeof SwitchBranchSchema>;
+
+export const WorktreeSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    repoRoot: z.string(),
+    worktreePath: z.string(),
+    branch: z.string(),
+    createdAt: z.number(),
+    removedAt: z.number().nullable(),
+});
+export type Worktree = z.infer<typeof WorktreeSchema>;
+
+export const WorktreePostSchema = z.object({
+    action: z.enum(["create", "remove"]).optional(),
+    remove: z.boolean().optional(),
+    id: z.string().trim().min(1).max(200).optional(),
+    force: z.boolean().optional(),
+    branch: z.string().trim().min(1).max(200).optional(),
+    path: z.string().trim().min(1).max(4096).optional(),
+    baseRef: z.string().trim().min(1).max(200).optional(),
+});
+export type WorktreePost = z.infer<typeof WorktreePostSchema>;
 
 export const TASK_STATUSES = [
     "queued",

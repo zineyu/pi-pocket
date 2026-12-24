@@ -5,6 +5,7 @@ import { Activity, Loader2, Menu, Plus, Search, Settings } from "lucide-solid";
 import { RunningBoard } from "./components/board/RunningBoard";
 import { TeamBar } from "./components/board/TeamBar";
 import { SessionView } from "./components/chat/SessionView";
+import { WorkspacePanel } from "./components/workspace/WorkspacePanel";
 import { QuickSwitcher } from "./components/QuickSwitcher";
 import { SessionSidebar } from "./components/sessions/SessionSidebar";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
@@ -445,11 +446,16 @@ export function App() {
                 </main>
             </div>
 
-            <aside
-                data-slot="right-panel"
-                class="hidden shrink-0 md:block md:w-0"
-                aria-hidden="true"
-            />
+            <Show when={activeSession()}>
+                {(session) => (
+                    <aside
+                        data-slot="right-panel"
+                        class="hidden min-h-0 shrink-0 border-l border-border bg-surface md:flex md:w-80"
+                    >
+                        <WorkspacePanel sessionId={session().id} cwd={session().cwd} />
+                    </aside>
+                )}
+            </Show>
 
             <Show when={bootstrap.data}>
                 {(data) => (

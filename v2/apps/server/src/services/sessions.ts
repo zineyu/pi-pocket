@@ -144,6 +144,7 @@ export class SessionsService {
         const next: Session = {
             ...current,
             title: patch.title ?? current.title,
+            cwd: patch.cwd ?? current.cwd,
             archived: patch.archived ?? current.archived,
             modelSpec: patch.modelSpec !== undefined ? patch.modelSpec : current.modelSpec,
             thinkingLevel:
@@ -160,12 +161,13 @@ export class SessionsService {
         this.#db
             .prepare(
                 `UPDATE sessions
-                 SET title = ?, archived = ?, model_spec = ?, thinking_level = ?,
+                 SET title = ?, cwd = ?, archived = ?, model_spec = ?, thinking_level = ?,
                      system_instructions = ?, report_policy = ?, team_id = ?, updated_at = ?
                  WHERE id = ?`,
             )
             .run(
                 next.title,
+                next.cwd,
                 next.archived ? 1 : 0,
                 next.modelSpec,
                 next.thinkingLevel,

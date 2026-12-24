@@ -2,7 +2,7 @@
 
 - **ID**: `10`
 - **Stage**: Stage 4 · Workspace & Tools
-- **Status**: `todo`
+- **Status**: `done`
 - **Depends on**: `04`, `06`
 - **Estimated scope**: `packages/shared`, `apps/server`, `apps/web`
 

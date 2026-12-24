@@ -236,4 +236,30 @@ export const MIGRATIONS: readonly Migration[] = [
                 ON teams (lead_session_id);
         `,
     },
+    {
+        version: 9,
+        name: "workspace-worktrees-and-favorites",
+        sql: `
+            CREATE TABLE IF NOT EXISTS worktrees (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                repo_root TEXT NOT NULL,
+                worktree_path TEXT NOT NULL,
+                branch TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                removed_at INTEGER
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_worktrees_session
+                ON worktrees (session_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS folder_favorites (
+                user_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                label TEXT,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, path)
+            );
+        `,
+    },
 ];

@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { z } from "zod";
@@ -7,16 +8,20 @@ import {
     CreateCustomProviderSchema,
     CreateSessionSchema,
     ForkSessionSchema,
+    FsPostSchema,
     InterruptPromptSchema,
     PatchSessionSchema,
     PatchSettingsSchema,
     RefreshUsageSchema,
     ReorderQueueSchema,
+    RevertChangeSchema,
     SpawnSubagentSchema,
     StartLoginSchema,
     SubmitPromptSchema,
+    SwitchBranchSchema,
     UpdateQueueItemSchema,
     UpdateCustomProviderSchema,
+    WorktreePostSchema,
 } from "@pi-pocket/shared";
 import type { AttachmentService } from "../agent/attachments.ts";
 import type { MessageStore } from "../agent/messages.ts";
@@ -29,6 +34,9 @@ import { listRunningBoard } from "../orchestration/running-board.ts";
 import type { SubagentsService } from "../orchestration/subagents.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SettingsService } from "../services/settings.ts";
+import type { WorkspaceFilesService } from "../workspace/files.ts";
+import type { WorkspaceGitService } from "../workspace/git.ts";
+import type { WorktreesService } from "../workspace/worktrees.ts";
 import type { WsHub } from "./ws.ts";
 
 export interface ApiDeps {
@@ -43,6 +51,9 @@ export interface ApiDeps {
     readonly limits: LimitGate;
     readonly durable: DurableRunner;
     readonly subagents: SubagentsService;
+    readonly workspaceFiles: WorkspaceFilesService;
+    readonly workspaceGit: WorkspaceGitService;
+    readonly worktrees: WorktreesService;
 }
 
 function validateJson<T extends z.ZodType>(schema: T) {
@@ -153,6 +164,120 @@ export function createApiRoutes(deps: ApiDeps) {
             return c.json({ ok: true });
         })
         .get("/running", (c) => c.json(listRunningBoard(deps.durable)))
+        .get("/fs", async (c) => {
+            return c.json(
+                await deps.workspaceFiles.browseFs(
+                    c.req.query("path") ?? undefined,
+                    c.req.query("hidden") === "1",
+                ),
+            );
+        })
+        .post("/fs", validateJson(FsPostSchema), async (c) => {
+            const body = c.req.valid("json");
+            const starred =
+                body.starred ??
+                body.favorite ??
+                (body.label !== undefined && body.create !== true ? true : undefined);
+
+            if (starred !== undefined) {
+                return c.json({
+                    favorites: deps.workspaceFiles.setFavorite({
+                        path: body.path,
+                        starred,
+                        ...(body.label === undefined ? {} : { label: body.label }),
+                    }),
+                });
+            }
+
+            return c.json({ path: await deps.workspaceFiles.createFolder(body.path) });
+        })
+        .get("/sessions/:id/files", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(
+                await deps.workspaceFiles.listFiles(sessionId, {
+                    refresh: c.req.query("refresh") === "1",
+                }),
+            );
+        })
+        .get("/sessions/:id/file", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const path = c.req.query("path") ?? "";
+
+            if (path.trim() === "") {
+                throw new AppError("invalid", "path is required");
+            }
+
+            if (c.req.query("download") === "1" || c.req.query("raw") === "1") {
+                const opened = await deps.workspaceFiles.openDownload(sessionId, path);
+                const asciiName = opened.filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");
+                const stream = opened.handle.createReadStream({ autoClose: true });
+                const headers: Record<string, string> = {
+                    "content-type": opened.mime,
+                    "content-disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(opened.filename)}`,
+                    "cache-control": "no-store",
+                    "x-content-type-options": "nosniff",
+                };
+
+                return c.body(Readable.toWeb(stream) as ReadableStream, 200, headers);
+            }
+
+            return c.json(await deps.workspaceFiles.previewFile(sessionId, path));
+        })
+        .get("/sessions/:id/changes", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const session = deps.sessions.get(sessionId);
+
+            return c.json(await deps.workspaceGit.changes(session.cwd));
+        })
+        .get("/sessions/:id/changes/diff", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const session = deps.sessions.get(sessionId);
+            const path = c.req.query("path") ?? "";
+
+            if (path.trim() === "") {
+                throw new AppError("invalid", "path is required");
+            }
+
+            return c.json(
+                await deps.workspaceGit.diff(session.cwd, path, c.req.query("staged") === "1"),
+            );
+        })
+        .post("/sessions/:id/changes/revert", validateJson(RevertChangeSchema), async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const session = deps.sessions.get(sessionId);
+
+            await deps.workspaceGit.revert(session.cwd, c.req.valid("json").path);
+
+            return c.json({ ok: true });
+        })
+        .get("/sessions/:id/branches", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const session = deps.sessions.get(sessionId);
+
+            return c.json(await deps.workspaceGit.branches(session.cwd));
+        })
+        .post("/sessions/:id/branch", validateJson(SwitchBranchSchema), async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const session = deps.sessions.get(sessionId);
+
+            return c.json(await deps.workspaceGit.switchBranch(session.cwd, c.req.valid("json")));
+        })
+        .get("/sessions/:id/worktrees", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.worktrees.list(sessionId));
+        })
+        .post("/sessions/:id/worktree", validateJson(WorktreePostSchema), async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const body = c.req.valid("json");
+
+            if (body.remove === true || body.action === "remove") {
+                return c.json(await deps.worktrees.remove(sessionId, body));
+            }
+
+            return c.json(await deps.worktrees.create(sessionId, body), 201);
+        })
         .get("/subagents", (c) => {
             const parentSessionId = c.req.query("parentSessionId");
 
