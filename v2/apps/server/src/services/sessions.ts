@@ -6,6 +6,8 @@ import {
     type PatchSession,
     type PersistedEventType,
     type Session,
+    type SessionReportPolicy,
+    type SessionRoleKind,
 } from "@pi-pocket/shared";
 
 interface SessionRow {
@@ -17,8 +19,20 @@ interface SessionRow {
     thinking_level: string | null;
     system_instructions: string | null;
     forked_from_session_id: string | null;
+    parent_session_id: string | null;
+    role_kind: SessionRoleKind;
+    team_id: string | null;
+    report_policy: SessionReportPolicy;
     created_at: number;
     updated_at: number;
+}
+
+export interface CreateSessionOptions {
+    forkedFromSessionId?: string;
+    parentSessionId?: string | null;
+    roleKind?: SessionRoleKind;
+    teamId?: string | null;
+    reportPolicy?: SessionReportPolicy;
 }
 
 function rowToSession(row: SessionRow): Session {
@@ -31,6 +45,10 @@ function rowToSession(row: SessionRow): Session {
         thinkingLevel: row.thinking_level,
         systemInstructions: row.system_instructions,
         forkedFromSessionId: row.forked_from_session_id,
+        parentSessionId: row.parent_session_id,
+        roleKind: row.role_kind,
+        teamId: row.team_id,
+        reportPolicy: row.report_policy,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
     };
@@ -67,8 +85,14 @@ export class SessionsService {
         return rowToSession(row);
     }
 
-    create(input: CreateSession, options: { forkedFromSessionId?: string } = {}): Session {
+    create(input: CreateSession, options: CreateSessionOptions = {}): Session {
         const now = Date.now();
+        const parentSessionId = options.parentSessionId ?? input.parentSessionId ?? null;
+
+        if (parentSessionId !== null) {
+            this.get(parentSessionId);
+        }
+
         const session: Session = {
             id: randomUUID(),
             title: input.title,
@@ -78,6 +102,10 @@ export class SessionsService {
             thinkingLevel: input.thinkingLevel ?? null,
             systemInstructions: input.systemInstructions ?? null,
             forkedFromSessionId: options.forkedFromSessionId ?? null,
+            parentSessionId,
+            roleKind: options.roleKind ?? input.roleKind ?? "primary",
+            teamId: options.teamId ?? input.teamId ?? null,
+            reportPolicy: options.reportPolicy ?? input.reportPolicy ?? "always",
             createdAt: now,
             updatedAt: now,
         };
@@ -86,8 +114,9 @@ export class SessionsService {
             .prepare(
                 `INSERT INTO sessions
                     (id, title, cwd, archived, model_spec, thinking_level, system_instructions,
-                     forked_from_session_id, created_at, updated_at)
-                 VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+                     forked_from_session_id, parent_session_id, role_kind, team_id, report_policy,
+                     created_at, updated_at)
+                 VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
                 session.id,
@@ -97,6 +126,10 @@ export class SessionsService {
                 session.thinkingLevel,
                 session.systemInstructions,
                 session.forkedFromSessionId,
+                session.parentSessionId,
+                session.roleKind,
+                session.teamId,
+                session.reportPolicy,
                 session.createdAt,
                 session.updatedAt,
             );
@@ -119,6 +152,8 @@ export class SessionsService {
                 patch.systemInstructions !== undefined
                     ? patch.systemInstructions
                     : current.systemInstructions,
+            reportPolicy: patch.reportPolicy ?? current.reportPolicy,
+            teamId: patch.teamId !== undefined ? patch.teamId : current.teamId,
             updatedAt: Date.now(),
         };
 
@@ -126,7 +161,7 @@ export class SessionsService {
             .prepare(
                 `UPDATE sessions
                  SET title = ?, archived = ?, model_spec = ?, thinking_level = ?,
-                     system_instructions = ?, updated_at = ?
+                     system_instructions = ?, report_policy = ?, team_id = ?, updated_at = ?
                  WHERE id = ?`,
             )
             .run(
@@ -135,6 +170,8 @@ export class SessionsService {
                 next.modelSpec,
                 next.thinkingLevel,
                 next.systemInstructions,
+                next.reportPolicy,
+                next.teamId,
                 next.updatedAt,
                 next.id,
             );

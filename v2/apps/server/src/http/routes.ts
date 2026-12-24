@@ -12,6 +12,7 @@ import {
     PatchSettingsSchema,
     RefreshUsageSchema,
     ReorderQueueSchema,
+    SpawnSubagentSchema,
     StartLoginSchema,
     SubmitPromptSchema,
     UpdateQueueItemSchema,
@@ -23,6 +24,9 @@ import type { TurnQueue } from "../agent/queue.ts";
 import { resolveFeatures } from "../features/registry.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { ProvidersService } from "../models/providers.ts";
+import type { DurableRunner } from "../durable/runner.ts";
+import { listRunningBoard } from "../orchestration/running-board.ts";
+import type { SubagentsService } from "../orchestration/subagents.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SettingsService } from "../services/settings.ts";
 import type { WsHub } from "./ws.ts";
@@ -37,6 +41,8 @@ export interface ApiDeps {
     readonly attachments: AttachmentService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
+    readonly durable: DurableRunner;
+    readonly subagents: SubagentsService;
 }
 
 function validateJson<T extends z.ZodType>(schema: T) {
@@ -145,6 +151,23 @@ export function createApiRoutes(deps: ApiDeps) {
             deps.agent.withdraw(sessionId, queueId);
 
             return c.json({ ok: true });
+        })
+        .get("/running", (c) => c.json(listRunningBoard(deps.durable)))
+        .get("/subagents", (c) => {
+            const parentSessionId = c.req.query("parentSessionId");
+
+            return c.json(deps.subagents.list(parentSessionId || undefined));
+        })
+        .post("/sessions/:id/subagents", validateJson(SpawnSubagentSchema), async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(await deps.subagents.spawn(sessionId, c.req.valid("json")), 201);
+        })
+        .post("/sessions/:id/subagents/:childId/stop", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const childId = requiredParam(c.req.param("childId"), "Child session id");
+
+            return c.json(await deps.subagents.stop(sessionId, childId));
         })
         .post("/sessions/:id/fork", validateJson(ForkSessionSchema), (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");

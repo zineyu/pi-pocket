@@ -58,6 +58,17 @@ export interface AgentTurnHandle {
     readonly stop: () => Promise<void>;
 }
 
+export interface TurnFinishedInfo {
+    readonly sessionId: string;
+    readonly runId: string;
+    readonly requestId: string;
+    readonly status: RunStatus;
+    readonly error?: string;
+    readonly assistantMessageIds: readonly number[];
+}
+
+export type TurnFinishedListener = (info: TurnFinishedInfo) => void | Promise<void>;
+
 export interface AgentTurnRunnerDeps {
     readonly durable: DurableRunner;
     readonly idempotency: IdempotencyStore;
@@ -180,6 +191,7 @@ function createDeltaCoalescer(send: (delta: RunDelta) => void) {
 export class AgentTurnRunner {
     readonly #deps: AgentTurnRunnerDeps;
     readonly #waiters = new Map<string, () => void>();
+    #turnFinishedListener: TurnFinishedListener | null = null;
 
     constructor(deps: AgentTurnRunnerDeps) {
         this.#deps = deps;
@@ -190,7 +202,22 @@ export class AgentTurnRunner {
                     await this.#runTurn(ctx);
                 },
             },
+            describe: (task) => {
+                const input = task.input as Partial<AgentTurnInput> | null;
+
+                return {
+                    label: "Agent turn",
+                    ...(typeof input?.requestId === "string" && input.requestId.length > 0
+                        ? { detail: input.requestId }
+                        : {}),
+                    ...(typeof input?.sessionId === "string" ? { sessionId: input.sessionId } : {}),
+                };
+            },
         });
+    }
+
+    setTurnFinishedListener(listener: TurnFinishedListener | null): void {
+        this.#turnFinishedListener = listener;
     }
 
     startTurn(
@@ -317,10 +344,22 @@ export class AgentTurnRunner {
         const assistantIds: number[] = [];
         let started = false;
         let finished = false;
+        let notified = false;
+        let lastTouch = 0;
         let agent: AgentSession | null = null;
         let unsubscribe: (() => void) | null = null;
         let abortHandler: (() => void) | null = null;
         let coalescer: ReturnType<typeof createDeltaCoalescer> | null = null;
+        const touch = (): void => {
+            const now = Date.now();
+
+            if (now - lastTouch < 25) {
+                return;
+            }
+
+            lastTouch = now;
+            this.#deps.durable.touchTask(runId);
+        };
         const finish = (status: RunStatus, error?: string): void => {
             if (finished) {
                 return;
@@ -330,11 +369,51 @@ export class AgentTurnRunner {
             coalescer?.flush();
             this.#finished(sessionId, runId, status, assistantIds, error);
         };
+        const notifyFinished = async (
+            status: RunStatus,
+            error?: string,
+            messageIds: readonly number[] = assistantIds,
+        ): Promise<void> => {
+            if (notified) {
+                return;
+            }
+
+            notified = true;
+            const listener = this.#turnFinishedListener;
+
+            if (listener === null) {
+                return;
+            }
+
+            try {
+                await listener({
+                    sessionId,
+                    runId,
+                    requestId,
+                    status,
+                    ...(error === undefined ? {} : { error }),
+                    assistantMessageIds: [...messageIds],
+                });
+            } catch {
+                // Listener failures must not change the run result.
+            }
+        };
 
         try {
             const cached = this.#deps.idempotency.lookup<unknown>("agent.turn", turnKey);
 
             if (cached !== undefined) {
+                const cachedIds =
+                    typeof cached === "object" &&
+                    cached !== null &&
+                    "messageIds" in cached &&
+                    Array.isArray((cached as { messageIds?: unknown }).messageIds)
+                        ? (cached as { messageIds: unknown[] }).messageIds.filter(
+                              (id): id is number => typeof id === "number",
+                          )
+                        : [];
+
+                await notifyFinished("completed", undefined, cachedIds);
                 ctx.complete(cached);
 
                 return;
@@ -393,6 +472,7 @@ export class AgentTurnRunner {
 
             agent = created;
             coalescer = createDeltaCoalescer((delta) => {
+                touch();
                 this.#broadcast({ type: "run.delta", sessionId, runId, delta });
             });
             unsubscribe = agent.subscribe((event: AgentSessionEvent) => {
@@ -411,6 +491,8 @@ export class AgentTurnRunner {
                         });
                     }
                 } else if (event.type === "message_end") {
+                    touch();
+
                     if (event.message.role === "assistant") {
                         coalescer?.flush();
                         const blocks = assistantToBlocks(event.message.content);
@@ -471,6 +553,7 @@ export class AgentTurnRunner {
             coalescer.flush();
 
             if (ctx.signal.aborted) {
+                await notifyFinished("stopped");
                 finish("stopped");
 
                 return;
@@ -478,6 +561,7 @@ export class AgentTurnRunner {
 
             const result = { messageIds: assistantIds };
 
+            await notifyFinished("completed");
             await this.#deps.idempotency.runOnce("agent.turn", turnKey, TURN_RESULT_TTL_MS, () => {
                 return result;
             });
@@ -489,11 +573,14 @@ export class AgentTurnRunner {
                     finish("stopped");
                 }
 
+                await notifyFinished("stopped");
+
                 return;
             }
 
             const message = describeError(error);
 
+            await notifyFinished("failed", message);
             if (started) {
                 finish("failed", message);
             }

@@ -20,6 +20,8 @@ import { createApiRoutes } from "./http/routes.ts";
 import { WsHub, type WsHubOptions } from "./http/ws.ts";
 import { LimitGate } from "./models/limit-gate.ts";
 import { ProvidersService } from "./models/providers.ts";
+import { StallWatchService, type StallWatchOptions } from "./orchestration/stall-watch.ts";
+import { SubagentsService } from "./orchestration/subagents.ts";
 import { IdempotencyStore } from "./services/idempotency.ts";
 import { InboxService } from "./services/inbox.ts";
 import { SlidingWindowLimiter } from "./services/rate-limit.ts";
@@ -56,6 +58,7 @@ export interface PocketServerOptions {
     recall?: {
         defaultBudgetChars?: number;
     };
+    stall?: StallWatchOptions;
 }
 
 export interface PocketServer {
@@ -71,6 +74,8 @@ export interface PocketServer {
     readonly inbox: InboxService;
     readonly recall: RecallService;
     readonly compaction: CompactionService;
+    readonly subagents: SubagentsService;
+    readonly stallWatch: StallWatchService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -151,6 +156,17 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         now: options.now,
         ...options.compaction,
     });
+    const subagents = new SubagentsService({
+        db: db.sqlite,
+        durable,
+        sessions,
+        messages,
+        inbox,
+        agent,
+        agentRunner,
+        settings,
+    });
+    const stallWatch = new StallWatchService({ durable, sessions, inbox }, options.stall);
 
     durable.start();
 
@@ -168,6 +184,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             messages,
             agent,
             attachments,
+            durable,
+            subagents,
             providers,
             limits,
         }),
@@ -216,6 +234,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         inbox,
         recall,
         compaction,
+        subagents,
+        stallWatch,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {

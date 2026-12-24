@@ -38,6 +38,7 @@ export const SettingsSchema = z.object({
     defaultModel: ModelSpecSchema.nullable(),
     limitWaitHours: z.number().int().min(0).max(168),
     autoCompactDefaults: AutoCompactDefaultsSchema,
+    subagentModels: z.array(z.string().trim().min(1).max(200)).max(200),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -47,6 +48,7 @@ export const PatchSettingsSchema = z.object({
     defaultModel: ModelSpecSchema.nullable().optional(),
     limitWaitHours: z.number().int().min(0).max(168).optional(),
     autoCompactDefaults: AutoCompactDefaultsSchema.partial().optional(),
+    subagentModels: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
 });
 export type PatchSettings = z.infer<typeof PatchSettingsSchema>;
 
@@ -61,6 +63,12 @@ export const ThinkingLevelSchema = z.enum([
 ]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
+export const SessionRoleKindSchema = z.enum(["primary", "subagent", "team_member"]);
+export type SessionRoleKind = z.infer<typeof SessionRoleKindSchema>;
+
+export const SessionReportPolicySchema = z.enum(["always", "on_failure", "never"]);
+export type SessionReportPolicy = z.infer<typeof SessionReportPolicySchema>;
+
 export const SessionSchema = z.object({
     id: z.string(),
     title: z.string(),
@@ -70,6 +78,10 @@ export const SessionSchema = z.object({
     thinkingLevel: z.string().nullable(),
     systemInstructions: z.string().nullable(),
     forkedFromSessionId: z.string().nullable(),
+    parentSessionId: z.string().nullable(),
+    roleKind: SessionRoleKindSchema,
+    teamId: z.string().nullable(),
+    reportPolicy: SessionReportPolicySchema,
     createdAt: z.number(),
     updatedAt: z.number(),
 });
@@ -81,6 +93,10 @@ export const CreateSessionSchema = z.object({
     modelSpec: z.string().trim().min(1).max(200).nullable().optional(),
     thinkingLevel: ThinkingLevelSchema.nullable().optional(),
     systemInstructions: z.string().max(100_000).nullable().optional(),
+    parentSessionId: z.string().trim().min(1).nullable().optional(),
+    roleKind: SessionRoleKindSchema.optional(),
+    teamId: z.string().trim().min(1).nullable().optional(),
+    reportPolicy: SessionReportPolicySchema.optional(),
 });
 export type CreateSession = z.infer<typeof CreateSessionSchema>;
 
@@ -90,6 +106,8 @@ export const PatchSessionSchema = z.object({
     modelSpec: z.string().trim().min(1).max(200).nullable().optional(),
     thinkingLevel: ThinkingLevelSchema.nullable().optional(),
     systemInstructions: z.string().max(100_000).nullable().optional(),
+    reportPolicy: SessionReportPolicySchema.optional(),
+    teamId: z.string().trim().min(1).nullable().optional(),
 });
 export type PatchSession = z.infer<typeof PatchSessionSchema>;
 
@@ -460,6 +478,57 @@ export const RecallReadInputSchema = z.object({
 });
 export type RecallReadInput = z.infer<typeof RecallReadInputSchema>;
 
+export const TeamSchema = z.object({
+    id: z.string(),
+    leadSessionId: z.string(),
+    name: z.string(),
+    status: z.string(),
+    createdAt: z.number(),
+});
+export type Team = z.infer<typeof TeamSchema>;
+
+export const SpawnSubagentSchema = z.object({
+    prompt: z.string().trim().min(1).max(200_000),
+    title: z.string().trim().min(1).max(200).optional(),
+    model: z.string().trim().min(1).max(200).optional(),
+    cwd: z.string().trim().min(1).max(1024).optional(),
+    roleKind: z.enum(["subagent", "team_member"]).optional(),
+    teamId: z.string().trim().min(1).max(200).optional(),
+    teamName: z.string().trim().min(1).max(200).optional(),
+    reportPolicy: SessionReportPolicySchema.optional(),
+});
+export type SpawnSubagent = z.infer<typeof SpawnSubagentSchema>;
+
+export const SubagentInfoSchema = SessionSchema.extend({
+    running: z.boolean(),
+});
+export type SubagentInfo = z.infer<typeof SubagentInfoSchema>;
+
+export const TASK_STATUSES = [
+    "queued",
+    "running",
+    "sleeping",
+    "completed",
+    "failed",
+    "aborted",
+] as const;
+export const TaskStatusSchema = z.enum(TASK_STATUSES);
+export type TaskStatusValue = z.infer<typeof TaskStatusSchema>;
+
+export const RunningTaskSchema = z.object({
+    id: z.string(),
+    kind: z.string(),
+    status: TaskStatusSchema,
+    phase: z.string().nullable(),
+    label: z.string(),
+    detail: z.string().optional(),
+    sessionId: z.string().optional(),
+    wakeAt: z.number().nullable(),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+});
+export type RunningTask = z.infer<typeof RunningTaskSchema>;
+
 export const BootstrapSchema = z.object({
     version: z.string(),
     features: z.array(FeatureDescriptorSchema),
@@ -489,6 +558,16 @@ export function subscriptionKey(target: SubscriptionTarget): string {
 }
 
 export const ServerEventSchema = z.discriminatedUnion("type", [
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("running.updated"),
+        tasks: z.array(RunningTaskSchema),
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("subagent.updated"),
+        subagents: z.array(SubagentInfoSchema),
+    }),
     z.object({
         seq: z.number().int().nonnegative(),
         type: z.literal("hello"),

@@ -24,6 +24,7 @@ function defaultSettings(): Settings {
         defaultModel: null,
         limitWaitHours: DEFAULT_LIMIT_WAIT_HOURS,
         autoCompactDefaults: { ...DEFAULT_AUTO_COMPACT_DEFAULTS },
+        subagentModels: [],
     };
 }
 
@@ -87,6 +88,8 @@ export class SettingsService {
             autoCompactDefaults: input.autoCompactDefaults
                 ? { ...current.autoCompactDefaults, ...input.autoCompactDefaults }
                 : current.autoCompactDefaults,
+            subagentModels:
+                input.subagentModels !== undefined ? input.subagentModels : current.subagentModels,
         });
 
         this.#db

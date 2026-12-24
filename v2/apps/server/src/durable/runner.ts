@@ -67,14 +67,11 @@ export class DurableRunner {
         return row ? rowToSnapshot(row) : null;
     }
 
-    describe(taskId: string): TaskBoardEntry | null {
-        const row = this.#getRow(taskId);
-        if (!row) {
-            return null;
-        }
+    #describeRow(row: TaskRow): TaskBoardEntry {
         const description = this.#registry.get(row.kind)?.describe?.(rowToSnapshot(row)) ?? {
             label: row.kind,
         };
+
         return {
             id: row.id,
             kind: row.kind,
@@ -82,9 +79,46 @@ export class DurableRunner {
             phase: row.phase,
             label: description.label,
             ...(description.detail === undefined ? {} : { detail: description.detail }),
+            ...(description.sessionId === undefined ? {} : { sessionId: description.sessionId }),
             wakeAt: row.wake_at,
+            createdAt: row.created_at,
             updatedAt: row.updated_at,
         };
+    }
+
+    describe(taskId: string): TaskBoardEntry | null {
+        const row = this.#getRow(taskId);
+        return row ? this.#describeRow(row) : null;
+    }
+
+    listActive(): TaskBoardEntry[] {
+        const rows = this.#db
+            .prepare(
+                `SELECT * FROM durable_tasks
+                 WHERE status IN ('queued', 'running', 'sleeping')
+                 ORDER BY created_at ASC, id ASC`,
+            )
+            .all() as unknown as TaskRow[];
+
+        return rows.map((row) => this.#describeRow(row));
+    }
+
+    touchTask(taskId: string): void {
+        this.#db
+            .prepare(
+                `UPDATE durable_tasks SET updated_at = ?
+                 WHERE id = ? AND status IN ('queued', 'running')`,
+            )
+            .run(Date.now(), taskId);
+    }
+
+    setTaskCheckpoint(taskId: string, value: unknown): void {
+        this.#db
+            .prepare(
+                `UPDATE durable_tasks SET checkpoint_json = ?, updated_at = ?
+                 WHERE id = ?`,
+            )
+            .run(JSON.stringify(value ?? null), Date.now(), taskId);
     }
 
     start(): void {

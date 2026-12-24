@@ -2,7 +2,7 @@
 
 - **ID**: `09`
 - **Stage**: Stage 3 · Safety & Orchestration
-- **Status**: `todo`
+- **Status**: `done`
 - **Depends on**: `03`, `04`, `07`
 - **Estimated scope**: `packages/shared`, `apps/server`, `apps/web`
 

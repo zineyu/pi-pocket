@@ -209,4 +209,31 @@ export const MIGRATIONS: readonly Migration[] = [
             WHERE id NOT IN (SELECT rowid FROM messages_fts);
         `,
     },
+    {
+        version: 8,
+        name: "subagents-teams-and-running-board",
+        sql: `
+            CREATE TABLE IF NOT EXISTS teams (
+                id TEXT PRIMARY KEY,
+                lead_session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+
+            ALTER TABLE sessions ADD COLUMN parent_session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL;
+            ALTER TABLE sessions ADD COLUMN role_kind TEXT NOT NULL DEFAULT 'primary';
+            ALTER TABLE sessions ADD COLUMN team_id TEXT REFERENCES teams(id) ON DELETE SET NULL;
+            ALTER TABLE sessions ADD COLUMN report_policy TEXT NOT NULL DEFAULT 'always';
+
+            CREATE INDEX IF NOT EXISTS idx_sessions_parent
+                ON sessions (parent_session_id);
+
+            CREATE INDEX IF NOT EXISTS idx_sessions_team
+                ON sessions (team_id);
+
+            CREATE INDEX IF NOT EXISTS idx_teams_lead
+                ON teams (lead_session_id);
+        `,
+    },
 ];

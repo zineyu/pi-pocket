@@ -1,12 +1,7 @@
-export const TASK_STATUSES = [
-    "queued",
-    "running",
-    "sleeping",
-    "completed",
-    "failed",
-    "aborted",
-] as const;
-export type TaskStatus = (typeof TASK_STATUSES)[number];
+import { TASK_STATUSES, type TaskStatusValue } from "@pi-pocket/shared";
+
+export { TASK_STATUSES };
+export type TaskStatus = TaskStatusValue;
 
 export interface TaskCheckpoint {
     get<T = unknown>(): T | undefined;
@@ -31,6 +26,7 @@ export type PhaseHandler<TInput = unknown> = (ctx: TaskContext<TInput>) => void 
 export interface TaskDescription {
     label: string;
     detail?: string;
+    sessionId?: string;
 }
 
 export interface TaskSnapshot<TInput = unknown, TResult = unknown> {
@@ -61,7 +57,9 @@ export interface TaskBoardEntry {
     phase: string | null;
     label: string;
     detail?: string;
+    sessionId?: string;
     wakeAt: number | null;
+    createdAt: number;
     updatedAt: number;
 }
 

@@ -1,7 +1,9 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import type { Bootstrap, Message, QueueItem, Session, ThemeId } from "@pi-pocket/shared";
-import { Loader2, Menu, Plus, Search, Settings } from "lucide-solid";
+import { Activity, Loader2, Menu, Plus, Search, Settings } from "lucide-solid";
+import { RunningBoard } from "./components/board/RunningBoard";
+import { TeamBar } from "./components/board/TeamBar";
 import { SessionView } from "./components/chat/SessionView";
 import { QuickSwitcher } from "./components/QuickSwitcher";
 import { SessionSidebar } from "./components/sessions/SessionSidebar";
@@ -43,6 +45,7 @@ export function App() {
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
     const [settingsOpen, setSettingsOpen] = createSignal(false);
     const [quickOpen, setQuickOpen] = createSignal(false);
+    const [boardOpen, setBoardOpen] = createSignal(false);
     const [sidebarOpen, setSidebarOpen] = createSignal(false);
     const [unread, setUnread] = createSignal<ReadonlySet<string>>(new Set());
     const [activeRuns, setActiveRuns] = createSignal<
@@ -280,6 +283,7 @@ export function App() {
                                         {session().title}
                                     </h2>
                                     <p class="truncate text-xs text-muted">{session().cwd}</p>
+                                    <TeamBar sessionId={session().id} />
                                 </>
                             )}
                         </Show>
@@ -290,6 +294,15 @@ export function App() {
                             Running
                         </span>
                     </Show>
+                    <Button
+                        variant="ghost"
+                        class="gap-1.5 px-2"
+                        aria-label="Running board"
+                        onClick={() => setBoardOpen(true)}
+                    >
+                        <Activity class="h-4 w-4" />
+                        <span class="hidden md:inline">Running</span>
+                    </Button>
                     <Button
                         variant="ghost"
                         class="gap-1.5 px-2"
@@ -456,6 +469,8 @@ export function App() {
                 onOpenChange={setQuickOpen}
                 onSelect={selectSession}
             />
+
+            <RunningBoard open={boardOpen()} sessions={sessions()} onOpenChange={setBoardOpen} />
         </div>
     );
 }

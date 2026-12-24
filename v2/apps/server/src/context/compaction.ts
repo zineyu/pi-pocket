@@ -519,6 +519,7 @@ export class CompactionService {
             describe: (task) => ({
                 label: `Compaction · ${task.input.mode}`,
                 detail: `session ${task.input.sessionId}`,
+                sessionId: task.input.sessionId,
             }),
         });
     }
