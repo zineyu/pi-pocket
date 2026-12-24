@@ -255,3 +255,4 @@
 
 - Ticket 01 的登录/多用户范围已按用户决定移除（无 login、accounts、sign-in links、`/api/me`，仅 CSRF + 设置）。后续 Ticket 02 与 Ticket 15 仍提到 `AuthService` 和首次启动登录链接，实施前需按该决定调整范围。
 - v2 Web 初始连接存在小窗口：bootstrap 请求完成到 WebSocket 建立之间 emit 的持久事件可能漏掉（`App.tsx` 创建 sync client 时尚未拿到 `bootstrap.latestSeq`）。后续可把 bootstrap `latestSeq` 作为 `initialSeq` 或延迟建连，并给 `apps/web/src/lib/{ws,sync}.ts` 补单测。
+- v2 `DurableRunner` 当前只有实例内 `#running`/`#inflight` 锁；若同一 `pocket.db` 被多个 runner 实例或进程同时打开，需要增加原子任务领取/租约机制。

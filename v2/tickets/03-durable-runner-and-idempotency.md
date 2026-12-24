@@ -2,7 +2,7 @@
 
 - **ID**: `03`
 - **Stage**: Stage 1 · Foundation
-- **Status**: `todo`
+- **Status**: `done`
 - **Depends on**: `01`
 - **Estimated scope**: `apps/server`
 
@@ -45,3 +45,7 @@ Implement a single, minimal SQLite-backed Durable Task Runner (built directly on
 - Crash/reopen tests prove checkpoint durability, sleep wake recovery, and idempotent replay.
 - `describe(task)` hook returns normalized board metadata without the runner importing any feature module.
 - Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.
+
+## Delivery Note
+
+Delivered `IdempotencyStore` (`runOnce`/`lookup`/`prune` with in-flight dedupe), `DurableRunner` with six persistent states, phase context (`checkpoint`, `sleepUntil`, `transition`, `complete`, `fail`, `signal`), single wake timer, recovery scan for queued/running tasks, abort/stop semantics, and normalized `describe` board metadata. Migration 2 adds `phase`, `result_json`, and `error` columns to `durable_tasks`. Runner logic lives in `runner.ts`, with exported types and row helpers in `model.ts`.

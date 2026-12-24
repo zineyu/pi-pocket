@@ -8,7 +8,7 @@ Execute these tickets **in numerical order** from the `v2/` workspace. Each tick
 | --- | -------------------------------- | ---------------------------------------------------------------------------------- | ------ | -------------- |
 | 01  | Stage 1 · Foundation             | [Auth, CSRF & Settings](./01-auth-and-settings.md)                                 | `done` | scaffold       |
 | 02  | Stage 1 · Foundation             | [Hardened WebSocket Sync & Binary Channel](./02-ws-sync-protocol.md)               | `done` | 01             |
-| 03  | Stage 1 · Foundation             | [SQLite Durable Task Runner & Idempotency](./03-durable-runner-and-idempotency.md) | `todo` | 01             |
+| 03  | Stage 1 · Foundation             | [SQLite Durable Task Runner & Idempotency](./03-durable-runner-and-idempotency.md) | `done` | 01             |
 | 04  | Stage 2 · Core Agent             | [Sessions, Pi Agent Loop & Turn Queue](./04-sessions-and-agent-loop.md)            | `todo` | 02, 03         |
 | 05  | Stage 2 · Core Agent             | [Providers, Auth Flows & Rate-Limit Gate](./05-providers-and-rate-limits.md)       | `todo` | 04             |
 | 06  | Stage 2 · Core Agent             | [SolidJS Core Chat Workbench UI](./06-core-chat-ui.md)                             | `todo` | 02, 04, 05     |

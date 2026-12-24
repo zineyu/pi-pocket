@@ -61,4 +61,13 @@ export const MIGRATIONS: readonly Migration[] = [
                 ON idempotency_keys (expires_at);
         `,
     },
+    {
+        version: 2,
+        name: "durable-task-state-columns",
+        sql: `
+            ALTER TABLE durable_tasks ADD COLUMN phase TEXT;
+            ALTER TABLE durable_tasks ADD COLUMN result_json TEXT;
+            ALTER TABLE durable_tasks ADD COLUMN error TEXT;
+        `,
+    },
 ];
