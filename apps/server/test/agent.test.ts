@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import WebSocket from "ws";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     fauxAssistantMessage,
     fauxProvider,
@@ -92,26 +91,16 @@ function delay(ms: number): Promise<void> {
 }
 
 async function startAgentServer(options: { tokensPerSecond?: number } = {}) {
-    const authDir = mkdtempSync(join(tmpdir(), "pi-pocket-agent-auth-"));
-
-    tempDirs.push(authDir);
-    const runtime = await ModelRuntime.create({
-        refreshOnCreate: false,
-        modelsPath: null,
-        authPath: join(authDir, "auth.json"),
-    });
     const faux = fauxProvider({
         models: [{ id: "faux-1" }],
         tokensPerSecond: options.tokensPerSecond ?? 4000,
     });
-
-    runtime.registerNativeProvider(faux.provider);
     const uploadsDir = mkdtempSync(join(tmpdir(), "pi-pocket-agent-"));
 
     tempDirs.push(uploadsDir);
     const server = createPocketServer({
         dbPath: ":memory:",
-        modelRuntime: runtime,
+        nativeProviders: [faux.provider],
         uploadsDir,
     });
 

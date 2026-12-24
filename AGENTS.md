@@ -20,6 +20,7 @@ Uses **pnpm workspaces** (`pnpm@10.34.5`, Node `>=22.19`, built on Node 24's `no
 - Keep `solid-js` on `^1.9.x` and `@kobalte/core` on `^0.13.x` (`vite-plugin-solid` and `@tanstack/solid-query` require Solid 1.x).
 - Attach `ws` directly to `@hono/node-server`'s HTTP `Server` (do not add `@hono/node-ws`, which targets Hono 4).
 - Core install must stay pure JS/TS; optional native ML runtimes are downloaded on demand via `RuntimeManager` (Ticket 14).
+- Provider credentials, model catalogs, sessions, messages, and usage live in `pocket.db`; never read from or write to external agent data directories (for example `~/.pi`). Keep the model runtime and agent loop self-hosted in `apps/server`.
 
 ## Commands
 

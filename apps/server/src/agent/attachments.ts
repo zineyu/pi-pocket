@@ -7,7 +7,6 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { DatabaseSync } from "node:sqlite";
 import convert from "heic-convert";
-import { resizeImage } from "@earendil-works/pi-coding-agent";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { AppError, type Attachment, type MessageBlock } from "@pi-pocket/shared";
 
@@ -200,12 +199,6 @@ export class AttachmentService {
         if (HEIC_TYPES.has(mime)) {
             bytes = Buffer.from(await convert({ buffer: bytes, format: "JPEG", quality: 0.9 }));
             mime = "image/jpeg";
-        }
-
-        const resized = await resizeImage(bytes, mime);
-
-        if (resized !== null) {
-            return { type: "image", mimeType: resized.mimeType, data: resized.data };
         }
 
         return { type: "image", mimeType: mime, data: bytes.toString("base64") };

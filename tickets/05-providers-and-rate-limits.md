@@ -19,7 +19,7 @@ Add full model provider management (API keys, OAuth flows, custom OpenAI-compati
 2. **Server (`v2/apps/server/src/models/`)**:
     - `limits.ts`: salvage pure header parsing (`anthropic-ratelimit-unified-*`, `x-codex-*`, `x-ratelimit-*`, `retry-after*`, `moment`, `durationMs`) and unified usage window parsing into one clean module (no duplicate `limits.ts` vs `usage.ts` parsers!).
     - `limit-gate.ts`: shared per-account/per-model wait gate persisted in `provider_limits` table with single-canary probing, `limitWaitHours` setting support, and `releaseAll()`.
-    - `providers.ts`: wrap `@earendil-works/pi-coding-agent` `ModelRuntime` for listing available models, API key / OAuth login flow state machine, logout, custom provider discovery/CRUD, and on-demand subscription usage refresh with cooldown.
+    - `providers.ts`: wrap the self-hosted SQLite-backed model runtime for listing available models, API key / OAuth login flow state machine, logout, custom provider discovery/CRUD, and on-demand subscription usage refresh with cooldown.
 3. **Routes**: `GET /api/providers`, `POST /api/providers/:id/login`, `POST /api/providers/:id/logout`, `POST /api/auth/flows/:flowId/:action`, `GET/POST/PUT/DELETE /api/custom-providers`, `GET /api/usage`, `POST /api/usage/refresh`.
 4. **Web (`v2/apps/web/src/components/settings/`)**:
     - Providers & Usage dialog tabs (Kobalte `Tabs` + `Dialog`), model picker popover (`@kobalte/core/popover` or `combobox`) showing provider/model/thinking level.

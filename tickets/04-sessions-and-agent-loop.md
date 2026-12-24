@@ -8,7 +8,7 @@
 
 ## Goal
 
-Connect `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` to `pocket.db` and the Durable Runner so users can send prompts, queue follow-ups, stream assistant/tool deltas over WebSocket, stop/interrupt runs, and fork or resend from any message.
+Connect `@earendil-works/pi-ai` and the self-hosted Pi Pocket model runtime/agent loop to `pocket.db` and the Durable Runner so users can send prompts, queue follow-ups, stream assistant/tool deltas over WebSocket, stop/interrupt runs, and fork or resend from any message.
 
 ## Scope & Concrete Deliverables
 
@@ -45,4 +45,4 @@ Connect `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` to `pocket
 
 ## Delivery Note
 
-Delivered migration 3, shared message/run/queue/attachment schemas, `MessageStore` with independent session fork, streaming `AttachmentService` (50 MB cap, SHA-256, sanitized names, HEIC conversion, image resize), `AgentTurnRunner` on `agent.turn` using pi-coding-agent `ModelRuntime`/`createAgentSession`, coalesced WS deltas and idempotent request/message persistence, and `TurnQueue` with steer/followUp FIFO queuing, stop draining, interrupt precedence, and per-session withdrawal. Tests cover streaming/persistence/dedupe, stop, interrupt, fork, tool call/results, and attachments.
+Delivered migration 3, shared message/run/queue/attachment schemas, `MessageStore` with independent session fork, streaming `AttachmentService` (50 MB cap, SHA-256, sanitized names, HEIC conversion, image resize), `AgentTurnRunner` on `agent.turn` using the self-hosted SQLite-backed model runtime and agent loop, coalesced WS deltas and idempotent request/message persistence, and `TurnQueue` with steer/followUp FIFO queuing, stop draining, interrupt precedence, and per-session withdrawal. Tests cover streaming/persistence/dedupe, stop, interrupt, fork, tool call/results, and attachments.

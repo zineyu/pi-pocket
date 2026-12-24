@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { KNOWN_FENCED_TAGS, type CompactionResult, type Usage } from "@pi-pocket/shared";
@@ -56,20 +55,12 @@ async function startServer(
     } = {},
 ) {
     const root = mkdtempSync(join(tmpdir(), "pi-pocket-compaction-"));
-    const authDir = mkdtempSync(join(tmpdir(), "pi-pocket-compaction-auth-"));
 
-    tempDirs.push(root, authDir);
-    const runtime = await ModelRuntime.create({
-        refreshOnCreate: false,
-        modelsPath: null,
-        authPath: join(authDir, "auth.json"),
-    });
+    tempDirs.push(root);
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-
-    runtime.registerNativeProvider(faux.provider);
     const server = createPocketServer({
         dbPath: ":memory:",
-        modelRuntime: runtime,
+        nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
         ...options,
     });

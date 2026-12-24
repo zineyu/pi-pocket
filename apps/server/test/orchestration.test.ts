@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
 import {
     fauxAssistantMessage,
@@ -89,20 +88,12 @@ async function startServer(
     } = {},
 ) {
     const root = mkdtempSync(join(tmpdir(), "pi-pocket-orchestration-"));
-    const authDir = mkdtempSync(join(tmpdir(), "pi-pocket-orchestration-auth-"));
 
-    tempDirs.push(root, authDir);
-    const runtime = await ModelRuntime.create({
-        refreshOnCreate: false,
-        modelsPath: null,
-        authPath: join(authDir, "auth.json"),
-    });
+    tempDirs.push(root);
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-
-    runtime.registerNativeProvider(faux.provider);
     const server = createPocketServer({
         dbPath: options.dbPath ?? ":memory:",
-        modelRuntime: runtime,
+        nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
         stall: options.stall ?? { intervalMs: 60_000, thresholdMs: 60_000 },
     });

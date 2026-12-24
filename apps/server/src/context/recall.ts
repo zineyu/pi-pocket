@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { Type } from "typebox";
-import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ToolDefinition } from "../agent/tools.ts";
 import {
     AppError,
     RECALL_ARCHIVE_TAG,

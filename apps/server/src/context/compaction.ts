@@ -1,6 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
-import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     AppError,
     CompactionModeSchema,
@@ -17,6 +16,7 @@ import {
 } from "@pi-pocket/shared";
 import type { DurableRunner, TaskContext } from "../durable/runner.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
+import type { PocketModelRuntime } from "../models/runtime.ts";
 import { createRequestRuntime } from "../models/runtime-gate.ts";
 import type { MessageStore } from "../agent/messages.ts";
 import type { SettingsService } from "../services/settings.ts";
@@ -110,7 +110,7 @@ export interface CompactionServiceOptions {
     readonly messages: MessageStore;
     readonly settings: SettingsService;
     readonly providers: {
-        runtime(): Promise<ModelRuntime>;
+        runtime(): Promise<PocketModelRuntime>;
         recordUsage(provider: string, windows: UsageWindow[], at?: number): void;
     };
     readonly limits: LimitGate;
@@ -637,7 +637,7 @@ export class CompactionService {
 
     async #getModel(input: CompactionTaskInput): Promise<{
         model: Model<Api>;
-        runtime: ModelRuntime;
+        runtime: PocketModelRuntime;
     }> {
         const runtime = await this.#providers.runtime();
         const model = runtime.getModel(input.provider, input.modelId);

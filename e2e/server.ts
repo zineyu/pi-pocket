@@ -1,20 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import { createPocketServer } from "../apps/server/src/app.ts";
 
 const dataDir = process.env.E2E_DATA_DIR ?? mkdtempSync(join(tmpdir(), "pi-pocket-e2e-data-"));
 const ownsDir = process.env.E2E_DATA_DIR === undefined;
-const runtime = await ModelRuntime.create({
-    refreshOnCreate: false,
-    modelsPath: null,
-    authPath: join(dataDir, "auth.json"),
-});
 const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-
-runtime.registerNativeProvider(faux.provider);
 faux.setResponses(
     Array.from({ length: 40 }, () =>
         fauxAssistantMessage([fauxText("Hello from mock provider: streamed tokens complete.")]),
@@ -24,7 +16,7 @@ faux.setResponses(
 const server = createPocketServer({
     dbPath: join(dataDir, "pocket.db"),
     staticDir: resolve("apps/web/dist"),
-    modelRuntime: runtime,
+    nativeProviders: [faux.provider],
 });
 
 server.settings.patch({ defaultModel: { provider: "faux", modelId: "faux-1" } });

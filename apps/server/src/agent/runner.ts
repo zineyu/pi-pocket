@@ -1,17 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import {
-    createAgentSession,
-    createExtensionRuntime,
-    SessionManager,
-    SettingsManager,
-    type AgentSession,
-    type AgentSessionEvent,
-    type CreateAgentSessionOptions,
-    type ModelRuntime,
-    type ResourceLoader,
-} from "@earendil-works/pi-coding-agent";
-import type { Api, Model } from "@earendil-works/pi-ai";
+import type {
+    Api,
+    AssistantMessage as PiAssistantMessage,
+    Context,
+    Model,
+    Message as PiMessage,
+    ThinkingLevel,
+    ToolCall,
+    ToolResultMessage as PiToolResultMessage,
+} from "@earendil-works/pi-ai";
 import {
     AppError,
     describeError,
@@ -27,6 +25,7 @@ import {
 import type { RecallService } from "../context/recall.ts";
 import type { DurableRunner, TaskContext } from "../durable/runner.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
+import type { PocketModelRuntime } from "../models/runtime.ts";
 import { createRequestRuntime } from "../models/runtime-gate.ts";
 import type { SettingsService } from "../services/settings.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -39,10 +38,18 @@ import {
     toolResultToBlock,
     type MessageStore,
 } from "./messages.ts";
+import {
+    builtinTools,
+    toToolDeclaration,
+    type AgentToolResult,
+    type ToolDefinition,
+    type ToolExecutionContext,
+} from "./tools.ts";
 
 const USER_MESSAGE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const TURN_RESULT_TTL_MS = 24 * 60 * 60 * 1000;
 const DELTA_FLUSH_MS = 35;
+const MAX_TOOL_ROUNDS = 32;
 
 export interface AgentTurnInput {
     readonly sessionId: string;
@@ -78,7 +85,7 @@ export interface AgentTurnRunnerDeps {
     readonly messages: MessageStore;
     readonly attachments: AttachmentService;
     readonly providers: {
-        runtime(): Promise<ModelRuntime>;
+        runtime(): Promise<PocketModelRuntime>;
         recordUsage(provider: string, windows: UsageWindow[], at?: number): void;
     };
     readonly limits: LimitGate;
@@ -92,8 +99,6 @@ type RealtimeEvent =
     | Omit<Extract<ServerEvent, { type: "run.started" }>, "seq">
     | Omit<Extract<ServerEvent, { type: "run.delta" }>, "seq">
     | Omit<Extract<ServerEvent, { type: "run.finished" }>, "seq">;
-
-type ThinkingOption = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
 
 function parseModelSpec(spec: string): { provider: string; modelId: string } | null {
     const slash = spec.indexOf("/");
@@ -109,22 +114,6 @@ function parseUsage(usage: unknown): Usage | null {
     const parsed = UsageSchema.safeParse(usage);
 
     return parsed.success ? parsed.data : null;
-}
-
-function createResourceLoader(systemPrompt: string): ResourceLoader {
-    return {
-        getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
-        getSkills: () => ({ skills: [], diagnostics: [] }),
-        getPrompts: () => ({ prompts: [], diagnostics: [] }),
-        getThemes: () => ({ themes: [], diagnostics: [] }),
-        getAgentsFiles: () => ({ agentsFiles: [] }),
-        getSystemPrompt: () => systemPrompt,
-        getSystemPromptSource: () => undefined,
-        getAppendSystemPrompt: () => [],
-        getAppendSystemPromptSources: () => [],
-        extendResources: () => {},
-        reload: async () => {},
-    };
 }
 
 function createDeltaCoalescer(send: (delta: RunDelta) => void) {
@@ -188,6 +177,41 @@ function createDeltaCoalescer(send: (delta: RunDelta) => void) {
         },
         flush,
     };
+}
+
+async function executeToolCall(
+    call: ToolCall,
+    tools: ReadonlyMap<string, ToolDefinition>,
+    context: ToolExecutionContext,
+): Promise<{ result: AgentToolResult; isError: boolean }> {
+    const tool = tools.get(call.name);
+
+    if (tool === undefined) {
+        return {
+            result: {
+                content: [{ type: "text", text: `Unknown tool: ${call.name}` }],
+            },
+            isError: true,
+        };
+    }
+
+    try {
+        const result = await tool.execute(call.id, call.arguments as never, context);
+
+        return { result, isError: false };
+    } catch (error) {
+        return {
+            result: {
+                content: [
+                    {
+                        type: "text",
+                        text: error instanceof Error ? error.message : String(error),
+                    },
+                ],
+            },
+            isError: true,
+        };
+    }
 }
 
 /** Runs model turns as durable `"agent.turn"` tasks, streaming deltas over WebSocket. */
@@ -261,7 +285,11 @@ export class AgentTurnRunner {
     async #resolveModel(session: {
         modelSpec: string | null;
         thinkingLevel: string | null;
-    }): Promise<{ runtime: ModelRuntime; model: Model<Api>; thinkingLevel: ThinkingOption }> {
+    }): Promise<{
+        runtime: PocketModelRuntime;
+        model: Model<Api>;
+        thinkingLevel: ThinkingLevel | undefined;
+    }> {
         const runtime = await this.#deps.providers.runtime();
         const settings = this.#deps.settings.get();
         let spec = session.modelSpec === null ? null : parseModelSpec(session.modelSpec);
@@ -296,14 +324,12 @@ export class AgentTurnRunner {
                 ? (settings.defaultModel.thinkingLevel ?? "off")
                 : "off");
         const parsedThinking = ThinkingLevelSchema.safeParse(rawThinking);
+        const thinkingLevel = parsedThinking.success ? parsedThinking.data : "off";
 
         return {
-            runtime: createRequestRuntime(runtime, {
-                limits: this.#deps.limits,
-                providers: this.#deps.providers,
-            }),
+            runtime,
             model,
-            thinkingLevel: (parsedThinking.success ? parsedThinking.data : "off") as ThinkingOption,
+            thinkingLevel: thinkingLevel === "off" ? undefined : thinkingLevel,
         };
     }
 
@@ -349,9 +375,6 @@ export class AgentTurnRunner {
         let finished = false;
         let notified = false;
         let lastTouch = 0;
-        let agent: AgentSession | null = null;
-        let unsubscribe: (() => void) | null = null;
-        let abortHandler: (() => void) | null = null;
         let coalescer: ReturnType<typeof createDeltaCoalescer> | null = null;
         const touch = (): void => {
             const now = Date.now();
@@ -442,19 +465,25 @@ export class AgentTurnRunner {
             );
             const resolved = await this.#resolveModel(session);
             const cwd = resolve(session.cwd);
-            const sessionManager = SessionManager.inMemory(cwd);
             const history = this.#deps.messages
                 .list(sessionId)
                 .filter((message) => message.id !== userMessage.id);
-
-            for (const message of historyToPiMessages(history, {
-                api: resolved.model.api,
-                provider: resolved.model.provider,
-                modelId: resolved.model.id,
-            })) {
-                sessionManager.appendMessage(message);
-            }
-
+            const promptText =
+                prepared.notes.length === 0
+                    ? input.text
+                    : `${input.text}\n${prepared.notes.join("\n")}`;
+            const contextMessages: PiMessage[] = [
+                ...historyToPiMessages(history, {
+                    api: resolved.model.api,
+                    provider: resolved.model.provider,
+                    modelId: resolved.model.id,
+                }),
+                {
+                    role: "user",
+                    content: [{ type: "text", text: promptText }, ...prepared.images],
+                    timestamp: userMessage.createdAt,
+                },
+            ];
             const recallTurn = this.#deps.recall.startTurn(sessionId);
             const basePrompt =
                 session.systemInstructions ??
@@ -465,97 +494,119 @@ export class AgentTurnRunner {
                     : (this.#deps.memory?.promptContext(sessionId, cwd) ?? "");
             const systemPrompt =
                 memoryPrompt.length > 0 ? `${basePrompt}\n\n${memoryPrompt}` : basePrompt;
-            const { session: created } = await createAgentSession({
-                cwd,
-                model: resolved.model,
-                thinkingLevel: resolved.thinkingLevel,
-                modelRuntime: resolved.runtime,
-                resourceLoader: createResourceLoader(systemPrompt),
-                customTools: recallTurn.tools(),
-                sessionManager,
-                settingsManager: SettingsManager.inMemory({
-                    compaction: { enabled: false },
-                    retry: { enabled: false },
-                }),
+            const tools = [...builtinTools(), ...recallTurn.tools()];
+            const toolMap = new Map<string, ToolDefinition>(tools.map((tool) => [tool.name, tool]));
+            const toolDeclarations = tools.map(toToolDeclaration);
+            const requestRuntime = createRequestRuntime(resolved.runtime, {
+                limits: this.#deps.limits,
+                providers: this.#deps.providers,
             });
 
-            agent = created;
             coalescer = createDeltaCoalescer((delta) => {
                 touch();
                 this.#broadcast({ type: "run.delta", sessionId, runId, delta });
             });
-            unsubscribe = agent.subscribe((event: AgentSessionEvent) => {
-                if (event.type === "message_update") {
-                    const update = event.assistantMessageEvent;
-
-                    if (update.type === "text_delta") {
-                        coalescer?.push({ type: "text", text: update.delta });
-                    } else if (update.type === "thinking_delta") {
-                        coalescer?.push({ type: "thinking", thinking: update.delta });
-                    } else if (update.type === "toolcall_delta") {
-                        coalescer?.push({
-                            type: "toolCall",
-                            contentIndex: update.contentIndex,
-                            delta: update.delta,
-                        });
-                    }
-                } else if (event.type === "message_end") {
-                    touch();
-
-                    if (event.message.role === "assistant") {
-                        coalescer?.flush();
-                        const blocks = assistantToBlocks(event.message.content);
-
-                        if (blocks.length > 0) {
-                            const persisted = this.#deps.messages.append(
-                                sessionId,
-                                "assistant",
-                                blocks,
-                                { usage: parseUsage(event.message.usage) },
-                            );
-
-                            assistantIds.push(persisted.id);
-                        }
-                    } else if (event.message.role === "toolResult") {
-                        coalescer?.flush();
-                        this.#deps.messages.append(
-                            sessionId,
-                            "tool",
-                            [toolResultToBlock(event.message)],
-                            {
-                                usage:
-                                    event.message.usage === undefined
-                                        ? null
-                                        : parseUsage(event.message.usage),
-                            },
-                        );
-                    }
-                }
-            });
-            abortHandler = () => {
-                void agent?.abort().catch(() => {});
-            };
-            ctx.signal.addEventListener("abort", abortHandler, { once: true });
             this.#broadcast({ type: "run.started", sessionId, runId, requestId });
             started = true;
 
-            if (ctx.signal.aborted) {
-                abortHandler();
-            }
+            let completed = false;
 
-            const promptText =
-                prepared.notes.length === 0
-                    ? input.text
-                    : `${input.text}\n${prepared.notes.join("\n")}`;
+            for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+                if (ctx.signal.aborted) {
+                    break;
+                }
 
-            try {
-                await agent.prompt(promptText, {
-                    images: prepared.images,
-                    expandPromptTemplates: false,
+                const context: Context = {
+                    systemPrompt,
+                    messages: contextMessages,
+                    tools: toolDeclarations,
+                };
+                const stream = requestRuntime.streamSimple(resolved.model, context, {
+                    signal: ctx.signal,
+                    sessionId,
+                    ...(resolved.thinkingLevel === undefined
+                        ? {}
+                        : { reasoning: resolved.thinkingLevel }),
                 });
-            } catch (error) {
-                if (!ctx.signal.aborted) {
-                    throw error;
+                let message: PiAssistantMessage | null = null;
+
+                for await (const event of stream) {
+                    if (event.type === "text_delta") {
+                        coalescer.push({ type: "text", text: event.delta });
+                    } else if (event.type === "thinking_delta") {
+                        coalescer.push({ type: "thinking", thinking: event.delta });
+                    } else if (event.type === "toolcall_delta") {
+                        coalescer.push({
+                            type: "toolCall",
+                            contentIndex: event.contentIndex,
+                            delta: event.delta,
+                        });
+                    } else if (event.type === "done") {
+                        message = event.message;
+                    } else if (event.type === "error") {
+                        message = event.error;
+                    }
+                }
+
+                message ??= await stream.result();
+                coalescer.flush();
+                touch();
+
+                if (ctx.signal.aborted || message.stopReason === "aborted") {
+                    break;
+                }
+
+                if (message.stopReason === "error") {
+                    throw new Error(message.errorMessage ?? "Model request failed");
+                }
+
+                const blocks = assistantToBlocks(message.content);
+
+                if (blocks.length > 0) {
+                    const persisted = this.#deps.messages.append(sessionId, "assistant", blocks, {
+                        usage: parseUsage(message.usage),
+                    });
+
+                    assistantIds.push(persisted.id);
+                }
+
+                contextMessages.push(message);
+
+                const toolCalls = message.content.filter(
+                    (block): block is ToolCall => block.type === "toolCall",
+                );
+
+                if (toolCalls.length === 0) {
+                    completed = true;
+                    break;
+                }
+
+                for (const call of toolCalls) {
+                    if (ctx.signal.aborted) {
+                        break;
+                    }
+
+                    const outcome = await executeToolCall(call, toolMap, {
+                        cwd,
+                        signal: ctx.signal,
+                    });
+
+                    if (ctx.signal.aborted) {
+                        break;
+                    }
+
+                    const toolMessage: PiToolResultMessage = {
+                        role: "toolResult",
+                        toolCallId: call.id,
+                        toolName: call.name,
+                        content: outcome.result.content,
+                        isError: outcome.isError,
+                        timestamp: Date.now(),
+                    };
+
+                    coalescer.flush();
+                    this.#deps.messages.append(sessionId, "tool", [toolResultToBlock(toolMessage)]);
+                    contextMessages.push(toolMessage);
                 }
             }
 
@@ -566,6 +617,10 @@ export class AgentTurnRunner {
                 finish("stopped");
 
                 return;
+            }
+
+            if (!completed) {
+                throw new Error("Model exceeded the maximum number of tool rounds");
             }
 
             const result = { messageIds: assistantIds };
@@ -597,13 +652,6 @@ export class AgentTurnRunner {
             ctx.fail(error);
         } finally {
             coalescer?.flush();
-
-            if (abortHandler !== null) {
-                ctx.signal.removeEventListener("abort", abortHandler);
-            }
-
-            unsubscribe?.();
-            agent?.dispose();
             this.#resolveWaiter(runId);
         }
     }

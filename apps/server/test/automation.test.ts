@@ -3,9 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
-import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
+import {
+    fauxAssistantMessage,
+    fauxProvider,
+    fauxText,
+    type FauxProviderHandle,
+} from "@earendil-works/pi-ai/providers/faux";
 import type { Message, Watch } from "@pi-pocket/shared";
 import { createPocketServer, type PocketServer } from "../src/app.ts";
 import type { Gh } from "../src/automation/github.ts";
@@ -71,17 +75,9 @@ function userTexts(messages: Message[]): string[] {
         );
 }
 
-async function makeRuntime(root: string): Promise<ModelRuntime> {
-    const authDir = mkdtempSync(join(tmpdir(), "pi-pocket-automation-auth-"));
-    const runtime = await ModelRuntime.create({
-        refreshOnCreate: false,
-        modelsPath: null,
-        authPath: join(authDir, "auth.json"),
-    });
+function makeFauxProvider(): FauxProviderHandle {
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
 
-    tempDirs.push(authDir);
-    runtime.registerNativeProvider(faux.provider);
     faux.setResponses(
         Array.from(
             { length: 30 },
@@ -90,13 +86,13 @@ async function makeRuntime(root: string): Promise<ModelRuntime> {
         ),
     );
 
-    return runtime;
+    return faux;
 }
 
 async function startServer(
     options: {
         root?: string;
-        runtime?: ModelRuntime;
+        faux?: FauxProviderHandle;
         gh?: Gh;
         externalRateLimitPerHour?: number;
         watchPollIntervalMs?: number;
@@ -104,7 +100,7 @@ async function startServer(
     } = {},
 ) {
     const root = options.root ?? mkdtempSync(join(tmpdir(), "pi-pocket-automation-"));
-    const runtime = options.runtime ?? (await makeRuntime(root));
+    const faux = options.faux ?? makeFauxProvider();
 
     if (options.root === undefined) {
         tempDirs.push(root);
@@ -112,7 +108,7 @@ async function startServer(
 
     const server = createPocketServer({
         dbPath: join(root, "pocket.db"),
-        modelRuntime: runtime,
+        nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
         worktreesDir: join(root, "worktrees"),
         background: { logsDir: join(root, "background") },
@@ -129,7 +125,7 @@ async function startServer(
         defaultModel: { provider: "faux", modelId: "faux-1" },
     });
 
-    return { server, runtime, root };
+    return { server, faux, root };
 }
 
 describe("schedules", () => {
@@ -163,8 +159,8 @@ describe("schedules", () => {
         const root = mkdtempSync(join(tmpdir(), "pi-pocket-schedule-restart-"));
 
         tempDirs.push(root);
-        const runtime = await makeRuntime(root);
-        const first = await startServer({ root, runtime });
+        const faux = makeFauxProvider();
+        const first = await startServer({ root, faux });
         const session = first.server.sessions.create({ title: "Schedule", cwd: "." });
         const schedule = first.server.schedules.create(session.id, {
             cronOrAt: new Date(Date.now() + 450).toISOString(),
@@ -175,7 +171,7 @@ describe("schedules", () => {
         await first.server.close();
         servers.splice(servers.indexOf(first.server), 1);
 
-        const second = await startServer({ root, runtime });
+        const second = await startServer({ root, faux });
         const modes: string[] = [];
         const originalCompaction = second.server.compaction.run.bind(second.server.compaction);
 

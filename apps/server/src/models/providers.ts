@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import type { AuthEvent, AuthInteraction, AuthPrompt } from "@earendil-works/pi-ai";
+import type { AuthEvent, AuthInteraction, AuthPrompt, Provider } from "@earendil-works/pi-ai";
 import {
     AppError,
     CustomProviderSchema,
@@ -17,6 +16,7 @@ import {
 } from "@pi-pocket/shared";
 import type { UpdateCustomProvider, CreateCustomProvider } from "@pi-pocket/shared";
 import type { LimitGate } from "./limit-gate.ts";
+import { PocketModelRuntime } from "./runtime.ts";
 
 const BUILTIN_PROVIDERS = new Set(["openai", "anthropic"]);
 
@@ -52,7 +52,7 @@ interface StoredUsageRow {
 
 export interface ProvidersOptions {
     db: DatabaseSync;
-    modelRuntime?: ModelRuntime;
+    nativeProviders?: readonly Provider[];
     now?: () => number;
     limits?: LimitGate;
 }
@@ -99,24 +99,27 @@ function describeEvent(event: AuthEvent): string {
 
 export class ProvidersService {
     #db: DatabaseSync;
-    #providedRuntime: ModelRuntime | undefined;
-    #runtimePromise: Promise<ModelRuntime> | undefined;
+    #nativeProviders: readonly Provider[];
+    #runtimePromise: Promise<PocketModelRuntime> | undefined;
     #now: () => number;
     #limits: LimitGate | undefined;
     #flows = new Map<string, AuthFlow>();
 
     constructor(options: ProvidersOptions) {
         this.#db = options.db;
-        this.#providedRuntime = options.modelRuntime;
+        this.#nativeProviders = options.nativeProviders ?? [];
         this.#now = options.now ?? (() => Date.now());
         this.#limits = options.limits;
     }
 
-    /** The shared ModelRuntime, with stored custom providers registered. */
-    runtime(): Promise<ModelRuntime> {
+    /** The shared runtime, with stored custom providers registered and all state in SQLite. */
+    runtime(): Promise<PocketModelRuntime> {
         this.#runtimePromise ??= (async () => {
-            const runtime =
-                this.#providedRuntime ?? (await ModelRuntime.create({ refreshOnCreate: false }));
+            const runtime = new PocketModelRuntime({
+                db: this.#db,
+                now: this.#now,
+                providers: this.#nativeProviders,
+            });
 
             for (const row of this.#customRows()) {
                 try {
@@ -138,54 +141,61 @@ export class ProvidersService {
         return this.#runtimePromise;
     }
 
-    #visibleProviders(runtime: ModelRuntime) {
+    async #visibleProviders(runtime: PocketModelRuntime): Promise<Provider[]> {
         const custom = new Set(this.#customRows().map((row) => row.id));
+        const providers = runtime.getProviders();
+        const checks = await Promise.all(
+            providers.map(async (provider) => {
+                if (BUILTIN_PROVIDERS.has(provider.id) || custom.has(provider.id)) {
+                    return provider;
+                }
 
-        return runtime
-            .getProviders()
-            .filter(
-                (provider) =>
-                    BUILTIN_PROVIDERS.has(provider.id) ||
-                    custom.has(provider.id) ||
-                    runtime.getProviderAuthStatus(provider.id).configured,
-            );
+                return (await runtime.authStatus(provider.id)) === undefined ? undefined : provider;
+            }),
+        );
+
+        return checks.filter((provider): provider is Provider => provider !== undefined);
     }
 
-    #isVisible(runtime: ModelRuntime, providerId: string): boolean {
+    #isVisible(runtime: PocketModelRuntime, providerId: string): boolean {
         return runtime.getProvider(providerId) !== undefined;
     }
 
     async list(): Promise<ProviderInfo[]> {
         const runtime = await this.runtime();
         const custom = new Set(this.#customRows().map((row) => row.id));
-        const rows = runtime.getProviders().map((provider) => {
-            const status = runtime.getProviderAuthStatus(provider.id);
-            const isCustom = custom.has(provider.id);
-            const models = status.configured || isCustom ? runtime.getModels(provider.id) : [];
+        const providers = await this.#visibleProviders(runtime);
+        const rows = await Promise.all(
+            providers.map(async (provider) => {
+                const auth = await runtime.authStatus(provider.id);
+                const isCustom = custom.has(provider.id);
+                const configured = isCustom || auth !== undefined;
+                const models = configured ? runtime.getModels(provider.id) : [];
 
-            return {
-                configured: status.configured || isCustom,
-                name: provider.name,
-                info: {
-                    id: provider.id,
+                return {
+                    configured,
                     name: provider.name,
-                    configured: status.configured,
-                    source: status.source ?? null,
-                    label: status.label ?? null,
-                    apiKey:
-                        !isCustom &&
-                        provider.auth.apiKey !== undefined &&
-                        provider.auth.apiKey.login !== undefined,
-                    oauth: provider.auth.oauth?.name ?? null,
-                    custom: isCustom,
-                    models: models.map((model) => ({
-                        id: model.id,
-                        name: model.name,
-                        reasoning: model.reasoning,
-                    })),
-                },
-            };
-        });
+                    info: {
+                        id: provider.id,
+                        name: provider.name,
+                        configured: auth !== undefined,
+                        source: isCustom ? null : (auth?.source ?? null),
+                        label: null,
+                        apiKey:
+                            !isCustom &&
+                            provider.auth.apiKey !== undefined &&
+                            provider.auth.apiKey.login !== undefined,
+                        oauth: provider.auth.oauth?.name ?? null,
+                        custom: isCustom,
+                        models: models.map((model) => ({
+                            id: model.id,
+                            name: model.name,
+                            reasoning: model.reasoning,
+                        })),
+                    },
+                };
+            }),
+        );
 
         rows.sort(
             (left, right) =>
@@ -385,7 +395,11 @@ export class ProvidersService {
                     .slice(0, 40) || "provider";
             id = base;
 
-            for (let suffix = 2; this.#getCustomRow(id) !== undefined; suffix += 1) {
+            for (
+                let suffix = 2;
+                this.#getCustomRow(id) !== undefined || runtime.getProvider(id) !== undefined;
+                suffix += 1
+            ) {
                 id = `${base}-${suffix}`;
             }
         }
@@ -494,23 +508,9 @@ export class ProvidersService {
             .run(config.id, JSON.stringify(config), now);
     }
 
-    #registerCustom(runtime: ModelRuntime, config: StoredProvider): void {
+    #registerCustom(runtime: PocketModelRuntime, config: StoredProvider): void {
         try {
-            runtime.registerProvider(config.id, {
-                name: config.name,
-                baseUrl: config.baseUrl,
-                apiKey: config.apiKey ?? "none",
-                api: config.api,
-                models: config.models.map((id) => ({
-                    id,
-                    name: id,
-                    reasoning: false,
-                    input: ["text"],
-                    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-                    contextWindow: 128_000,
-                    maxTokens: 16_384,
-                })),
-            });
+            runtime.registerProviderConfig(config);
         } catch (error) {
             throw new AppError("invalid", `Could not register provider: ${errorMessage(error)}`);
         }
@@ -575,34 +575,37 @@ export class ProvidersService {
             .prepare("SELECT provider, windows_json, updated_at FROM provider_usage")
             .all() as unknown as StoredUsageRow[];
         const stored = new Map(rows.map((row) => [row.provider, row]));
-        const providers: ProviderUsage[] = this.#visibleProviders(runtime).map((provider) => {
-            const row = stored.get(provider.id);
-            let windows: UsageWindow[] = [];
+        const visible = await this.#visibleProviders(runtime);
+        const providers: ProviderUsage[] = await Promise.all(
+            visible.map(async (provider) => {
+                const row = stored.get(provider.id);
+                let windows: UsageWindow[] = [];
 
-            if (row !== undefined) {
-                try {
-                    const parsed = UsageWindowSchema.array().safeParse(
-                        JSON.parse(row.windows_json),
-                    );
+                if (row !== undefined) {
+                    try {
+                        const parsed = UsageWindowSchema.array().safeParse(
+                            JSON.parse(row.windows_json),
+                        );
 
-                    if (parsed.success) {
-                        windows = parsed.data;
+                        if (parsed.success) {
+                            windows = parsed.data;
+                        }
+                    } catch {
+                        // Ignore malformed cached usage.
                     }
-                } catch {
-                    // Ignore malformed cached usage.
                 }
-            }
 
-            return {
-                provider: provider.id,
-                name: provider.name,
-                kind: runtime.isUsingSubscription(provider.id) ? "subscription" : "key",
-                status: row === undefined ? "no-data" : "reported",
-                asOf: row?.updated_at ?? null,
-                windows,
-                refreshable: false,
-            };
-        });
+                return {
+                    provider: provider.id,
+                    name: provider.name,
+                    kind: (await runtime.isUsingSubscription(provider.id)) ? "subscription" : "key",
+                    status: row === undefined ? "no-data" : "reported",
+                    asOf: row?.updated_at ?? null,
+                    windows,
+                    refreshable: false,
+                };
+            }),
+        );
 
         return { at, providers };
     }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
-import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import type { Provider } from "@earendil-works/pi-ai";
 import { AppError } from "@pi-pocket/shared";
 import { AttachmentService } from "./agent/attachments.ts";
 import { OwnerAccessService } from "./auth/owner.ts";
@@ -77,7 +77,7 @@ export interface PocketServerOptions {
     ws?: WsHubOptions;
     onRestart?: () => void | Promise<void>;
     uploadsDir?: string;
-    modelRuntime?: ModelRuntime;
+    nativeProviders?: readonly Provider[];
     now?: () => number;
     externalRateLimitPerHour?: number;
     maxExternalPayloadBytes?: number;
@@ -187,7 +187,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     });
     const providers = new ProvidersService({
         db: db.sqlite,
-        modelRuntime: options.modelRuntime,
+        nativeProviders: options.nativeProviders,
         now: options.now,
         limits,
     });

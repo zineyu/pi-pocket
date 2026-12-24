@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     AuthFlowStateSchema,
     CustomProviderSchema,
@@ -15,16 +11,11 @@ import {
 import { createPocketServer, type PocketServer } from "../src/app.ts";
 
 const servers: PocketServer[] = [];
-const dirs: string[] = [];
 const WRITE_HEADERS = { "content-type": "application/json", "x-pocket": "1" };
 
 afterEach(async () => {
     for (const server of servers.splice(0)) {
         await server.close();
-    }
-
-    for (const dir of dirs.splice(0)) {
-        rmSync(dir, { recursive: true, force: true });
     }
 });
 
@@ -54,30 +45,9 @@ async function waitFor<T>(
     }
 }
 
-async function makeRuntime(authPath?: string): Promise<ModelRuntime> {
-    let path = authPath;
-
-    if (path === undefined) {
-        const dir = mkdtempSync(join(tmpdir(), "pi-pocket-runtime-"));
-
-        dirs.push(dir);
-        path = join(dir, "auth.json");
-    }
-
-    return ModelRuntime.create({
-        refreshOnCreate: false,
-        modelsPath: null,
-        authPath: path,
-    });
-}
-
-async function startServer(
-    options: { now?: () => number; runtime?: ModelRuntime } = {},
-): Promise<PocketServer> {
-    const runtime = options.runtime ?? (await makeRuntime());
+async function startServer(options: { now?: () => number } = {}): Promise<PocketServer> {
     const server = createPocketServer({
         dbPath: ":memory:",
-        modelRuntime: runtime,
         now: options.now,
     });
 
@@ -188,12 +158,20 @@ describe("Providers and usage API", () => {
         assert.equal(missingResponse.status, 404);
     });
 
-    test("runs an API key login flow with poll, respond, and cancel", async () => {
-        const dir = mkdtempSync(join(tmpdir(), "pi-pocket-auth-"));
+    test("auto-generates a free id when the custom provider slug matches a builtin", async () => {
+        const server = await startServer();
+        const response = await jsonRequest(server, "POST", "/api/custom-providers", {
+            name: "DeepSeek",
+            baseUrl: "http://127.0.0.1:9999/v1",
+            models: ["deepseek-chat"],
+        });
 
-        dirs.push(dir);
-        const runtime = await makeRuntime(join(dir, "auth.json"));
-        const server = await startServer({ runtime });
+        assert.equal(response.status, 201);
+        assert.equal(CustomProviderSchema.parse(await response.json()).id, "deepseek-2");
+    });
+
+    test("runs an API key login flow with poll, respond, and cancel", async () => {
+        const server = await startServer();
         const startResponse = await jsonRequest(server, "POST", "/api/providers/anthropic/login", {
             type: "api_key",
         });
@@ -250,6 +228,11 @@ describe("Providers and usage API", () => {
 
         assert.equal(flow.status, "completed");
         assert.equal(flow.error, null);
+        assert.ok(
+            server.db.sqlite
+                .prepare("SELECT 1 AS present FROM provider_credentials WHERE provider_id = ?")
+                .get("anthropic"),
+        );
 
         const listResponse = await server.app.request("http://localhost/api/providers");
         const listed = ProviderInfoSchema.array().parse(await listResponse.json());

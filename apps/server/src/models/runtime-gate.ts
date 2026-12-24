@@ -1,8 +1,8 @@
-import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     createAssistantMessageEventStream,
     type Api,
     type AssistantMessage,
+    type AssistantMessageEventStream,
     type Context,
     type Model,
     type ModelsSimpleStreamOptions,
@@ -11,6 +11,14 @@ import {
 import type { UsageWindow } from "@pi-pocket/shared";
 import type { LimitGate } from "./limit-gate.ts";
 import { parseLimitHeaders, parseUsageWindows } from "./limits.ts";
+
+export interface StreamRuntime {
+    streamSimple(
+        model: Model<Api>,
+        context: Context,
+        options?: ModelsSimpleStreamOptions,
+    ): AssistantMessageEventStream;
+}
 
 export interface UsageRecorder {
     recordUsage(provider: string, windows: UsageWindow[], at?: number): void;
@@ -61,13 +69,13 @@ function normalizeHeaders(headers: Record<string, string>): Record<string, strin
 }
 
 /**
- * Wrap the shared ModelRuntime so every pi-ai model request observes response headers into usage,
+ * Wrap the model stream so every pi-ai request observes response headers into usage,
  * closes the SQLite limit gate on limit responses, and waits on any closed gate before dispatching.
  */
 export function createRequestRuntime(
-    runtime: ModelRuntime,
+    runtime: StreamRuntime,
     deps: RequestRuntimeDeps,
-): ModelRuntime {
+): StreamRuntime {
     const observeResponse = (model: Model<Api>, response: ProviderResponse): void => {
         const now = deps.limits.now();
         const headers = normalizeHeaders(response.headers);
@@ -104,63 +112,49 @@ export function createRequestRuntime(
         }
     };
 
-    const streamSimple = (
-        model: Model<Api>,
-        context: Context,
-        options?: ModelsSimpleStreamOptions,
-    ) => {
-        const out = createAssistantMessageEventStream();
-        const run = async (): Promise<void> => {
-            const operation = async (): Promise<AssistantMessage> => {
-                const stream = runtime.streamSimple(model, context, {
-                    ...options,
-                    onResponse: async (response, responseModel) => {
-                        observeResponse(model, response);
-                        await options?.onResponse?.(response, responseModel);
-                    },
-                });
+    return {
+        streamSimple(model, context, options) {
+            const out = createAssistantMessageEventStream();
+            const run = async (): Promise<void> => {
+                const operation = async (): Promise<AssistantMessage> => {
+                    const stream = runtime.streamSimple(model, context, {
+                        ...options,
+                        onResponse: async (response, responseModel) => {
+                            observeResponse(model, response);
+                            await options?.onResponse?.(response, responseModel);
+                        },
+                    });
 
-                for await (const event of stream) {
-                    out.push(event);
+                    for await (const event of stream) {
+                        out.push(event);
+                    }
+
+                    return stream.result();
+                };
+
+                try {
+                    const message = await deps.limits.wait(
+                        model.provider,
+                        () => deps.limits.wait(`${model.provider}/${model.id}`, operation),
+                        { signal: options?.signal },
+                    );
+
+                    out.end(message);
+                } catch (error) {
+                    const message = errorAssistantMessage(model, options?.signal, error);
+
+                    out.push({
+                        type: "error",
+                        reason: message.stopReason === "aborted" ? "aborted" : "error",
+                        error: message,
+                    });
+                    out.end(message);
                 }
-
-                return stream.result();
             };
 
-            try {
-                const message = await deps.limits.wait(
-                    model.provider,
-                    () => deps.limits.wait(`${model.provider}/${model.id}`, operation),
-                    { signal: options?.signal },
-                );
+            void run();
 
-                out.end(message);
-            } catch (error) {
-                const message = errorAssistantMessage(model, options?.signal, error);
-
-                out.push({
-                    type: "error",
-                    reason: message.stopReason === "aborted" ? "aborted" : "error",
-                    error: message,
-                });
-                out.end(message);
-            }
-        };
-
-        void run();
-
-        return out;
-    };
-
-    return new Proxy(runtime, {
-        get(target, property) {
-            if (property === "streamSimple") {
-                return streamSimple;
-            }
-
-            const value = Reflect.get(target, property, target);
-
-            return typeof value === "function" ? value.bind(target) : value;
+            return out;
         },
-    });
+    };
 }

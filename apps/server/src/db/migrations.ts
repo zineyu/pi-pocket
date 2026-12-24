@@ -440,4 +440,24 @@ export const MIGRATIONS: readonly Migration[] = [
             );
         `,
     },
+    {
+        version: 15,
+        name: "provider-credentials-and-model-catalogs",
+        sql: `
+            CREATE TABLE IF NOT EXISTS provider_credentials (
+                provider_id TEXT PRIMARY KEY,
+                credential_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS provider_model_catalogs (
+                provider_id TEXT PRIMARY KEY,
+                models_json TEXT NOT NULL,
+                last_modified INTEGER,
+                checked_at INTEGER,
+                etag TEXT,
+                updated_at INTEGER NOT NULL
+            );
+        `,
+    },
 ];

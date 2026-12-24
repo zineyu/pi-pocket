@@ -12,7 +12,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
     fauxAssistantMessage,
     fauxProvider,
@@ -101,16 +100,11 @@ async function startAgentServer(): Promise<{
     root: string;
 }> {
     const root = tempDir("pi-pocket-pip-");
-    const authDir = join(root, "auth");
-    const runtime = await ModelRuntime.create({
-        refreshOnCreate: false,
-        modelsPath: null,
-        authPath: join(authDir, "auth.json"),
-    });
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-
-    runtime.registerNativeProvider(faux.provider);
-    const server = createPocketServer({ dbPath: ":memory:", modelRuntime: runtime });
+    const server = createPocketServer({
+        dbPath: ":memory:",
+        nativeProviders: [faux.provider],
+    });
 
     servers.push(server);
     server.settings.patch({ defaultModel: { provider: "faux", modelId: "faux-1" } });

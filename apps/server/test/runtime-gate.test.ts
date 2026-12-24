@@ -8,11 +8,10 @@ import {
     type Model,
     type ModelsSimpleStreamOptions,
 } from "@earendil-works/pi-ai";
-import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { UsageWindow } from "@pi-pocket/shared";
 import { openDatabase, type PocketDatabase } from "../src/db/index.ts";
 import { LimitGate } from "../src/models/limit-gate.ts";
-import { createRequestRuntime } from "../src/models/runtime-gate.ts";
+import { createRequestRuntime, type StreamRuntime } from "../src/models/runtime-gate.ts";
 
 const NOW = 1_800_000_000_000;
 const dbs: PocketDatabase[] = [];
@@ -62,7 +61,7 @@ function fakeRuntime(
         options: ModelsSimpleStreamOptions | undefined,
     ) => Promise<{ status: number; headers: Record<string, string> }>,
     calls: Model<Api>[],
-): ModelRuntime {
+): StreamRuntime {
     return {
         streamSimple(model: Model<Api>, _context: Context, options?: ModelsSimpleStreamOptions) {
             const stream = createAssistantMessageEventStream();
@@ -93,10 +92,10 @@ function fakeRuntime(
 
             return stream;
         },
-    } as unknown as ModelRuntime;
+    };
 }
 
-async function consume(stream: ReturnType<ModelRuntime["streamSimple"]>) {
+async function consume(stream: ReturnType<StreamRuntime["streamSimple"]>) {
     const events = [];
 
     for await (const event of stream) {

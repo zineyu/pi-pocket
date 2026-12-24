@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import WebSocket from "ws";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai/providers/faux";
 import {
@@ -99,20 +98,12 @@ async function startServer(
     } = {},
 ) {
     const root = mkdtempSync(join(tmpdir(), "pi-pocket-execution-"));
-    const authDir = mkdtempSync(join(tmpdir(), "pi-pocket-execution-auth-"));
 
-    tempDirs.push(root, authDir);
-    const runtime = await ModelRuntime.create({
-        refreshOnCreate: false,
-        modelsPath: null,
-        authPath: join(authDir, "auth.json"),
-    });
+    tempDirs.push(root);
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-
-    runtime.registerNativeProvider(faux.provider);
     const server = createPocketServer({
         dbPath: ":memory:",
-        modelRuntime: runtime,
+        nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
         background: options.background ?? { watchIntervalMs: 60_000 },
     });
