@@ -705,6 +705,99 @@ export const BackgroundOutputSchema = z.object({
 });
 export type BackgroundOutput = z.infer<typeof BackgroundOutputSchema>;
 
+export const ScheduleSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    userId: z.string(),
+    cronOrAt: z.string(),
+    prompt: z.string(),
+    paused: z.boolean(),
+    nextRunAt: z.number().int().nullable(),
+    taskId: z.string().nullable(),
+    skippedCount: z.number().int().nonnegative(),
+    createdAt: z.number(),
+});
+export type Schedule = z.infer<typeof ScheduleSchema>;
+
+export const CreateScheduleSchema = z.object({
+    userId: z.string().trim().min(1).max(200).optional(),
+    cronOrAt: z.string().trim().min(1).max(200),
+    prompt: z.string().trim().min(1).max(50_000),
+    paused: z.boolean().optional(),
+});
+export type CreateSchedule = z.infer<typeof CreateScheduleSchema>;
+
+export const UpdateScheduleSchema = z.object({
+    cronOrAt: z.string().trim().min(1).max(200).optional(),
+    prompt: z.string().trim().min(1).max(50_000).optional(),
+    paused: z.boolean().optional(),
+});
+export type UpdateSchedule = z.infer<typeof UpdateScheduleSchema>;
+
+export const WebhookSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    userId: z.string(),
+    name: z.string(),
+    instructions: z.string(),
+    enabled: z.boolean(),
+    createdAt: z.number(),
+});
+export type Webhook = z.infer<typeof WebhookSchema>;
+
+export const WebhookWithTokenSchema = WebhookSchema.extend({ token: z.string() });
+export type WebhookWithToken = z.infer<typeof WebhookWithTokenSchema>;
+
+export const CreateWebhookSchema = z.object({
+    userId: z.string().trim().min(1).max(200).optional(),
+    name: z.string().trim().min(1).max(120),
+    instructions: z.string().max(20_000).optional(),
+    enabled: z.boolean().optional(),
+});
+export type CreateWebhook = z.infer<typeof CreateWebhookSchema>;
+
+export const UpdateWebhookSchema = z.object({
+    name: z.string().trim().min(1).max(120).optional(),
+    instructions: z.string().max(20_000).optional(),
+    enabled: z.boolean().optional(),
+});
+export type UpdateWebhook = z.infer<typeof UpdateWebhookSchema>;
+
+export const WatchKindSchema = z.enum(["pr", "repo"]);
+export type WatchKind = z.infer<typeof WatchKindSchema>;
+
+export const WatchSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    userId: z.string(),
+    kind: WatchKindSchema,
+    repo: z.string(),
+    target: z.unknown(),
+    instructions: z.string(),
+    state: z.unknown(),
+    taskId: z.string().nullable(),
+    createdAt: z.number(),
+});
+export type Watch = z.infer<typeof WatchSchema>;
+
+export const CreateWatchSchema = z.object({
+    userId: z.string().trim().min(1).max(200).optional(),
+    kind: WatchKindSchema,
+    repo: z.string().trim().min(1).max(300),
+    target: z.unknown().optional(),
+    number: z.number().int().positive().optional(),
+    events: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+    instructions: z.string().max(20_000).optional(),
+});
+export type CreateWatch = z.infer<typeof CreateWatchSchema>;
+
+export const UpdateWatchSchema = z.object({
+    target: z.unknown().optional(),
+    instructions: z.string().max(20_000).optional(),
+    state: z.unknown().optional(),
+});
+export type UpdateWatch = z.infer<typeof UpdateWatchSchema>;
+
 export const WorktreePostSchema = z.object({
     action: z.enum(["create", "remove"]).optional(),
     remove: z.boolean().optional(),

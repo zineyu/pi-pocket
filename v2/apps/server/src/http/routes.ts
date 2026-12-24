@@ -6,7 +6,10 @@ import {
     AppError,
     AuthFlowActionBodySchema,
     CreateCustomProviderSchema,
+    CreateScheduleSchema,
     CreateSessionSchema,
+    CreateWatchSchema,
+    CreateWebhookSchema,
     DecideApprovalSchema,
     ForkSessionSchema,
     FsPostSchema,
@@ -23,11 +26,17 @@ import {
     SwitchBranchSchema,
     UpdateQueueItemSchema,
     UpdateCustomProviderSchema,
+    UpdateScheduleSchema,
+    UpdateWatchSchema,
+    UpdateWebhookSchema,
     WorktreePostSchema,
 } from "@pi-pocket/shared";
 import type { AttachmentService } from "../agent/attachments.ts";
 import type { MessageStore } from "../agent/messages.ts";
 import type { TurnQueue } from "../agent/queue.ts";
+import type { SchedulesService } from "../automation/schedules.ts";
+import type { WebhooksService } from "../automation/hooks.ts";
+import type { WatchService } from "../automation/watches.ts";
 import type { ApprovalService } from "../execution/approvals.ts";
 import type { BackgroundService } from "../execution/background.ts";
 import { resolveFeatures } from "../features/registry.ts";
@@ -60,6 +69,9 @@ export interface ApiDeps {
     readonly worktrees: WorktreesService;
     readonly approvals: ApprovalService;
     readonly background: BackgroundService;
+    readonly schedules: SchedulesService;
+    readonly webhooks: WebhooksService;
+    readonly watches: WatchService;
 }
 
 function validateJson<T extends z.ZodType>(schema: T) {
@@ -441,6 +453,102 @@ export function createApiRoutes(deps: ApiDeps) {
             void c.req.valid("json");
 
             return c.json(await deps.providers.refreshUsage());
+        })
+        .get("/schedules", (c) =>
+            c.json(deps.schedules.list(c.req.query("sessionId") || undefined)),
+        )
+        .get("/sessions/:id/schedules", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.schedules.list(sessionId));
+        })
+        .post("/sessions/:id/schedules", validateJson(CreateScheduleSchema), (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.schedules.create(sessionId, c.req.valid("json")), 201);
+        })
+        .patch("/schedules/:id", validateJson(UpdateScheduleSchema), async (c) => {
+            const id = requiredParam(c.req.param("id"), "Schedule id");
+
+            return c.json(await deps.schedules.update(id, c.req.valid("json")));
+        })
+        .post("/schedules/:id/pause", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Schedule id");
+
+            return c.json(await deps.schedules.pause(id, true));
+        })
+        .post("/schedules/:id/resume", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Schedule id");
+
+            return c.json(await deps.schedules.resume(id));
+        })
+        .delete("/schedules/:id", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Schedule id");
+
+            await deps.schedules.cancel(id);
+
+            return c.json({ ok: true });
+        })
+        .get("/webhooks", (c) => c.json(deps.webhooks.list(c.req.query("sessionId") || undefined)))
+        .get("/sessions/:id/webhooks", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.webhooks.list(sessionId));
+        })
+        .post("/sessions/:id/webhooks", validateJson(CreateWebhookSchema), (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.webhooks.create(sessionId, c.req.valid("json")), 201);
+        })
+        .patch("/webhooks/:id", validateJson(UpdateWebhookSchema), (c) => {
+            const id = requiredParam(c.req.param("id"), "Webhook id");
+
+            return c.json(deps.webhooks.update(id, c.req.valid("json")));
+        })
+        .delete("/webhooks/:id", (c) => {
+            const id = requiredParam(c.req.param("id"), "Webhook id");
+
+            deps.webhooks.remove(id);
+
+            return c.json({ ok: true });
+        })
+        .post("/webhooks/:id/rotate-secret", (c) => {
+            const id = requiredParam(c.req.param("id"), "Webhook id");
+
+            return c.json(deps.webhooks.rotateSecret(id));
+        })
+        .post("/webhooks/:id/rotate", (c) => {
+            const id = requiredParam(c.req.param("id"), "Webhook id");
+
+            return c.json(deps.webhooks.rotateSecret(id));
+        })
+        .get("/watches", (c) => c.json(deps.watches.list(c.req.query("sessionId") || undefined)))
+        .get("/sessions/:id/watches", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.watches.list(sessionId));
+        })
+        .post("/sessions/:id/watches", validateJson(CreateWatchSchema), (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.watches.create(sessionId, c.req.valid("json")), 201);
+        })
+        .patch("/watches/:id", validateJson(UpdateWatchSchema), (c) => {
+            const id = requiredParam(c.req.param("id"), "Watch id");
+
+            return c.json(deps.watches.update(id, c.req.valid("json")));
+        })
+        .delete("/watches/:id", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Watch id");
+
+            await deps.watches.remove(id);
+
+            return c.json({ ok: true });
+        })
+        .post("/watches/:id/poll", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Watch id");
+
+            return c.json(await deps.watches.pollWatch(id));
         });
 }
 

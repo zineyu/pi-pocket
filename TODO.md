@@ -265,3 +265,4 @@
 - v2 Ticket 07 InboxService 目前先检查 session 存在再校验 envelope；外部投递在 `agent.submit` 失败或并发同 key 时可能已消耗 rate-limit hit（可改为提交失败返还或幂等预留后计数）；未传 `source` 时按 tag 共用限流桶；`SlidingWindowLimiter` 的 `BEGIN IMMEDIATE` 假设当前 SQLite 连接没有外层事务。
 - v2 Ticket 08 的 `messages_fts` 直接索引原始 `content_json`（会命中 JSON 键名等不可见字段）；`transcript_read` 范围超过 100 条时静默截断，后续可在结果中标注截断或改存纯文本索引。
 - v2 Ticket 11 背景任务的原始日志文件当前无磁盘上限（输出 API 与报告尾部有界）；Windows 下进程组终止仅调用 `child.kill()`，子孙进程清理未验证；删除会话的服务层直调不会自动中止挂起的审批调用（HTTP DELETE 路由已先 abort）。
+- v2 Ticket 12 统一 WatchService 当前是轮询骨架：PR/Repo 事件先全部投递（未套用 v1 的 fromWriter/mentionsPi 作者过滤与每类事件细粒度状态机），后续可补；schedules 的 held/rate_limited 重试使用注入时钟，外部测试时钟若固定会让该路径持续同点重试（内部投递不会触发）。

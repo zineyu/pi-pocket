@@ -301,4 +301,55 @@ export const MIGRATIONS: readonly Migration[] = [
                 ON approvals (status, created_at ASC);
         `,
     },
+    {
+        version: 11,
+        name: "automation-schedules-webhooks-watches",
+        sql: `
+            CREATE TABLE IF NOT EXISTS schedules (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL,
+                cron_or_at TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                paused INTEGER NOT NULL DEFAULT 0,
+                next_run_at INTEGER,
+                task_id TEXT,
+                skipped_count INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_schedules_session
+                ON schedules (session_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS webhooks (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                secret_hash TEXT NOT NULL,
+                instructions TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_webhooks_session
+                ON webhooks (session_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS watches (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                repo TEXT NOT NULL,
+                target_json TEXT NOT NULL,
+                instructions TEXT NOT NULL,
+                state_json TEXT NOT NULL,
+                task_id TEXT,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_watches_session
+                ON watches (session_id, created_at DESC);
+        `,
+    },
 ];

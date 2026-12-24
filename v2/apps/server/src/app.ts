@@ -7,6 +7,10 @@ import { Hono } from "hono";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AppError } from "@pi-pocket/shared";
 import { AttachmentService } from "./agent/attachments.ts";
+import { SchedulesService } from "./automation/schedules.ts";
+import { WebhooksService } from "./automation/hooks.ts";
+import { WatchService } from "./automation/watches.ts";
+import type { Gh } from "./automation/github.ts";
 import { MessageStore } from "./agent/messages.ts";
 import { TurnQueue } from "./agent/queue.ts";
 import { AgentTurnRunner } from "./agent/runner.ts";
@@ -73,6 +77,13 @@ export interface PocketServerOptions {
         watchIntervalMs?: number;
         outputTailBytes?: number;
     };
+    gh?: Gh;
+    automation?: {
+        gh?: Gh;
+        watchPollIntervalMs?: number;
+        pollIntervalMs?: number;
+        webhookMaxBodyBytes?: number;
+    };
 }
 
 export interface PocketServer {
@@ -95,6 +106,9 @@ export interface PocketServer {
     readonly worktrees: WorktreesService;
     readonly approvals: ApprovalService;
     readonly background: BackgroundService;
+    readonly schedules: SchedulesService;
+    readonly webhooks: WebhooksService;
+    readonly watches: WatchService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -229,6 +243,32 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         outputTailBytes: options.background?.outputTailBytes,
         now: options.now,
     });
+    const schedules = new SchedulesService({
+        db: db.sqlite,
+        sessions,
+        durable,
+        inbox,
+        queue: agent,
+        compaction,
+        now: options.now,
+    });
+    const webhooks = new WebhooksService({
+        db: db.sqlite,
+        sessions,
+        inbox,
+        now: options.now,
+        maxBodyBytes: options.automation?.webhookMaxBodyBytes,
+    });
+    const watches = new WatchService({
+        db: db.sqlite,
+        sessions,
+        inbox,
+        durable,
+        gh: options.automation?.gh ?? options.gh,
+        now: options.now,
+        pollIntervalMs:
+            options.automation?.watchPollIntervalMs ?? options.automation?.pollIntervalMs,
+    });
 
     durable.start();
 
@@ -253,10 +293,20 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             worktrees,
             approvals,
             background,
+            schedules,
+            webhooks,
+            watches,
             providers,
             limits,
         }),
     );
+    app.post("/hooks/:id/:token", async (c) => {
+        const id = c.req.param("id");
+        const token = c.req.param("token");
+        const result = await webhooks.handleRequest(id, token, c.req.raw);
+
+        return c.json(result, result.status === "rate_limited" ? 429 : 200);
+    });
     app.all("/api/*", () => {
         throw new AppError("not_found", "API route not found");
     });
@@ -308,6 +358,9 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         worktrees,
         approvals,
         background,
+        schedules,
+        webhooks,
+        watches,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {

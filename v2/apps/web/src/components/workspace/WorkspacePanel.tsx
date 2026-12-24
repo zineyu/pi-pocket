@@ -25,6 +25,7 @@ import { api, unwrap } from "../../lib/api";
 import { describeError } from "../../lib/errors";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { TriggersDialog } from "../automation/TriggersDialog";
 import { BackgroundJobs } from "../execution/BackgroundJobs";
 import { BranchPicker } from "./BranchPicker";
 import { FolderPicker } from "./FolderPicker";
@@ -205,6 +206,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                         Workspace
                     </h2>
                     <div class="flex items-center gap-1">
+                        <TriggersDialog sessionId={props.sessionId} />
                         <BackgroundJobs sessionId={props.sessionId} />
                         <Button
                             variant="ghost"
