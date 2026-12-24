@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KNOWN_FENCED_TAGS } from "./fence.js";
 
 export const ThemeIdSchema = z.enum(["pocket", "lantern"]);
 export type ThemeId = z.infer<typeof ThemeIdSchema>;
@@ -365,6 +366,62 @@ export const RefreshUsageSchema = z.object({
     providers: z.array(z.string()).optional(),
 });
 export type RefreshUsage = z.infer<typeof RefreshUsageSchema>;
+
+export const InboxTrustSchema = z.enum(["internal", "external"]);
+export type InboxTrust = z.infer<typeof InboxTrustSchema>;
+
+export const InboxEnvelopeSchema = z
+    .object({
+        trust: InboxTrustSchema,
+        idempotencyKey: z.string().trim().min(1).max(512),
+        content: z.string().min(1).max(200_000),
+        tag: z.enum(KNOWN_FENCED_TAGS).optional(),
+        attrs: z.record(z.string(), z.string()).optional(),
+        source: z.string().trim().min(1).max(200).optional(),
+        mode: z.enum(["steer", "followUp"]).optional(),
+        waitForIdle: z.boolean().optional(),
+    })
+    .superRefine((value, context) => {
+        if (value.trust === "external" && value.tag === undefined) {
+            context.addIssue({
+                code: "custom",
+                path: ["tag"],
+                message: "External inbox deliveries require a known fenced tag",
+            });
+        }
+
+        if (value.attrs) {
+            const attributes = Object.entries(value.attrs);
+
+            if (attributes.length > 8) {
+                context.addIssue({
+                    code: "custom",
+                    path: ["attrs"],
+                    message: "At most 8 fence attributes are allowed",
+                });
+            }
+
+            for (const [name] of attributes) {
+                if (!/^[a-z][a-z0-9-]{0,39}$/.test(name)) {
+                    context.addIssue({
+                        code: "custom",
+                        path: ["attrs", name],
+                        message: "Fence attribute names must be lowercase words",
+                    });
+                }
+            }
+        }
+    });
+export type InboxEnvelope = z.infer<typeof InboxEnvelopeSchema>;
+
+export const InboxDeliveryStatusSchema = z.enum(["delivered", "duplicate", "rate_limited", "held"]);
+export type InboxDeliveryStatus = z.infer<typeof InboxDeliveryStatusSchema>;
+
+export const InboxDeliveryResultSchema = z.object({
+    status: InboxDeliveryStatusSchema,
+    submissionId: z.string().optional(),
+});
+export type InboxDeliveryResult = z.infer<typeof InboxDeliveryResultSchema>;
 
 export const BootstrapSchema = z.object({
     version: z.string(),

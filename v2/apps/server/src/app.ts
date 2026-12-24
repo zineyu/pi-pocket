@@ -19,6 +19,8 @@ import { WsHub, type WsHubOptions } from "./http/ws.ts";
 import { LimitGate } from "./models/limit-gate.ts";
 import { ProvidersService } from "./models/providers.ts";
 import { IdempotencyStore } from "./services/idempotency.ts";
+import { InboxService } from "./services/inbox.ts";
+import { SlidingWindowLimiter } from "./services/rate-limit.ts";
 import { SessionsService } from "./services/sessions.ts";
 import { SettingsService } from "./services/settings.ts";
 
@@ -40,6 +42,8 @@ export interface PocketServerOptions {
     uploadsDir?: string;
     modelRuntime?: ModelRuntime;
     now?: () => number;
+    externalRateLimitPerHour?: number;
+    maxExternalPayloadBytes?: number;
 }
 
 export interface PocketServer {
@@ -52,6 +56,7 @@ export interface PocketServer {
     readonly attachments: AttachmentService;
     readonly durable: DurableRunner;
     readonly agent: TurnQueue;
+    readonly inbox: InboxService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -107,6 +112,15 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         limits,
     });
     const agent = new TurnQueue({ db: db.sqlite, ws, idempotency, sessions, runner: agentRunner });
+    const rateLimiter = new SlidingWindowLimiter(db.sqlite, { now: options.now });
+    const inbox = new InboxService({
+        sessions,
+        agent,
+        idempotency,
+        limiter: rateLimiter,
+        externalRateLimitPerHour: options.externalRateLimitPerHour,
+        maxExternalPayloadBytes: options.maxExternalPayloadBytes,
+    });
 
     durable.start();
 
@@ -169,6 +183,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         attachments,
         durable,
         agent,
+        inbox,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {

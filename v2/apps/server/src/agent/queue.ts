@@ -206,6 +206,20 @@ export class TurnQueue {
         return listQueue(this.#deps.db, sessionId).map((row) => ({ ...row }));
     }
 
+    isBusy(sessionId: string): boolean {
+        this.#deps.sessions.get(sessionId);
+
+        if (this.#active.has(sessionId)) {
+            return true;
+        }
+
+        return (
+            this.#deps.db
+                .prepare("SELECT 1 AS present FROM session_queue WHERE session_id = ? LIMIT 1")
+                .get(sessionId) !== undefined
+        );
+    }
+
     #start(sessionId: string, input: PromptInput): void {
         const handle = this.#deps.runner.startTurn(sessionId, {
             requestId: input.requestId,

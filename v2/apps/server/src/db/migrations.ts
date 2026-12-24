@@ -152,4 +152,17 @@ export const MIGRATIONS: readonly Migration[] = [
             UPDATE session_queue SET position = id;
         `,
     },
+    {
+        version: 6,
+        name: "rate-limit-hits",
+        sql: `
+            CREATE TABLE IF NOT EXISTS rate_limit_hits (
+                scope_key TEXT NOT NULL,
+                hit_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_rate_limit_hits_scope_hit
+                ON rate_limit_hits (scope_key, hit_at);
+        `,
+    },
 ];

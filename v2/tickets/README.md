@@ -12,7 +12,7 @@ Execute these tickets **in numerical order** from the `v2/` workspace. Each tick
 | 04  | Stage 2 · Core Agent             | [Sessions, Pi Agent Loop & Turn Queue](./04-sessions-and-agent-loop.md)            | `done` | 02, 03         |
 | 05  | Stage 2 · Core Agent             | [Providers, Auth Flows & Rate-Limit Gate](./05-providers-and-rate-limits.md)       | `done` | 04             |
 | 06  | Stage 2 · Core Agent             | [SolidJS Core Chat Workbench UI](./06-core-chat-ui.md)                             | `done` | 02, 04, 05     |
-| 07  | Stage 3 · Safety & Orchestration | [Unified Inbox, Fencing & Rate Limits](./07-inbound-fence-and-inbox.md)            | `todo` | 03, 04         |
+| 07  | Stage 3 · Safety & Orchestration | [Unified Inbox, Fencing & Rate Limits](./07-inbound-fence-and-inbox.md)            | `done` | 03, 04         |
 | 08  | Stage 3 · Safety & Orchestration | [Unified Compaction & Total Recall](./08-compaction-and-recall.md)                 | `todo` | 04, 07         |
 | 09  | Stage 3 · Safety & Orchestration | [Subagents, Teams & Declarative Running Board](./09-subagents-teams-and-board.md)  | `todo` | 03, 04, 07     |
 | 10  | Stage 4 · Workspace & Tools      | [Workspace Files, Git Diff & Worktrees](./10-workspace-files-and-git.md)           | `todo` | 04, 06         |
