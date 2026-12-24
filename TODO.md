@@ -258,3 +258,7 @@
 - v2 `DurableRunner` 当前只有实例内 `#running`/`#inflight` 锁；若同一 `pocket.db` 被多个 runner 实例或进程同时打开，需要增加原子任务领取/租约机制。
 - v2 `TurnQueue` 的 `session_queue` 未在服务启动时恢复 drain（崩溃重启后遗留排队项需要手动再提交才会被处理）；`steer` 目前按 FIFO 与 `followUp` 同序处理，尚未实现抢占语义。后续可在 `createPocketServer` 中调用队列恢复扫描并明确 steer 策略。
 - v2 Ticket 05 后续可补：OAuth 登录流程与 account+model 双层 limit gate 同时关闭的集成测试；`/providers/login/:flowId/*` 历史别名路由可在后续收口到 `/api/auth/flows/:flowId/:action`。
+- v2 Ticket 06 的 `/compact` 斜杠命令目前仅提示未开放，等待 Ticket 08 接入压缩端点；Web 生产包仍可考虑按需语言包或路由分包进一步缩小首屏体积。
+- v2 Ticket 06 的 Theme 测试目前是 token 对比度与断点静态检查，后续可补真实浏览器（390px/1280px）的布局与截图回归。
+- v2 Ticket 06 已新增 GET `/sessions/:id/queue` 与 `session_queue.position` 迁移，但 Web 尚未在选中会话时回填初始 queue（避免异步 hydrate 覆盖打开的撤销/重排）；刷新后已有排队项要等下一条 `queue.updated` 事件或本地操作才显示，后续可加版本号安全的初始 hydrate。
+- v2 Web 的活动运行状态（`activeRuns`）和 run 错误也只来自非持久 WS 事件；刷新/重连后若 run 仍在进行，界面可能不显示 Stop/Interrupt 或 streaming 状态，直到下一条 `run.delta`/`run.finished`；后续可在 bootstrap 或新快照事件中恢复活动 run。

@@ -100,7 +100,7 @@ export function rowToQueueItem(row: QueueRow): QueueItemRecord {
 
 export function listQueue(db: DatabaseSync, sessionId: string): QueueItemRecord[] {
     const rows = db
-        .prepare("SELECT * FROM session_queue WHERE session_id = ? ORDER BY id ASC")
+        .prepare("SELECT * FROM session_queue WHERE session_id = ? ORDER BY position ASC, id ASC")
         .all(sessionId) as unknown as QueueRow[];
 
     return rows.map(rowToQueueItem);

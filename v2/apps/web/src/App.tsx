@@ -1,18 +1,71 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import type { Bootstrap, Session, ThemeId } from "@pi-pocket/shared";
+import type { Bootstrap, Message, QueueItem, Session, ThemeId } from "@pi-pocket/shared";
+import { Loader2, Menu, Plus, Search, Settings } from "lucide-solid";
+import { SessionView } from "./components/chat/SessionView";
+import { QuickSwitcher } from "./components/QuickSwitcher";
+import { SessionSidebar } from "./components/sessions/SessionSidebar";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
 import { Button } from "./components/ui/Button";
-import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { api, unwrap } from "./lib/api";
+import { removeSession, upsertSession } from "./lib/cache";
+import { describeError } from "./lib/errors";
+import { createStreamHub } from "./lib/streams";
 import { createSyncClient } from "./lib/sync";
+
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+    if (!(key in record)) {
+        return record;
+    }
+
+    const next = { ...record };
+
+    delete next[key];
+
+    return next;
+}
+
+function withoutValue<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
+    if (!set.has(value)) {
+        return set;
+    }
+
+    const next = new Set(set);
+
+    next.delete(value);
+
+    return next;
+}
 
 export function App() {
     const queryClient = useQueryClient();
+    const streams = createStreamHub();
     const [selectedId, setSelectedId] = createSignal<string | null>(null);
-    const [newTitle, setNewTitle] = createSignal("");
-    const [deleting, setDeleting] = createSignal<Session | null>(null);
     const [settingsOpen, setSettingsOpen] = createSignal(false);
+    const [quickOpen, setQuickOpen] = createSignal(false);
+    const [sidebarOpen, setSidebarOpen] = createSignal(false);
+    const [unread, setUnread] = createSignal<ReadonlySet<string>>(new Set());
+    const [activeRuns, setActiveRuns] = createSignal<
+        Record<string, { runId: string; requestId: string }>
+    >({});
+    const [queues, setQueues] = createSignal<Record<string, QueueItem[]>>({});
+    const [runErrors, setRunErrors] = createSignal<Record<string, string>>({});
+    const [createError, setCreateError] = createSignal<string | null>(null);
+
+    const clearUnread = (sessionId: string) => {
+        setUnread((previous) => withoutValue(previous, sessionId));
+    };
+    const markUnread = (sessionId: string) => {
+        setUnread((previous) =>
+            previous.has(sessionId) ? previous : new Set([...previous, sessionId]),
+        );
+    };
+    const selectSession = (id: string) => {
+        setSelectedId(id);
+        clearUnread(id);
+        setSidebarOpen(false);
+        setQuickOpen(false);
+    };
 
     const bootstrap = createQuery(() => ({
         queryKey: ["bootstrap"],
@@ -22,194 +75,368 @@ export function App() {
     const ws = createSyncClient({
         queryClient,
         onEvent(event) {
-            if (event.type === "settings.updated") {
-                queryClient.setQueryData<Bootstrap>(["bootstrap"], (prev) =>
-                    prev ? { ...prev, settings: event.settings, latestSeq: event.seq } : prev,
-                );
-            } else if (event.type === "session.created") {
-                queryClient.setQueryData<Bootstrap>(["bootstrap"], (prev) => {
-                    if (!prev) {
-                        return prev;
+            switch (event.type) {
+                case "settings.updated":
+                    queryClient.setQueryData<Bootstrap>(["bootstrap"], (previous) =>
+                        previous
+                            ? {
+                                  ...previous,
+                                  settings: event.settings,
+                                  latestSeq: event.seq,
+                              }
+                            : previous,
+                    );
+                    break;
+                case "session.created":
+                case "session.updated":
+                    upsertSession(queryClient, event.session, event.seq);
+                    break;
+                case "session.deleted":
+                    removeSession(queryClient, event.id, event.seq);
+                    queryClient.removeQueries({ queryKey: ["messages", event.id] });
+
+                    if (selectedId() === event.id) {
+                        setSelectedId(null);
                     }
 
-                    const exists = prev.sessions.some((s) => s.id === event.session.id);
+                    setUnread((previous) => withoutValue(previous, event.id));
+                    setActiveRuns((previous) => withoutKey(previous, event.id));
+                    setQueues((previous) => withoutKey(previous, event.id));
+                    setRunErrors((previous) => withoutKey(previous, event.id));
+                    break;
+                case "message.appended": {
+                    const sessionId = event.message.sessionId;
 
-                    return {
-                        ...prev,
-                        latestSeq: event.seq,
-                        sessions: exists ? prev.sessions : [event.session, ...prev.sessions],
-                    };
-                });
-            } else if (event.type === "session.updated") {
-                queryClient.setQueryData<Bootstrap>(["bootstrap"], (prev) =>
-                    prev
-                        ? {
-                              ...prev,
-                              latestSeq: event.seq,
-                              sessions: prev.sessions.map((s) =>
-                                  s.id === event.session.id ? event.session : s,
-                              ),
-                          }
-                        : prev,
-                );
-            } else if (event.type === "session.deleted") {
-                queryClient.setQueryData<Bootstrap>(["bootstrap"], (prev) =>
-                    prev
-                        ? {
-                              ...prev,
-                              latestSeq: event.seq,
-                              sessions: prev.sessions.filter((s) => s.id !== event.id),
-                          }
-                        : prev,
-                );
+                    queryClient.setQueryData<Message[]>(["messages", sessionId], (previous) => {
+                        if (!previous) {
+                            return previous;
+                        }
 
-                if (selectedId() === event.id) {
-                    setSelectedId(null);
+                        if (previous.some((message) => message.id === event.message.id)) {
+                            return previous;
+                        }
+
+                        return [...previous, event.message];
+                    });
+
+                    if (sessionId === selectedId()) {
+                        clearUnread(sessionId);
+                    } else {
+                        markUnread(sessionId);
+                    }
+                    break;
                 }
+                case "run.started":
+                    streams.reset(event.sessionId);
+                    setActiveRuns((previous) => ({
+                        ...previous,
+                        [event.sessionId]: {
+                            runId: event.runId,
+                            requestId: event.requestId,
+                        },
+                    }));
+                    setRunErrors((previous) => withoutKey(previous, event.sessionId));
+                    break;
+                case "run.delta":
+                    streams.append(event.sessionId, event.delta);
+                    break;
+                case "run.finished":
+                    setActiveRuns((previous) => withoutKey(previous, event.sessionId));
+                    streams.clear(event.sessionId);
+
+                    if (event.status === "failed") {
+                        setRunErrors((previous) => ({
+                            ...previous,
+                            [event.sessionId]: event.error ?? "Run failed",
+                        }));
+
+                        if (event.sessionId !== selectedId()) {
+                            markUnread(event.sessionId);
+                        }
+                    } else {
+                        setRunErrors((previous) => withoutKey(previous, event.sessionId));
+                    }
+                    break;
+                case "queue.updated":
+                    setQueues((previous) => ({
+                        ...previous,
+                        [event.sessionId]: event.queue,
+                    }));
+                    break;
+                default:
+                    break;
             }
         },
-    });
-
-    const theme = createMemo<ThemeId>(() => bootstrap.data?.settings.theme ?? "pocket");
-    const sessions = createMemo<Session[]>(() => bootstrap.data?.sessions ?? []);
-    const activeSession = createMemo<Session | undefined>(() =>
-        sessions().find((session) => session.id === selectedId()),
-    );
-
-    createEffect(() => {
-        document.documentElement.dataset.theme = theme();
     });
 
     const createSession = createMutation(() => ({
         mutationFn: async (title: string) =>
             unwrap<Session>(await api.sessions.$post({ json: { title, cwd: "." } })),
         onSuccess(created) {
-            setNewTitle("");
-            setSelectedId(created.id);
+            setCreateError(null);
+            upsertSession(queryClient, created);
+            selectSession(created.id);
+        },
+        onError(err) {
+            setCreateError(describeError(err));
         },
     }));
 
-    const deleteSession = createMutation(() => ({
-        mutationFn: async (id: string) =>
-            unwrap<{ ok: true }>(await api.sessions[":id"].$delete({ param: { id } })),
-        onSuccess() {
-            setDeleting(null);
-        },
-    }));
+    const theme = createMemo<ThemeId>(() => bootstrap.data?.settings.theme ?? "pocket");
+    const sessions = createMemo<Session[]>(() => bootstrap.data?.sessions ?? []);
+    const activeSession = createMemo<Session | undefined>(() =>
+        sessions().find((session) => session.id === selectedId()),
+    );
+    const activeRun = createMemo(() => {
+        const id = selectedId();
 
-    const submitNewSession = (event: SubmitEvent) => {
-        event.preventDefault();
-        const trimmed = newTitle().trim();
+        return id ? activeRuns()[id] : undefined;
+    });
 
-        if (!trimmed) {
-            return;
+    const handleGlobalShortcut = (event: KeyboardEvent) => {
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+            event.preventDefault();
+            setQuickOpen((open) => !open);
+        }
+    };
+
+    onMount(() => {
+        window.addEventListener("keydown", handleGlobalShortcut);
+    });
+    onCleanup(() => {
+        window.removeEventListener("keydown", handleGlobalShortcut);
+    });
+
+    createEffect(() => {
+        document.documentElement.dataset.theme = theme();
+    });
+
+    const updateQueue = (sessionId: string, queue: QueueItem[]) => {
+        setQueues((previous) => ({ ...previous, [sessionId]: queue }));
+    };
+
+    const handleDeleted = (sessionId: string) => {
+        if (selectedId() === sessionId) {
+            setSelectedId(null);
         }
 
-        createSession.mutate(trimmed);
+        setActiveRuns((previous) => withoutKey(previous, sessionId));
+        setQueues((previous) => withoutKey(previous, sessionId));
+        setRunErrors((previous) => withoutKey(previous, sessionId));
+        setUnread((previous) => withoutValue(previous, sessionId));
+        queryClient.removeQueries({ queryKey: ["messages", sessionId] });
     };
 
     return (
         <div class="flex h-full flex-col bg-bg text-text md:flex-row">
-            <aside class="flex w-full shrink-0 flex-col border-b border-border bg-surface md:w-72 md:border-r md:border-b-0">
-                <header class="flex items-center justify-between border-b border-border px-4 py-3">
-                    <div>
-                        <h1 class="text-sm font-semibold">Pi Pocket v2</h1>
-                        <p class="text-xs text-muted">
-                            WS: {ws.status()} · seq {ws.lastSeq()}
-                        </p>
+            <Show when={sidebarOpen()}>
+                <div
+                    class="fixed inset-0 z-30 bg-black/45 md:hidden"
+                    aria-hidden="true"
+                    onClick={() => setSidebarOpen(false)}
+                />
+            </Show>
+            <aside
+                class={`${
+                    sidebarOpen() ? "flex" : "hidden"
+                } fixed inset-y-0 left-0 z-40 w-72 max-w-[85%] shrink-0 flex-col border-r border-border bg-surface md:static md:z-auto md:flex`}
+            >
+                <SessionSidebar
+                    sessions={sessions()}
+                    selectedId={selectedId()}
+                    unread={unread}
+                    running={activeRuns}
+                    wsStatus={ws.status}
+                    lastSeq={ws.lastSeq}
+                    creating={createSession.isPending}
+                    createError={createError}
+                    onSelect={selectSession}
+                    onCreate={(title) => createSession.mutate(title)}
+                    onDeleted={handleDeleted}
+                    onClose={() => setSidebarOpen(false)}
+                />
+            </aside>
+
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+                <header class="flex items-center gap-2 border-b border-border bg-surface px-3 py-2 md:px-4">
+                    <Button
+                        variant="ghost"
+                        class="px-2 md:hidden"
+                        aria-label="Open sessions"
+                        onClick={() => setSidebarOpen(true)}
+                    >
+                        <Menu class="h-5 w-5" />
+                    </Button>
+                    <div class="min-w-0 flex-1">
+                        <Show
+                            when={activeSession()}
+                            fallback={
+                                <h2 class="truncate text-sm font-semibold text-muted">Pi Pocket</h2>
+                            }
+                        >
+                            {(session) => (
+                                <>
+                                    <h2 class="truncate text-sm font-semibold text-text">
+                                        {session().title}
+                                    </h2>
+                                    <p class="truncate text-xs text-muted">{session().cwd}</p>
+                                </>
+                            )}
+                        </Show>
                     </div>
-                    <Button variant="ghost" onClick={() => setSettingsOpen(true)}>
-                        Settings
+                    <Show when={activeRun()}>
+                        <span class="hidden items-center gap-1.5 text-xs text-accent md:inline-flex">
+                            <Loader2 class="h-3.5 w-3.5 animate-spin" />
+                            Running
+                        </span>
+                    </Show>
+                    <Button
+                        variant="ghost"
+                        class="gap-1.5 px-2"
+                        aria-label="Quick switch sessions"
+                        onClick={() => setQuickOpen(true)}
+                    >
+                        <Search class="h-4 w-4" />
+                        <span class="hidden md:inline">Quick switch</span>
+                        <kbd class="hidden rounded border border-border bg-bg px-1.5 py-0.5 font-sans text-[10px] text-muted md:inline">
+                            Ctrl/⌘ K
+                        </kbd>
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        class="gap-1.5 px-2"
+                        aria-label="Settings"
+                        onClick={() => setSettingsOpen(true)}
+                    >
+                        <Settings class="h-4 w-4" />
+                        <span class="hidden md:inline">Settings</span>
                     </Button>
                 </header>
 
-                <form class="flex gap-2 border-b border-border p-3" onSubmit={submitNewSession}>
-                    <input
-                        class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text outline-none focus:border-accent"
-                        placeholder="New session title"
-                        value={newTitle()}
-                        onInput={(e) => setNewTitle(e.currentTarget.value)}
-                    />
-                    <Button type="submit" variant="primary" disabled={createSession.isPending}>
-                        New
-                    </Button>
-                </form>
-
-                <nav class="flex-1 overflow-y-auto p-2">
+                <main class="flex min-h-0 flex-1 flex-col">
                     <Show
-                        when={sessions().length > 0}
-                        fallback={<p class="px-2 py-4 text-xs text-muted">No sessions yet.</p>}
-                    >
-                        <ul class="space-y-1">
-                            <For each={sessions()}>
-                                {(session) => (
-                                    <li class="flex items-center gap-1">
-                                        <button
-                                            type="button"
-                                            class={`min-w-0 flex-1 truncate rounded-md px-2.5 py-2 text-left text-sm transition ${
-                                                selectedId() === session.id
-                                                    ? "bg-surface-subtle font-medium text-text"
-                                                    : "text-muted hover:bg-surface-subtle hover:text-text"
-                                            }`}
-                                            onClick={() => setSelectedId(session.id)}
-                                        >
-                                            {session.title}
-                                        </button>
-                                        <Button
-                                            variant="ghost"
-                                            class="px-2 py-1 text-xs"
-                                            onClick={() => setDeleting(session)}
-                                        >
-                                            Delete
-                                        </Button>
-                                    </li>
-                                )}
-                            </For>
-                        </ul>
-                    </Show>
-                </nav>
-            </aside>
-
-            <main class="flex flex-1 flex-col p-6">
-                <Show
-                    when={activeSession()}
-                    fallback={
-                        <div class="m-auto max-w-md text-center">
-                            <h2 class="text-lg font-semibold">v2 Scaffold Ready</h2>
-                            <p class="mt-2 text-sm text-muted">
-                                Hono 5 + node:sqlite WAL + WebSocket seq replay + SolidJS 1.9 +
-                                Tailwind v4 + Kobalte. Create or select a session to verify live
-                                sync.
-                            </p>
-                            <div class="mt-5 flex flex-wrap justify-center gap-2">
-                                <For each={bootstrap.data?.features ?? []}>
-                                    {(feature) => (
-                                        <span class="rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-muted">
-                                            {feature.title}
-                                            {(bootstrap.data?.settings.features[feature.id] ??
-                                            feature.enabled)
-                                                ? " ✓"
-                                                : " (off)"}
-                                        </span>
-                                    )}
-                                </For>
+                        when={bootstrap.data}
+                        fallback={
+                            <div class="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
+                                <Show
+                                    when={bootstrap.isError}
+                                    fallback={
+                                        <>
+                                            <Loader2 class="h-4 w-4 animate-spin" />
+                                            Loading workspace…
+                                        </>
+                                    }
+                                >
+                                    <span>Could not load workspace.</span>
+                                    <Button
+                                        variant="secondary"
+                                        onClick={() => void bootstrap.refetch()}
+                                    >
+                                        Retry
+                                    </Button>
+                                </Show>
                             </div>
-                        </div>
-                    }
-                >
-                    {(session) => (
-                        <div class="max-w-2xl space-y-3">
-                            <h2 class="text-xl font-semibold">{session().title}</h2>
-                            <p class="text-sm text-muted">ID: {session().id}</p>
-                            <p class="text-sm text-muted">CWD: {session().cwd}</p>
-                            <p class="rounded-md border border-border bg-surface p-4 text-sm text-muted">
-                                Agent loop, transcript streaming, and composer arrive in tickets
-                                04–06.
-                            </p>
-                        </div>
-                    )}
-                </Show>
-            </main>
+                        }
+                    >
+                        {(data) => (
+                            <Show
+                                when={selectedId()}
+                                keyed
+                                fallback={
+                                    <div class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
+                                        <div class="max-w-md text-center">
+                                            <h2 class="text-lg font-semibold text-text">
+                                                Coding agent workbench
+                                            </h2>
+                                            <p class="mt-2 text-sm text-muted">
+                                                Pick a session, search with Ctrl/⌘ K, or start a new
+                                                conversation.
+                                            </p>
+                                            <Show when={createError()}>
+                                                <p
+                                                    role="alert"
+                                                    class="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+                                                >
+                                                    {createError()}
+                                                </p>
+                                            </Show>
+                                            <div class="mt-5 flex flex-wrap justify-center gap-2">
+                                                <Button
+                                                    variant="primary"
+                                                    class="gap-1.5"
+                                                    disabled={createSession.isPending}
+                                                    onClick={() =>
+                                                        createSession.mutate("New session")
+                                                    }
+                                                >
+                                                    <Plus class="h-4 w-4" />
+                                                    New session
+                                                </Button>
+                                                <Button
+                                                    variant="secondary"
+                                                    class="gap-1.5"
+                                                    onClick={() => setQuickOpen(true)}
+                                                >
+                                                    <Search class="h-4 w-4" />
+                                                    Quick switch
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    class="gap-1.5 md:hidden"
+                                                    onClick={() => setSidebarOpen(true)}
+                                                >
+                                                    <Menu class="h-4 w-4" />
+                                                    Sessions
+                                                </Button>
+                                            </div>
+                                            <Show when={(bootstrap.data?.features.length ?? 0) > 0}>
+                                                <div class="mt-5 flex flex-wrap justify-center gap-2">
+                                                    <For each={data().features}>
+                                                        {(feature) => (
+                                                            <span class="rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-muted">
+                                                                {feature.title}
+                                                                {(data().settings.features[
+                                                                    feature.id
+                                                                ] ?? feature.enabled)
+                                                                    ? " ✓"
+                                                                    : " (off)"}
+                                                            </span>
+                                                        )}
+                                                    </For>
+                                                </div>
+                                            </Show>
+                                        </div>
+                                    </div>
+                                }
+                            >
+                                {(id) => (
+                                    <SessionView
+                                        sessionId={id}
+                                        session={() =>
+                                            sessions().find((session) => session.id === id)
+                                        }
+                                        defaultModel={() =>
+                                            bootstrap.data?.settings.defaultModel ?? null
+                                        }
+                                        stream={() => streams.state(id)()}
+                                        running={() => activeRuns()[id] !== undefined}
+                                        queue={() => queues()[id] ?? []}
+                                        error={() => runErrors()[id] ?? null}
+                                        onQueueUpdated={(queue) => updateQueue(id, queue)}
+                                        onSelectSession={selectSession}
+                                    />
+                                )}
+                            </Show>
+                        )}
+                    </Show>
+                </main>
+            </div>
+
+            <aside
+                data-slot="right-panel"
+                class="hidden shrink-0 md:block md:w-0"
+                aria-hidden="true"
+            />
 
             <Show when={bootstrap.data}>
                 {(data) => (
@@ -222,20 +449,12 @@ export function App() {
                 )}
             </Show>
 
-            <ConfirmDialog
-                open={deleting() !== null}
-                title="Delete session?"
-                description={`Remove "${deleting()?.title ?? ""}" permanently from pocket.db?`}
-                confirmLabel="Delete"
-                danger
-                onCancel={() => setDeleting(null)}
-                onConfirm={() => {
-                    const target = deleting();
-
-                    if (target) {
-                        deleteSession.mutate(target.id);
-                    }
-                }}
+            <QuickSwitcher
+                open={quickOpen()}
+                sessions={sessions()}
+                selectedId={selectedId()}
+                onOpenChange={setQuickOpen}
+                onSelect={selectSession}
             />
         </div>
     );

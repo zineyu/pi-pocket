@@ -7,6 +7,7 @@ import {
     type SubmitPrompt,
     type SubmitPromptResult,
     type StopResult,
+    type UpdateQueueItem,
 } from "@pi-pocket/shared";
 import type { IdempotencyStore } from "../services/idempotency.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -24,6 +25,7 @@ interface QueueRow {
     mode: QueueMode;
     attachments_json: string;
     created_at: number;
+    position: number;
 }
 
 export interface TurnQueueDeps {
@@ -133,6 +135,71 @@ export class TurnQueue {
         this.#emitQueue(sessionId);
     }
 
+    update(sessionId: string, queueId: number, input: UpdateQueueItem): QueueItem {
+        this.#deps.sessions.get(sessionId);
+        const existing = this.#deps.db
+            .prepare("SELECT id FROM session_queue WHERE id = ? AND session_id = ?")
+            .get(queueId, sessionId) as { id: number } | undefined;
+
+        if (!existing) {
+            throw new AppError("not_found", `Queue item ${queueId} not found`);
+        }
+
+        this.#deps.db
+            .prepare("UPDATE session_queue SET text = ? WHERE id = ?")
+            .run(input.text, queueId);
+        this.#emitQueue(sessionId);
+
+        const row = this.#deps.db
+            .prepare("SELECT * FROM session_queue WHERE id = ?")
+            .get(queueId) as unknown as QueueRow;
+
+        return { ...rowToQueueItem(row) };
+    }
+
+    reorder(sessionId: string, ids: readonly number[]): QueueItem[] {
+        this.#deps.sessions.get(sessionId);
+        const rows = this.#deps.db
+            .prepare(
+                "SELECT id FROM session_queue WHERE session_id = ? ORDER BY position ASC, id ASC",
+            )
+            .all(sessionId) as Array<{ id: number }>;
+        const existing = new Set(rows.map((row) => row.id));
+        const unique = new Set(ids);
+
+        if (
+            ids.length !== rows.length ||
+            unique.size !== ids.length ||
+            ids.some((id) => !existing.has(id))
+        ) {
+            throw new AppError(
+                "invalid",
+                "Queue order must include every queued item exactly once",
+            );
+        }
+
+        const statement = this.#deps.db.prepare(
+            "UPDATE session_queue SET position = ? WHERE id = ? AND session_id = ?",
+        );
+
+        this.#deps.db.exec("BEGIN IMMEDIATE;");
+
+        try {
+            ids.forEach((id, index) => {
+                statement.run(index, id, sessionId);
+            });
+            this.#deps.db.exec("COMMIT;");
+        } catch (error) {
+            this.#deps.db.exec("ROLLBACK;");
+
+            throw error;
+        }
+
+        this.#emitQueue(sessionId);
+
+        return this.list(sessionId);
+    }
+
     list(sessionId: string): QueueItem[] {
         this.#deps.sessions.get(sessionId);
 
@@ -165,8 +232,8 @@ export class TurnQueue {
         this.#deps.db
             .prepare(
                 `INSERT INTO session_queue
-                    (session_id, request_id, text, mode, attachments_json, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?)
+                    (session_id, request_id, text, mode, attachments_json, created_at, position)
+                 VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(position) + 1 FROM session_queue WHERE session_id = ?), 0))
                  ON CONFLICT(session_id, request_id) DO NOTHING`,
             )
             .run(
@@ -176,6 +243,7 @@ export class TurnQueue {
                 input.mode ?? "followUp",
                 JSON.stringify(input.attachments),
                 now,
+                sessionId,
             );
 
         const row = this.#deps.db
@@ -191,7 +259,9 @@ export class TurnQueue {
 
     #shift(sessionId: string): QueueItem | null {
         const row = this.#deps.db
-            .prepare("SELECT * FROM session_queue WHERE session_id = ? ORDER BY id ASC LIMIT 1")
+            .prepare(
+                "SELECT * FROM session_queue WHERE session_id = ? ORDER BY position ASC, id ASC LIMIT 1",
+            )
             .get(sessionId) as QueueRow | undefined;
 
         if (!row) {

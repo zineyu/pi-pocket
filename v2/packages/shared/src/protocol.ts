@@ -205,6 +205,16 @@ export type SubmitPromptResult = z.infer<typeof SubmitPromptResultSchema>;
 export const StopResultSchema = z.object({ stopped: z.boolean() });
 export type StopResult = z.infer<typeof StopResultSchema>;
 
+export const UpdateQueueItemSchema = z.object({
+    text: z.string().trim().min(1).max(200_000),
+});
+export type UpdateQueueItem = z.infer<typeof UpdateQueueItemSchema>;
+
+export const ReorderQueueSchema = z.object({
+    ids: z.array(z.number().int().positive()).min(1).max(500),
+});
+export type ReorderQueue = z.infer<typeof ReorderQueueSchema>;
+
 export const ForkSessionSchema = z.object({
     throughMessageId: z.number().int().positive().optional(),
     title: z.string().trim().min(1).max(200).optional(),

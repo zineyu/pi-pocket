@@ -2,7 +2,7 @@
 
 - **ID**: `06`
 - **Stage**: Stage 2 · Core Agent
-- **Status**: `todo`
+- **Status**: `done`
 - **Depends on**: `02`, `04`, `05`
 - **Estimated scope**: `apps/web`
 

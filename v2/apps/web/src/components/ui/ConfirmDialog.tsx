@@ -15,8 +15,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     return (
         <Dialog open={props.open} onOpenChange={(next) => !next && props.onCancel()}>
             <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 bg-black/45" />
-                <div class="fixed inset-0 flex items-center justify-center p-4">
+                <Dialog.Overlay class="fixed inset-0 z-50 bg-black/45" />
+                <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
                     <Dialog.Content class="w-full max-w-sm rounded-lg border border-border bg-surface p-5 shadow-xl">
                         <Dialog.Title class="text-base font-semibold text-text">
                             {props.title}

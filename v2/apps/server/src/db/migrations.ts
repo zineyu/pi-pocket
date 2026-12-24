@@ -144,4 +144,12 @@ export const MIGRATIONS: readonly Migration[] = [
             );
         `,
     },
+    {
+        version: 5,
+        name: "session-queue-position",
+        sql: `
+            ALTER TABLE session_queue ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+            UPDATE session_queue SET position = id;
+        `,
+    },
 ];

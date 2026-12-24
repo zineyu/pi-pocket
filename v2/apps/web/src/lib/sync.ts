@@ -15,6 +15,7 @@ export function createSyncClient(options: SyncClientOptions) {
         onEvent: options.onEvent,
         onResync() {
             void options.queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+            void options.queryClient.invalidateQueries({ queryKey: ["messages"] });
         },
     });
 }

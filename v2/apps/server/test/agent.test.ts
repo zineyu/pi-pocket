@@ -17,6 +17,7 @@ import {
     ServerEventSchema,
     type Attachment,
     type Message,
+    type QueueItem,
     type ServerEvent,
     type Session,
     type SubmitPromptResult,
@@ -333,6 +334,104 @@ describe("agent turn loop", () => {
             ),
         );
         assert.equal(faux.state.callCount, 2);
+    });
+
+    test("queue edit and reorder apply atomically before draining", async () => {
+        const { server, faux } = await startAgentServer({ tokensPerSecond: 40 });
+        const session = server.sessions.create({ title: "Queue edit", cwd: "." });
+
+        faux.setResponses([
+            fauxAssistantMessage([fauxText("slow response ".repeat(120))]),
+            fauxAssistantMessage([fauxText("queued reply two")]),
+            fauxAssistantMessage([fauxText("queued reply edited")]),
+        ]);
+        const ws = await connect(server);
+
+        await submit(server, session.id, {
+            requestId: "active-queue-edit",
+            text: "active prompt",
+        });
+        await ws.waitFor((event) => event.type === "run.delta", "active delta");
+
+        const firstResponse = await submit(server, session.id, {
+            requestId: "queue-edit-1",
+            text: "queue one",
+            mode: "followUp",
+        });
+        const firstItem = (await firstResponse.json()) as SubmitPromptResult;
+        const secondResponse = await submit(server, session.id, {
+            requestId: "queue-edit-2",
+            text: "queue two",
+            mode: "steer",
+        });
+        const secondItem = (await secondResponse.json()) as SubmitPromptResult;
+
+        assert.ok(firstItem.queueId);
+        assert.ok(secondItem.queueId);
+
+        const initial = await server.app.request(`/api/sessions/${session.id}/queue`);
+
+        assert.equal(initial.status, 200);
+        assert.deepEqual(
+            ((await initial.json()) as QueueItem[]).map((item) => item.text),
+            ["queue one", "queue two"],
+        );
+
+        const edited = await server.app.request(
+            `/api/sessions/${session.id}/queue/${firstItem.queueId}`,
+            {
+                method: "PATCH",
+                headers: WRITE_HEADERS,
+                body: JSON.stringify({ text: "queue one edited" }),
+            },
+        );
+
+        assert.equal(edited.status, 200);
+        assert.equal(((await edited.json()) as QueueItem).text, "queue one edited");
+
+        const reordered = await server.app.request(`/api/sessions/${session.id}/queue/reorder`, {
+            method: "POST",
+            headers: WRITE_HEADERS,
+            body: JSON.stringify({ ids: [secondItem.queueId, firstItem.queueId] }),
+        });
+
+        assert.equal(reordered.status, 200);
+        assert.deepEqual(
+            ((await reordered.json()) as QueueItem[]).map((item) => item.text),
+            ["queue two", "queue one edited"],
+        );
+
+        const rejected = await server.app.request(`/api/sessions/${session.id}/queue/reorder`, {
+            method: "POST",
+            headers: WRITE_HEADERS,
+            body: JSON.stringify({ ids: [secondItem.queueId] }),
+        });
+
+        assert.equal(rejected.status, 400);
+
+        const stop = await server.app.request(`/api/sessions/${session.id}/stop`, {
+            method: "POST",
+            headers: { "x-pocket": "1" },
+        });
+
+        assert.equal(stop.status, 200);
+        await ws.waitFor(
+            (event) =>
+                event.type === "run.finished" &&
+                ws.events.filter((entry) => entry.type === "run.finished").length >= 3,
+            "three finished runs",
+        );
+
+        const messages = await messagesOf(server, session.id);
+        const userTexts = messages
+            .filter((message) => message.role === "user")
+            .map((message) => {
+                const block = message.content.find((part) => part.type === "text");
+
+                return block?.type === "text" ? block.text : "";
+            });
+
+        assert.deepEqual(userTexts, ["active prompt", "queue two", "queue one edited"]);
     });
 
     test("interrupt stops the active run, starts immediately, then drains queued work", async () => {

@@ -10,6 +10,7 @@ import {
 import { api, unwrap } from "../../lib/api";
 
 export interface ModelPickerProps {
+    id?: string;
     value: ModelSpec | null;
     active: boolean;
     disabled?: boolean;
@@ -82,6 +83,7 @@ export function ModelPicker(props: ModelPickerProps) {
         <Popover open={open()} onOpenChange={setOpen}>
             <Popover.Trigger
                 as="button"
+                id={props.id}
                 type="button"
                 class="flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-1.5 text-left text-sm text-text outline-none hover:border-accent disabled:opacity-50"
                 disabled={props.disabled}

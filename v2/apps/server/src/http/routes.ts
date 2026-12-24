@@ -11,8 +11,10 @@ import {
     PatchSessionSchema,
     PatchSettingsSchema,
     RefreshUsageSchema,
+    ReorderQueueSchema,
     StartLoginSchema,
     SubmitPromptSchema,
+    UpdateQueueItemSchema,
     UpdateCustomProviderSchema,
 } from "@pi-pocket/shared";
 import type { AttachmentService } from "../agent/attachments.ts";
@@ -51,6 +53,16 @@ function requiredParam(value: string | undefined, name: string): string {
     }
 
     return value;
+}
+
+function requiredQueueId(value: string | undefined): number {
+    const queueId = Number(requiredParam(value, "Queue id"));
+
+    if (!Number.isInteger(queueId) || queueId <= 0) {
+        throw new AppError("invalid", "Queue id must be a positive integer");
+    }
+
+    return queueId;
 }
 
 export function createApiRoutes(deps: ApiDeps) {
@@ -110,13 +122,25 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(await deps.agent.interrupt(sessionId, c.req.valid("json")));
         })
+        .get("/sessions/:id/queue", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.agent.list(sessionId));
+        })
+        .post("/sessions/:id/queue/reorder", validateJson(ReorderQueueSchema), (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.agent.reorder(sessionId, c.req.valid("json").ids));
+        })
+        .patch("/sessions/:id/queue/:queueId", validateJson(UpdateQueueItemSchema), (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const queueId = requiredQueueId(c.req.param("queueId"));
+
+            return c.json(deps.agent.update(sessionId, queueId, c.req.valid("json")));
+        })
         .delete("/sessions/:id/queue/:queueId", (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
-            const queueId = Number(requiredParam(c.req.param("queueId"), "Queue id"));
-
-            if (!Number.isInteger(queueId) || queueId <= 0) {
-                throw new AppError("invalid", "Queue id must be a positive integer");
-            }
+            const queueId = requiredQueueId(c.req.param("queueId"));
 
             deps.agent.withdraw(sessionId, queueId);
 
