@@ -14,6 +14,8 @@ import { CompactionService } from "./context/compaction.ts";
 import { RecallService } from "./context/recall.ts";
 import { openDatabase, type PocketDatabase } from "./db/index.ts";
 import { DurableRunner } from "./durable/runner.ts";
+import { ApprovalService } from "./execution/approvals.ts";
+import { BackgroundService } from "./execution/background.ts";
 import { handleError } from "./http/errors.ts";
 import { csrfProtection } from "./http/middleware.ts";
 import { createApiRoutes } from "./http/routes.ts";
@@ -64,6 +66,13 @@ export interface PocketServerOptions {
     stall?: StallWatchOptions;
     worktreesDir?: string;
     worktreeCleanupIntervalMs?: number;
+    background?: {
+        logsDir?: string;
+        maxBytes?: number;
+        killGraceMs?: number;
+        watchIntervalMs?: number;
+        outputTailBytes?: number;
+    };
 }
 
 export interface PocketServer {
@@ -84,6 +93,8 @@ export interface PocketServer {
     readonly workspaceFiles: WorkspaceFilesService;
     readonly workspaceGit: WorkspaceGitService;
     readonly worktrees: WorktreesService;
+    readonly approvals: ApprovalService;
+    readonly background: BackgroundService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -196,6 +207,28 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         cleanupIntervalMs: options.worktreeCleanupIntervalMs,
         now: options.now,
     });
+    const approvals = new ApprovalService({ db: db.sqlite, ws, now: options.now });
+    const ownsBackgroundLogs =
+        options.background?.logsDir === undefined && options.dbPath === ":memory:";
+    const backgroundLogsDir = resolve(
+        options.background?.logsDir ??
+            (options.dbPath === ":memory:"
+                ? mkdtempSync(join(tmpdir(), "pi-pocket-background-"))
+                : join(dirname(resolve(options.dbPath)), "background")),
+    );
+    const background = new BackgroundService({
+        db: db.sqlite,
+        sessions,
+        inbox,
+        durable,
+        logsDir: backgroundLogsDir,
+        ws,
+        maxBytes: options.background?.maxBytes,
+        killGraceMs: options.background?.killGraceMs,
+        watchIntervalMs: options.background?.watchIntervalMs,
+        outputTailBytes: options.background?.outputTailBytes,
+        now: options.now,
+    });
 
     durable.start();
 
@@ -218,6 +251,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             workspaceFiles,
             workspaceGit,
             worktrees,
+            approvals,
+            background,
             providers,
             limits,
         }),
@@ -271,6 +306,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         workspaceFiles,
         workspaceGit,
         worktrees,
+        approvals,
+        background,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {
@@ -289,6 +326,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             });
         },
         async close() {
+            await background.shutdown();
             await durable.stop();
             ws.close();
 
@@ -309,6 +347,10 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
 
             if (ownsWorktreesDir) {
                 rmSync(worktreesDir, { recursive: true, force: true });
+            }
+
+            if (ownsBackgroundLogs) {
+                rmSync(backgroundLogsDir, { recursive: true, force: true });
             }
         },
     };

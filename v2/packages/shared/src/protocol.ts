@@ -644,6 +644,67 @@ export const WorktreeSchema = z.object({
 });
 export type Worktree = z.infer<typeof WorktreeSchema>;
 
+export const ApprovalStatusSchema = z.enum(["pending", "approved", "denied", "aborted"]);
+export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
+
+export const ApprovalSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    tool: z.string(),
+    summary: z.string(),
+    payload: z.unknown(),
+    status: ApprovalStatusSchema,
+    decidedBy: z.string().nullable(),
+    decidedAt: z.number().nullable(),
+    createdAt: z.number(),
+});
+export type Approval = z.infer<typeof ApprovalSchema>;
+
+export const ApprovalDecisionSchema = z.enum(["approve", "deny"]);
+export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+
+export const DecideApprovalSchema = z.object({
+    decision: ApprovalDecisionSchema,
+    decidedBy: z.string().trim().min(1).max(200).optional(),
+});
+export type DecideApproval = z.infer<typeof DecideApprovalSchema>;
+
+export const BackgroundJobStatusSchema = z.enum([
+    "running",
+    "completed",
+    "failed",
+    "stopped",
+    "timed_out",
+]);
+export type BackgroundJobStatus = z.infer<typeof BackgroundJobStatusSchema>;
+
+export const BackgroundJobSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    taskId: z.string().nullable(),
+    command: z.string(),
+    cwd: z.string(),
+    status: BackgroundJobStatusSchema,
+    exitCode: z.number().int().nullable(),
+    logPath: z.string(),
+    startedAt: z.number(),
+    endedAt: z.number().nullable(),
+});
+export type BackgroundJob = z.infer<typeof BackgroundJobSchema>;
+
+export const StartBackgroundJobSchema = z.object({
+    command: z.string().trim().min(1).max(20_000),
+    cwd: z.string().trim().min(1).max(1_024).optional(),
+});
+export type StartBackgroundJob = z.infer<typeof StartBackgroundJobSchema>;
+
+export const BackgroundOutputSchema = z.object({
+    job: BackgroundJobSchema,
+    output: z.string(),
+    clipped: z.boolean(),
+});
+export type BackgroundOutput = z.infer<typeof BackgroundOutputSchema>;
+
 export const WorktreePostSchema = z.object({
     action: z.enum(["create", "remove"]).optional(),
     remove: z.boolean().optional(),
@@ -709,6 +770,28 @@ export function subscriptionKey(target: SubscriptionTarget): string {
 }
 
 export const ServerEventSchema = z.discriminatedUnion("type", [
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("approval.created"),
+        approval: ApprovalSchema,
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("approval.resolved"),
+        approval: ApprovalSchema,
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("background.updated"),
+        job: BackgroundJobSchema,
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("background.output"),
+        sessionId: z.string(),
+        jobId: z.string(),
+        chunk: z.string(),
+    }),
     z.object({
         seq: z.number().int().nonnegative(),
         type: z.literal("running.updated"),

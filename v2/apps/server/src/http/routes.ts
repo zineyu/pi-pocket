@@ -7,6 +7,7 @@ import {
     AuthFlowActionBodySchema,
     CreateCustomProviderSchema,
     CreateSessionSchema,
+    DecideApprovalSchema,
     ForkSessionSchema,
     FsPostSchema,
     InterruptPromptSchema,
@@ -16,6 +17,7 @@ import {
     ReorderQueueSchema,
     RevertChangeSchema,
     SpawnSubagentSchema,
+    StartBackgroundJobSchema,
     StartLoginSchema,
     SubmitPromptSchema,
     SwitchBranchSchema,
@@ -26,6 +28,8 @@ import {
 import type { AttachmentService } from "../agent/attachments.ts";
 import type { MessageStore } from "../agent/messages.ts";
 import type { TurnQueue } from "../agent/queue.ts";
+import type { ApprovalService } from "../execution/approvals.ts";
+import type { BackgroundService } from "../execution/background.ts";
 import { resolveFeatures } from "../features/registry.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { ProvidersService } from "../models/providers.ts";
@@ -54,6 +58,8 @@ export interface ApiDeps {
     readonly workspaceFiles: WorkspaceFilesService;
     readonly workspaceGit: WorkspaceGitService;
     readonly worktrees: WorktreesService;
+    readonly approvals: ApprovalService;
+    readonly background: BackgroundService;
 }
 
 function validateJson<T extends z.ZodType>(schema: T) {
@@ -113,7 +119,10 @@ export function createApiRoutes(deps: ApiDeps) {
             );
         })
         .delete("/sessions/:id", (c) => {
-            deps.sessions.remove(requiredParam(c.req.param("id"), "Session id"));
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            deps.approvals.abortSession(sessionId);
+            deps.sessions.remove(sessionId);
 
             return c.json({ ok: true });
         })
@@ -164,6 +173,21 @@ export function createApiRoutes(deps: ApiDeps) {
             return c.json({ ok: true });
         })
         .get("/running", (c) => c.json(listRunningBoard(deps.durable)))
+        .get("/approvals", (c) => {
+            const sessionId = c.req.query("sessionId");
+
+            return c.json(deps.approvals.list(sessionId || undefined));
+        })
+        .get("/approvals/:id", (c) => {
+            const id = requiredParam(c.req.param("id"), "Approval id");
+
+            return c.json(deps.approvals.get(id));
+        })
+        .post("/approvals/:id", validateJson(DecideApprovalSchema), (c) => {
+            const id = requiredParam(c.req.param("id"), "Approval id");
+
+            return c.json(deps.approvals.decide(id, c.req.valid("json")));
+        })
         .get("/fs", async (c) => {
             return c.json(
                 await deps.workspaceFiles.browseFs(
@@ -293,6 +317,37 @@ export function createApiRoutes(deps: ApiDeps) {
             const childId = requiredParam(c.req.param("childId"), "Child session id");
 
             return c.json(await deps.subagents.stop(sessionId, childId));
+        })
+        .get("/sessions/:id/background", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.background.list(sessionId));
+        })
+        .post("/sessions/:id/background", validateJson(StartBackgroundJobSchema), async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(await deps.background.start(sessionId, c.req.valid("json")), 201);
+        })
+        .get("/sessions/:id/background/:jobId/output", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const jobId = requiredParam(c.req.param("jobId"), "Background job id");
+            const rawTail = c.req.query("tailBytes") ?? c.req.query("chars");
+            const tailBytes =
+                rawTail !== undefined && /^[1-9][0-9]*$/.test(rawTail)
+                    ? Number(rawTail)
+                    : undefined;
+
+            return c.json(
+                await deps.background.output(sessionId, jobId, {
+                    ...(tailBytes === undefined ? {} : { tailBytes }),
+                }),
+            );
+        })
+        .post("/sessions/:id/background/:jobId/stop", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const jobId = requiredParam(c.req.param("jobId"), "Background job id");
+
+            return c.json(await deps.background.stop(sessionId, jobId));
         })
         .post("/sessions/:id/fork", validateJson(ForkSessionSchema), (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");

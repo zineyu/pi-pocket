@@ -262,4 +262,43 @@ export const MIGRATIONS: readonly Migration[] = [
             );
         `,
     },
+    {
+        version: 10,
+        name: "background-jobs-and-approvals",
+        sql: `
+            CREATE TABLE IF NOT EXISTS background_jobs (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                task_id TEXT,
+                command TEXT NOT NULL,
+                cwd TEXT NOT NULL,
+                status TEXT NOT NULL,
+                exit_code INTEGER,
+                log_path TEXT NOT NULL,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_background_jobs_session
+                ON background_jobs (session_id, started_at DESC);
+
+            CREATE TABLE IF NOT EXISTS approvals (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                tool TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                decided_by TEXT,
+                decided_at INTEGER,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_approvals_session
+                ON approvals (session_id, created_at DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_approvals_status
+                ON approvals (status, created_at ASC);
+        `,
+    },
 ];

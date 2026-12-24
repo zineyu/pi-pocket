@@ -1,12 +1,13 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { createQuery } from "@tanstack/solid-query";
-import type { Message, ModelSpec, QueueItem, Session } from "@pi-pocket/shared";
+import type { Approval, Message, ModelSpec, QueueItem, Session } from "@pi-pocket/shared";
 import { Loader2 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import type { StreamState } from "../../lib/streams";
 import { Composer } from "../composer/Composer";
 import { Transcript } from "../transcript/Transcript";
 import { Button } from "../ui/Button";
+import { ApprovalCard } from "../execution/ApprovalCard";
 
 export interface SessionViewProps {
     sessionId: string;
@@ -16,6 +17,7 @@ export interface SessionViewProps {
     running: () => boolean;
     queue: () => QueueItem[];
     error: () => string | null;
+    approvals?: Approval[];
     onQueueUpdated: (queue: QueueItem[]) => void;
     onSelectSession: (id: string) => void;
 }
@@ -71,6 +73,13 @@ export function SessionView(props: SessionViewProps) {
                         running={props.running}
                         error={props.error}
                     />
+                    <Show when={(props.approvals?.length ?? 0) > 0}>
+                        <div class="space-y-2 border-t border-border bg-surface px-3 py-2">
+                            <For each={props.approvals ?? []}>
+                                {(approval) => <ApprovalCard approval={approval} />}
+                            </For>
+                        </div>
+                    </Show>
                     <Composer
                         sessionId={props.sessionId}
                         session={props.session}

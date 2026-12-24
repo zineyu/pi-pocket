@@ -16,7 +16,7 @@ Execute these tickets **in numerical order** from the `v2/` workspace. Each tick
 | 08  | Stage 3 · Safety & Orchestration | [Unified Compaction & Total Recall](./08-compaction-and-recall.md)                 | `done` | 04, 07         |
 | 09  | Stage 3 · Safety & Orchestration | [Subagents, Teams & Declarative Running Board](./09-subagents-teams-and-board.md)  | `done` | 03, 04, 07     |
 | 10  | Stage 4 · Workspace & Tools      | [Workspace Files, Git Diff & Worktrees](./10-workspace-files-and-git.md)           | `done` | 04, 06         |
-| 11  | Stage 4 · Workspace & Tools      | [Background Shell, PTY & Approvals](./11-background-shell-and-approvals.md)        | `todo` | 03, 06, 07     |
+| 11  | Stage 4 · Workspace & Tools      | [Background Shell, PTY & Approvals](./11-background-shell-and-approvals.md)        | `done` | 03, 06, 07     |
 | 12  | Stage 4 · Workspace & Tools      | [Schedules, Webhooks & Unified Watches](./12-automation-triggers.md)               | `todo` | 03, 07         |
 | 13  | Stage 4 · Workspace & Tools      | [Browser CDP, Surfaces & Artifacts](./13-browser-surfaces-artifacts.md)            | `todo` | 02, 06, 11     |
 | 14  | Stage 5 · Optional & Cutover     | [RuntimeManager, Memory & PiP Mode](./14-runtime-manager-and-optional-features.md) | `todo` | 05, 07, 08, 11 |

@@ -1,8 +1,9 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import type { Bootstrap, Message, QueueItem, Session, ThemeId } from "@pi-pocket/shared";
+import type { Approval, Bootstrap, Message, QueueItem, Session, ThemeId } from "@pi-pocket/shared";
 import { Activity, Loader2, Menu, Plus, Search, Settings } from "lucide-solid";
 import { RunningBoard } from "./components/board/RunningBoard";
+import { ApprovalCenter } from "./components/execution/ApprovalCenter";
 import { TeamBar } from "./components/board/TeamBar";
 import { SessionView } from "./components/chat/SessionView";
 import { WorkspacePanel } from "./components/workspace/WorkspacePanel";
@@ -75,6 +76,15 @@ export function App() {
         queryKey: ["bootstrap"],
         queryFn: async () => unwrap<Bootstrap>(await api.bootstrap.$get()),
     }));
+
+    const approvalsQuery = createQuery(() => ({
+        queryKey: ["approvals"],
+        queryFn: async () => unwrap<Approval[]>(await api.approvals.$get()),
+        refetchInterval: 5000,
+    }));
+    const pendingApprovals = createMemo<Approval[]>(() =>
+        (approvalsQuery.data ?? []).filter((approval) => approval.status === "pending"),
+    );
 
     const ws = createSyncClient({
         queryClient,
@@ -166,6 +176,23 @@ export function App() {
                         ...previous,
                         [event.sessionId]: event.queue,
                     }));
+                    break;
+                case "approval.created":
+                case "approval.resolved":
+                    void queryClient.invalidateQueries({ queryKey: ["approvals"] });
+                    break;
+                case "background.updated":
+                    void queryClient.invalidateQueries({
+                        queryKey: ["background", event.job.sessionId],
+                    });
+                    void queryClient.invalidateQueries({
+                        queryKey: ["background-output", event.job.sessionId, event.job.id],
+                    });
+                    break;
+                case "background.output":
+                    void queryClient.invalidateQueries({
+                        queryKey: ["background-output", event.sessionId, event.jobId],
+                    });
                     break;
                 default:
                     break;
@@ -436,6 +463,9 @@ export function App() {
                                         running={() => activeRuns()[id] !== undefined}
                                         queue={() => queues()[id] ?? []}
                                         error={() => runErrors()[id] ?? null}
+                                        approvals={pendingApprovals().filter(
+                                            (approval) => approval.sessionId === id,
+                                        )}
                                         onQueueUpdated={(queue) => updateQueue(id, queue)}
                                         onSelectSession={selectSession}
                                     />
@@ -467,6 +497,8 @@ export function App() {
                     />
                 )}
             </Show>
+
+            <ApprovalCenter />
 
             <QuickSwitcher
                 open={quickOpen()}

@@ -25,6 +25,7 @@ import { api, unwrap } from "../../lib/api";
 import { describeError } from "../../lib/errors";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { BackgroundJobs } from "../execution/BackgroundJobs";
 import { BranchPicker } from "./BranchPicker";
 import { FolderPicker } from "./FolderPicker";
 
@@ -203,20 +204,23 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                     <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">
                         Workspace
                     </h2>
-                    <Button
-                        variant="ghost"
-                        class="px-1.5 py-1"
-                        aria-label="Refresh workspace"
-                        onClick={() => {
-                            invalidateWorkspace();
-                            void filesQuery.refetch();
-                            void changesQuery.refetch();
-                            void branchesQuery.refetch();
-                            void worktreesQuery.refetch();
-                        }}
-                    >
-                        <RefreshCw class="h-3.5 w-3.5" />
-                    </Button>
+                    <div class="flex items-center gap-1">
+                        <BackgroundJobs sessionId={props.sessionId} />
+                        <Button
+                            variant="ghost"
+                            class="px-1.5 py-1"
+                            aria-label="Refresh workspace"
+                            onClick={() => {
+                                invalidateWorkspace();
+                                void filesQuery.refetch();
+                                void changesQuery.refetch();
+                                void branchesQuery.refetch();
+                                void worktreesQuery.refetch();
+                            }}
+                        >
+                            <RefreshCw class="h-3.5 w-3.5" />
+                        </Button>
+                    </div>
                 </div>
                 <button
                     type="button"

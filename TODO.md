@@ -264,3 +264,4 @@
 - v2 Web 的活动运行状态（`activeRuns`）和 run 错误也只来自非持久 WS 事件；刷新/重连后若 run 仍在进行，界面可能不显示 Stop/Interrupt 或 streaming 状态，直到下一条 `run.delta`/`run.finished`；后续可在 bootstrap 或新快照事件中恢复活动 run。
 - v2 Ticket 07 InboxService 目前先检查 session 存在再校验 envelope；外部投递在 `agent.submit` 失败或并发同 key 时可能已消耗 rate-limit hit（可改为提交失败返还或幂等预留后计数）；未传 `source` 时按 tag 共用限流桶；`SlidingWindowLimiter` 的 `BEGIN IMMEDIATE` 假设当前 SQLite 连接没有外层事务。
 - v2 Ticket 08 的 `messages_fts` 直接索引原始 `content_json`（会命中 JSON 键名等不可见字段）；`transcript_read` 范围超过 100 条时静默截断，后续可在结果中标注截断或改存纯文本索引。
+- v2 Ticket 11 背景任务的原始日志文件当前无磁盘上限（输出 API 与报告尾部有界）；Windows 下进程组终止仅调用 `child.kill()`，子孙进程清理未验证；删除会话的服务层直调不会自动中止挂起的审批调用（HTTP DELETE 路由已先 abort）。
