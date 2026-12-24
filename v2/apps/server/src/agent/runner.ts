@@ -83,6 +83,9 @@ export interface AgentTurnRunnerDeps {
     };
     readonly limits: LimitGate;
     readonly recall: RecallService;
+    readonly memory?: {
+        promptContext(sessionId: string, cwd?: string): string;
+    };
 }
 
 type RealtimeEvent =
@@ -453,15 +456,21 @@ export class AgentTurnRunner {
             }
 
             const recallTurn = this.#deps.recall.startTurn(sessionId);
+            const basePrompt =
+                session.systemInstructions ??
+                "You are Pi Pocket, a coding agent. Be concise and use tools when helpful.";
+            const memoryPrompt =
+                this.#deps.settings.get().features.memory === false
+                    ? ""
+                    : (this.#deps.memory?.promptContext(sessionId, cwd) ?? "");
+            const systemPrompt =
+                memoryPrompt.length > 0 ? `${basePrompt}\n\n${memoryPrompt}` : basePrompt;
             const { session: created } = await createAgentSession({
                 cwd,
                 model: resolved.model,
                 thinkingLevel: resolved.thinkingLevel,
                 modelRuntime: resolved.runtime,
-                resourceLoader: createResourceLoader(
-                    session.systemInstructions ??
-                        "You are Pi Pocket, a coding agent. Be concise and use tools when helpful.",
-                ),
+                resourceLoader: createResourceLoader(systemPrompt),
                 customTools: recallTurn.tools(),
                 sessionManager,
                 settingsManager: SettingsManager.inMemory({

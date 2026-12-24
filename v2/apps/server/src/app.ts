@@ -7,6 +7,8 @@ import { Hono } from "hono";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AppError } from "@pi-pocket/shared";
 import { AttachmentService } from "./agent/attachments.ts";
+import { MemoryService } from "./features/memory.ts";
+import { PipService } from "./features/pip.ts";
 import { ArtifactsService } from "./artifacts/index.ts";
 import { BrowserService, type BrowserCdp, type BrowserCdpFactory } from "./browser/index.ts";
 import { SchedulesService } from "./automation/schedules.ts";
@@ -34,6 +36,11 @@ import { IdempotencyStore } from "./services/idempotency.ts";
 import { InboxService } from "./services/inbox.ts";
 import { SlidingWindowLimiter } from "./services/rate-limit.ts";
 import { SessionsService } from "./services/sessions.ts";
+import {
+    RuntimeManager,
+    createDefaultRuntimeAdapters,
+    type RuntimeAdapter,
+} from "./runtime/index.ts";
 import { SettingsService } from "./services/settings.ts";
 import { SurfacesService } from "./surfaces/index.ts";
 import { WorkspaceFilesService } from "./workspace/files.ts";
@@ -103,6 +110,14 @@ export interface PocketServerOptions {
         actionRateLimit?: number;
         actionWindowMs?: number;
     };
+    runtime?: {
+        installDir?: string;
+        idleTimeoutMs?: number;
+        fetchImpl?: typeof fetch;
+        adapters?: readonly RuntimeAdapter[];
+        afterSwap?: (target: string) => void;
+        verifyStaging?: (staging: string) => void;
+    };
 }
 
 export interface PocketServer {
@@ -131,6 +146,9 @@ export interface PocketServer {
     readonly artifacts: ArtifactsService;
     readonly surfaces: SurfacesService;
     readonly browser: BrowserService;
+    readonly runtime: RuntimeManager;
+    readonly memory: MemoryService;
+    readonly pip: PipService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -174,6 +192,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     const attachments = new AttachmentService(db.sqlite, uploadsDir);
     const durable = new DurableRunner(db.sqlite);
     const idempotency = new IdempotencyStore(db.sqlite);
+    const memory = new MemoryService({ db: db.sqlite, sessions, now: options.now });
     const recall = new RecallService({
         db: db.sqlite,
         defaultBudgetChars: options.recall?.defaultBudgetChars,
@@ -189,6 +208,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         providers,
         limits,
         recall,
+        memory,
     });
     const agent = new TurnQueue({ db: db.sqlite, ws, idempotency, sessions, runner: agentRunner });
     const rateLimiter = new SlidingWindowLimiter(db.sqlite, { now: options.now });
@@ -318,6 +338,33 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         trustedUrls: options.browser?.trustedUrls,
         now: options.now,
     });
+    const ownsRuntimeDir =
+        options.runtime?.installDir === undefined && options.dbPath === ":memory:";
+    const runtimeInstallDir = resolve(
+        options.runtime?.installDir ??
+            (options.dbPath === ":memory:"
+                ? mkdtempSync(join(tmpdir(), "pi-pocket-runtimes-"))
+                : join(dirname(resolve(options.dbPath)), "runtimes")),
+    );
+    const runtime = new RuntimeManager({
+        db: db.sqlite,
+        installDir: runtimeInstallDir,
+        ws,
+        now: options.now,
+        fetchImpl: options.runtime?.fetchImpl,
+        idleTimeoutMs: options.runtime?.idleTimeoutMs,
+        adapters: options.runtime?.adapters ?? createDefaultRuntimeAdapters(),
+        afterSwap: options.runtime?.afterSwap,
+        verifyStaging: options.runtime?.verifyStaging,
+    });
+    const pip = new PipService({
+        sessions,
+        inbox,
+        compaction,
+        schedules,
+        watches,
+        now: options.now,
+    });
 
     durable.start();
 
@@ -348,6 +395,9 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             artifacts,
             surfaces,
             browser,
+            runtime,
+            memory,
+            pip,
             providers,
             limits,
         }),
@@ -416,6 +466,9 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         artifacts,
         surfaces,
         browser,
+        runtime,
+        memory,
+        pip,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {
@@ -434,6 +487,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             });
         },
         async close() {
+            await runtime.shutdown();
             await browser.closeAll();
             await background.shutdown();
             await durable.stop();
@@ -460,6 +514,10 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
 
             if (ownsBackgroundLogs) {
                 rmSync(backgroundLogsDir, { recursive: true, force: true });
+            }
+
+            if (ownsRuntimeDir) {
+                rmSync(runtimeInstallDir, { recursive: true, force: true });
             }
         },
     };

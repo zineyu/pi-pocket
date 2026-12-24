@@ -402,4 +402,30 @@ export const MIGRATIONS: readonly Migration[] = [
                 ON surfaces (session_id, updated_at DESC);
         `,
     },
+    {
+        version: 13,
+        name: "runtime-installs-and-memories",
+        sql: `
+            CREATE TABLE IF NOT EXISTS runtime_installs (
+                id TEXT PRIMARY KEY,
+                version TEXT,
+                state TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS memories (
+                id TEXT PRIMARY KEY,
+                scope TEXT NOT NULL,
+                scope_key TEXT,
+                text TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_memories_scope
+                ON memories (scope, scope_key, status);
+        `,
+    },
 ];

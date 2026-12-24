@@ -51,6 +51,13 @@ export const FEATURES: readonly FeatureDefinition[] = [
         description: "Optional on-demand local STT/TTS runtimes managed via RuntimeManager.",
         defaultEnabled: false,
     },
+    {
+        id: "pip",
+        title: "PiP Assistant",
+        description:
+            "Dedicated per-user assistant drawer orchestrating sessions, watches and schedules.",
+        defaultEnabled: false,
+    },
 ];
 
 export function resolveFeatures(overrides: Readonly<Record<string, boolean>>): FeatureDescriptor[] {

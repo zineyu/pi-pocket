@@ -1,12 +1,24 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import type { Approval, Bootstrap, Message, QueueItem, Session, ThemeId } from "@pi-pocket/shared";
+import type {
+    Approval,
+    Bootstrap,
+    Message,
+    QueueItem,
+    RuntimeInstall,
+    RuntimeProgress,
+    Session,
+    ThemeId,
+} from "@pi-pocket/shared";
 import { Activity, Loader2, Menu, Plus, Search, Settings } from "lucide-solid";
 import { RunningBoard } from "./components/board/RunningBoard";
 import { ApprovalCenter } from "./components/execution/ApprovalCenter";
 import { TeamBar } from "./components/board/TeamBar";
 import { SessionView } from "./components/chat/SessionView";
 import { WorkspacePanel } from "./components/workspace/WorkspacePanel";
+import { MemorySheet } from "./components/memory/MemorySheet";
+import { PipDrawer } from "./components/pip/PipDrawer";
+import { RuntimesPanel } from "./components/runtimes/RuntimesPanel";
 import { QuickSwitcher } from "./components/QuickSwitcher";
 import { SessionSidebar } from "./components/sessions/SessionSidebar";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
@@ -48,6 +60,10 @@ export function App() {
     const [settingsOpen, setSettingsOpen] = createSignal(false);
     const [quickOpen, setQuickOpen] = createSignal(false);
     const [boardOpen, setBoardOpen] = createSignal(false);
+    const [memoryOpen, setMemoryOpen] = createSignal(false);
+    const [runtimesOpen, setRuntimesOpen] = createSignal(false);
+    const [pipOpen, setPipOpen] = createSignal(false);
+    const [runtimeProgress, setRuntimeProgress] = createSignal<Record<string, RuntimeProgress>>({});
     const [sidebarOpen, setSidebarOpen] = createSignal(false);
     const [unread, setUnread] = createSignal<ReadonlySet<string>>(new Set());
     const [activeRuns, setActiveRuns] = createSignal<
@@ -194,6 +210,36 @@ export function App() {
                         queryKey: ["background-output", event.sessionId, event.jobId],
                     });
                     break;
+                case "runtime.updated": {
+                    queryClient.setQueryData<RuntimeInstall[]>(["runtimes"], (previous) => {
+                        const list = previous ?? [];
+                        const exists = list.some((runtime) => runtime.id === event.runtime.id);
+
+                        return exists
+                            ? list.map((runtime) =>
+                                  runtime.id === event.runtime.id ? event.runtime : runtime,
+                              )
+                            : [...list, event.runtime];
+                    });
+                    setRuntimeProgress((previous) => {
+                        if (event.progress !== undefined) {
+                            return {
+                                ...previous,
+                                [event.runtime.id]: event.progress,
+                            };
+                        }
+
+                        if (
+                            event.runtime.state !== "installing" &&
+                            event.runtime.state !== "updating"
+                        ) {
+                            return withoutKey(previous, event.runtime.id);
+                        }
+
+                        return previous;
+                    });
+                    break;
+                }
                 default:
                     break;
             }
@@ -214,6 +260,19 @@ export function App() {
     }));
 
     const theme = createMemo<ThemeId>(() => bootstrap.data?.settings.theme ?? "pocket");
+    const featureOn = (id: string): boolean => {
+        const data = bootstrap.data;
+
+        if (data === undefined) {
+            return false;
+        }
+
+        return (
+            data.settings.features[id] ??
+            data.features.find((feature) => feature.id === id)?.enabled ??
+            false
+        );
+    };
     const sessions = createMemo<Session[]>(() => bootstrap.data?.sessions ?? []);
     const activeSession = createMemo<Session | undefined>(() =>
         sessions().find((session) => session.id === selectedId()),
@@ -343,6 +402,36 @@ export function App() {
                             Ctrl/⌘ K
                         </kbd>
                     </Button>
+                    <Show when={featureOn("memory")}>
+                        <Button
+                            variant="ghost"
+                            class="px-2"
+                            aria-label="Memory"
+                            onClick={() => setMemoryOpen(true)}
+                        >
+                            <span class="hidden md:inline">Memory</span>
+                        </Button>
+                    </Show>
+                    <Show when={featureOn("voice")}>
+                        <Button
+                            variant="ghost"
+                            class="px-2"
+                            aria-label="Runtimes"
+                            onClick={() => setRuntimesOpen(true)}
+                        >
+                            <span class="hidden md:inline">Runtimes</span>
+                        </Button>
+                    </Show>
+                    <Show when={featureOn("pip")}>
+                        <Button
+                            variant="ghost"
+                            class="px-2"
+                            aria-label="PiP Assistant"
+                            onClick={() => setPipOpen(true)}
+                        >
+                            <span class="hidden md:inline">PiP</span>
+                        </Button>
+                    </Show>
                     <Button
                         variant="ghost"
                         class="gap-1.5 px-2"
@@ -509,6 +598,17 @@ export function App() {
             />
 
             <RunningBoard open={boardOpen()} sessions={sessions()} onOpenChange={setBoardOpen} />
+            <MemorySheet open={memoryOpen()} onOpenChange={setMemoryOpen} />
+            <RuntimesPanel
+                open={runtimesOpen()}
+                onOpenChange={setRuntimesOpen}
+                progress={runtimeProgress}
+            />
+            <PipDrawer
+                open={pipOpen()}
+                onOpenChange={setPipOpen}
+                voiceEnabled={featureOn("voice")}
+            />
         </div>
     );
 }

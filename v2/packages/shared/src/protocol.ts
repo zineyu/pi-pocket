@@ -937,6 +937,85 @@ export const BrowserKeySchema = z.object({
 });
 export type BrowserKey = z.infer<typeof BrowserKeySchema>;
 
+export const RuntimeStateSchema = z.enum([
+    "not_installed",
+    "installing",
+    "installed",
+    "updating",
+    "failed",
+    "removed",
+]);
+export type RuntimeState = z.infer<typeof RuntimeStateSchema>;
+export const RuntimeInstallSchema = z.object({
+    id: z.string(),
+    version: z.string().nullable(),
+    state: RuntimeStateSchema,
+    detail: z.string(),
+    updatedAt: z.number().int(),
+});
+export type RuntimeInstall = z.infer<typeof RuntimeInstallSchema>;
+export const RuntimeProgressSchema = z.object({
+    runtimeId: z.string(),
+    phase: z.string(),
+    completed: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+    file: z.string().optional(),
+});
+export type RuntimeProgress = z.infer<typeof RuntimeProgressSchema>;
+export const RuntimeInstallRequestSchema = z.object({
+    version: z.string().trim().min(1).max(120),
+    manifestUrl: z.string().trim().url().max(2000),
+    manifestSha256: z
+        .string()
+        .trim()
+        .regex(/^[0-9a-f]{64}$/i),
+    manifestBytes: z.number().int().positive().optional(),
+    requiredFiles: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+    maxFileBytes: z.number().int().positive().optional(),
+    filesBaseUrl: z.string().trim().url().max(2000).optional(),
+});
+export type RuntimeInstallRequest = z.infer<typeof RuntimeInstallRequestSchema>;
+
+export const MemoryScopeSchema = z.enum(["project", "global", "session"]);
+export type MemoryScope = z.infer<typeof MemoryScopeSchema>;
+export const MemoryStatusSchema = z.enum(["approved", "pending"]);
+export type MemoryStatus = z.infer<typeof MemoryStatusSchema>;
+export const MemorySchema = z.object({
+    id: z.string(),
+    scope: MemoryScopeSchema,
+    scopeKey: z.string().nullable(),
+    text: z.string(),
+    status: MemoryStatusSchema,
+    createdAt: z.number().int(),
+    updatedAt: z.number().int(),
+});
+export type Memory = z.infer<typeof MemorySchema>;
+export const CreateMemorySchema = z.object({
+    scope: MemoryScopeSchema.optional(),
+    scopeKey: z.string().trim().max(500).nullable().optional(),
+    text: z.string().min(1).max(2000),
+    status: MemoryStatusSchema.optional(),
+    pending: z.boolean().optional(),
+    cwd: z.string().trim().max(4096).optional(),
+});
+export type CreateMemory = z.infer<typeof CreateMemorySchema>;
+export const PipAskSchema = z.object({
+    userId: z.string().trim().min(1).max(200).optional(),
+    text: z.string().trim().min(1).max(20_000),
+    requestId: z.string().trim().min(1).max(200).optional(),
+    idempotencyKey: z.string().trim().min(1).max(512).optional(),
+});
+export type PipAsk = z.infer<typeof PipAskSchema>;
+
+export const UpdateMemorySchema = z.object({
+    scope: MemoryScopeSchema.optional(),
+    scopeKey: z.string().trim().max(500).nullable().optional(),
+    text: z.string().min(1).max(2000).optional(),
+    status: MemoryStatusSchema.optional(),
+    cwd: z.string().trim().max(4096).optional(),
+});
+export type UpdateMemory = z.infer<typeof UpdateMemorySchema>;
+
 export const WorktreePostSchema = z.object({
     action: z.enum(["create", "remove"]).optional(),
     remove: z.boolean().optional(),
@@ -1002,6 +1081,12 @@ export function subscriptionKey(target: SubscriptionTarget): string {
 }
 
 export const ServerEventSchema = z.discriminatedUnion("type", [
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("runtime.updated"),
+        runtime: RuntimeInstallSchema,
+        progress: RuntimeProgressSchema.optional(),
+    }),
     z.object({
         seq: z.number().int().nonnegative(),
         type: z.literal("approval.created"),

@@ -266,4 +266,5 @@
 - v2 Ticket 08 的 `messages_fts` 直接索引原始 `content_json`（会命中 JSON 键名等不可见字段）；`transcript_read` 范围超过 100 条时静默截断，后续可在结果中标注截断或改存纯文本索引。
 - v2 Ticket 11 背景任务的原始日志文件当前无磁盘上限（输出 API 与报告尾部有界）；Windows 下进程组终止仅调用 `child.kill()`，子孙进程清理未验证；删除会话的服务层直调不会自动中止挂起的审批调用（HTTP DELETE 路由已先 abort）。
 - v2 Ticket 12 统一 WatchService 当前是轮询骨架：PR/Repo 事件先全部投递（未套用 v1 的 fromWriter/mentionsPi 作者过滤与每类事件细粒度状态机），后续可补；schedules 的 held/rate_limited 重试使用注入时钟，外部测试时钟若固定会让该路径持续同点重试（内部投递不会触发）。
+- v2 Ticket 14 RuntimeManager 全局交换锁覆盖整个 populate/swap/rollback，保证回滚串行正确但不同 runtime 的下载也会串行（可改为 per-id 锁提升并发）；PiP 会话仅按标题 `PiP Assistant · <userId>` 查找，用户手动同名会话可能被误认、重命名后下次会新建（可在 sessions 增加 pip 所有者标记）；安装路径仅检查直接父目录符号链接，未检查祖先目录；RuntimesPanel 仅在 voice 功能开启时显示入口。
 - v2 Ticket 13 surface 校验较 v1 略宽松（Image/Button URL 仅基本约束，表列未覆盖全部 prop 限制）；artifact 旧版本下载沿用当前 mime（表无每版本 mime 列）；BrowserPanel 仅暴露 click 与文本/按键输入，move/down/up 指针动作仅服务端可用。真实 Chromium 启动路径仅静态审查/无头可用注入 CDP，未在 CI 启动真实浏览器。

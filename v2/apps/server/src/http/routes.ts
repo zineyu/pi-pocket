@@ -12,6 +12,7 @@ import {
     CreateArtifactSchema,
     CreateArtifactVersionSchema,
     CreateCustomProviderSchema,
+    CreateMemorySchema,
     CreateScheduleSchema,
     CreateSessionSchema,
     CreateSurfaceSchema,
@@ -23,9 +24,11 @@ import {
     InterruptPromptSchema,
     PatchSessionSchema,
     PatchSettingsSchema,
+    PipAskSchema,
     PutArtifactStateSchema,
     RefreshUsageSchema,
     ReorderQueueSchema,
+    RuntimeInstallRequestSchema,
     RevertChangeSchema,
     SpawnSubagentSchema,
     StartBackgroundJobSchema,
@@ -35,6 +38,7 @@ import {
     SwitchBranchSchema,
     UpdateQueueItemSchema,
     UpdateCustomProviderSchema,
+    UpdateMemorySchema,
     UpdateScheduleSchema,
     UpdateSurfaceSchema,
     UpdateWatchSchema,
@@ -49,6 +53,8 @@ import type { SchedulesService } from "../automation/schedules.ts";
 import type { WebhooksService } from "../automation/hooks.ts";
 import type { WatchService } from "../automation/watches.ts";
 import type { BrowserService } from "../browser/index.ts";
+import type { MemoryService } from "../features/memory.ts";
+import type { PipService } from "../features/pip.ts";
 import type { ApprovalService } from "../execution/approvals.ts";
 import type { BackgroundService } from "../execution/background.ts";
 import { resolveFeatures } from "../features/registry.ts";
@@ -58,6 +64,7 @@ import type { DurableRunner } from "../durable/runner.ts";
 import { listRunningBoard } from "../orchestration/running-board.ts";
 import type { SubagentsService } from "../orchestration/subagents.ts";
 import type { SurfacesService } from "../surfaces/index.ts";
+import type { RuntimeManager } from "../runtime/manager.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SettingsService } from "../services/settings.ts";
 import type { WorkspaceFilesService } from "../workspace/files.ts";
@@ -88,6 +95,9 @@ export interface ApiDeps {
     readonly artifacts: ArtifactsService;
     readonly surfaces: SurfacesService;
     readonly browser: BrowserService;
+    readonly runtime: RuntimeManager;
+    readonly memory: MemoryService;
+    readonly pip: PipService;
 }
 
 function validateJson<T extends z.ZodType>(schema: T) {
@@ -807,7 +817,131 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(deps.browser.console(sessionId));
         })
-        .get("/browser/local-servers", async (c) => c.json(await deps.browser.localServers()));
+        .get("/browser/local-servers", async (c) => c.json(await deps.browser.localServers()))
+        .get("/runtimes", (c) => c.json(deps.runtime.list()))
+        .get("/runtimes/:id", (c) => {
+            const id = requiredParam(c.req.param("id"), "Runtime id");
+
+            return c.json(deps.runtime.get(id));
+        })
+        .post("/runtimes/:id/install", validateJson(RuntimeInstallRequestSchema), async (c) => {
+            const id = requiredParam(c.req.param("id"), "Runtime id");
+            const body = c.req.valid("json");
+
+            return c.json(await deps.runtime.install(id, body));
+        })
+        .post("/runtimes/:id/remove", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Runtime id");
+
+            return c.json(await deps.runtime.remove(id));
+        })
+        .delete("/runtimes/:id", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Runtime id");
+
+            return c.json(await deps.runtime.remove(id));
+        })
+        .post("/runtimes/:id/unload", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Runtime id");
+
+            await deps.runtime.unload(id);
+
+            return c.json(deps.runtime.get(id));
+        })
+        .get("/memory", (c) => {
+            const scope = c.req.query("scope");
+            const status = c.req.query("status");
+            const scopeKey = c.req.query("scopeKey");
+            const sessionId = c.req.query("sessionId");
+            const cwd = c.req.query("cwd");
+
+            return c.json(
+                deps.memory.list({
+                    ...(scope === "project" || scope === "global" || scope === "session"
+                        ? { scope }
+                        : {}),
+                    ...(status === "approved" || status === "pending" ? { status } : {}),
+                    ...(scopeKey === undefined ? {} : { scopeKey }),
+                    ...(sessionId === undefined ? {} : { sessionId }),
+                    ...(cwd === undefined ? {} : { cwd }),
+                }),
+            );
+        })
+        .get("/memory/pending", (c) => c.json(deps.memory.pending()))
+        .post("/memory", validateJson(CreateMemorySchema), (c) => {
+            const body = c.req.valid("json");
+            const sessionId = c.req.query("sessionId");
+
+            return c.json(
+                deps.memory.create(sessionId === undefined ? body : { ...body, sessionId }),
+                201,
+            );
+        })
+        .post("/sessions/:id/memory", validateJson(CreateMemorySchema), (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.memory.create(sessionId, c.req.valid("json")), 201);
+        })
+        .get("/sessions/:id/memory", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.memory.contextFor(sessionId));
+        })
+        .get("/sessions/:id/memory/context", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json({ text: deps.memory.promptContext(sessionId) });
+        })
+        .get("/memory/:id", (c) => {
+            const id = requiredParam(c.req.param("id"), "Memory id");
+
+            return c.json(deps.memory.get(id));
+        })
+        .patch("/memory/:id", validateJson(UpdateMemorySchema), (c) => {
+            const id = requiredParam(c.req.param("id"), "Memory id");
+
+            return c.json(deps.memory.update(id, c.req.valid("json")));
+        })
+        .delete("/memory/:id", (c) => {
+            const id = requiredParam(c.req.param("id"), "Memory id");
+
+            deps.memory.remove(id);
+
+            return c.json({ ok: true });
+        })
+        .post("/memory/:id/approve", (c) => {
+            const id = requiredParam(c.req.param("id"), "Memory id");
+
+            return c.json(deps.memory.approve(id));
+        })
+        .post("/memory/:id/reject", (c) => {
+            const id = requiredParam(c.req.param("id"), "Memory id");
+
+            deps.memory.reject(id);
+
+            return c.json({ ok: true });
+        })
+        .get("/pip/session", (c) => {
+            const userId = c.req.query("userId") || "local";
+
+            return c.json(deps.pip.sessionFor(userId));
+        })
+        .post("/pip/ask", validateJson(PipAskSchema), async (c) => {
+            return c.json(await deps.pip.ask(c.req.valid("json")));
+        })
+        .post("/pip/compact", async (c) => {
+            const body = (await c.req.json().catch(() => ({}))) as { userId?: unknown };
+            const userId =
+                typeof body.userId === "string" && body.userId.trim().length > 0
+                    ? body.userId.trim()
+                    : c.req.query("userId") || "local";
+
+            return c.json(await deps.pip.compact(userId));
+        })
+        .get("/pip/overview", (c) => {
+            const userId = c.req.query("userId") || "local";
+
+            return c.json(deps.pip.overview(userId));
+        });
 }
 
 export type ApiRoutes = ReturnType<typeof createApiRoutes>;
