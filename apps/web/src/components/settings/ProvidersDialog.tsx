@@ -30,6 +30,13 @@ function stateLabel(state: "ok" | "low" | "limited"): string {
     return state === "low" ? "running low" : "ok";
 }
 
+function parseModelIds(value: string): string[] {
+    return value
+        .split(",")
+        .map((model) => model.trim())
+        .filter((model) => model !== "");
+}
+
 export function ProvidersDialog(props: ProvidersDialogProps) {
     const queryClient = useQueryClient();
     const [error, setError] = createSignal<string | null>(null);
@@ -42,6 +49,8 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
     const [customApi, setCustomApi] = createSignal<CustomProviderApi>("openai-completions");
     const [customApiKey, setCustomApiKey] = createSignal("");
     const [customModels, setCustomModels] = createSignal("");
+    const [editingId, setEditingId] = createSignal<string | null>(null);
+    const [customClearApiKey, setCustomClearApiKey] = createSignal(false);
 
     const providers = createQuery(() => ({
         queryKey: ["providers"],
@@ -159,31 +168,67 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
         },
     }));
 
-    const createCustom = createMutation(() => ({
-        mutationFn: async () =>
-            unwrap<CustomProvider>(
-                await api["custom-providers"].$post({
-                    json: {
-                        name: customName().trim(),
-                        baseUrl: customBaseUrl().trim(),
-                        api: customApi(),
-                        ...(customApiKey().trim() === "" ? {} : { apiKey: customApiKey().trim() }),
-                        models: customModels()
-                            .split(",")
-                            .map((model) => model.trim())
-                            .filter((model) => model !== ""),
-                    },
-                }),
-            ),
+    const resetCustomForm = () => {
+        setEditingId(null);
+        setCustomName("");
+        setCustomBaseUrl("");
+        setCustomApi("openai-completions");
+        setCustomApiKey("");
+        setCustomModels("");
+        setCustomClearApiKey(false);
+    };
+
+    const editingProvider = () =>
+        customProviders.data?.find((provider) => provider.id === editingId()) ?? null;
+
+    const startEdit = (provider: CustomProvider) => {
+        setError(null);
+        setEditingId(provider.id);
+        setCustomName(provider.name);
+        setCustomBaseUrl(provider.baseUrl);
+        setCustomApi(provider.api);
+        setCustomApiKey("");
+        setCustomModels(provider.models.join(", "));
+        setCustomClearApiKey(false);
+    };
+
+    const saveCustom = createMutation(() => ({
+        mutationFn: async () => {
+            const payload: {
+                name: string;
+                baseUrl: string;
+                api: CustomProviderApi;
+                models: string[];
+                apiKey?: string;
+            } = {
+                name: customName().trim(),
+                baseUrl: customBaseUrl().trim(),
+                api: customApi(),
+                models: parseModelIds(customModels()),
+            };
+
+            if (customApiKey().trim() !== "") {
+                payload.apiKey = customApiKey().trim();
+            } else if (customClearApiKey()) {
+                payload.apiKey = "";
+            }
+
+            const id = editingId();
+
+            if (id !== null) {
+                return unwrap<CustomProvider>(
+                    await api["custom-providers"][":id"].$put({ param: { id }, json: payload }),
+                );
+            }
+
+            return unwrap<CustomProvider>(await api["custom-providers"].$post({ json: payload }));
+        },
         onSuccess() {
             setError(null);
-            setCustomName("");
-            setCustomBaseUrl("");
-            setCustomApi("openai-completions");
-            setCustomApiKey("");
-            setCustomModels("");
+            resetCustomForm();
             void queryClient.invalidateQueries({ queryKey: ["custom-providers"] });
             void queryClient.invalidateQueries({ queryKey: ["providers"] });
+            void queryClient.invalidateQueries({ queryKey: ["usage"] });
         },
         onError(err) {
             setError(describeError(err));
@@ -193,10 +238,16 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
     const deleteCustom = createMutation(() => ({
         mutationFn: async (id: string) =>
             unwrap<{ ok: true }>(await api["custom-providers"][":id"].$delete({ param: { id } })),
-        onSuccess() {
+        onSuccess(_result, id) {
             setError(null);
+
+            if (editingId() === id) {
+                resetCustomForm();
+            }
+
             void queryClient.invalidateQueries({ queryKey: ["custom-providers"] });
             void queryClient.invalidateQueries({ queryKey: ["providers"] });
+            void queryClient.invalidateQueries({ queryKey: ["usage"] });
         },
         onError(err) {
             setError(describeError(err));
@@ -239,6 +290,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
         if (!open) {
             setError(null);
             setRefreshResult(null);
+            resetCustomForm();
             dismissFlow();
         }
 
@@ -511,7 +563,14 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
 
                                 <section class="border-t border-border pt-4">
                                     <h3 class="text-sm font-medium text-text">Custom providers</h3>
-                                    <Show when={customProviders.data?.length}>
+                                    <Show
+                                        when={customProviders.data?.length}
+                                        fallback={
+                                            <p class="mt-2 text-xs text-muted">
+                                                No custom providers yet.
+                                            </p>
+                                        }
+                                    >
                                         <ul class="mt-2 space-y-1">
                                             <For each={customProviders.data}>
                                                 {(provider) => (
@@ -527,21 +586,37 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                                     "no models"}
                                                             </p>
                                                         </div>
-                                                        <Button
-                                                            variant="ghost"
-                                                            disabled={deleteCustom.isPending}
-                                                            onClick={() =>
-                                                                deleteCustom.mutate(provider.id)
-                                                            }
-                                                        >
-                                                            Remove
-                                                        </Button>
+                                                        <div class="flex shrink-0 gap-1">
+                                                            <Button
+                                                                variant="ghost"
+                                                                disabled={saveCustom.isPending}
+                                                                onClick={() => startEdit(provider)}
+                                                            >
+                                                                Edit
+                                                            </Button>
+                                                            <Button
+                                                                variant="ghost"
+                                                                disabled={deleteCustom.isPending}
+                                                                onClick={() =>
+                                                                    deleteCustom.mutate(provider.id)
+                                                                }
+                                                            >
+                                                                Remove
+                                                            </Button>
+                                                        </div>
                                                     </li>
                                                 )}
                                             </For>
                                         </ul>
                                     </Show>
                                     <div class="mt-3 space-y-2">
+                                        <Show when={editingId()}>
+                                            {(id) => (
+                                                <p class="text-xs text-muted">
+                                                    Editing custom provider {id()}
+                                                </p>
+                                            )}
+                                        </Show>
                                         <div class="grid gap-2 md:grid-cols-2">
                                             <input
                                                 class={INPUT_CLASS}
@@ -580,7 +655,13 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                             <input
                                                 class={INPUT_CLASS}
                                                 type="password"
-                                                placeholder="API key (optional)"
+                                                placeholder={
+                                                    editingId() !== null &&
+                                                    editingProvider()?.hasApiKey
+                                                        ? "API key (blank keeps current)"
+                                                        : "API key (optional)"
+                                                }
+                                                disabled={customClearApiKey()}
                                                 value={customApiKey()}
                                                 onInput={(event) =>
                                                     setCustomApiKey(event.currentTarget.value)
@@ -595,16 +676,57 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                 }
                                             />
                                         </div>
-                                        <Button
-                                            disabled={
-                                                createCustom.isPending ||
-                                                customName().trim() === "" ||
-                                                customBaseUrl().trim() === ""
+                                        <p class="text-xs text-muted">
+                                            Add at least one model so this provider appears in the
+                                            model picker.
+                                        </p>
+                                        <Show
+                                            when={
+                                                editingId() !== null && editingProvider()?.hasApiKey
                                             }
-                                            onClick={() => createCustom.mutate()}
                                         >
-                                            Add provider
-                                        </Button>
+                                            <label class="flex items-center gap-2 text-xs text-muted">
+                                                <input
+                                                    type="checkbox"
+                                                    class="h-4 w-4 accent-[var(--accent)]"
+                                                    checked={customClearApiKey()}
+                                                    onChange={(event) => {
+                                                        setCustomClearApiKey(
+                                                            event.currentTarget.checked,
+                                                        );
+
+                                                        if (event.currentTarget.checked) {
+                                                            setCustomApiKey("");
+                                                        }
+                                                    }}
+                                                />
+                                                Remove saved API key
+                                            </label>
+                                        </Show>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <Button
+                                                disabled={
+                                                    saveCustom.isPending ||
+                                                    customName().trim() === "" ||
+                                                    customBaseUrl().trim() === "" ||
+                                                    parseModelIds(customModels()).length === 0
+                                                }
+                                                onClick={() => saveCustom.mutate()}
+                                            >
+                                                {editingId() === null
+                                                    ? "Add provider"
+                                                    : "Save changes"}
+                                            </Button>
+                                            <Show when={editingId() !== null}>
+                                                <Button
+                                                    variant="ghost"
+                                                    disabled={saveCustom.isPending}
+                                                    onClick={resetCustomForm}
+                                                >
+                                                    Cancel
+                                                </Button>
+                                            </Show>
+                                        </div>
                                     </div>
                                 </section>
                             </Tabs.Content>
