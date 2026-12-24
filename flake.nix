@@ -12,11 +12,6 @@
   outputs =
     inputs@{ flake-parts, nixpkgs-x86_64-darwin, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
-      flake.nixosModules = rec {
-        default = pi-pocket;
-        pi-pocket = import ./nix/module.nix;
-      };
-
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -42,16 +37,16 @@
           };
 
           devShells.default = pkgs.mkShell {
-            inputsFrom = [ pi-pocket ];
             packages =
               with pkgs;
               [
                 nodejs_24
+                pnpm_10
+                sqlite
                 gitMinimal
                 openssh
                 ripgrep
                 fd
-                cloudflared
                 nixfmt
               ]
               ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.chromium ];
@@ -60,6 +55,7 @@
           checks = {
             default = pi-pocket;
           };
+
           formatter = pkgs.nixfmt;
         };
     };

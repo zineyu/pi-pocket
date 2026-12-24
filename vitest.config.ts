@@ -1,17 +1,18 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+const solidClientEntry = fileURLToPath(
+    new URL("./apps/web/node_modules/solid-js/dist/solid.js", import.meta.url),
+);
+
 export default defineConfig({
     resolve: {
         alias: {
-            "@pocket/shared": fileURLToPath(new URL("./src/shared", import.meta.url)),
+            "solid-js": solidClientEntry,
         },
     },
     test: {
-        include: ["test/**/*.test.ts"],
-        testTimeout: 600_000,
-        hookTimeout: 600_000,
-        restoreMocks: true,
-        setupFiles: ["test/setup.ts"],
+        include: ["packages/*/test/**/*.test.ts", "apps/*/test/**/*.test.ts"],
+        environment: "node",
     },
 });

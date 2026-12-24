@@ -1,22 +1,17 @@
 node_modules/
 dist/
-# What an update from the app keeps while it works (src/server/update-state.ts).
-/.pocket-update/
-/.pocket-image.json
 *.log
 .env
 .env.*
-!.env.example
 .DS_Store
 Thumbs.db
 result
 result-*
 
-# Folders docker-compose.yml mounts from the host; user data, never tracked.
+# Runtime data and Playwright artifacts.
 /data/
+/test-results/
+/playwright-report/
 
 # What `npm pack` makes.
 /*.tgz
-
-# Greenfield v2 runtime data.
-v2/data/

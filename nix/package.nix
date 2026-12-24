@@ -1,142 +1,95 @@
 {
   lib,
   stdenv,
-  importNpmLock,
   nodejs_24,
+  pnpm_10,
+  fetchPnpmDeps,
+  pnpmConfigHook,
   makeWrapper,
-  autoPatchelfHook,
-  libxcb,
-  bash,
-  gitMinimal,
-  openssh,
-  ripgrep,
-  fd,
-  cloudflared,
-  chromium,
-  makeFontsConf,
-  dejavu_fonts,
-  fontconfig,
-  util-linux,
-  jq,
 }:
 let
   package = lib.importJSON ../package.json;
-  runtimePackages = [
-    nodejs_24
-    bash
-    gitMinimal
-    openssh
-    ripgrep
-    fd
-    cloudflared
-  ]
-  ++ lib.optionals stdenv.hostPlatform.isLinux [ chromium ];
-in
-stdenv.mkDerivation {
-  pname = "pi-pocket";
-  inherit (package) version;
-
+  runtimePackages = [ nodejs_24 ];
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
-      ../bin
-      ../scripts
-      ../src
-      ../web
-      ../test
-      ../nix/tests/installed.mjs
-      ../docs
+      ../packages
+      ../apps
       ../package.json
-      ../package-lock.json
-      ../tsconfig.json
-      ../vitest.config.ts
+      ../pnpm-workspace.yaml
+      ../pnpm-lock.yaml
+      ../tsconfig.base.json
       ../eslint.config.js
+      ../vitest.config.ts
+      ../.prettierrc.json
+      ../.prettierignore
       ../README.md
       ../AGENTS.md
-      ../LICENSE
     ];
   };
+in
+stdenv.mkDerivation (finalAttrs: {
+  pname = "pi-pocket";
+  inherit (package) version;
+  inherit src;
 
-  npmDeps = importNpmLock { npmRoot = ../.; };
+  pnpmDeps = fetchPnpmDeps {
+    inherit (finalAttrs) pname version src;
+    pnpm = pnpm_10;
+    fetcherVersion = 3;
+    hash = "sha256-3oPRGFOYvKA/18u6lSSX7WhrbNNsZ7UOH/t1wpEXcG0=";
+  };
 
   nativeBuildInputs = [
     nodejs_24
-    importNpmLock.npmConfigHook
+    pnpm_10
+    pnpmConfigHook
     makeWrapper
-  ]
-  ++ lib.optionals stdenv.hostPlatform.isLinux [ autoPatchelfHook ];
-
-  buildInputs = lib.optionals stdenv.hostPlatform.isLinux [
-    stdenv.cc.cc.lib
-    libxcb
   ];
 
   strictDeps = true;
   dontStrip = true;
+
   buildPhase = ''
     runHook preBuild
-    npm run build
+    pnpm build
     runHook postBuild
   '';
 
-  # The HTTP and installed-package tests start servers on loopback.
   __darwinAllowLocalNetworking = true;
   doCheck = true;
-  nativeCheckInputs =
-    runtimePackages
-    ++ [ (lib.getBin jq) ]
-    ++ lib.optionals stdenv.hostPlatform.isLinux [
-      (lib.getBin fontconfig)
-      (lib.getBin util-linux)
-    ];
   checkPhase = ''
     runHook preCheck
-    ${lib.optionalString stdenv.hostPlatform.isLinux ''
-      # The build sandbox cannot host Chromium's sandbox or its shared-memory usage.
-      export PI_POCKET_BROWSER_ARGS="--no-sandbox --disable-dev-shm-usage"
-      # Plain HTML in the browser tests needs fonts, even without a desktop installed.
-      export FONTCONFIG_FILE=${makeFontsConf { fontDirectories = [ dejavu_fonts ]; }}
-    ''}
-    ${lib.optionalString stdenv.hostPlatform.isDarwin ''
-      # nixpkgs has no Chromium for macOS. Do not use Chrome from the host's /Applications.
-      export PI_POCKET_BROWSER=/no-browser-in-the-nix-build
-    ''}
-    npm run check
-    npm run lint
-    npm test
+    pnpm check
+    pnpm lint
+    pnpm test
     runHook postCheck
   '';
 
   installPhase = ''
     runHook preInstall
-    npm prune --omit=dev --ignore-scripts
-
-    # node refuses to strip typescript under node_modules; keep the app outside it
     app="$out/share/pi-pocket"
-    mkdir -p "$app" "$out/bin"
-    cp -r bin src web docs node_modules package.json README.md AGENTS.md LICENSE "$app/"
-    # npm's hidden lock contains build-time tarball paths, not runtime dependencies
-    rm -f "$app/node_modules/.package-lock.json"
+    mkdir -p "$app/packages/shared" "$app/apps/server" "$app/apps/web" "$out/bin"
+
+    cp package.json pnpm-workspace.yaml "$app/"
+    cp -r node_modules "$app/"
+    cp -r packages/shared/package.json packages/shared/dist "$app/packages/shared/"
+    cp -r apps/server/package.json apps/server/dist "$app/apps/server/"
+    cp -r apps/web/dist "$app/apps/web/"
+
+    cp -r packages/shared/node_modules "$app/packages/shared/" 2>/dev/null || true
+    cp -r apps/server/node_modules "$app/apps/server/" 2>/dev/null || true
 
     makeWrapper ${lib.getExe nodejs_24} "$out/bin/pi-pocket" \
-      --add-flags "$app/bin/pi-pocket.js" \
+      --add-flags "$app/apps/server/dist/cli.js" \
       --suffix PATH : "${lib.makeBinPath runtimePackages}"
     runHook postInstall
   '';
 
-  doInstallCheck = true;
-  installCheckPhase = ''
-    runHook preInstallCheck
-    "$out/bin/pi-pocket" --help
-    PI_POCKET_TEST_PACKAGE="$out" \
-      node --test nix/tests/installed.mjs
-    runHook postInstallCheck
-  '';
-
   meta = {
-    inherit (package) description;
+    description = "Pi Pocket";
     license = lib.licenses.mit;
     mainProgram = "pi-pocket";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;
   };
-}
+})

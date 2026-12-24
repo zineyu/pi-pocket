@@ -1,9 +1,7 @@
 node_modules/
 dist/
 data/
-package-lock.json
+test-results/
+playwright-report/
+pnpm-lock.yaml
 flake.lock
-v2/
-
-*.png
-*.woff2
