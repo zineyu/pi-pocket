@@ -2,7 +2,7 @@
 
 - **ID**: `02`
 - **Stage**: Stage 1 · Foundation
-- **Status**: `todo`
+- **Status**: `done`
 - **Depends on**: `01`
 - **Estimated scope**: `packages/shared`, `apps/server`, `apps/web`
 
@@ -42,3 +42,7 @@ Harden the single WebSocket transport with ping/pong heartbeats, slow-client bac
 - Slow/stalled sockets are closed cleanly without blocking broadcasts to healthy sockets.
 - Binary frame test verifies exact round-trip of channel id, stream id, and bytes.
 - Verify: `cd v2 && pnpm check && pnpm lint && pnpm build && pnpm test`.
+
+## Delivery Note
+
+Implemented with the no-accounts override: `/ws` upgrades stay unauthenticated and each connection gets a generated id instead of a `userId`. Delivered `resync_required`, scoped `subscribe`/`unsubscribe`, client/server `ping`/`pong`, the 5-byte binary frame codec and `broadcastBinary`, heartbeat termination after 2 missed pongs, backpressure drop plus drain resync, bounded event pruning with `minRetainedSeq`, and the web `ws.ts`/`sync.ts` client with jittered backoff, visibility reconnect, bootstrap invalidation on resync, and binary listener routing.

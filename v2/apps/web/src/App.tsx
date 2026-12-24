@@ -5,7 +5,7 @@ import { SettingsDialog } from "./components/settings/SettingsDialog";
 import { Button } from "./components/ui/Button";
 import { ConfirmDialog } from "./components/ui/ConfirmDialog";
 import { api, unwrap } from "./lib/api";
-import { createWsClient } from "./lib/ws";
+import { createSyncClient } from "./lib/sync";
 
 export function App() {
     const queryClient = useQueryClient();
@@ -19,7 +19,8 @@ export function App() {
         queryFn: async () => unwrap<Bootstrap>(await api.bootstrap.$get()),
     }));
 
-    const ws = createWsClient({
+    const ws = createSyncClient({
+        queryClient,
         onEvent(event) {
             if (event.type === "settings.updated") {
                 queryClient.setQueryData<Bootstrap>(["bootstrap"], (prev) =>

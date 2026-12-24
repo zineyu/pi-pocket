@@ -80,6 +80,24 @@ export const BootstrapSchema = z.object({
 });
 export type Bootstrap = z.infer<typeof BootstrapSchema>;
 
+export const PERSISTED_EVENT_TYPES = [
+    "session.created",
+    "session.updated",
+    "session.deleted",
+    "settings.updated",
+] as const;
+export type PersistedEventType = (typeof PERSISTED_EVENT_TYPES)[number];
+
+export const SubscriptionTargetSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("session"), id: z.string().trim().min(1) }),
+    z.object({ kind: z.literal("stream"), id: z.number().int().min(0).max(0xffffffff) }),
+]);
+export type SubscriptionTarget = z.infer<typeof SubscriptionTargetSchema>;
+
+export function subscriptionKey(target: SubscriptionTarget): string {
+    return `${target.kind}:${target.id}`;
+}
+
 export const ServerEventSchema = z.discriminatedUnion("type", [
     z.object({
         seq: z.number().int().nonnegative(),
@@ -108,18 +126,36 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
     }),
     z.object({
         seq: z.number().int().nonnegative(),
+        type: z.literal("resync_required"),
+        minRetainedSeq: z.number().int().nonnegative(),
+        latestSeq: z.number().int().nonnegative(),
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
         type: z.literal("ping"),
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("pong"),
     }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
-
-export type PersistedEventType =
-    "session.created" | "session.updated" | "session.deleted" | "settings.updated";
 
 export const ClientMessageSchema = z.discriminatedUnion("type", [
     z.object({
         type: z.literal("sync"),
         sinceSeq: z.number().int().nonnegative(),
+    }),
+    z.object({
+        type: z.literal("subscribe"),
+        target: SubscriptionTargetSchema,
+    }),
+    z.object({
+        type: z.literal("unsubscribe"),
+        target: SubscriptionTargetSchema,
+    }),
+    z.object({
+        type: z.literal("ping"),
     }),
     z.object({
         type: z.literal("pong"),

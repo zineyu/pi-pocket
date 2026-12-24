@@ -8,7 +8,7 @@ import { openDatabase, type PocketDatabase } from "./db/index.ts";
 import { handleError } from "./http/errors.ts";
 import { csrfProtection } from "./http/middleware.ts";
 import { createApiRoutes } from "./http/routes.ts";
-import { WsHub } from "./http/ws.ts";
+import { WsHub, type WsHubOptions } from "./http/ws.ts";
 import { SessionsService } from "./services/sessions.ts";
 import { SettingsService } from "./services/settings.ts";
 
@@ -26,6 +26,7 @@ export interface PocketServerOptions {
     dbPath: string;
     staticDir?: string;
     version?: string;
+    ws?: WsHubOptions;
 }
 
 export interface PocketServer {
@@ -41,7 +42,7 @@ export interface PocketServer {
 export function createPocketServer(options: PocketServerOptions): PocketServer {
     const version = options.version ?? "0.1.0";
     const db = openDatabase(options.dbPath);
-    const ws = new WsHub(db.sqlite);
+    const ws = new WsHub(db.sqlite, options.ws);
     const settings = new SettingsService(db.sqlite, (next) => {
         ws.emit("settings.updated", { settings: next });
     });
