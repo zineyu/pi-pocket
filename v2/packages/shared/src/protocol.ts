@@ -423,6 +423,43 @@ export const InboxDeliveryResultSchema = z.object({
 });
 export type InboxDeliveryResult = z.infer<typeof InboxDeliveryResultSchema>;
 
+export const CompactionModeSchema = z.enum([
+    "manual",
+    "auto",
+    "pre_schedule",
+    "strict_external_stripped",
+]);
+export type CompactionMode = z.infer<typeof CompactionModeSchema>;
+
+export const CompactionRunOptionsSchema = z.object({
+    mode: CompactionModeSchema,
+    instructions: z.string().trim().max(20_000).optional(),
+});
+export type CompactionRunOptions = z.infer<typeof CompactionRunOptionsSchema>;
+
+export const CompactionResultSchema = z.object({
+    id: z.number().int().positive(),
+    sessionId: z.string(),
+    throughMessageId: z.number().int().positive(),
+    summaryText: z.string(),
+    usage: UsageSchema.nullable(),
+    mode: CompactionModeSchema,
+    createdAt: z.number(),
+});
+export type CompactionResult = z.infer<typeof CompactionResultSchema>;
+
+export const RecallSearchInputSchema = z.object({
+    query: z.string().trim().min(1).max(200),
+    limit: z.number().int().min(1).max(20).optional(),
+});
+export type RecallSearchInput = z.infer<typeof RecallSearchInputSchema>;
+
+export const RecallReadInputSchema = z.object({
+    fromMessageId: z.number().int().positive(),
+    toMessageId: z.number().int().positive().optional(),
+});
+export type RecallReadInput = z.infer<typeof RecallReadInputSchema>;
+
 export const BootstrapSchema = z.object({
     version: z.string(),
     features: z.array(FeatureDescriptorSchema),

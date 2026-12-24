@@ -165,4 +165,48 @@ export const MIGRATIONS: readonly Migration[] = [
                 ON rate_limit_hits (scope_key, hit_at);
         `,
     },
+    {
+        version: 7,
+        name: "compactions-and-messages-fts",
+        sql: `
+            CREATE TABLE IF NOT EXISTS compactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                through_message_id INTEGER NOT NULL,
+                summary_text TEXT NOT NULL,
+                usage_json TEXT,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_compactions_session
+                ON compactions (session_id, id);
+
+            CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+                content,
+                session_id UNINDEXED,
+                message_id UNINDEXED
+            );
+
+            CREATE TRIGGER IF NOT EXISTS messages_fts_insert AFTER INSERT ON messages BEGIN
+                INSERT INTO messages_fts(rowid, content, session_id, message_id)
+                VALUES (new.id, new.content_json, new.session_id, new.id);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS messages_fts_delete AFTER DELETE ON messages BEGIN
+                DELETE FROM messages_fts WHERE rowid = old.id;
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS messages_fts_update
+            AFTER UPDATE OF content_json, session_id ON messages BEGIN
+                DELETE FROM messages_fts WHERE rowid = old.id;
+                INSERT INTO messages_fts(rowid, content, session_id, message_id)
+                VALUES (new.id, new.content_json, new.session_id, new.id);
+            END;
+
+            INSERT INTO messages_fts(rowid, content, session_id, message_id)
+            SELECT id, content_json, session_id, id
+            FROM messages
+            WHERE id NOT IN (SELECT rowid FROM messages_fts);
+        `,
+    },
 ];

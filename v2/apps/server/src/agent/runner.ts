@@ -24,6 +24,7 @@ import {
     type Usage,
     type UsageWindow,
 } from "@pi-pocket/shared";
+import type { RecallService } from "../context/recall.ts";
 import type { DurableRunner, TaskContext } from "../durable/runner.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import { createRequestRuntime } from "../models/runtime-gate.ts";
@@ -70,6 +71,7 @@ export interface AgentTurnRunnerDeps {
         recordUsage(provider: string, windows: UsageWindow[], at?: number): void;
     };
     readonly limits: LimitGate;
+    readonly recall: RecallService;
 }
 
 type RealtimeEvent =
@@ -371,6 +373,7 @@ export class AgentTurnRunner {
                 sessionManager.appendMessage(message);
             }
 
+            const recallTurn = this.#deps.recall.startTurn(sessionId);
             const { session: created } = await createAgentSession({
                 cwd,
                 model: resolved.model,
@@ -380,6 +383,7 @@ export class AgentTurnRunner {
                     session.systemInstructions ??
                         "You are Pi Pocket, a coding agent. Be concise and use tools when helpful.",
                 ),
+                customTools: recallTurn.tools(),
                 sessionManager,
                 settingsManager: SettingsManager.inMemory({
                     compaction: { enabled: false },

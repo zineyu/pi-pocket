@@ -10,6 +10,8 @@ import { AttachmentService } from "./agent/attachments.ts";
 import { MessageStore } from "./agent/messages.ts";
 import { TurnQueue } from "./agent/queue.ts";
 import { AgentTurnRunner } from "./agent/runner.ts";
+import { CompactionService } from "./context/compaction.ts";
+import { RecallService } from "./context/recall.ts";
 import { openDatabase, type PocketDatabase } from "./db/index.ts";
 import { DurableRunner } from "./durable/runner.ts";
 import { handleError } from "./http/errors.ts";
@@ -44,6 +46,16 @@ export interface PocketServerOptions {
     now?: () => number;
     externalRateLimitPerHour?: number;
     maxExternalPayloadBytes?: number;
+    compaction?: {
+        maxSourceChars?: number;
+        maxFencedBlockChars?: number;
+        maxAttempts?: number;
+        retryBaseDelayMs?: number;
+        maxOutputTokens?: number;
+    };
+    recall?: {
+        defaultBudgetChars?: number;
+    };
 }
 
 export interface PocketServer {
@@ -57,6 +69,8 @@ export interface PocketServer {
     readonly durable: DurableRunner;
     readonly agent: TurnQueue;
     readonly inbox: InboxService;
+    readonly recall: RecallService;
+    readonly compaction: CompactionService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -100,6 +114,10 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     const attachments = new AttachmentService(db.sqlite, uploadsDir);
     const durable = new DurableRunner(db.sqlite);
     const idempotency = new IdempotencyStore(db.sqlite);
+    const recall = new RecallService({
+        db: db.sqlite,
+        defaultBudgetChars: options.recall?.defaultBudgetChars,
+    });
     const agentRunner = new AgentTurnRunner({
         durable,
         idempotency,
@@ -110,6 +128,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         attachments,
         providers,
         limits,
+        recall,
     });
     const agent = new TurnQueue({ db: db.sqlite, ws, idempotency, sessions, runner: agentRunner });
     const rateLimiter = new SlidingWindowLimiter(db.sqlite, { now: options.now });
@@ -120,6 +139,17 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         limiter: rateLimiter,
         externalRateLimitPerHour: options.externalRateLimitPerHour,
         maxExternalPayloadBytes: options.maxExternalPayloadBytes,
+    });
+    const compaction = new CompactionService({
+        db: db.sqlite,
+        durable,
+        sessions,
+        messages,
+        settings,
+        providers,
+        limits,
+        now: options.now,
+        ...options.compaction,
     });
 
     durable.start();
@@ -184,6 +214,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         durable,
         agent,
         inbox,
+        recall,
+        compaction,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {

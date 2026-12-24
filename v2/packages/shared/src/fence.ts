@@ -16,6 +16,9 @@ export const KNOWN_FENCED_TAGS = [
 
 export type KnownFencedTag = (typeof KNOWN_FENCED_TAGS)[number];
 
+/** Canonical archival envelope tag for transcript recall snippets. */
+export const RECALL_ARCHIVE_TAG: KnownFencedTag = "session-output";
+
 export const KNOWN_FENCED_TAGS_PATTERN = KNOWN_FENCED_TAGS.join("|");
 
 export const INVISIBLE_CLASS =
