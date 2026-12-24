@@ -126,6 +126,12 @@ export class ProvidersService {
                 }
             }
 
+            try {
+                await runtime.refresh({ allowNetwork: false });
+            } catch {
+                // Stored credential status must not keep the runtime from starting.
+            }
+
             return runtime;
         })();
 
@@ -137,40 +143,57 @@ export class ProvidersService {
 
         return runtime
             .getProviders()
-            .filter((provider) => BUILTIN_PROVIDERS.has(provider.id) || custom.has(provider.id));
+            .filter(
+                (provider) =>
+                    BUILTIN_PROVIDERS.has(provider.id) ||
+                    custom.has(provider.id) ||
+                    runtime.getProviderAuthStatus(provider.id).configured,
+            );
     }
 
     #isVisible(runtime: ModelRuntime, providerId: string): boolean {
-        return BUILTIN_PROVIDERS.has(providerId) || this.#getCustomRow(providerId) !== undefined;
+        return runtime.getProvider(providerId) !== undefined;
     }
 
     async list(): Promise<ProviderInfo[]> {
         const runtime = await this.runtime();
         const custom = new Set(this.#customRows().map((row) => row.id));
-
-        return this.#visibleProviders(runtime).map((provider) => {
+        const rows = runtime.getProviders().map((provider) => {
             const status = runtime.getProviderAuthStatus(provider.id);
             const isCustom = custom.has(provider.id);
+            const models = status.configured || isCustom ? runtime.getModels(provider.id) : [];
 
             return {
-                id: provider.id,
+                configured: status.configured || isCustom,
                 name: provider.name,
-                configured: status.configured,
-                source: status.source ?? null,
-                label: status.label ?? null,
-                apiKey:
-                    !isCustom &&
-                    provider.auth.apiKey !== undefined &&
-                    provider.auth.apiKey.login !== undefined,
-                oauth: provider.auth.oauth?.name ?? null,
-                custom: isCustom,
-                models: runtime.getModels(provider.id).map((model) => ({
-                    id: model.id,
-                    name: model.name,
-                    reasoning: model.reasoning,
-                })),
+                info: {
+                    id: provider.id,
+                    name: provider.name,
+                    configured: status.configured,
+                    source: status.source ?? null,
+                    label: status.label ?? null,
+                    apiKey:
+                        !isCustom &&
+                        provider.auth.apiKey !== undefined &&
+                        provider.auth.apiKey.login !== undefined,
+                    oauth: provider.auth.oauth?.name ?? null,
+                    custom: isCustom,
+                    models: models.map((model) => ({
+                        id: model.id,
+                        name: model.name,
+                        reasoning: model.reasoning,
+                    })),
+                },
             };
         });
+
+        rows.sort(
+            (left, right) =>
+                Number(right.configured) - Number(left.configured) ||
+                left.name.localeCompare(right.name),
+        );
+
+        return rows.map((row) => row.info);
     }
 
     async startLogin(providerId: string, type: "api_key" | "oauth"): Promise<AuthFlowState> {

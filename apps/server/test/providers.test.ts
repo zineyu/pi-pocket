@@ -100,7 +100,7 @@ async function jsonRequest(
 }
 
 describe("Providers and usage API", () => {
-    test("lists only openai and anthropic plus custom providers and manages CRUD", async () => {
+    test("lists providers with models only for configured or custom ones and manages CRUD", async () => {
         const server = await startServer();
         const providersResponse = await server.app.request("http://localhost/api/providers");
 
@@ -108,9 +108,12 @@ describe("Providers and usage API", () => {
 
         const providers = ProviderInfoSchema.array().parse(await providersResponse.json());
 
-        assert.deepEqual(providers.map((provider) => provider.id).sort(), ["anthropic", "openai"]);
+        assert.ok(providers.some((provider) => provider.id === "anthropic"));
+        assert.ok(providers.some((provider) => provider.id === "openai"));
         assert.ok(providers.every((provider) => Array.isArray(provider.models)));
         assert.ok(providers.every((provider) => provider.custom === false));
+        assert.ok(providers.every((provider) => provider.configured === false));
+        assert.ok(providers.every((provider) => provider.models.length === 0));
 
         const createdResponse = await jsonRequest(server, "POST", "/api/custom-providers", {
             id: "local-faux",
@@ -142,11 +145,6 @@ describe("Providers and usage API", () => {
             custom.models.map((model) => model.id),
             ["faux-a", "faux-b"],
         );
-        assert.deepEqual(listed.map((provider) => provider.id).sort(), [
-            "anthropic",
-            "local-faux",
-            "openai",
-        ]);
 
         const updatedResponse = await jsonRequest(
             server,
@@ -258,10 +256,16 @@ describe("Providers and usage API", () => {
         const anthropic = listed.find((provider) => provider.id === "anthropic")!;
 
         assert.equal(anthropic.configured, true);
+        assert.ok(anthropic.models.length > 0);
 
-        const hiddenLogin = await jsonRequest(server, "POST", "/api/providers/google/login", {
-            type: "api_key",
-        });
+        const hiddenLogin = await jsonRequest(
+            server,
+            "POST",
+            "/api/providers/does-not-exist/login",
+            {
+                type: "api_key",
+            },
+        );
 
         assert.equal(hiddenLogin.status, 404);
 
@@ -296,6 +300,13 @@ describe("Providers and usage API", () => {
 
         assert.equal(logoutResponse.status, 200);
         assert.deepEqual(await logoutResponse.json(), { ok: true });
+
+        const afterLogoutResponse = await server.app.request("http://localhost/api/providers");
+        const afterLogout = ProviderInfoSchema.array().parse(await afterLogoutResponse.json());
+        const loggedOutAnthropic = afterLogout.find((provider) => provider.id === "anthropic")!;
+
+        assert.equal(loggedOutAnthropic.configured, false);
+        assert.deepEqual(loggedOutAnthropic.models, []);
     });
 
     test("usage refresh returns the stored snapshot without outbound requests", async () => {
