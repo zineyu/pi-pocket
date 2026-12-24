@@ -46,7 +46,6 @@ export function SessionView(props: SessionViewProps) {
                     param: { id: props.sessionId },
                 }),
             ),
-        refetchInterval: 5000,
     }));
 
     return (

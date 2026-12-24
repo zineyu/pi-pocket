@@ -257,6 +257,75 @@ describe("hardened WebSocket transport", () => {
         assert.equal(afterUnsubscribe, 0);
     });
 
+    test("broadcasts running.updated snapshots when durable tasks change", async () => {
+        const { server, baseUrl } = await startServer();
+        const client = await connect(baseUrl);
+
+        server.durable.registerTask<{ name: string }, unknown>({
+            kind: "test.broadcast",
+            phases: {
+                wait: (ctx) => {
+                    ctx.sleepUntil(Date.now() + 60_000, "wait");
+                },
+            },
+            describe: (task) => ({ label: `Job ${task.input.name}` }),
+        });
+        server.durable.createTask("test.broadcast", { name: "alpha" });
+
+        const updated = await client.waitFor(
+            (event) =>
+                event.type === "running.updated" &&
+                event.tasks.some(
+                    (task) => task.label === "Job alpha" && task.status === "sleeping",
+                ),
+            "running.updated with sleeping task",
+        );
+
+        assert.equal(
+            updated.type === "running.updated" &&
+                updated.tasks.find((task) => task.label === "Job alpha")?.status,
+            "sleeping",
+        );
+    });
+
+    test("broadcasts surface updates and removals", async () => {
+        const { server, baseUrl } = await startServer();
+        const client = await connect(baseUrl);
+        const session = server.sessions.create({ title: "Surfaces", cwd: "." });
+        const created = server.surfaces.create(session.id, {
+            root: "title",
+            components: { title: { type: "Text", text: "Hello" } },
+            data: {},
+        });
+
+        const createdEvent = await client.waitFor(
+            (event) => event.type === "surface.updated" && event.surface.id === created.id,
+            "surface.updated on create",
+        );
+
+        assert.equal(
+            createdEvent.type === "surface.updated" && createdEvent.surface.sessionId,
+            session.id,
+        );
+
+        server.surfaces.update(created.id, { data: { name: "Ada" } });
+        await client.waitFor(
+            (event) =>
+                event.type === "surface.updated" &&
+                event.surface.id === created.id &&
+                event.surface.pv === 2,
+            "surface.updated on update",
+        );
+
+        server.surfaces.remove(created.id);
+        const removed = await client.waitFor(
+            (event) => event.type === "surface.removed" && event.id === created.id,
+            "surface.removed",
+        );
+
+        assert.equal(removed.type === "surface.removed" && removed.sessionId, session.id);
+    });
+
     test("congested sockets skip frames and receive resync_required once drained", async () => {
         const { server, baseUrl } = await startServer({ maxBufferedBytes: 0 });
         const client = await connect(baseUrl);

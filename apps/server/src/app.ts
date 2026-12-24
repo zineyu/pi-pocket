@@ -5,7 +5,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import type { Provider } from "@earendil-works/pi-ai";
-import { AppError } from "@pi-pocket/shared";
+import { AppError, type ServerEvent } from "@pi-pocket/shared";
 import { AttachmentService } from "./agent/attachments.ts";
 import { OwnerAccessService } from "./auth/owner.ts";
 import { MemoryService } from "./features/memory.ts";
@@ -205,7 +205,11 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         ws.emit(type, payload);
     });
     const attachments = new AttachmentService(db.sqlite, uploadsDir);
-    const durable = new DurableRunner(db.sqlite);
+    const durable = new DurableRunner(db.sqlite, {
+        onChange(tasks) {
+            ws.broadcast({ seq: ws.latestSeq(), type: "running.updated", tasks } as ServerEvent);
+        },
+    });
     const owner = new OwnerAccessService(db.sqlite);
     const idempotency = new IdempotencyStore(db.sqlite);
     const memory = new MemoryService({ db: db.sqlite, sessions, now: options.now });
@@ -339,6 +343,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         db: db.sqlite,
         sessions,
         limiter: rateLimiter,
+        ws,
         now: options.now,
         actionRateLimit: options.surfaces?.actionRateLimit,
         actionWindowMs: options.surfaces?.actionWindowMs,

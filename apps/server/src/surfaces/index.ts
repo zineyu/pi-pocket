@@ -8,9 +8,11 @@ import {
     evaluate,
     evaluateComputed,
     type CreateSurface,
+    type ServerEvent,
     type Surface,
     type UpdateSurface,
 } from "@pi-pocket/shared";
+import type { WsHub } from "../http/ws.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SlidingWindowLimiter } from "../services/rate-limit.ts";
 import { bindingFor, controlDisabled, setDataPath } from "./bindings.ts";
@@ -50,6 +52,7 @@ export interface SurfacesServiceOptions {
     readonly db: DatabaseSync;
     readonly sessions: SessionsService;
     readonly limiter: SlidingWindowLimiter;
+    readonly ws?: WsHub;
     readonly now?: () => number;
     readonly actionRateLimit?: number;
     readonly actionWindowMs?: number;
@@ -166,6 +169,7 @@ export class SurfacesService {
     readonly #db: DatabaseSync;
     readonly #sessions: SessionsService;
     readonly #limiter: SlidingWindowLimiter;
+    readonly #ws: WsHub | undefined;
     readonly #now: () => number;
     readonly #actionRateLimit: number;
     readonly #actionWindowMs: number;
@@ -174,9 +178,22 @@ export class SurfacesService {
         this.#db = options.db;
         this.#sessions = options.sessions;
         this.#limiter = options.limiter;
+        this.#ws = options.ws;
         this.#now = options.now ?? Date.now;
         this.#actionRateLimit = options.actionRateLimit ?? DEFAULT_ACTION_RATE_LIMIT;
         this.#actionWindowMs = options.actionWindowMs ?? DEFAULT_ACTION_WINDOW_MS;
+    }
+
+    #broadcast(
+        event:
+            | { type: "surface.updated"; surface: Surface }
+            | { type: "surface.removed"; sessionId: string; id: string },
+    ): void {
+        if (this.#ws === undefined) {
+            return;
+        }
+
+        this.#ws.broadcast({ seq: this.#ws.latestSeq(), ...event } as ServerEvent);
     }
 
     create(input: CreateSurface & { sessionId: string }): Surface;
@@ -236,7 +253,10 @@ export class SurfacesService {
                 now,
             );
 
-        return this.get(id);
+        const surface = this.get(id);
+        this.#broadcast({ type: "surface.updated", surface });
+
+        return surface;
     }
 
     add(sessionId: string, input: CreateSurface): Surface {
@@ -300,7 +320,10 @@ export class SurfacesService {
                 id,
             );
 
-        return this.get(id);
+        const updated = this.get(id);
+        this.#broadcast({ type: "surface.updated", surface: updated });
+
+        return updated;
     }
 
     act(surfaceId: string, raw: unknown, options: { userId?: string } = {}): SurfaceActionResult {
@@ -316,13 +339,10 @@ export class SurfacesService {
     }
 
     remove(id: string): void {
-        const result = this.#db.prepare("DELETE FROM surfaces WHERE id = ?").run(id) as {
-            changes: number | bigint;
-        };
+        const surface = this.get(id);
 
-        if (Number(result.changes) === 0) {
-            throw new AppError("not_found", `Surface ${id} not found`);
-        }
+        this.#db.prepare("DELETE FROM surfaces WHERE id = ?").run(id);
+        this.#broadcast({ type: "surface.removed", sessionId: surface.sessionId, id });
     }
 
     delete(id: string): void {
@@ -453,6 +473,7 @@ export class SurfacesService {
             .run(JSON.stringify(parts.data), now, surfaceId);
 
         const updated = this.get(surfaceId);
+        this.#broadcast({ type: "surface.updated", surface: updated });
 
         return {
             ok: true,

@@ -13,7 +13,6 @@ export function ApprovalCenter() {
     const approvalsQuery = createQuery(() => ({
         queryKey: ["approvals"],
         queryFn: async () => unwrap<Approval[]>(await api.approvals.$get()),
-        refetchInterval: 5000,
     }));
     const pending = createMemo<Approval[]>(() =>
         (approvalsQuery.data ?? []).filter((approval) => approval.status === "pending"),

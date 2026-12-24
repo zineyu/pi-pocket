@@ -12,7 +12,6 @@ export function TeamBar(props: TeamBarProps) {
     const subagentsQuery = createQuery(() => ({
         queryKey: ["subagents"],
         queryFn: async () => unwrap<SubagentInfo[]>(await api.subagents.$get()),
-        refetchInterval: 2000,
     }));
 
     const children = createMemo<SubagentInfo[]>(() =>

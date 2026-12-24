@@ -23,7 +23,6 @@ export function RunningBoard(props: RunningBoardProps) {
         queryKey: ["running"],
         queryFn: async () => unwrap<RunningTask[]>(await api.running.$get()),
         enabled: props.open,
-        refetchInterval: 2000,
     }));
 
     const groups = createMemo<TaskGroup[]>(() => {

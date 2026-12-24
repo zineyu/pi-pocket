@@ -1,4 +1,9 @@
-import type { BrowserConsoleEntry, BrowserOpen, BrowserState } from "@pi-pocket/shared";
+import type {
+    BrowserConsoleEntry,
+    BrowserOpen,
+    BrowserState,
+    ServerEvent,
+} from "@pi-pocket/shared";
 import { AppError, BrowserOpenSchema, CHANNEL_BROWSER_FRAME } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -269,6 +274,18 @@ export class BrowserService {
         this.#trustedUrls = options.trustedUrls ?? true;
     }
 
+    #publish(sessionId: string): void {
+        if (this.#ws === undefined) {
+            return;
+        }
+
+        this.#ws.broadcast({
+            seq: this.#ws.latestSeq(),
+            type: "browser.updated",
+            state: this.state(sessionId),
+        } as ServerEvent);
+    }
+
     async open(sessionId: string, input?: BrowserOpen | string): Promise<BrowserState> {
         const session = this.#sessions.get(sessionId);
         const raw =
@@ -358,6 +375,8 @@ export class BrowserService {
             if (consoleEntries.length > MAX_CONSOLE_ENTRIES) {
                 consoleEntries.splice(0, consoleEntries.length - MAX_CONSOLE_ENTRIES);
             }
+
+            this.#publish(sessionId);
         });
         cdp.onFrame?.((jpeg) => {
             if (this.#active.get(sessionId) === active) {
@@ -374,6 +393,7 @@ export class BrowserService {
 
         state.title = cdp.title ?? "";
         this.#startFrameLoop(sessionId, active);
+        this.#publish(sessionId);
 
         return this.state(sessionId);
     }
@@ -389,6 +409,7 @@ export class BrowserService {
         await active.cdp.navigate(url);
         active.state.url = url;
         active.state.title = active.cdp.title ?? active.state.title;
+        this.#publish(sessionId);
 
         return this.state(sessionId);
     }
@@ -506,6 +527,8 @@ export class BrowserService {
         } catch {
             // Closing the browser is best-effort.
         }
+
+        this.#publish(sessionId);
 
         return this.state(sessionId);
     }

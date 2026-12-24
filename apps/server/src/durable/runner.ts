@@ -17,16 +17,23 @@ import {
 
 export * from "./model.ts";
 
+export interface DurableRunnerOptions {
+    readonly onChange?: (tasks: TaskBoardEntry[]) => void;
+}
+
 /** SQLite-backed task runner with durable checkpoints, sleep wakeups, and restart recovery. */
 export class DurableRunner {
     readonly #db: DatabaseSync;
     readonly #registry = new Map<string, AnyDefinition>();
     readonly #running = new Map<string, { controller: AbortController; promise: Promise<void> }>();
+    readonly #onChange: ((tasks: TaskBoardEntry[]) => void) | undefined;
     #wakeTimer: ReturnType<typeof setTimeout> | null = null;
     #started = false;
+    #changeScheduled = false;
 
-    constructor(db: DatabaseSync) {
+    constructor(db: DatabaseSync, options: DurableRunnerOptions = {}) {
         this.#db = db;
+        this.#onChange = options.onChange;
     }
 
     registerTask<TInput, TResult>(definition: TaskDefinition<TInput, TResult>): void {
@@ -56,6 +63,7 @@ export class DurableRunner {
                 `INSERT INTO durable_tasks (id, kind, status, input_json, checkpoint_json, wake_at, created_at, updated_at, phase) VALUES (?, ?, 'queued', ?, 'null', NULL, ?, ?, ?)`,
             )
             .run(id, kind, JSON.stringify(input ?? null), now, now, phase);
+        this.#notifyChange();
         if (this.#started) {
             queueMicrotask(() => this.#launch(id));
         }
@@ -146,6 +154,7 @@ export class DurableRunner {
             return rowToSnapshot(row);
         }
         this.#update(taskId, { status: "aborted", wake_at: null });
+        this.#notifyChange();
         this.#running.get(taskId)?.controller.abort("abort");
         if (this.#started) {
             this.#armWakeTimer();
@@ -165,6 +174,18 @@ export class DurableRunner {
             entry.controller.abort("stop");
         }
         await Promise.allSettled(pending.map((entry) => entry.promise));
+    }
+
+    #notifyChange(): void {
+        if (this.#onChange === undefined || this.#changeScheduled) {
+            return;
+        }
+
+        this.#changeScheduled = true;
+        queueMicrotask(() => {
+            this.#changeScheduled = false;
+            this.#onChange?.(this.listActive());
+        });
     }
 
     #getRow(taskId: string): TaskRow | undefined {
@@ -187,6 +208,7 @@ export class DurableRunner {
             error: message,
             wake_at: null,
         });
+        this.#notifyChange();
     }
 
     #launch(taskId: string): void {
@@ -208,6 +230,7 @@ export class DurableRunner {
             return;
         }
         this.#update(taskId, { status: "running", wake_at: null, phase });
+        this.#notifyChange();
         const controller = new AbortController();
         const promise = this.#runPhases(taskId, definition, controller)
             .catch((error) => {
@@ -257,6 +280,7 @@ export class DurableRunner {
                 this.#update(taskId, fields);
                 settled = true;
                 next = kind;
+                this.#notifyChange();
             };
             const context: TaskContext = {
                 taskId,
@@ -328,6 +352,7 @@ export class DurableRunner {
                     error: null,
                     wake_at: null,
                 });
+                this.#notifyChange();
                 return;
             }
             if (next === "continue") {

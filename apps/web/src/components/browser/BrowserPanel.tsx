@@ -27,7 +27,6 @@ export function BrowserPanel(props: BrowserPanelProps) {
                     param: { id: props.sessionId },
                 }),
             ),
-        refetchInterval: 2000,
     }));
 
     const serversQuery = createQuery(() => ({
@@ -36,13 +35,12 @@ export function BrowserPanel(props: BrowserPanelProps) {
             unwrap<Array<{ port: number; url: string; title: string }>>(
                 await api.browser["local-servers"].$get(),
             ),
-        refetchInterval: 10_000,
     }));
 
     const state = () => browserQuery.data;
 
-    const invalidate = () => {
-        void queryClient.invalidateQueries({ queryKey: ["browser", props.sessionId] });
+    const setState = (next: BrowserState) => {
+        queryClient.setQueryData(["browser", props.sessionId], next);
     };
 
     const openMutation = createMutation(() => ({
@@ -56,7 +54,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
         onSuccess(next) {
             setError(null);
             setAddress(next.url);
-            invalidate();
+            setState(next);
         },
         onError(mutationError) {
             setError(describeError(mutationError));
@@ -74,7 +72,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
         onSuccess(next) {
             setError(null);
             setAddress(next.url);
-            invalidate();
+            setState(next);
         },
         onError(mutationError) {
             setError(describeError(mutationError));
@@ -118,10 +116,10 @@ export function BrowserPanel(props: BrowserPanelProps) {
                     param: { id: props.sessionId },
                 }),
             ),
-        onSuccess() {
+        onSuccess(next) {
             setError(null);
             setFrameCount(0);
-            invalidate();
+            setState(next);
         },
         onError(mutationError) {
             setError(describeError(mutationError));

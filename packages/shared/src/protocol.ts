@@ -1127,8 +1127,19 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
     }),
     z.object({
         seq: z.number().int().nonnegative(),
-        type: z.literal("subagent.updated"),
-        subagents: z.array(SubagentInfoSchema),
+        type: z.literal("surface.updated"),
+        surface: SurfaceSchema,
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("surface.removed"),
+        sessionId: z.string(),
+        id: z.string(),
+    }),
+    z.object({
+        seq: z.number().int().nonnegative(),
+        type: z.literal("browser.updated"),
+        state: BrowserStateSchema,
     }),
     z.object({
         seq: z.number().int().nonnegative(),

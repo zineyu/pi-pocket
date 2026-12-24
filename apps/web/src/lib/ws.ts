@@ -39,6 +39,7 @@ export interface WsClientOptions {
     initialSeq?: number;
     onEvent: (event: ServerEvent) => void;
     onResync?: () => void;
+    onReconnect?: () => void;
     baseBackoffMs?: number;
     maxBackoffMs?: number;
 }
@@ -52,6 +53,7 @@ export function createWsClient(options: WsClientOptions) {
     let socket: WebSocket | null = null;
     let retryTimer: number | undefined;
     let attempt = 0;
+    let connected = false;
 
     const send = (message: ClientMessage) => {
         if (socket?.readyState === WebSocket.OPEN) {
@@ -163,6 +165,12 @@ export function createWsClient(options: WsClientOptions) {
 
             attempt = 0;
             setStatus("open");
+
+            if (connected) {
+                options.onReconnect?.();
+            }
+
+            connected = true;
         });
         ws.addEventListener("message", (event) => {
             if (socket !== ws) {

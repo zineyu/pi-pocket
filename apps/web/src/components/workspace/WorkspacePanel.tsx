@@ -61,7 +61,6 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                     param: { id: props.sessionId },
                 }),
             ),
-        refetchInterval: 5000,
     }));
 
     const changesQuery = createQuery(() => ({
@@ -72,7 +71,6 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                     param: { id: props.sessionId },
                 }),
             ),
-        refetchInterval: 5000,
     }));
 
     const branchesQuery = createQuery(() => ({

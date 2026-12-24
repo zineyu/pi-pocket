@@ -61,9 +61,6 @@ export function SurfaceCard(props: SurfaceCardProps) {
             queryClient.setQueryData<Surface[]>(["surfaces", props.surface.sessionId], (current) =>
                 current?.map((item) => (item.id === result.surface.id ? result.surface : item)),
             );
-            void queryClient.invalidateQueries({
-                queryKey: ["surfaces", props.surface.sessionId],
-            });
             props.onUpdated?.(result.surface);
         },
         onError(mutationError) {

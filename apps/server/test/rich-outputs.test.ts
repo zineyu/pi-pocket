@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { afterEach, describe, test } from "vitest";
 import WebSocket from "ws";
-import { decodeBinaryFrame, type Surface } from "@pi-pocket/shared";
+import { decodeBinaryFrame, type ServerEvent, type Surface } from "@pi-pocket/shared";
 import { createPocketServer, type PocketServer } from "../src/app.ts";
 import type { BrowserCdp } from "../src/browser/service.ts";
 
@@ -377,10 +377,13 @@ describe("browser CDP panel", () => {
         const info = await server.listen(0);
         const socket = new WebSocket(`ws://${info.host}:${info.port}/ws`);
         const frames: Array<{ channelId: number; streamId: number; payload: Uint8Array }> = [];
+        const events: ServerEvent[] = [];
 
         sockets.push(socket);
         socket.on("message", (raw, isBinary) => {
             if (!isBinary) {
+                events.push(JSON.parse(String(raw)) as ServerEvent);
+
                 return;
             }
 
@@ -422,6 +425,16 @@ describe("browser CDP panel", () => {
         assert.equal(opened.viewport.width, 390);
         assert.equal(opened.viewport.mobile, true);
 
+        await waitFor(() =>
+            events.some(
+                (event) =>
+                    event.type === "browser.updated" &&
+                    event.state.sessionId === session.id &&
+                    event.state.active &&
+                    event.state.url === "http://localhost:3000/demo",
+            ),
+        );
+
         const clickResponse = await server.app.request(
             `/api/sessions/${session.id}/browser/click`,
             {
@@ -450,6 +463,13 @@ describe("browser CDP panel", () => {
             entries.some((entry) => entry.text === "hello console"),
             true,
         );
+        await waitFor(() =>
+            events.some(
+                (event) =>
+                    event.type === "browser.updated" &&
+                    event.state.console.some((entry) => entry.text === "hello console"),
+            ),
+        );
         await server.browser.captureFrame(session.id);
         await waitFor(() => frames.length === 1);
         assert.equal(frames[0]!.channelId, 1);
@@ -473,6 +493,14 @@ describe("browser CDP panel", () => {
 
         assert.equal(closeResponse.status, 200);
         assert.equal(((await closeResponse.json()) as { active: boolean }).active, false);
+        await waitFor(() =>
+            events.some(
+                (event) =>
+                    event.type === "browser.updated" &&
+                    event.state.sessionId === session.id &&
+                    !event.state.active,
+            ),
+        );
         assert.equal(fake.closed, true);
     });
 

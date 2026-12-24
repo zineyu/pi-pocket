@@ -27,7 +27,6 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                 }),
             ),
         enabled: open(),
-        refetchInterval: open() ? 2000 : false,
     }));
 
     const jobs = createMemo<BackgroundJob[]>(() => jobsQuery.data ?? []);
@@ -44,7 +43,6 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                 }),
             ),
         enabled: selectedId() !== null,
-        refetchInterval: selectedJob()?.status === "running" ? 1000 : false,
     }));
 
     const startMutation = createMutation(() => ({
