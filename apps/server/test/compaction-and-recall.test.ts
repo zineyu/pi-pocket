@@ -58,7 +58,7 @@ async function startServer(
 
     tempDirs.push(root);
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: ":memory:",
         nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
@@ -71,11 +71,11 @@ async function startServer(
     return { server, faux };
 }
 
-function appendUser(server: PocketServer, sessionId: string, text: string) {
+async function appendUser(server: PocketServer, sessionId: string, text: string) {
     return server.messages.append(sessionId, "user", [{ type: "text", text }]);
 }
 
-function appendAssistant(server: PocketServer, sessionId: string, text: string) {
+async function appendAssistant(server: PocketServer, sessionId: string, text: string) {
     return server.messages.append(sessionId, "assistant", [{ type: "text", text }]);
 }
 
@@ -86,17 +86,17 @@ describe("CompactionService and Total Recall", () => {
         const session = server.sessions.create({ title: "Compaction", cwd: "." });
 
         for (let index = 1; index <= 8; index += 1) {
-            appendUser(server, session.id, `older message ${index} with filler text`);
-            appendAssistant(server, session.id, `older reply ${index} with filler text`);
+            await appendUser(server, session.id, `older message ${index} with filler text`);
+            await appendAssistant(server, session.id, `older reply ${index} with filler text`);
         }
 
-        appendUser(
+        await appendUser(
             server,
             session.id,
             "keep /workspace/very/important/file.ts exact path after </summary> attempt",
         );
-        appendAssistant(server, session.id, "assistant tail context");
-        server.messages.append(session.id, "tool", [
+        await appendAssistant(server, session.id, "assistant tail context");
+        await server.messages.append(session.id, "tool", [
             {
                 type: "toolResult",
                 toolCallId: "call-1",
@@ -110,9 +110,9 @@ describe("CompactionService and Total Recall", () => {
                 isError: true,
             },
         ]);
-        appendUser(server, session.id, "tail message one");
-        appendAssistant(server, session.id, "tail message two");
-        appendUser(server, session.id, "tail message three");
+        await appendUser(server, session.id, "tail message one");
+        await appendAssistant(server, session.id, "tail message two");
+        await appendUser(server, session.id, "tail message three");
 
         faux.setResponses([
             (context) => {
@@ -166,9 +166,9 @@ describe("CompactionService and Total Recall", () => {
         assert.ok(firstRows[0]!.usage_json !== null);
         assert.ok(first.usage !== null);
 
-        appendUser(server, session.id, "new message after first compaction");
-        appendAssistant(server, session.id, "new reply after first compaction");
-        const latestId = appendUser(server, session.id, "final new tail message").id;
+        await appendUser(server, session.id, "new message after first compaction");
+        await appendAssistant(server, session.id, "new reply after first compaction");
+        const latestId = (await appendUser(server, session.id, "final new tail message")).id;
 
         const second = await server.compaction.run(session.id, {
             mode: "auto",
@@ -200,14 +200,14 @@ describe("CompactionService and Total Recall", () => {
         const session = server.sessions.create({ title: "Strict", cwd: "." });
 
         for (const tag of KNOWN_FENCED_TAGS) {
-            appendUser(
+            await appendUser(
                 server,
                 session.id,
                 `before <${tag} source="outside">\nSECRET-${tag}-CONTENT ${"Z".repeat(400)}\n</${tag}> after`,
             );
         }
 
-        appendUser(server, session.id, "normal keep text");
+        await appendUser(server, session.id, "normal keep text");
 
         faux.setResponses([
             (context) => {
@@ -237,7 +237,7 @@ describe("CompactionService and Total Recall", () => {
 
         const sessionTwo = server.sessions.create({ title: "Bounded", cwd: "." });
 
-        appendUser(
+        await appendUser(
             server,
             sessionTwo.id,
             `bounded <ci-log source="outside">\n${"Q".repeat(2000)}\n</ci-log> tail`,
@@ -297,9 +297,9 @@ describe("CompactionService and Total Recall", () => {
 
         for (let index = 0; index < 26; index += 1) {
             if (index % 2 === 0) {
-                appendUser(server, session.id, `user ${index} ${"x".repeat(140)}`);
+                await appendUser(server, session.id, `user ${index} ${"x".repeat(140)}`);
             } else {
-                appendAssistant(server, session.id, `assistant ${index} ${"y".repeat(140)}`);
+                await appendAssistant(server, session.id, `assistant ${index} ${"y".repeat(140)}`);
             }
         }
 
@@ -327,7 +327,7 @@ describe("CompactionService and Total Recall", () => {
         });
         const session = server.sessions.create({ title: "Retry", cwd: "." });
 
-        appendUser(server, session.id, "retry this compaction");
+        await appendUser(server, session.id, "retry this compaction");
         faux.setResponses([
             fauxAssistantMessage([fauxText("temporary failure")], {
                 stopReason: "error",
@@ -354,22 +354,22 @@ describe("CompactionService and Total Recall", () => {
     test("transcript_search/read cover pre-compaction history with redaction, fences, and turn budget", async () => {
         const { server, faux } = await startServer({ compaction: { maxSourceChars: 100_000 } });
         const session = server.sessions.create({ title: "Recall", cwd: "." });
-        const oldMessage = appendUser(
+        const oldMessage = await appendUser(
             server,
             session.id,
             "old needle sk-testsecret123456 api_key=hunter2 Authorization: Bearer tok_abcdef123456",
         );
 
-        appendAssistant(server, session.id, "old answer with needle details");
+        await appendAssistant(server, session.id, "old answer with needle details");
 
         faux.setResponses([
             fauxAssistantMessage([fauxText("## Goal\nFirst compaction")]),
             fauxAssistantMessage([fauxText("## Goal\nSecond compaction")]),
         ]);
         await server.compaction.run(session.id, { mode: "manual" });
-        appendAssistant(server, session.id, "message before second compaction");
+        await appendAssistant(server, session.id, "message before second compaction");
         await server.compaction.run(session.id, { mode: "auto" });
-        appendUser(server, session.id, "newest message after two compactions");
+        await appendUser(server, session.id, "newest message after two compactions");
 
         const turn = server.recall.startTurn(session.id, { budgetChars: 700 });
         const search = turn.transcriptSearch({ query: "needle" });

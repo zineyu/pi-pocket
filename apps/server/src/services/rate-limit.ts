@@ -35,7 +35,7 @@ export class SlidingWindowLimiter {
         const now = this.#now();
         const cutoff = now - windowMs;
 
-        this.#db.exec("BEGIN IMMEDIATE;");
+        this.#db.exec("SAVEPOINT pocket_host_tx;");
 
         try {
             this.#db
@@ -49,7 +49,7 @@ export class SlidingWindowLimiter {
                 .get(key, cutoff) as { count: number };
 
             if (row.count >= limit) {
-                this.#db.exec("COMMIT;");
+                this.#db.exec("RELEASE pocket_host_tx;");
 
                 return false;
             }
@@ -57,11 +57,11 @@ export class SlidingWindowLimiter {
             this.#db
                 .prepare("INSERT INTO rate_limit_hits (scope_key, hit_at) VALUES (?, ?)")
                 .run(key, now);
-            this.#db.exec("COMMIT;");
+            this.#db.exec("RELEASE pocket_host_tx;");
 
             return true;
         } catch (error) {
-            this.#db.exec("ROLLBACK;");
+            this.#db.exec("ROLLBACK TO pocket_host_tx; RELEASE pocket_host_tx;");
 
             throw error;
         }

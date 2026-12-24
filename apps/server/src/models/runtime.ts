@@ -13,6 +13,7 @@ import {
     type CredentialStore,
     type LoginOptions,
     type Model,
+    type Models,
     type ModelsRefreshOptions,
     type ModelsRefreshResult,
     type ModelsSimpleStreamOptions,
@@ -250,6 +251,10 @@ export class PocketModelRuntime {
         for (const provider of options.providers ?? []) {
             this.#models.setProvider(provider);
         }
+    }
+
+    get models(): Models {
+        return this.#models;
     }
 
     getProviders(): readonly Provider[] {

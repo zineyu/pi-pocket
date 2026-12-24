@@ -18,11 +18,12 @@ import { WatchService } from "./automation/watches.ts";
 import type { Gh } from "./automation/github.ts";
 import { MessageStore } from "./agent/messages.ts";
 import { TurnQueue } from "./agent/queue.ts";
-import { AgentTurnRunner } from "./agent/runner.ts";
+import { PiBridge } from "./agent/pi-bridge.ts";
+import { PiRuntime } from "./agent/pi-runtime.ts";
 import { CompactionService } from "./context/compaction.ts";
 import { RecallService } from "./context/recall.ts";
 import { openDatabase, type PocketDatabase } from "./db/index.ts";
-import { DurableRunner } from "./durable/runner.ts";
+import { TaskService } from "./tasks/service.ts";
 import { ApprovalService } from "./execution/approvals.ts";
 import { BackgroundService } from "./execution/background.ts";
 import { handleError } from "./http/errors.ts";
@@ -142,7 +143,7 @@ export interface PocketServer {
     readonly sessions: SessionsService;
     readonly messages: MessageStore;
     readonly attachments: AttachmentService;
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
     readonly agent: TurnQueue;
     readonly inbox: InboxService;
     readonly recall: RecallService;
@@ -170,7 +171,7 @@ export interface PocketServer {
     close(): Promise<void>;
 }
 
-export function createPocketServer(options: PocketServerOptions): PocketServer {
+export async function createPocketServer(options: PocketServerOptions): Promise<PocketServer> {
     const version = options.version ?? "0.1.0";
     const db = openDatabase(options.dbPath);
     const ws = new WsHub(db.sqlite, options.ws);
@@ -205,11 +206,6 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         ws.emit(type, payload);
     });
     const attachments = new AttachmentService(db.sqlite, uploadsDir);
-    const durable = new DurableRunner(db.sqlite, {
-        onChange(tasks) {
-            ws.broadcast({ seq: ws.latestSeq(), type: "running.updated", tasks } as ServerEvent);
-        },
-    });
     const owner = new OwnerAccessService(db.sqlite);
     const idempotency = new IdempotencyStore(db.sqlite);
     const memory = new MemoryService({ db: db.sqlite, sessions, now: options.now });
@@ -217,20 +213,47 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         db: db.sqlite,
         defaultBudgetChars: options.recall?.defaultBudgetChars,
     });
-    const agentRunner = new AgentTurnRunner({
-        durable,
-        idempotency,
-        ws,
-        settings,
+    const modelRuntime = await providers.runtime();
+    const piRuntime = await PiRuntime.open({
+        db: db.sqlite,
+        modelRuntime,
         sessions,
-        messages,
-        attachments,
-        providers,
-        limits,
-        recall,
+        settings,
         memory,
+        recall,
+        limits,
+        providers,
+        now: options.now,
     });
-    const agent = new TurnQueue({ db: db.sqlite, ws, idempotency, sessions, runner: agentRunner });
+    const tasks = new TaskService({
+        runtime: piRuntime,
+        onChange(taskList) {
+            ws.broadcast({
+                seq: ws.latestSeq(),
+                type: "running.updated",
+                tasks: taskList,
+            } as ServerEvent);
+        },
+    });
+
+    await tasks.init();
+
+    const bridge = new PiBridge({
+        db: db.sqlite,
+        runtime: piRuntime,
+        messages,
+        sessions,
+        ws,
+    });
+
+    messages.attach(piRuntime, bridge);
+    const agent = new TurnQueue({
+        ws,
+        sessions,
+        attachments,
+        runtime: piRuntime,
+        bridge,
+    });
     const rateLimiter = new SlidingWindowLimiter(db.sqlite, { now: options.now });
     const inbox = new InboxService({
         sessions,
@@ -242,26 +265,30 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     });
     const compaction = new CompactionService({
         db: db.sqlite,
-        durable,
+        runtime: piRuntime,
+        bridge,
+        tasks,
         sessions,
         messages,
         settings,
         providers,
-        limits,
         now: options.now,
         ...options.compaction,
     });
     const subagents = new SubagentsService({
         db: db.sqlite,
-        durable,
+        tasks,
         sessions,
         messages,
         inbox,
         agent,
-        agentRunner,
+        bridge,
         settings,
     });
-    const stallWatch = new StallWatchService({ durable, sessions, inbox }, options.stall);
+    const stallWatch = new StallWatchService(
+        { tasks, runtime: piRuntime, bridge, sessions, inbox },
+        options.stall,
+    );
     const ownsWorktreesDir = options.worktreesDir === undefined && options.dbPath === ":memory:";
     const worktreesDir = resolve(
         options.worktreesDir ??
@@ -277,7 +304,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     const workspaceGit = new WorkspaceGitService();
     const worktrees = new WorktreesService({
         db: db.sqlite,
-        durable,
+        tasks,
         sessions,
         worktreesDir,
         cleanupIntervalMs: options.worktreeCleanupIntervalMs,
@@ -296,7 +323,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         db: db.sqlite,
         sessions,
         inbox,
-        durable,
+        tasks,
         logsDir: backgroundLogsDir,
         ws,
         maxBytes: options.background?.maxBytes,
@@ -308,7 +335,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     const schedules = new SchedulesService({
         db: db.sqlite,
         sessions,
-        durable,
+        tasks,
         inbox,
         queue: agent,
         compaction,
@@ -325,7 +352,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         db: db.sqlite,
         sessions,
         inbox,
-        durable,
+        tasks,
         gh: options.automation?.gh ?? options.gh,
         now: options.now,
         pollIntervalMs:
@@ -387,7 +414,17 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         now: options.now,
     });
 
-    durable.start();
+    await Promise.all([stallWatch.init(), worktrees.init(), background.init()]);
+    tasks.start();
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+        const active = await tasks.listActive();
+
+        if (!active.some((task) => task.status === "queued" || task.status === "running")) {
+            break;
+        }
+
+        await new Promise<void>((resolve) => setTimeout(resolve, 2));
+    }
 
     const app = new Hono();
 
@@ -403,7 +440,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             messages,
             agent,
             attachments,
-            durable,
+            tasks,
             subagents,
             workspaceFiles,
             workspaceGit,
@@ -500,7 +537,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         sessions,
         messages,
         attachments,
-        durable,
+        tasks,
         agent,
         inbox,
         recall,
@@ -543,7 +580,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             await runtime.shutdown();
             await browser.closeAll();
             await background.shutdown();
-            await durable.stop();
+            await tasks.stop();
+            await piRuntime.close();
             ws.close();
 
             if (httpServer !== null) {

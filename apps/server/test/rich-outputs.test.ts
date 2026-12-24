@@ -20,12 +20,12 @@ afterEach(async () => {
     }
 });
 
-function createTestServer(
+async function createTestServer(
     options: Parameters<typeof createPocketServer>[0] extends infer T
         ? Partial<Omit<T, "dbPath">>
         : never = {},
 ) {
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: ":memory:",
         ...options,
     });
@@ -53,7 +53,7 @@ async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
 
 describe("artifacts", () => {
     test("round-trips versions and per-user state with sandboxed no-store download headers", async () => {
-        const server = createTestServer({
+        const server = await createTestServer({
             artifacts: { stateRateLimit: 3, stateWindowMs: 60_000 },
         });
         const session = server.sessions.create({ title: "Artifacts", cwd: "." });
@@ -197,7 +197,7 @@ describe("surfaces", () => {
     };
 
     test("optimistic pv actions update data/events and reject stale versions with 409", async () => {
-        const server = createTestServer({
+        const server = await createTestServer({
             surfaces: { actionRateLimit: 10, actionWindowMs: 60_000 },
         });
         const session = server.sessions.create({ title: "Surfaces", cwd: "." });
@@ -273,7 +273,7 @@ describe("surfaces", () => {
     });
 
     test("rate-limits surface action floods with 429", async () => {
-        const server = createTestServer({
+        const server = await createTestServer({
             surfaces: { actionRateLimit: 5, actionWindowMs: 60_000 },
         });
         const session = server.sessions.create({ title: "Flood", cwd: "." });
@@ -303,7 +303,7 @@ describe("surfaces", () => {
     });
 
     test("rejects invalid component expressions with 400", async () => {
-        const server = createTestServer();
+        const server = await createTestServer();
         const session = server.sessions.create({ title: "Invalid", cwd: "." });
         const response = await server.app.request(`/api/sessions/${session.id}/surfaces`, {
             method: "POST",
@@ -370,7 +370,7 @@ describe("browser CDP panel", () => {
 
     test("streams JPEG frames over the binary WS channel and forwards input/navigation", async () => {
         const fake = new FakeCdp();
-        const server = createTestServer({
+        const server = await createTestServer({
             browser: { cdp: fake, frameIntervalMs: 0 },
         });
         const session = server.sessions.create({ title: "Browser", cwd: "." });
@@ -505,7 +505,7 @@ describe("browser CDP panel", () => {
     });
 
     test("returns unified AppError unavailable when no Chromium is installed", async () => {
-        const server = createTestServer({
+        const server = await createTestServer({
             browser: { findExecutable: () => undefined, frameIntervalMs: 0 },
         });
         const session = server.sessions.create({ title: "No browser", cwd: "." });

@@ -12,8 +12,10 @@ const tempDirs: string[] = [];
 const WRITE_HEADERS = { "content-type": "application/json", "x-pocket": "1" };
 const CSRF_HEADERS = { "x-pocket": "1" };
 
-function startServer(options: PocketServerOptions = { dbPath: ":memory:" }) {
-    const server = createPocketServer(options);
+async function startServer(
+    options: PocketServerOptions = { dbPath: ":memory:" },
+): Promise<PocketServer> {
+    const server = await createPocketServer(options);
 
     servers.push(server);
 
@@ -74,7 +76,7 @@ afterEach(async () => {
 
 describe("pi-pocket v2 server scaffold", () => {
     test("health, bootstrap, and settings patch persist in SQLite", async () => {
-        const server = startServer();
+        const server = await startServer();
         const health = await server.app.request("/api/health");
 
         assert.equal(health.status, 200);
@@ -103,7 +105,7 @@ describe("pi-pocket v2 server scaffold", () => {
     });
 
     test("sessions CRUD and unified AppError JSON responses", async () => {
-        const server = startServer();
+        const server = await startServer();
         const bad = await server.app.request("/api/sessions", {
             method: "POST",
             headers: WRITE_HEADERS,
@@ -144,7 +146,7 @@ describe("pi-pocket v2 server scaffold", () => {
     });
 
     test("non-GET API requests require X-Pocket while safe methods do not", async () => {
-        const server = startServer();
+        const server = await startServer();
         const allowedRead = await server.app.request("/api/settings");
 
         assert.equal(allowedRead.status, 200);
@@ -183,7 +185,7 @@ describe("pi-pocket v2 server scaffold", () => {
     });
 
     test("settings defaults, partial patches, and validation", async () => {
-        const server = startServer();
+        const server = await startServer();
         const defaults = (await (await server.app.request("/api/settings")).json()) as Settings;
 
         assert.equal(defaults.theme, "pocket");
@@ -236,7 +238,7 @@ describe("pi-pocket v2 server scaffold", () => {
 
     test("settings edits persist across server reopen on a real pocket.db file", async () => {
         const dbPath = tempDbPath();
-        const first = startServer({ dbPath });
+        const first = await startServer({ dbPath });
         const patch = await first.app.request("/api/settings", {
             method: "PATCH",
             headers: WRITE_HEADERS,
@@ -252,7 +254,7 @@ describe("pi-pocket v2 server scaffold", () => {
         assert.equal(patch.status, 200);
         await stopServer(first);
 
-        const second = startServer({ dbPath });
+        const second = await startServer({ dbPath });
         const reopened = (await (await second.app.request("/api/settings")).json()) as Settings;
 
         assert.equal(reopened.theme, "lantern");
@@ -269,7 +271,7 @@ describe("pi-pocket v2 server scaffold", () => {
     });
 
     test("WebSocket broadcasts monotonic seq and replays missed events on reconnect", async () => {
-        const server = startServer();
+        const server = await startServer();
         const info = await server.listen(0);
         const ws1 = new WebSocket(`ws://${info.host}:${info.port}/ws`);
         const firstBatch = waitForMessages(ws1, 3);
@@ -301,8 +303,8 @@ describe("pi-pocket v2 server scaffold", () => {
     });
 
     test("dual server instances stay fully isolated in one process", async () => {
-        const a = startServer();
-        const b = startServer();
+        const a = await startServer();
+        const b = await startServer();
 
         a.sessions.create({ title: "Only in A", cwd: "." });
         a.settings.patch({ theme: "lantern" });

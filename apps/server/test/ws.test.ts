@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "vitest";
+import { defineTask } from "@earendil-works/pi-durable";
 import WebSocket from "ws";
 import {
     decodeBinaryFrame,
@@ -100,7 +101,7 @@ class TestClient {
 }
 
 async function startServer(ws: WsHubOptions = {}) {
-    const server = createPocketServer({ dbPath: ":memory:", ws });
+    const server = await createPocketServer({ dbPath: ":memory:", ws });
 
     servers.push(server);
     const info = await server.listen(0);
@@ -261,16 +262,34 @@ describe("hardened WebSocket transport", () => {
         const { server, baseUrl } = await startServer();
         const client = await connect(baseUrl);
 
-        server.durable.registerTask<{ name: string }, unknown>({
-            kind: "test.broadcast",
+        const broadcastTask = defineTask<{ name: string }, { phase: "wait" }, null, object>({
+            name: "test.broadcast",
+            version: 1,
+            initial: () => ({ phase: "wait" }),
             phases: {
-                wait: (ctx) => {
-                    ctx.sleepUntil(Date.now() + 60_000, "wait");
+                wait: async (_task, runtime, context) => {
+                    await runtime.commit(
+                        () => ({
+                            status: "sleeping",
+                            until: Date.now() + 60_000,
+                            checkpoint: { phase: "wait" },
+                        }),
+                        context,
+                    );
                 },
             },
-            describe: (task) => ({ label: `Job ${task.input.name}` }),
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
+            },
         });
-        server.durable.createTask("test.broadcast", { name: "alpha" });
+
+        server.tasks.registerTask(broadcastTask, ({ input }) => ({
+            label: `Job ${input.name}`,
+        }));
+        await server.tasks.createTask(broadcastTask, { name: "alpha" });
 
         const updated = await client.waitFor(
             (event) =>

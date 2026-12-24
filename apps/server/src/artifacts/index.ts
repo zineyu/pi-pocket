@@ -143,7 +143,7 @@ export class ArtifactsService {
         const now = this.#now();
         const mime = parsed.data.mime ?? defaultMime(parsed.data.name);
 
-        this.#db.exec("BEGIN IMMEDIATE;");
+        this.#db.exec("SAVEPOINT pocket_host_tx;");
 
         try {
             this.#db
@@ -160,9 +160,9 @@ export class ArtifactsService {
                      VALUES (?, 1, ?, ?, ?)`,
                 )
                 .run(id, bytes, sha256, now);
-            this.#db.exec("COMMIT;");
+            this.#db.exec("RELEASE pocket_host_tx;");
         } catch (error) {
-            this.#db.exec("ROLLBACK;");
+            this.#db.exec("ROLLBACK TO pocket_host_tx; RELEASE pocket_host_tx;");
 
             throw error;
         }
@@ -241,7 +241,7 @@ export class ArtifactsService {
         const nextVersion = current.current_version + 1;
         const now = this.#now();
 
-        this.#db.exec("BEGIN IMMEDIATE;");
+        this.#db.exec("SAVEPOINT pocket_host_tx;");
 
         try {
             this.#db
@@ -256,9 +256,9 @@ export class ArtifactsService {
                     "UPDATE artifacts SET current_version = ?, mime = ?, updated_at = ? WHERE id = ?",
                 )
                 .run(nextVersion, parsed.data.mime ?? current.mime, now, id);
-            this.#db.exec("COMMIT;");
+            this.#db.exec("RELEASE pocket_host_tx;");
         } catch (error) {
-            this.#db.exec("ROLLBACK;");
+            this.#db.exec("ROLLBACK TO pocket_host_tx; RELEASE pocket_host_tx;");
 
             throw error;
         }
@@ -286,14 +286,14 @@ export class ArtifactsService {
 
     remove(id: string): void {
         this.#getRow(id);
-        this.#db.exec("BEGIN IMMEDIATE;");
+        this.#db.exec("SAVEPOINT pocket_host_tx;");
 
         try {
             this.#db.prepare("DELETE FROM artifact_state WHERE artifact_id = ?").run(id);
             this.#db.prepare("DELETE FROM artifacts WHERE id = ?").run(id);
-            this.#db.exec("COMMIT;");
+            this.#db.exec("RELEASE pocket_host_tx;");
         } catch (error) {
-            this.#db.exec("ROLLBACK;");
+            this.#db.exec("ROLLBACK TO pocket_host_tx; RELEASE pocket_host_tx;");
 
             throw error;
         }

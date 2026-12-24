@@ -13,7 +13,7 @@ faux.setResponses(
     ),
 );
 
-const server = createPocketServer({
+const server = await createPocketServer({
     dbPath: join(dataDir, "pocket.db"),
     staticDir: resolve("apps/web/dist"),
     nativeProviders: [faux.provider],

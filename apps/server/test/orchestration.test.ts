@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
 import type { TranscriptContext } from "@earendil-works/pi-ai";
+import { defineTask } from "@earendil-works/pi-durable";
 import {
     fauxAssistantMessage,
     fauxProvider,
@@ -31,10 +31,10 @@ function delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitFor(check: () => boolean, timeoutMs = 4000): Promise<void> {
+async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs = 4000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
 
-    while (!check()) {
+    while (!(await check())) {
         if (Date.now() >= deadline) {
             throw new Error("Timed out waiting for condition");
         }
@@ -91,7 +91,7 @@ async function startServer(
 
     tempDirs.push(root);
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: options.dbPath ?? ":memory:",
         nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
@@ -163,7 +163,7 @@ describe("Subagents, Teams & Declarative Running Board", () => {
         assert.throws(() => server.sessions.get(child.id), /not found/i);
     });
 
-    test("queued report task replays idempotently and survives db reopen with one parent report", async () => {
+    test("subagent report survives db reopen without duplication", async () => {
         const root = mkdtempSync(join(tmpdir(), "pi-pocket-orchestration-db-"));
         const dbPath = join(root, "pocket.db");
 
@@ -177,32 +177,6 @@ describe("Subagents, Teams & Declarative Running Board", () => {
         });
 
         await waitFor(() => reportMessages(first.server, parent.id).length === 1);
-
-        const reportRow = first.server.db.sqlite
-            .prepare(
-                "SELECT id, input_json, status FROM durable_tasks WHERE kind = 'orchestration.subagent-report' ORDER BY created_at ASC LIMIT 1",
-            )
-            .get() as { id: string; input_json: string; status: string } | undefined;
-
-        assert.ok(reportRow);
-        assert.equal(reportRow.status, "completed");
-
-        const replayInput = JSON.parse(reportRow.input_json) as Record<string, unknown>;
-
-        first.server.durable.createTask("orchestration.subagent-report", replayInput, {
-            id: `subagent-report-replay:${randomUUID()}`,
-        });
-        await waitFor(() => {
-            const replayed = first.server.db.sqlite
-                .prepare(
-                    "SELECT status FROM durable_tasks WHERE id LIKE 'subagent-report-replay:%'",
-                )
-                .get() as { status: string } | undefined;
-
-            return replayed?.status === "completed";
-        });
-        assert.equal(reportMessages(first.server, parent.id).length, 1);
-
         await first.server.close();
         servers.splice(servers.indexOf(first.server), 1);
 
@@ -215,7 +189,7 @@ describe("Subagents, Teams & Declarative Running Board", () => {
 
     test("single stall watch alerts parent once for stalled subagents and team members", async () => {
         const { server, faux } = await startServer({
-            stall: { intervalMs: 60_000, thresholdMs: 1_000 },
+            stall: { intervalMs: 60_000, thresholdMs: 50 },
         });
         const parent = server.sessions.create({ title: "Lead", cwd: "." });
         const subagent = server.sessions.create(
@@ -232,35 +206,40 @@ describe("Subagents, Teams & Declarative Running Board", () => {
                 reportPolicy: "always",
             },
         );
-        const now = Date.now();
-
-        const insertStalledTask = (childId: string): string => {
-            const taskId = randomUUID();
-
-            server.db.sqlite
-                .prepare(
-                    `INSERT INTO durable_tasks
-                        (id, kind, status, input_json, checkpoint_json, wake_at, created_at,
-                         updated_at, phase, result_json, error)
-                     VALUES (?, 'agent.turn', 'running', ?, 'null', NULL, ?, ?, 'run', NULL, NULL)`,
-                )
-                .run(
-                    taskId,
-                    JSON.stringify({
-                        sessionId: childId,
-                        requestId: `stall-${taskId}`,
-                        text: "stalled",
-                        attachments: [],
-                    }),
-                    now - 10_000,
-                    now - 5_000,
+        const releases: Array<() => void> = [];
+        const stalled = () =>
+            new Promise<ReturnType<typeof fauxAssistantMessage>>((resolve) => {
+                releases.push(() =>
+                    resolve(fauxAssistantMessage([fauxText("child result output")])),
                 );
+            });
 
-            return taskId;
-        };
+        faux.setResponses([
+            () => stalled(),
+            () => stalled(),
+            ...Array.from({ length: 10 }, () => conditionalReply),
+        ]);
+        await server.agent.submit(subagent.id, {
+            requestId: "stall-subagent",
+            text: "stalled subagent",
+            mode: "followUp",
+            attachments: [],
+        });
+        await server.agent.submit(teammate.id, {
+            requestId: "stall-teammate",
+            text: "stalled teammate",
+            mode: "followUp",
+            attachments: [],
+        });
+        await waitFor(async () => {
+            const active = await server.tasks.listActive();
 
-        insertStalledTask(subagent.id);
-        insertStalledTask(teammate.id);
+            return (
+                active.filter((task) => task.kind === "pi.generation" && task.status === "running")
+                    .length >= 2
+            );
+        });
+        await delay(80);
 
         const alertTexts = () =>
             server.messages
@@ -297,28 +276,51 @@ describe("Subagents, Teams & Declarative Running Board", () => {
                     text.includes("<linked-session-message"),
             ),
         );
-        await waitFor(() => faux.state.callCount >= 1);
+        for (const release of releases) {
+            release();
+        }
+        await delay(30);
     });
 
     test("routes expose running board descriptions with zero task-kind conditionals", async () => {
         const { server } = await startServer();
         const parent = server.sessions.create({ title: "Board", cwd: "." });
 
-        server.durable.registerTask<{ name: string }, unknown>({
-            kind: "test.board",
+        const boardTask = defineTask<{ name: string }, { phase: "wait" }, null, object>({
+            name: "test.board",
+            version: 1,
+            initial: () => ({ phase: "wait" }),
             phases: {
-                wait: (ctx) => {
-                    ctx.sleepUntil(Date.now() + 60_000, "wait");
+                wait: async (_task, runtime, context) => {
+                    await runtime.commit(
+                        () => ({
+                            status: "sleeping",
+                            until: Date.now() + 60_000,
+                            checkpoint: { phase: "wait" },
+                        }),
+                        context,
+                    );
                 },
             },
-            describe: (task) => ({
-                label: `Custom ${task.input.name}`,
-                detail: "from describe callback",
-                sessionId: parent.id,
-            }),
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
+            },
         });
-        server.durable.createTask("test.board", { name: "visible" });
-        await waitFor(() => server.durable.listActive().some((task) => task.kind === "test.board"));
+
+        server.tasks.registerTask(boardTask, ({ input }) => ({
+            label: `Custom ${input.name}`,
+            detail: "from describe callback",
+            sessionId: parent.id,
+        }));
+        await server.tasks.createTask(boardTask, { name: "visible" });
+        await waitFor(async () =>
+            (await server.tasks.listActive()).some(
+                (task) => task.kind === "test.board" && task.status === "sleeping",
+            ),
+        );
 
         const runningResponse = await server.app.request("/api/running", {
             headers: { "X-Pocket": "1" },

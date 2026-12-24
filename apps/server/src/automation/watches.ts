@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { Context } from "@earendil-works/chord/context";
+import { defineTask, type Task, type TaskRuntime } from "@earendil-works/pi-durable";
 import {
     AppError,
     CreateWatchSchema,
@@ -11,7 +13,7 @@ import {
     type Watch,
     type WatchKind,
 } from "@pi-pocket/shared";
-import type { DurableRunner, TaskContext } from "../durable/runner.ts";
+import type { TaskService } from "../tasks/service.ts";
 import type { InboxService } from "../services/inbox.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import { apiArgs, parsePr, parseRepo, repoArgs, runGh, type Gh } from "./github.ts";
@@ -104,7 +106,7 @@ export interface WatchesServiceOptions {
     readonly db: DatabaseSync;
     readonly sessions: SessionsService;
     readonly inbox: InboxService;
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
     readonly gh?: Gh;
     readonly now?: () => number;
     readonly pollIntervalMs?: number;
@@ -329,7 +331,8 @@ export class WatchService {
     readonly #db: DatabaseSync;
     readonly #sessions: SessionsService;
     readonly #inbox: InboxService;
-    readonly #durable: DurableRunner;
+    readonly #tasks: TaskService;
+    readonly #definition: Task<WatchTaskInput, { phase: "poll" }, unknown, object>;
     readonly #now: () => number;
     gh: Gh;
     pollIntervalMs: number;
@@ -338,27 +341,34 @@ export class WatchService {
         this.#db = options.db;
         this.#sessions = options.sessions;
         this.#inbox = options.inbox;
-        this.#durable = options.durable;
+        this.#tasks = options.tasks;
         this.#now = options.now ?? Date.now;
         this.gh = options.gh ?? runGh;
         this.pollIntervalMs = Math.max(1, options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS);
 
-        this.#durable.registerTask<WatchTaskInput, unknown>({
-            kind: WATCH_TASK_KIND,
+        this.#definition = defineTask<WatchTaskInput, { phase: "poll" }, unknown, object>({
+            name: WATCH_TASK_KIND,
+            version: 1,
+            initial: () => ({ phase: "poll" }),
             phases: {
-                poll: async (ctx) => {
-                    await this.#pollTask(ctx);
-                },
+                poll: async (task, runtime, context) =>
+                    this.#pollTask(task.input, runtime, context),
             },
-            describe: (task) => {
-                const row = this.#findRow(task.input.watchId);
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
+            },
+        });
+        this.#tasks.registerTask(this.#definition, ({ input }) => {
+            const row = this.#findRow(input.watchId);
 
-                return {
-                    label: row?.kind === "pr" ? "PR watch" : "Repo watch",
-                    detail: row?.repo,
-                    ...(row ? { sessionId: row.session_id } : {}),
-                };
-            },
+            return {
+                label: row?.kind === "pr" ? "PR watch" : "Repo watch",
+                detail: row?.repo,
+                ...(row ? { sessionId: row.session_id } : {}),
+            };
         });
     }
 
@@ -366,9 +376,12 @@ export class WatchService {
         return WATCH_TASK_KIND;
     }
 
-    create(input: CreateWatch & { sessionId: string }): Watch;
-    create(sessionId: string, input: CreateWatch): Watch;
-    create(first: (CreateWatch & { sessionId: string }) | string, second?: CreateWatch): Watch {
+    create(input: CreateWatch & { sessionId: string }): Promise<Watch>;
+    create(sessionId: string, input: CreateWatch): Promise<Watch>;
+    async create(
+        first: (CreateWatch & { sessionId: string }) | string,
+        second?: CreateWatch,
+    ): Promise<Watch> {
         const rawInput = (
             typeof first === "string"
                 ? { ...(second ?? ({} as CreateWatch)), sessionId: first }
@@ -462,12 +475,12 @@ export class WatchService {
                 createdAt,
             );
 
-        this.#ensureTask(id);
+        await this.#ensureTask(id);
 
         return this.get(id);
     }
 
-    add(sessionId: string, input: CreateWatch): Watch {
+    add(sessionId: string, input: CreateWatch): Promise<Watch> {
         return this.create(sessionId, input);
     }
 
@@ -525,15 +538,10 @@ export class WatchService {
         const row = this.#getRow(id);
 
         if (row.task_id !== null) {
-            const task = this.#durable.getTask(row.task_id);
+            const task = await this.#tasks.getTask(row.task_id);
 
-            if (
-                task !== null &&
-                task.status !== "completed" &&
-                task.status !== "failed" &&
-                task.status !== "aborted"
-            ) {
-                await this.#durable.abort(row.task_id);
+            if (task !== undefined && task.state.status !== "terminal") {
+                await this.#tasks.abort(row.task_id);
             }
         }
 
@@ -589,16 +597,34 @@ export class WatchService {
         return result;
     }
 
-    async #pollTask(ctx: TaskContext<WatchTaskInput>): Promise<void> {
-        const row = this.#findRow(ctx.input.watchId);
+    async #pollTask(
+        input: WatchTaskInput,
+        runtime: TaskRuntime<WatchTaskInput, { phase: "poll" }, unknown, object>,
+        context: Context,
+    ): Promise<void> {
+        const row = this.#findRow(input.watchId);
 
         if (row === undefined) {
-            ctx.complete({ status: "missing" });
+            await runtime.commit(
+                () => ({
+                    status: "terminal",
+                    outcome: { status: "completed", result: { status: "missing" } },
+                }),
+                context,
+            );
+
             return;
         }
 
         await this.pollWatch(row.id);
-        ctx.sleepUntil(Date.now() + this.pollIntervalMs, "poll");
+        await runtime.commit(
+            () => ({
+                status: "sleeping",
+                until: Date.now() + this.pollIntervalMs,
+                checkpoint: { phase: "poll" },
+            }),
+            context,
+        );
     }
 
     #findRow(id: string): WatchRow | undefined {
@@ -616,28 +642,22 @@ export class WatchService {
         return row;
     }
 
-    #ensureTask(id: string): string {
+    async #ensureTask(id: string): Promise<string> {
         const row = this.#getRow(id);
 
         if (row.task_id !== null) {
-            const existing = this.#durable.getTask(row.task_id);
+            const existing = await this.#tasks.getTask(row.task_id);
 
-            if (
-                existing !== null &&
-                existing.status !== "completed" &&
-                existing.status !== "failed" &&
-                existing.status !== "aborted"
-            ) {
+            if (existing !== undefined && existing.state.status !== "terminal") {
                 return row.task_id;
             }
         }
 
-        const taskId = `watch-task:${id}:${randomUUID()}`;
+        const taskId = await this.#tasks.createTask(this.#definition, { watchId: id });
 
-        this.#db.prepare("UPDATE watches SET task_id = ? WHERE id = ?").run(taskId, id);
-        this.#durable.createTask<WatchTaskInput>(WATCH_TASK_KIND, { watchId: id }, { id: taskId });
+        this.#db.prepare("UPDATE watches SET task_id = ? WHERE id = ?").run(String(taskId), id);
 
-        return taskId;
+        return String(taskId);
     }
 
     async #deliver(

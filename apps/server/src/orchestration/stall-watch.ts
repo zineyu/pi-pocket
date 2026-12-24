@@ -1,8 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { AppError } from "@pi-pocket/shared";
-import type { DurableRunner, TaskContext } from "../durable/runner.ts";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { defineDoc, defineTask, type Task } from "@earendil-works/pi-durable";
+import type { PiBridge } from "../agent/pi-bridge.ts";
+import type { PiRuntime } from "../agent/pi-runtime.ts";
 import type { InboxService } from "../services/inbox.ts";
 import type { SessionsService } from "../services/sessions.ts";
+import type { TaskService } from "../tasks/service.ts";
 
 const STALL_WATCH_TASK_KIND = "orchestration.stall-watch";
 
@@ -25,10 +27,20 @@ interface StallCheckpoint {
 }
 
 export interface StallWatchServiceDeps {
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
+    readonly runtime: PiRuntime;
+    readonly bridge: PiBridge;
     readonly sessions: SessionsService;
     readonly inbox: InboxService;
 }
+
+export const StallCheckpointDoc = defineDoc<{ alerted: Record<string, number> }>({
+    kind: "pocket.stall-watch",
+    version: 1,
+    scope: "session",
+    initial: () => ({ alerted: {} }),
+    checkpointWhen: () => false,
+});
 
 function normalizeCheckpoint(value: unknown): StallCheckpoint {
     if (typeof value !== "object" || value === null || !("alerted" in value)) {
@@ -58,49 +70,84 @@ function normalizeCheckpoint(value: unknown): StallCheckpoint {
  * per child/task pair; delivery idempotency and durable checkpoints survive restarts.
  */
 export class StallWatchService {
-    readonly #durable: DurableRunner;
+    readonly #tasks: TaskService;
+    readonly #runtime: PiRuntime;
+    readonly #bridge: PiBridge;
     readonly #sessions: SessionsService;
     readonly #inbox: InboxService;
     readonly #intervalMs: number;
     readonly #thresholdMs: number;
     readonly #now: () => number;
-    readonly #taskId: string;
+    readonly #definition: Task<StallWatchTaskInput, { phase: "scan" }, unknown, object>;
+    #taskId = "0";
 
     constructor(deps: StallWatchServiceDeps, options: StallWatchOptions = {}) {
-        this.#durable = deps.durable;
+        this.#tasks = deps.tasks;
+        this.#runtime = deps.runtime;
+        this.#bridge = deps.bridge;
         this.#sessions = deps.sessions;
         this.#inbox = deps.inbox;
         this.#intervalMs = Math.max(1, options.intervalMs ?? DEFAULT_STALL_CHECK_INTERVAL_MS);
         this.#thresholdMs = Math.max(1, options.thresholdMs ?? DEFAULT_STALL_THRESHOLD_MS);
         this.#now = options.now ?? Date.now;
 
-        this.#durable.registerTask<StallWatchTaskInput, unknown>({
-            kind: STALL_WATCH_TASK_KIND,
+        this.#definition = defineTask<StallWatchTaskInput, { phase: "scan" }, unknown, object>({
+            name: STALL_WATCH_TASK_KIND,
+            version: 1,
+            initial: () => ({ phase: "scan" }),
             phases: {
-                scan: async (ctx) => {
-                    await this.#scheduledScan(ctx);
+                scan: async (_task, runtime, context) => {
+                    const stored = await runtime.snapshot(StallCheckpointDoc, context);
+                    const checkpoint = normalizeCheckpoint(stored);
+                    const before = JSON.stringify(checkpoint);
+
+                    await this.#scan(checkpoint);
+
+                    const changed = JSON.stringify(checkpoint) !== before;
+
+                    await runtime.commit(async (tx) => {
+                        if (changed) {
+                            const doc = await tx.doc(StallCheckpointDoc);
+
+                            doc.alerted = checkpoint.alerted;
+                        }
+
+                        return {
+                            status: "sleeping",
+                            until: this.#now() + this.#intervalMs,
+                            checkpoint: { phase: "scan" },
+                        };
+                    }, context);
                 },
             },
-            describe: (task) => ({
-                label: "Stall supervision",
-                detail: `quiet > ${Math.round(task.input.thresholdMs / 1000)}s`,
-            }),
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
+            },
+        });
+        this.#tasks.registerTask(this.#definition, ({ input }) => ({
+            label: "Stall supervision",
+            detail: `quiet > ${Math.round(input.thresholdMs / 1000)}s`,
+        }));
+    }
+
+    async init(): Promise<void> {
+        const existing = await this.#tasks.findActive(STALL_WATCH_TASK_KIND);
+
+        if (existing !== undefined) {
+            this.#taskId = String(existing.record.id);
+
+            return;
+        }
+
+        const taskId = await this.#tasks.createTask(this.#definition, {
+            intervalMs: this.#intervalMs,
+            thresholdMs: this.#thresholdMs,
         });
 
-        const existing = this.#durable
-            .listActive()
-            .find((entry) => entry.kind === STALL_WATCH_TASK_KIND);
-
-        if (existing) {
-            this.#taskId = existing.id;
-        } else {
-            this.#taskId = `stall-watch:${randomUUID()}`;
-            this.#durable.createTask<StallWatchTaskInput>(
-                STALL_WATCH_TASK_KIND,
-                { intervalMs: this.#intervalMs, thresholdMs: this.#thresholdMs },
-                { id: this.#taskId },
-            );
-        }
+        this.#taskId = String(taskId);
     }
 
     get taskId(): string {
@@ -109,45 +156,29 @@ export class StallWatchService {
 
     /** Run one supervision pass immediately (also used by tests and manual checks). */
     async scanNow(): Promise<number> {
-        const task = this.#durable.getTask(this.#taskId);
+        const stored = await this.#runtime.harness.snapshot(StallCheckpointDoc, BACKGROUND_CONTEXT);
+        const checkpoint = normalizeCheckpoint(stored);
+        const before = JSON.stringify(checkpoint);
+        const count = await this.#scan(checkpoint);
 
-        if (!task) {
-            throw new AppError("not_found", `Stall watch task ${this.#taskId} not found`);
+        if (JSON.stringify(checkpoint) !== before) {
+            await this.#runtime.harness.commit(async (tx) => {
+                const doc = await tx.doc(StallCheckpointDoc);
+
+                doc.alerted = checkpoint.alerted;
+            }, BACKGROUND_CONTEXT);
         }
-
-        const checkpoint = normalizeCheckpoint(task.checkpoint);
-        const count = await this.#scan(checkpoint, null);
-
-        this.#durable.setTaskCheckpoint(this.#taskId, checkpoint);
 
         return count;
     }
 
-    async #scheduledScan(ctx: TaskContext<StallWatchTaskInput>): Promise<void> {
-        const checkpoint = normalizeCheckpoint(ctx.checkpoint.get<unknown>());
-
-        await this.#scan(checkpoint, ctx);
-
-        if (!ctx.signal.aborted) {
-            ctx.sleepUntil(this.#now() + this.#intervalMs, "scan");
-        }
-    }
-
-    async #scan(
-        checkpoint: StallCheckpoint,
-        ctx: TaskContext<StallWatchTaskInput> | null,
-    ): Promise<number> {
+    async #scan(checkpoint: StallCheckpoint): Promise<number> {
         const now = this.#now();
-        const active = this.#durable.listActive();
+        const active = this.#bridge.runningSessions();
         const activeKeys = new Set<string>();
         let alerts = 0;
-        let changed = false;
 
         for (const task of active) {
-            if (task.kind !== "agent.turn" || task.status !== "running" || !task.sessionId) {
-                continue;
-            }
-
             let worker;
 
             try {
@@ -163,7 +194,7 @@ export class StallWatchService {
                 continue;
             }
 
-            const key = `${worker.id}:${task.id}`;
+            const key = `${worker.id}:${task.taskId}`;
 
             activeKeys.add(key);
 
@@ -178,7 +209,7 @@ export class StallWatchService {
             const tag =
                 worker.roleKind === "team_member" ? "linked-session-message" : "subagent-report";
             const quietSeconds = Math.max(1, Math.round((now - task.updatedAt) / 1000));
-            const content = `Stall alert: ${worker.title} (${worker.id}) has not made progress for ${quietSeconds}s while running task ${task.id}.`;
+            const content = `Stall alert: ${worker.title} (${worker.id}) has not made progress for ${quietSeconds}s while running task ${task.taskId}.`;
 
             try {
                 const result = await this.#inbox.deliver(worker.parentSessionId, {
@@ -189,7 +220,7 @@ export class StallWatchService {
                     attrs: {
                         kind: "stall-alert",
                         "child-session-id": worker.id,
-                        "task-id": task.id,
+                        "task-id": String(task.taskId),
                     },
                     mode: "followUp",
                 });
@@ -200,11 +231,6 @@ export class StallWatchService {
 
                 checkpoint.alerted[key] = now;
                 alerts += 1;
-                changed = true;
-
-                if (ctx !== null) {
-                    ctx.checkpoint.set(checkpoint);
-                }
             } catch {
                 // A transient inbox/session failure is retried on the next supervision pass.
             }
@@ -213,12 +239,7 @@ export class StallWatchService {
         for (const key of Object.keys(checkpoint.alerted)) {
             if (!activeKeys.has(key)) {
                 delete checkpoint.alerted[key];
-                changed = true;
             }
-        }
-
-        if (changed && ctx !== null) {
-            ctx.checkpoint.set(checkpoint);
         }
 
         return alerts;

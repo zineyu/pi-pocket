@@ -460,4 +460,26 @@ export const MIGRATIONS: readonly Migration[] = [
             );
         `,
     },
+    {
+        version: 16,
+        name: "pi-durable-runtime",
+        sql: `
+            DROP TABLE IF EXISTS durable_tasks;
+            DROP TABLE IF EXISTS session_queue;
+            DROP TABLE IF EXISTS pocket_task_index;
+
+            ALTER TABLE messages ADD COLUMN entry_id INTEGER;
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_entry
+                ON messages (session_id, entry_id) WHERE entry_id IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS session_conversations (
+                session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+                conversation_id INTEGER NOT NULL UNIQUE,
+                last_entry_id INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+
+        `,
+    },
 ];

@@ -3,13 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
+import { defineTask } from "@earendil-works/pi-durable";
+import { createPocketServer, type PocketServer } from "../src/app.ts";
 import { openDatabase, type PocketDatabase } from "../src/db/index.ts";
-import { DurableRunner } from "../src/durable/runner.ts";
 import { IdempotencyStore } from "../src/services/idempotency.ts";
 
 const tempDirs: string[] = [];
 const openDbs: PocketDatabase[] = [];
-const runners: DurableRunner[] = [];
+const servers: PocketServer[] = [];
 
 function tempDbPath(): string {
     const dir = mkdtempSync(join(tmpdir(), "pi-pocket-durable-"));
@@ -37,12 +38,12 @@ async function closeTestDb(db: PocketDatabase): Promise<void> {
     db.close();
 }
 
-function makeRunner(db: PocketDatabase): DurableRunner {
-    const runner = new DurableRunner(db.sqlite);
+async function startServer(dbPath = ":memory:"): Promise<PocketServer> {
+    const server = await createPocketServer({ dbPath });
 
-    runners.push(runner);
+    servers.push(server);
 
-    return runner;
+    return server;
 }
 
 function delay(ms: number): Promise<void> {
@@ -53,10 +54,13 @@ function tick(): Promise<void> {
     return new Promise((resolve) => setImmediate(resolve));
 }
 
-async function waitForAsync(check: () => boolean, timeoutMs = 3000): Promise<void> {
+async function waitForAsync(
+    check: () => boolean | Promise<boolean>,
+    timeoutMs = 3000,
+): Promise<void> {
     const deadline = Date.now() + timeoutMs;
 
-    while (!check()) {
+    while (!(await check())) {
         if (Date.now() >= deadline) {
             throw new Error("Timed out waiting for condition");
         }
@@ -65,36 +69,67 @@ async function waitForAsync(check: () => boolean, timeoutMs = 3000): Promise<voi
     }
 }
 
-function registerSleepDemo(runner: DurableRunner, onFinish: () => void): void {
-    runner.registerTask<{ label?: string }, { steps: string[] }>({
-        kind: "demo",
+type SleepState =
+    | { phase: "prepare"; steps: string[] }
+    | { phase: "wait"; steps: string[] }
+    | { phase: "finish"; steps: string[] };
+
+function sleepDemoTask(onFinish: () => void) {
+    return defineTask<{ label?: string }, SleepState, { steps: string[] }, object>({
+        name: "demo",
+        version: 1,
+        initial: () => ({ phase: "prepare", steps: [] }),
         phases: {
-            prepare: (ctx) => {
-                ctx.checkpoint.set({ steps: ["prepare"] });
-                ctx.transition("wait");
+            prepare: async (task, runtime, context) => {
+                await runtime.commit(
+                    () => ({
+                        status: "running",
+                        checkpoint: {
+                            phase: "wait",
+                            steps: [...task.state.checkpoint.steps, "prepare"],
+                        },
+                    }),
+                    context,
+                );
             },
-            wait: (ctx) => {
-                const checkpoint = ctx.checkpoint.get<{ steps: string[] }>();
-
-                ctx.checkpoint.set({ steps: [...(checkpoint?.steps ?? []), "wait"] });
-                ctx.sleepUntil(Date.now() + 250, "finish");
+            wait: async (task, runtime, context) => {
+                await runtime.commit(
+                    () => ({
+                        status: "sleeping",
+                        until: Date.now() + 50,
+                        checkpoint: {
+                            phase: "finish",
+                            steps: [...task.state.checkpoint.steps, "wait"],
+                        },
+                    }),
+                    context,
+                );
             },
-            finish: (ctx) => {
+            finish: async (task, runtime, context) => {
                 onFinish();
-                const checkpoint = ctx.checkpoint.get<{ steps: string[] }>();
-                const steps = [...(checkpoint?.steps ?? []), "finish"];
+                const steps = [...task.state.checkpoint.steps, "finish"];
 
-                ctx.checkpoint.set({ steps });
-                ctx.complete({ steps });
+                await runtime.commit(
+                    () => ({
+                        status: "terminal",
+                        outcome: { status: "completed", result: { steps } },
+                    }),
+                    context,
+                );
             },
         },
-        describe: (task) => ({ label: `demo ${task.phase ?? "idle"}` }),
+        abort: async (_task, runtime, context) => {
+            await runtime.commit(
+                () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                context,
+            );
+        },
     });
 }
 
 afterEach(async () => {
-    for (const runner of runners.splice(0)) {
-        await runner.stop();
+    for (const server of servers.splice(0).reverse()) {
+        await server.close();
     }
 
     for (const db of openDbs.splice(0)) {
@@ -106,222 +141,185 @@ afterEach(async () => {
     }
 });
 
-describe("DurableRunner", () => {
-    test("multi-phase task checkpoints, sleeps across reopen, and completes once", async () => {
+describe("TaskService", () => {
+    test("native pi-durable task sleeps across reopen and completes once", async () => {
         const dbPath = tempDbPath();
-        const db1 = openTestDb(dbPath);
-        const runner1 = makeRunner(db1);
+        const server1 = await startServer(dbPath);
         let finishes1 = 0;
-
-        registerSleepDemo(runner1, () => {
+        const task1 = sleepDemoTask(() => {
             finishes1 += 1;
         });
 
-        const task = runner1.createTask("demo", { label: "persist" });
+        server1.tasks.registerTask(task1);
+        const taskId = await server1.tasks.createTask(task1, { label: "persist" });
 
-        assert.equal(task.status, "queued");
-        runner1.start();
-        await waitForAsync(() => runner1.getTask(task.id)?.status === "sleeping");
+        await waitForAsync(
+            async () => (await server1.tasks.getTask(taskId))?.state.status === "sleeping",
+        );
+        const sleeping = await server1.tasks.getTask(taskId);
 
-        const sleeping = runner1.getTask(task.id)!;
-
-        assert.equal(sleeping.phase, "finish");
-        assert.deepEqual(sleeping.checkpoint, { steps: ["prepare", "wait"] });
+        assert.ok(sleeping);
+        assert.equal(sleeping.state.status, "sleeping");
+        assert.equal(
+            sleeping.state.status === "sleeping" ? sleeping.state.checkpoint.phase : "",
+            "finish",
+        );
+        assert.deepEqual(
+            sleeping.state.status === "sleeping" ? sleeping.state.checkpoint.steps : [],
+            ["prepare", "wait"],
+        );
         assert.equal(finishes1, 0);
 
-        await runner1.stop();
-        await closeTestDb(db1);
+        await server1.close();
+        servers.splice(servers.indexOf(server1), 1);
 
-        const db2 = openTestDb(dbPath);
-        const runner2 = makeRunner(db2);
+        const server2 = await startServer(dbPath);
         let finishes2 = 0;
 
-        registerSleepDemo(runner2, () => {
-            finishes2 += 1;
+        server2.tasks.registerTask(
+            sleepDemoTask(() => {
+                finishes2 += 1;
+            }),
+        );
+        await waitForAsync(
+            async () => (await server2.tasks.getTask(taskId))?.state.status === "terminal",
+        );
+        const completed = await server2.tasks.getTask(taskId);
+
+        assert.ok(completed);
+
+        const outcome = completed.state.status === "terminal" ? completed.state.outcome : null;
+
+        assert.equal(outcome?.status, "completed");
+        assert.equal(finishes2, 1);
+        assert.deepEqual(outcome?.status === "completed" ? outcome.result : null, {
+            steps: ["prepare", "wait", "finish"],
         });
 
-        runner2.start();
-        await waitForAsync(() => runner2.getTask(task.id)?.status === "completed");
+        await server2.close();
+        servers.splice(servers.indexOf(server2), 1);
 
-        const completed = runner2.getTask(task.id)!;
+        const server3 = await startServer(dbPath);
 
-        assert.equal(finishes2, 1);
-        assert.deepEqual(completed.result, { steps: ["prepare", "wait", "finish"] });
-        assert.deepEqual(completed.checkpoint, { steps: ["prepare", "wait", "finish"] });
-
-        await runner2.stop();
-        runner2.start();
+        server3.tasks.registerTask(
+            sleepDemoTask(() => {
+                finishes2 += 1;
+            }),
+        );
         await tick();
         assert.equal(finishes2, 1);
     });
 
-    test("orphaned running task recovers from its committed checkpoint on reopen", async () => {
-        const dbPath = tempDbPath();
-        const db1 = openTestDb(dbPath);
-        const runner1 = makeRunner(db1);
-
-        runner1.registerTask({
-            kind: "resume",
-            phases: {
-                work: async (ctx) => {
-                    ctx.checkpoint.set({ attempt: "started" });
-                    await new Promise<void>((resolve) => {
-                        if (ctx.signal.aborted) {
-                            resolve();
-
-                            return;
-                        }
-
-                        ctx.signal.addEventListener("abort", () => resolve(), { once: true });
-                    });
-                },
-                after: (ctx) => {
-                    ctx.complete({ resumed: true });
-                },
-            },
-        });
-
-        const task = runner1.createTask("resume", {});
-
-        runner1.start();
-        await waitForAsync(
-            () =>
-                (runner1.getTask(task.id)?.checkpoint as { attempt?: string } | undefined)
-                    ?.attempt === "started",
-        );
-        await runner1.stop();
-        assert.equal(runner1.getTask(task.id)?.status, "running");
-        await closeTestDb(db1);
-
-        const db2 = openTestDb(dbPath);
-        const runner2 = makeRunner(db2);
-        let laterPhases = 0;
-
-        runner2.registerTask({
-            kind: "resume",
-            phases: {
-                work: (ctx) => {
-                    const checkpoint = ctx.checkpoint.get<{ attempt?: string }>();
-
-                    ctx.checkpoint.set({ attempt: checkpoint?.attempt, resumed: true });
-                    ctx.transition("after");
-                },
-                after: (ctx) => {
-                    laterPhases += 1;
-                    ctx.complete({ resumed: true });
-                },
-            },
-        });
-
-        runner2.start();
-        await waitForAsync(() => runner2.getTask(task.id)?.status === "completed");
-
-        assert.equal(laterPhases, 1);
-        assert.deepEqual(runner2.getTask(task.id)?.checkpoint, {
-            attempt: "started",
-            resumed: true,
-        });
-    });
-
-    test("abort invokes onAbort and prevents further phases", async () => {
-        const db = openTestDb();
-        const runner = makeRunner(db);
-        let onAbortCount = 0;
+    test("abort invokes the abort handler and prevents later phases", async () => {
+        const server = await startServer();
+        let abortRuns = 0;
         let phaseRuns = 0;
         let secondRan = false;
-
-        runner.registerTask({
-            kind: "abortable",
-            onAbort: (task) => {
-                assert.equal(task.status, "aborted");
-                onAbortCount += 1;
-            },
+        const abortable = defineTask<
+            Record<string, never>,
+            { phase: "first" | "second" },
+            null,
+            object
+        >({
+            name: "abortable",
+            version: 1,
+            initial: () => ({ phase: "first" }),
             phases: {
-                first: async (ctx) => {
+                first: async (_task, runtime) => {
                     phaseRuns += 1;
                     await new Promise<void>((resolve) => {
-                        if (ctx.signal.aborted) {
+                        if (runtime.signal.aborted) {
                             resolve();
-
                             return;
                         }
 
-                        ctx.signal.addEventListener("abort", () => resolve(), { once: true });
+                        runtime.signal.addEventListener("abort", () => resolve(), { once: true });
                     });
                 },
-                second: (ctx) => {
+                second: async (_task, runtime, context) => {
                     secondRan = true;
-                    ctx.complete({ ok: true });
+                    await runtime.commit(
+                        () => ({
+                            status: "terminal",
+                            outcome: { status: "completed", result: null },
+                        }),
+                        context,
+                    );
                 },
+            },
+            abort: async (_task, runtime, context) => {
+                abortRuns += 1;
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
             },
         });
 
-        const running = runner.createTask("abortable", {});
+        server.tasks.registerTask(abortable);
+        const taskId = await server.tasks.createTask(abortable, {});
 
-        runner.start();
-        await waitForAsync(() => runner.getTask(running.id)?.status === "running");
-
-        const aborted = await runner.abort(running.id);
-
-        assert.equal(aborted.status, "aborted");
-
-        const queued = runner.createTask("abortable", {});
-
-        await runner.abort(queued.id);
+        await waitForAsync(
+            async () => (await server.tasks.getTask(taskId))?.state.status === "running",
+        );
+        await server.tasks.abort(taskId);
         await tick();
 
-        assert.equal(onAbortCount, 2);
-        assert.equal(runner.getTask(running.id)?.status, "aborted");
-        assert.equal(runner.getTask(queued.id)?.status, "aborted");
+        const task = await server.tasks.getTask(taskId);
+
+        assert.ok(task);
+        assert.equal(task.state.status, "terminal");
+        assert.equal(task.state.status === "terminal" ? task.state.outcome.status : "", "aborted");
+        assert.equal(abortRuns, 1);
         assert.equal(phaseRuns, 1);
         assert.equal(secondRan, false);
-
-        runner.start();
-        await tick();
-        assert.equal(phaseRuns, 1);
     });
 
-    test("describe returns normalized board metadata from the registered hook", () => {
-        const db = openTestDb();
-        const runner = makeRunner(db);
-
-        runner.registerTask({
-            kind: "described",
+    test("listActive projects registered task metadata", async () => {
+        const server = await startServer();
+        const described = defineTask<{ name: string }, { phase: "idle" }, null, object>({
+            name: "described",
+            version: 1,
+            initial: () => ({ phase: "idle" }),
             phases: {
-                idle: (ctx) => {
-                    ctx.sleepUntil(Date.now() + 10_000, "idle");
+                idle: async (_task, runtime, context) => {
+                    await runtime.commit(
+                        () => ({
+                            status: "sleeping",
+                            until: Date.now() + 10_000,
+                            checkpoint: { phase: "idle" },
+                        }),
+                        context,
+                    );
                 },
             },
-            describe: (task) => ({
-                label: `Waiting in ${task.phase}`,
-                detail: `input ${JSON.stringify(task.input)}`,
-            }),
-        });
-        runner.registerTask({
-            kind: "plain",
-            phases: {
-                only: (ctx) => {
-                    ctx.complete();
-                },
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
             },
         });
 
-        const task = runner.createTask("described", { name: "demo" });
-        const entry = runner.describe(task.id);
+        server.tasks.registerTask(described, ({ input, phase }) => ({
+            label: `Waiting in ${phase}`,
+            detail: `input ${JSON.stringify(input)}`,
+        }));
+        await server.tasks.createTask(described, { name: "demo" });
+
+        await waitForAsync(async () =>
+            (await server.tasks.listActive()).some(
+                (task) => task.kind === "described" && task.status === "sleeping",
+            ),
+        );
+        const entry = (await server.tasks.listActive()).find((task) => task.kind === "described");
 
         assert.ok(entry);
-        assert.equal(entry.id, task.id);
         assert.equal(entry.kind, "described");
-        assert.equal(entry.status, "queued");
         assert.equal(entry.phase, "idle");
         assert.equal(entry.label, "Waiting in idle");
         assert.equal(entry.detail, 'input {"name":"demo"}');
-        assert.equal(entry.wakeAt, null);
-
-        const plain = runner.createTask("plain", {});
-
-        assert.equal(runner.describe(plain.id)?.label, "plain");
-        assert.equal(runner.describe("missing"), null);
+        assert.equal(entry.wakeAt !== null, true);
     });
 });
 

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, rmSync } from "node:fs";
+import { defineTask, type Task } from "@earendil-works/pi-durable";
 import { mkdir } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { AppError, type Worktree, type WorktreePost } from "@pi-pocket/shared";
-import type { DurableRunner } from "../durable/runner.ts";
+import type { TaskService } from "../tasks/service.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import { git, requireRepo, validateBranchName } from "./git.ts";
 
@@ -28,7 +29,7 @@ interface CleanupTaskInput {
 
 export interface WorktreesServiceOptions {
     readonly db: DatabaseSync;
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
     readonly sessions: SessionsService;
     readonly worktreesDir: string;
     readonly cleanupIntervalMs?: number;
@@ -56,16 +57,17 @@ function isWithin(root: string, candidate: string): boolean {
 /** Managed git worktrees with SQLite ownership and a durable cleanup sweep. */
 export class WorktreesService {
     readonly #db: DatabaseSync;
-    readonly #durable: DurableRunner;
+    readonly #tasks: TaskService;
     readonly #sessions: SessionsService;
     readonly #worktreesDir: string;
     readonly #cleanupIntervalMs: number;
     readonly #now: () => number;
-    readonly #taskId: string;
+    readonly #definition: Task<CleanupTaskInput, { phase: "sweep" }, null, object>;
+    #taskId = "0";
 
     constructor(options: WorktreesServiceOptions) {
         this.#db = options.db;
-        this.#durable = options.durable;
+        this.#tasks = options.tasks;
         this.#sessions = options.sessions;
         this.#worktreesDir = resolve(options.worktreesDir);
         this.#cleanupIntervalMs = Math.max(
@@ -74,34 +76,49 @@ export class WorktreesService {
         );
         this.#now = options.now ?? Date.now;
 
-        this.#durable.registerTask<CleanupTaskInput, unknown>({
-            kind: WORKTREE_CLEANUP_TASK_KIND,
+        this.#definition = defineTask<CleanupTaskInput, { phase: "sweep" }, null, object>({
+            name: WORKTREE_CLEANUP_TASK_KIND,
+            version: 1,
+            initial: () => ({ phase: "sweep" }),
             phases: {
-                sweep: async (ctx) => {
+                sweep: async (_task, runtime, context) => {
                     await this.sweep();
-                    ctx.sleepUntil(this.#now() + this.#cleanupIntervalMs, "sweep");
+                    await runtime.commit(
+                        () => ({
+                            status: "sleeping",
+                            until: this.#now() + this.#cleanupIntervalMs,
+                            checkpoint: { phase: "sweep" },
+                        }),
+                        context,
+                    );
                 },
             },
-            describe: (task) => ({
-                label: "Worktree cleanup",
-                detail: `every ${Math.round(task.input.intervalMs / 1000)}s`,
-            }),
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
+            },
+        });
+        this.#tasks.registerTask(this.#definition, ({ input }) => ({
+            label: "Worktree cleanup",
+            detail: `every ${Math.round(input.intervalMs / 1000)}s`,
+        }));
+    }
+
+    async init(): Promise<void> {
+        const existing = await this.#tasks.findActive(WORKTREE_CLEANUP_TASK_KIND);
+
+        if (existing !== undefined) {
+            this.#taskId = String(existing.record.id);
+            return;
+        }
+
+        const taskId = await this.#tasks.createTask(this.#definition, {
+            intervalMs: this.#cleanupIntervalMs,
         });
 
-        const existing = this.#durable
-            .listActive()
-            .find((entry) => entry.kind === WORKTREE_CLEANUP_TASK_KIND);
-
-        if (existing) {
-            this.#taskId = existing.id;
-        } else {
-            this.#taskId = `worktree-cleanup:${randomUUID()}`;
-            this.#durable.createTask<CleanupTaskInput>(
-                WORKTREE_CLEANUP_TASK_KIND,
-                { intervalMs: this.#cleanupIntervalMs },
-                { id: this.#taskId },
-            );
-        }
+        this.#taskId = String(taskId);
     }
 
     get worktreesDir(): string {

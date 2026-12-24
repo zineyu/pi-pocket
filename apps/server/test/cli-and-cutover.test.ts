@@ -85,7 +85,7 @@ describe("Owner sign-in link and system restart", () => {
     test("first boot emits a one-time token exchanged via login route or API, persisted in SQLite", async () => {
         const root = tempDir();
         const dbPath = join(root, "pocket.db");
-        const first = createPocketServer({ dbPath });
+        const first = await createPocketServer({ dbPath });
 
         servers.push(first);
         const token = first.owner.takeInitialToken();
@@ -105,7 +105,7 @@ describe("Owner sign-in link and system restart", () => {
         await first.close();
         servers.splice(servers.indexOf(first), 1);
 
-        const second = createPocketServer({ dbPath });
+        const second = await createPocketServer({ dbPath });
 
         servers.push(second);
         assert.equal(second.owner.takeInitialToken(), undefined);
@@ -122,7 +122,7 @@ describe("Owner sign-in link and system restart", () => {
     test("POST /api/system/restart validates CSRF and calls the launcher callback", async () => {
         const root = tempDir();
         let restarts = 0;
-        const server = createPocketServer({
+        const server = await createPocketServer({
             dbPath: join(root, "pocket.db"),
             onRestart: () => {
                 restarts += 1;
@@ -157,7 +157,7 @@ describe("Production static serving and WAL shutdown", () => {
         writeFileSync(join(staticDir, "assets", "style-abc123.css"), "body{color:red}");
         writeFileSync(join(staticDir, "favicon.svg"), "<svg></svg>");
 
-        const server = createPocketServer({ dbPath: join(root, "pocket.db"), staticDir });
+        const server = await createPocketServer({ dbPath: join(root, "pocket.db"), staticDir });
 
         servers.push(server);
 
@@ -195,7 +195,7 @@ describe("Production static serving and WAL shutdown", () => {
     test("closing a file database checkpoints WAL so no sidecar remains", async () => {
         const root = tempDir();
         const dbPath = join(root, "pocket.db");
-        const server = createPocketServer({ dbPath });
+        const server = await createPocketServer({ dbPath });
 
         servers.push(server);
         server.sessions.create({ title: "Persisted", cwd: "." });

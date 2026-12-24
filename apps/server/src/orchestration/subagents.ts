@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { defineTask, type Task } from "@earendil-works/pi-durable";
 import {
     AppError,
     SpawnSubagentSchema,
@@ -13,9 +14,9 @@ import {
 } from "@pi-pocket/shared";
 import type { MessageStore } from "../agent/messages.ts";
 import type { TurnQueue } from "../agent/queue.ts";
-import type { AgentTurnRunner, TurnFinishedInfo } from "../agent/runner.ts";
+import type { PiBridge, TurnFinishedInfo } from "../agent/pi-bridge.ts";
 import { blocksToPlainText } from "../context/transcript-text.ts";
-import type { DurableRunner, TaskContext } from "../durable/runner.ts";
+import type { TaskService } from "../tasks/service.ts";
 import type { InboxService } from "../services/inbox.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SettingsService } from "../services/settings.ts";
@@ -44,12 +45,12 @@ interface TeamRow {
 
 export interface SubagentsServiceOptions {
     readonly db: DatabaseSync;
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
     readonly sessions: SessionsService;
     readonly messages: MessageStore;
     readonly inbox: InboxService;
     readonly agent: Pick<TurnQueue, "submit" | "stop" | "isBusy">;
-    readonly agentRunner: AgentTurnRunner;
+    readonly bridge: PiBridge;
     readonly settings: SettingsService;
 }
 
@@ -130,7 +131,8 @@ function rowToTeam(row: TeamRow): Team {
 /** Parent-child subagent/team-member sessions and crash-safe run-end report delivery. */
 export class SubagentsService {
     readonly #db: DatabaseSync;
-    readonly #durable: DurableRunner;
+    readonly #tasks: TaskService;
+    readonly #reportDefinition: Task<ReportTaskInput, { phase: "deliver" }, unknown, object>;
     readonly #sessions: SessionsService;
     readonly #messages: MessageStore;
     readonly #inbox: InboxService;
@@ -139,28 +141,75 @@ export class SubagentsService {
 
     constructor(options: SubagentsServiceOptions) {
         this.#db = options.db;
-        this.#durable = options.durable;
+        this.#tasks = options.tasks;
         this.#sessions = options.sessions;
         this.#messages = options.messages;
         this.#inbox = options.inbox;
         this.#agent = options.agent;
         this.#settings = options.settings;
 
-        this.#durable.registerTask<ReportTaskInput, unknown>({
-            kind: REPORT_TASK_KIND,
-            phases: {
-                deliver: async (ctx) => {
-                    await this.#deliverReport(ctx);
+        this.#reportDefinition = defineTask<ReportTaskInput, { phase: "deliver" }, unknown, object>(
+            {
+                name: REPORT_TASK_KIND,
+                version: 1,
+                initial: () => ({ phase: "deliver" }),
+                phases: {
+                    deliver: async (task, runtime, context) => {
+                        const input = task.input;
+                        const tag =
+                            input.roleKind === "team_member"
+                                ? "linked-session-message"
+                                : "subagent-report";
+                        const result = await this.#inbox.deliver(input.parentSessionId, {
+                            trust: "internal",
+                            idempotencyKey: `subagent-report:${input.runId}`,
+                            content: input.content,
+                            tag,
+                            attrs: {
+                                "child-session-id": input.childSessionId,
+                                "run-id": input.runId,
+                                status: input.status,
+                            },
+                            mode: "followUp",
+                        });
+
+                        if (result.status === "held") {
+                            await runtime.commit(
+                                () => ({
+                                    status: "sleeping",
+                                    until: Date.now() + 1000,
+                                    checkpoint: { phase: "deliver" },
+                                }),
+                                context,
+                            );
+
+                            return;
+                        }
+
+                        await runtime.commit(
+                            () => ({
+                                status: "terminal",
+                                outcome: { status: "completed", result: { status: result.status } },
+                            }),
+                            context,
+                        );
+                    },
+                },
+                abort: async (_task, runtime, context) => {
+                    await runtime.commit(
+                        () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                        context,
+                    );
                 },
             },
-            describe: (task) => ({
-                label: "Subagent report",
-                detail: `${task.input.childTitle} · ${task.input.status}`,
-                sessionId: task.input.parentSessionId,
-            }),
-        });
-        options.agentRunner.setTurnFinishedListener((info) => {
-            this.#handleTurnFinished(info);
+        );
+        this.#tasks.registerTask(this.#reportDefinition, ({ input }) => ({
+            label: "Subagent report",
+            detail: `${input.childTitle} · ${input.status}`,
+            sessionId: input.parentSessionId,
+        }));
+        options.bridge.setFinishedListener((info) => {
+            void this.#handleTurnFinished(info).catch(() => {});
         });
     }
 
@@ -337,7 +386,7 @@ export class SubagentsService {
         return rowToTeam(row);
     }
 
-    #handleTurnFinished(info: TurnFinishedInfo): void {
+    async #handleTurnFinished(info: TurnFinishedInfo): Promise<void> {
         let child: Session;
 
         try {
@@ -361,12 +410,6 @@ export class SubagentsService {
             return;
         }
 
-        const reportTaskId = `subagent-report:${info.runId}`;
-
-        if (this.#durable.getTask(reportTaskId) !== null) {
-            return;
-        }
-
         const input: ReportTaskInput = {
             parentSessionId: child.parentSessionId,
             childSessionId: child.id,
@@ -377,13 +420,7 @@ export class SubagentsService {
             content: this.#buildReport(child, info),
         };
 
-        try {
-            this.#durable.createTask<ReportTaskInput>(REPORT_TASK_KIND, input, {
-                id: reportTaskId,
-            });
-        } catch {
-            // A concurrent replay may have created the same durable report task already.
-        }
+        await this.#tasks.createTask(this.#reportDefinition, input);
     }
 
     #buildReport(child: Session, info: TurnFinishedInfo): string {
@@ -409,33 +446,5 @@ export class SubagentsService {
         );
 
         return lines.join("\n");
-    }
-
-    async #deliverReport(ctx: TaskContext<ReportTaskInput>): Promise<void> {
-        const input = ctx.input;
-        const tag = input.roleKind === "team_member" ? "linked-session-message" : "subagent-report";
-        const result = await this.#inbox.deliver(input.parentSessionId, {
-            trust: "internal",
-            idempotencyKey: `subagent-report:${input.runId}`,
-            content: input.content,
-            tag,
-            attrs: {
-                "child-session-id": input.childSessionId,
-                "run-id": input.runId,
-                status: input.status,
-            },
-            mode: "followUp",
-        });
-
-        if (result.status === "held") {
-            ctx.sleepUntil(Date.now() + 1000, "deliver");
-
-            return;
-        }
-
-        ctx.complete({
-            status: result.status,
-            ...(result.submissionId === undefined ? {} : { submissionId: result.submissionId }),
-        });
     }
 }

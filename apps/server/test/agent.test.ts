@@ -98,7 +98,7 @@ async function startAgentServer(options: { tokensPerSecond?: number } = {}) {
     const uploadsDir = mkdtempSync(join(tmpdir(), "pi-pocket-agent-"));
 
     tempDirs.push(uploadsDir);
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: ":memory:",
         nativeProviders: [faux.provider],
         uploadsDir,
@@ -540,7 +540,10 @@ describe("agent turn loop", () => {
             (event) =>
                 event.type === "message.appended" &&
                 event.message.sessionId === child.id &&
-                event.message.role === "assistant",
+                event.message.role === "assistant" &&
+                event.message.content.some(
+                    (block) => block.type === "text" && block.text === "child answer",
+                ),
             "child answer",
         );
         assert.equal((await messagesOf(server, child.id)).length, 4);

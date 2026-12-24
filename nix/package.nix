@@ -6,6 +6,7 @@
   fetchPnpmDeps,
   pnpmConfigHook,
   makeWrapper,
+  gitMinimal,
 }:
 let
   package = lib.importJSON ../package.json;
@@ -37,7 +38,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     pnpm = pnpm_10;
     fetcherVersion = 3;
-    hash = "sha256-3oPRGFOYvKA/18u6lSSX7WhrbNNsZ7UOH/t1wpEXcG0=";
+    hash = "sha256-ViK9zVm/IZanX3HtLY8YLRruVqzA/PqTZGmzdf+3AYg=";
   };
 
   nativeBuildInputs = [
@@ -45,6 +46,7 @@ stdenv.mkDerivation (finalAttrs: {
     pnpm_10
     pnpmConfigHook
     makeWrapper
+    gitMinimal
   ];
 
   strictDeps = true;

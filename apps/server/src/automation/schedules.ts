@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { Context } from "@earendil-works/chord/context";
+import { defineTask, type Task, type TaskRuntime } from "@earendil-works/pi-durable";
 import {
     AppError,
     CreateScheduleSchema,
@@ -9,7 +11,7 @@ import {
     type UpdateSchedule,
 } from "@pi-pocket/shared";
 import type { CompactionService } from "../context/compaction.ts";
-import type { DurableRunner, TaskContext } from "../durable/runner.ts";
+import type { TaskService } from "../tasks/service.ts";
 import type { InboxService } from "../services/inbox.ts";
 import type { SessionsService } from "../services/sessions.ts";
 
@@ -33,13 +35,13 @@ interface ScheduleTaskInput {
 }
 
 export interface ScheduleQueue {
-    list(sessionId: string): unknown[];
+    list(sessionId: string): Promise<unknown[]>;
 }
 
 export interface SchedulesServiceOptions {
     readonly db: DatabaseSync;
     readonly sessions: SessionsService;
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
     readonly inbox: InboxService;
     readonly queue: ScheduleQueue;
     readonly compaction?: Pick<CompactionService, "run">;
@@ -291,7 +293,8 @@ export function nextScheduleTime(spec: ScheduleSpec, after: number): number | nu
 export class SchedulesService {
     readonly #db: DatabaseSync;
     readonly #sessions: SessionsService;
-    readonly #durable: DurableRunner;
+    readonly #tasks: TaskService;
+    readonly #definition: Task<ScheduleTaskInput, { phase: "run" }, unknown, object>;
     readonly #inbox: InboxService;
     readonly #queue: ScheduleQueue;
     readonly #compaction?: Pick<CompactionService, "run">;
@@ -300,28 +303,35 @@ export class SchedulesService {
     constructor(options: SchedulesServiceOptions) {
         this.#db = options.db;
         this.#sessions = options.sessions;
-        this.#durable = options.durable;
+        this.#tasks = options.tasks;
         this.#inbox = options.inbox;
         this.#queue = options.queue;
         this.#compaction = options.compaction;
         this.#now = options.now ?? Date.now;
 
-        this.#durable.registerTask<ScheduleTaskInput, unknown>({
-            kind: SCHEDULE_TASK_KIND,
+        this.#definition = defineTask<ScheduleTaskInput, { phase: "run" }, unknown, object>({
+            name: SCHEDULE_TASK_KIND,
+            version: 1,
+            initial: () => ({ phase: "run" }),
             phases: {
-                run: async (ctx) => {
-                    await this.#runSchedule(ctx);
-                },
+                run: async (task, runtime, context) =>
+                    this.#runSchedule(task.input, runtime, context),
             },
-            describe: (task) => {
-                const row = this.#findRow(task.input.scheduleId);
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
+            },
+        });
+        this.#tasks.registerTask(this.#definition, ({ input }) => {
+            const row = this.#findRow(input.scheduleId);
 
-                return {
-                    label: "Scheduled prompt",
-                    detail: row?.cron_or_at,
-                    ...(row ? { sessionId: row.session_id } : {}),
-                };
-            },
+            return {
+                label: "Scheduled prompt",
+                detail: row?.cron_or_at,
+                ...(row ? { sessionId: row.session_id } : {}),
+            };
         });
     }
 
@@ -329,12 +339,12 @@ export class SchedulesService {
         return SCHEDULE_TASK_KIND;
     }
 
-    create(input: CreateSchedule & { sessionId: string }): Schedule;
-    create(sessionId: string, input: CreateSchedule): Schedule;
-    create(
+    create(input: CreateSchedule & { sessionId: string }): Promise<Schedule>;
+    create(sessionId: string, input: CreateSchedule): Promise<Schedule>;
+    async create(
         first: (CreateSchedule & { sessionId: string }) | string,
         second?: CreateSchedule,
-    ): Schedule {
+    ): Promise<Schedule> {
         const raw =
             typeof first === "string"
                 ? { ...(second ?? ({} as CreateSchedule)), sessionId: first }
@@ -375,17 +385,17 @@ export class SchedulesService {
             );
 
         if (!paused) {
-            this.#ensureTask(id);
+            await this.#ensureTask(id);
         }
 
         return this.get(id);
     }
 
-    schedule(sessionId: string, input: CreateSchedule): Schedule {
+    schedule(sessionId: string, input: CreateSchedule): Promise<Schedule> {
         return this.create(sessionId, input);
     }
 
-    add(sessionId: string, input: CreateSchedule): Schedule {
+    add(sessionId: string, input: CreateSchedule): Promise<Schedule> {
         return this.create(sessionId, input);
     }
 
@@ -445,12 +455,12 @@ export class SchedulesService {
         } else if (
             reschedule ||
             refreshed.task_id === null ||
-            this.#taskInactive(refreshed.task_id)
+            (await this.#taskInactive(refreshed.task_id))
         ) {
             await this.#abortTask(refreshed.task_id);
-            this.#ensureTask(id);
+            await this.#ensureTask(id);
         } else {
-            this.#ensureTask(id);
+            await this.#ensureTask(id);
         }
 
         return this.get(id);
@@ -493,14 +503,14 @@ export class SchedulesService {
         return row;
     }
 
-    #taskInactive(taskId: string): boolean {
-        const task = this.#durable.getTask(taskId);
+    async #taskInactive(taskId: string): Promise<boolean> {
+        const task = await this.#tasks.getTask(taskId);
 
-        if (task === null) {
+        if (task === undefined) {
             return true;
         }
 
-        return task.status === "completed" || task.status === "failed" || task.status === "aborted";
+        return task.state.status === "terminal";
     }
 
     async #abortTask(taskId: string | null): Promise<void> {
@@ -508,76 +518,91 @@ export class SchedulesService {
             return;
         }
 
-        const task = this.#durable.getTask(taskId);
+        const task = await this.#tasks.getTask(taskId);
 
-        if (
-            task !== null &&
-            task.status !== "completed" &&
-            task.status !== "failed" &&
-            task.status !== "aborted"
-        ) {
-            await this.#durable.abort(taskId);
+        if (task !== undefined && task.state.status !== "terminal") {
+            await this.#tasks.abort(taskId);
         }
     }
 
-    #ensureTask(id: string): string {
+    async #ensureTask(id: string): Promise<string> {
         const row = this.#getRow(id);
 
         if (row.task_id !== null) {
-            const existing = this.#durable.getTask(row.task_id);
+            const existing = await this.#tasks.getTask(row.task_id);
 
-            if (
-                existing !== null &&
-                existing.status !== "completed" &&
-                existing.status !== "failed" &&
-                existing.status !== "aborted"
-            ) {
+            if (existing !== undefined && existing.state.status !== "terminal") {
                 return row.task_id;
             }
         }
 
-        const taskId = `schedule-task:${id}:${randomUUID()}`;
+        const taskId = await this.#tasks.createTask(this.#definition, { scheduleId: id });
 
-        this.#db.prepare("UPDATE schedules SET task_id = ? WHERE id = ?").run(taskId, id);
-        this.#durable.createTask<ScheduleTaskInput>(
-            SCHEDULE_TASK_KIND,
-            { scheduleId: id },
-            { id: taskId },
-        );
+        this.#db.prepare("UPDATE schedules SET task_id = ? WHERE id = ?").run(String(taskId), id);
 
-        return taskId;
+        return String(taskId);
     }
 
-    async #runSchedule(ctx: TaskContext<ScheduleTaskInput>): Promise<void> {
-        const row = this.#findRow(ctx.input.scheduleId);
+    async #runSchedule(
+        input: ScheduleTaskInput,
+        runtime: TaskRuntime<ScheduleTaskInput, { phase: "run" }, unknown, object>,
+        context: Context,
+    ): Promise<void> {
+        const row = this.#findRow(input.scheduleId);
 
         if (row === undefined) {
-            ctx.complete({ status: "missing" });
+            await runtime.commit(
+                () => ({
+                    status: "terminal",
+                    outcome: { status: "completed", result: { status: "missing" } },
+                }),
+                context,
+            );
+
             return;
         }
 
         if (row.paused === 1 || row.next_run_at === null) {
-            ctx.complete({ status: row.paused === 1 ? "paused" : "done" });
+            await runtime.commit(
+                () => ({
+                    status: "terminal",
+                    outcome: {
+                        status: "completed",
+                        result: { status: row.paused === 1 ? "paused" : "done" },
+                    },
+                }),
+                context,
+            );
+
             return;
         }
 
         const now = this.#now();
 
         if (row.next_run_at > now) {
-            ctx.sleepUntil(row.next_run_at, "run");
+            await runtime.commit(
+                () => ({
+                    status: "sleeping",
+                    until: row.next_run_at!,
+                    checkpoint: { phase: "run" },
+                }),
+                context,
+            );
+
             return;
         }
 
         const dueAt = row.next_run_at;
         const spec = parseScheduleSpec(row.cron_or_at, row.created_at);
-        const queued = this.#queue.list(row.session_id).length > 0;
+        const queued = (await this.#queue.list(row.session_id)).length > 0;
 
         if (queued) {
             this.#db
                 .prepare("UPDATE schedules SET skipped_count = skipped_count + 1 WHERE id = ?")
                 .run(row.id);
             this.#advanceAfterFire(row.id, spec, dueAt);
-            this.#continueOrComplete(ctx, row.id);
+            await runtime.commit(() => this.#settleState(row.id), context);
+
             return;
         }
 
@@ -597,12 +622,49 @@ export class SchedulesService {
         });
 
         if (result.status === "held" || result.status === "rate_limited") {
-            ctx.sleepUntil(this.#now() + 1_000, "run");
+            await runtime.commit(
+                () => ({
+                    status: "sleeping",
+                    until: this.#now() + 1_000,
+                    checkpoint: { phase: "run" },
+                }),
+                context,
+            );
+
             return;
         }
 
         this.#advanceAfterFire(row.id, spec, dueAt);
-        this.#continueOrComplete(ctx, row.id);
+        await runtime.commit(() => this.#settleState(row.id), context);
+    }
+
+    #settleState(id: string):
+        | {
+              readonly status: "sleeping";
+              readonly until: number;
+              readonly checkpoint: { readonly phase: "run" };
+          }
+        | {
+              readonly status: "terminal";
+              readonly outcome: {
+                  readonly status: "completed";
+                  readonly result: { readonly status: string };
+              };
+          } {
+        const row = this.#findRow(id);
+
+        if (row !== undefined && row.paused === 0 && row.next_run_at !== null) {
+            return {
+                status: "sleeping",
+                until: row.next_run_at,
+                checkpoint: { phase: "run" },
+            };
+        }
+
+        return {
+            status: "terminal",
+            outcome: { status: "completed", result: { status: "completed" } },
+        };
     }
 
     #advanceAfterFire(id: string, spec: ScheduleSpec, dueAt: number): void {
@@ -614,16 +676,5 @@ export class SchedulesService {
         const next = nextScheduleTime(spec, Math.max(this.#now(), dueAt));
 
         this.#db.prepare("UPDATE schedules SET next_run_at = ? WHERE id = ?").run(next, id);
-    }
-
-    #continueOrComplete(ctx: TaskContext<ScheduleTaskInput>, id: string): void {
-        const row = this.#findRow(id);
-
-        if (row !== undefined && row.paused === 0 && row.next_run_at !== null) {
-            ctx.sleepUntil(row.next_run_at, "run");
-            return;
-        }
-
-        ctx.complete({ status: "completed" });
     }
 }

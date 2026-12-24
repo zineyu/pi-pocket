@@ -101,7 +101,7 @@ async function startAgentServer(): Promise<{
 }> {
     const root = tempDir("pi-pocket-pip-");
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: ":memory:",
         nativeProviders: [faux.provider],
     });
@@ -614,7 +614,7 @@ describe("Memory lessons and PiP mode", () => {
         );
 
         for (const tag of KNOWN_FENCED_TAGS) {
-            server.messages.append(alice.id, "user", [
+            await server.messages.append(alice.id, "user", [
                 {
                     type: "text",
                     text: `before <${tag} source="outside">SECRET-${tag}\n</${tag}> after`,
@@ -622,7 +622,9 @@ describe("Memory lessons and PiP mode", () => {
             ]);
         }
 
-        server.messages.append(alice.id, "user", [{ type: "text", text: "normal keep text" }]);
+        await server.messages.append(alice.id, "user", [
+            { type: "text", text: "normal keep text" },
+        ]);
         let prompt = "";
 
         faux.setResponses([
@@ -649,7 +651,7 @@ describe("Memory lessons and PiP mode", () => {
         const manifestUrl = "https://models.test/bundle/manifest.json";
         const fileUrl = "https://models.test/bundle/model.bin";
         const { fetchImpl } = fakeFetch({ [manifestUrl]: manifest.raw, [fileUrl]: file });
-        const server = createPocketServer({
+        const server = await createPocketServer({
             dbPath: ":memory:",
             runtime: { installDir: join(root, "runtimes"), fetchImpl },
         });

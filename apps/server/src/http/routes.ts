@@ -62,7 +62,7 @@ import type { BackgroundService } from "../execution/background.ts";
 import { resolveFeatures } from "../features/registry.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { ProvidersService } from "../models/providers.ts";
-import type { DurableRunner } from "../durable/runner.ts";
+import type { TaskService } from "../tasks/service.ts";
 import { listRunningBoard } from "../orchestration/running-board.ts";
 import type { SubagentsService } from "../orchestration/subagents.ts";
 import type { SurfacesService } from "../surfaces/index.ts";
@@ -84,7 +84,7 @@ export interface ApiDeps {
     readonly attachments: AttachmentService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
     readonly subagents: SubagentsService;
     readonly workspaceFiles: WorkspaceFilesService;
     readonly workspaceGit: WorkspaceGitService;
@@ -236,31 +236,31 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(await deps.agent.interrupt(sessionId, c.req.valid("json")));
         })
-        .get("/sessions/:id/queue", (c) => {
+        .get("/sessions/:id/queue", async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
-            return c.json(deps.agent.list(sessionId));
+            return c.json(await deps.agent.list(sessionId));
         })
-        .post("/sessions/:id/queue/reorder", validateJson(ReorderQueueSchema), (c) => {
+        .post("/sessions/:id/queue/reorder", validateJson(ReorderQueueSchema), async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
-            return c.json(deps.agent.reorder(sessionId, c.req.valid("json").ids));
+            return c.json(await deps.agent.reorder(sessionId, c.req.valid("json").ids));
         })
-        .patch("/sessions/:id/queue/:queueId", validateJson(UpdateQueueItemSchema), (c) => {
+        .patch("/sessions/:id/queue/:queueId", validateJson(UpdateQueueItemSchema), async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
             const queueId = requiredQueueId(c.req.param("queueId"));
 
-            return c.json(deps.agent.update(sessionId, queueId, c.req.valid("json")));
+            return c.json(await deps.agent.update(sessionId, queueId, c.req.valid("json")));
         })
-        .delete("/sessions/:id/queue/:queueId", (c) => {
+        .delete("/sessions/:id/queue/:queueId", async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
             const queueId = requiredQueueId(c.req.param("queueId"));
 
-            deps.agent.withdraw(sessionId, queueId);
+            await deps.agent.withdraw(sessionId, queueId);
 
             return c.json({ ok: true });
         })
-        .get("/running", (c) => c.json(listRunningBoard(deps.durable)))
+        .get("/running", async (c) => c.json(await listRunningBoard(deps.tasks)))
         .get("/approvals", (c) => {
             const sessionId = c.req.query("sessionId");
 
@@ -437,10 +437,10 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(await deps.background.stop(sessionId, jobId));
         })
-        .post("/sessions/:id/fork", validateJson(ForkSessionSchema), (c) => {
+        .post("/sessions/:id/fork", validateJson(ForkSessionSchema), async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
-            return c.json(deps.messages.forkSession(sessionId, c.req.valid("json")), 201);
+            return c.json(await deps.messages.forkSession(sessionId, c.req.valid("json")), 201);
         })
         .post("/sessions/:id/attachments", async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
@@ -538,10 +538,10 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(deps.schedules.list(sessionId));
         })
-        .post("/sessions/:id/schedules", validateJson(CreateScheduleSchema), (c) => {
+        .post("/sessions/:id/schedules", validateJson(CreateScheduleSchema), async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
-            return c.json(deps.schedules.create(sessionId, c.req.valid("json")), 201);
+            return c.json(await deps.schedules.create(sessionId, c.req.valid("json")), 201);
         })
         .patch("/schedules/:id", validateJson(UpdateScheduleSchema), async (c) => {
             const id = requiredParam(c.req.param("id"), "Schedule id");
@@ -604,10 +604,10 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(deps.watches.list(sessionId));
         })
-        .post("/sessions/:id/watches", validateJson(CreateWatchSchema), (c) => {
+        .post("/sessions/:id/watches", validateJson(CreateWatchSchema), async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
-            return c.json(deps.watches.create(sessionId, c.req.valid("json")), 201);
+            return c.json(await deps.watches.create(sessionId, c.req.valid("json")), 201);
         })
         .patch("/watches/:id", validateJson(UpdateWatchSchema), (c) => {
             const id = requiredParam(c.req.param("id"), "Watch id");

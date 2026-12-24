@@ -10,7 +10,7 @@ const dataDir = resolve(process.env.DATA_DIR ?? join(here, "../../../data"));
 const webDist = join(here, "../../web/dist");
 let closing: Promise<void> | undefined;
 
-const server = createPocketServer({
+const server = await createPocketServer({
     dbPath: join(dataDir, "pocket.db"),
     staticDir: existsSync(webDist) ? webDist : undefined,
     onRestart: () => {

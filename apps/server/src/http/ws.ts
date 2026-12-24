@@ -147,7 +147,7 @@ export class WsHub {
         const cutoff = now - this.#eventRetentionMs;
         let removed = 0;
 
-        this.#db.exec("BEGIN IMMEDIATE;");
+        this.#db.exec("SAVEPOINT pocket_host_tx;");
 
         try {
             const aged = this.#db
@@ -168,9 +168,9 @@ export class WsHub {
                 removed += Number(overflow.changes);
             }
 
-            this.#db.exec("COMMIT;");
+            this.#db.exec("RELEASE pocket_host_tx;");
         } catch (error) {
-            this.#db.exec("ROLLBACK;");
+            this.#db.exec("ROLLBACK TO pocket_host_tx; RELEASE pocket_host_tx;");
 
             throw error;
         }

@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createWriteStream, type WriteStream } from "node:fs";
+import type { Context } from "@earendil-works/chord/context";
+import { defineTask, type Task, type TaskRuntime } from "@earendil-works/pi-durable";
 import { mkdir, open, readFile, stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -12,7 +14,7 @@ import {
     type ServerEvent,
     type StartBackgroundJob,
 } from "@pi-pocket/shared";
-import type { DurableRunner, TaskContext } from "../durable/runner.ts";
+import type { TaskService } from "../tasks/service.ts";
 import type { WsHub } from "../http/ws.ts";
 import type { InboxService } from "../services/inbox.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -61,7 +63,7 @@ export interface BackgroundServiceOptions {
     readonly db: DatabaseSync;
     readonly sessions: SessionsService;
     readonly inbox: InboxService;
-    readonly durable: DurableRunner;
+    readonly tasks: TaskService;
     readonly logsDir: string;
     readonly ws?: WsHub;
     readonly maxBytes?: number;
@@ -102,7 +104,7 @@ export class BackgroundService {
     readonly #db: DatabaseSync;
     readonly #sessions: SessionsService;
     readonly #inbox: InboxService;
-    readonly #durable: DurableRunner;
+    readonly #tasks: TaskService;
     readonly #logsDir: string;
     readonly #ws: WsHub | undefined;
     readonly #maxBytes: number;
@@ -111,14 +113,17 @@ export class BackgroundService {
     readonly #outputTailBytes: number;
     readonly #now: () => number;
     readonly #running = new Map<string, RunningEntry>();
-    readonly #watchTaskId: string;
+    readonly #reportDefinition: Task<ReportTaskInput, { phase: "deliver" }, unknown, object>;
+    readonly #watchDefinition: Task<WatchTaskInput, { phase: "scan" }, unknown, object>;
+    readonly #reportJobs = new Set<string>();
+    #watchTaskId = "0";
     #shuttingDown = false;
 
     constructor(options: BackgroundServiceOptions) {
         this.#db = options.db;
         this.#sessions = options.sessions;
         this.#inbox = options.inbox;
-        this.#durable = options.durable;
+        this.#tasks = options.tasks;
         this.#logsDir = resolve(options.logsDir);
         this.#ws = options.ws;
         this.#maxBytes = Math.max(1, options.maxBytes ?? DEFAULT_MAX_BYTES);
@@ -127,50 +132,77 @@ export class BackgroundService {
         this.#outputTailBytes = Math.max(1, options.outputTailBytes ?? this.#maxBytes);
         this.#now = options.now ?? Date.now;
 
-        this.#durable.registerTask<ReportTaskInput, unknown>({
-            kind: REPORT_TASK_KIND,
-            phases: {
-                deliver: async (ctx) => {
-                    await this.#deliverReport(ctx);
+        this.#reportDefinition = defineTask<ReportTaskInput, { phase: "deliver" }, unknown, object>(
+            {
+                name: REPORT_TASK_KIND,
+                version: 1,
+                initial: () => ({ phase: "deliver" }),
+                phases: {
+                    deliver: async (task, runtime, context) =>
+                        this.#deliverReport(task.input.jobId, runtime, context),
+                },
+                abort: async (_task, runtime, context) => {
+                    await runtime.commit(
+                        () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                        context,
+                    );
                 },
             },
-            describe: (task) => {
-                const row = this.#findRow(task.input.jobId);
+        );
+        this.#tasks.registerTask(this.#reportDefinition, ({ input }) => {
+            const row = this.#findRow(input.jobId);
 
-                return {
-                    label: "Background report",
-                    detail: task.input.jobId,
-                    ...(row ? { sessionId: row.session_id } : {}),
-                };
-            },
+            return {
+                label: "Background report",
+                detail: input.jobId,
+                ...(row ? { sessionId: row.session_id } : {}),
+            };
         });
 
-        this.#durable.registerTask<WatchTaskInput, unknown>({
-            kind: WATCH_TASK_KIND,
+        this.#watchDefinition = defineTask<WatchTaskInput, { phase: "scan" }, unknown, object>({
+            name: WATCH_TASK_KIND,
+            version: 1,
+            initial: () => ({ phase: "scan" }),
             phases: {
-                scan: async (ctx) => {
+                scan: async (_task, runtime, context) => {
                     await this.watch();
-                    ctx.sleepUntil(this.#now() + this.#watchIntervalMs, "scan");
+                    await runtime.commit(
+                        () => ({
+                            status: "sleeping",
+                            until: this.#now() + this.#watchIntervalMs,
+                            checkpoint: { phase: "scan" },
+                        }),
+                        context,
+                    );
                 },
             },
-            describe: (task) => ({
-                label: "Background watchdog",
-                detail: `every ${Math.round(task.input.intervalMs / 1000)}s`,
-            }),
+            abort: async (_task, runtime, context) => {
+                await runtime.commit(
+                    () => ({ status: "terminal", outcome: { status: "aborted" } }),
+                    context,
+                );
+            },
+        });
+        this.#tasks.registerTask(this.#watchDefinition, ({ input }) => ({
+            label: "Background watchdog",
+            detail: `every ${Math.round(input.intervalMs / 1000)}s`,
+        }));
+    }
+
+    async init(): Promise<void> {
+        const existing = await this.#tasks.findActive(WATCH_TASK_KIND);
+
+        if (existing !== undefined) {
+            this.#watchTaskId = String(existing.record.id);
+
+            return;
+        }
+
+        const taskId = await this.#tasks.createTask(this.#watchDefinition, {
+            intervalMs: this.#watchIntervalMs,
         });
 
-        const existing = this.#durable.listActive().find((entry) => entry.kind === WATCH_TASK_KIND);
-
-        if (existing) {
-            this.#watchTaskId = existing.id;
-        } else {
-            this.#watchTaskId = `background-watch:${randomUUID()}`;
-            this.#durable.createTask<WatchTaskInput>(
-                WATCH_TASK_KIND,
-                { intervalMs: this.#watchIntervalMs },
-                { id: this.#watchTaskId },
-            );
-        }
+        this.#watchTaskId = String(taskId);
     }
 
     get logsDir(): string {
@@ -213,7 +245,6 @@ export class BackgroundService {
         await mkdir(this.#logsDir, { recursive: true });
 
         const id = randomUUID();
-        const reportTaskId = `background-report:${id}`;
         const logPath = join(this.#logsDir, `${id}.log`);
         const startedAt = this.#now();
 
@@ -223,7 +254,7 @@ export class BackgroundService {
                     (id, session_id, task_id, command, cwd, status, exit_code, log_path, started_at, ended_at)
                  VALUES (?, ?, ?, ?, ?, 'running', NULL, ?, ?, NULL)`,
             )
-            .run(id, sessionId, reportTaskId, parsed.data.command, cwd, logPath, startedAt);
+            .run(id, sessionId, null, parsed.data.command, cwd, logPath, startedAt);
 
         const job = this.#get(sessionId, id);
         const log = createWriteStream(logPath, { flags: "a" });
@@ -278,7 +309,7 @@ export class BackgroundService {
                 this.#finish(id, status, result.code ?? null);
 
                 if (!this.#shuttingDown) {
-                    this.#enqueueReport(reportTaskId, id);
+                    await this.#enqueueReport(id);
                 }
             })
             .catch(async () => {
@@ -288,7 +319,7 @@ export class BackgroundService {
                 this.#finish(id, "failed", null);
 
                 if (!this.#shuttingDown) {
-                    this.#enqueueReport(reportTaskId, id);
+                    await this.#enqueueReport(id);
                 }
             });
 
@@ -343,7 +374,7 @@ export class BackgroundService {
             this.#finish(jobId, "stopped", null);
 
             if (!this.#shuttingDown) {
-                this.#enqueueReport(job.taskId ?? `background-report:${jobId}`, jobId);
+                await this.#enqueueReport(jobId);
             }
 
             return this.#get(sessionId, jobId);
@@ -370,7 +401,7 @@ export class BackgroundService {
             recovered += 1;
 
             if (!this.#shuttingDown) {
-                this.#enqueueReport(row.task_id ?? `background-report:${row.id}`, row.id);
+                await this.#enqueueReport(row.id);
             }
         }
 
@@ -422,23 +453,51 @@ export class BackgroundService {
         }
     }
 
-    #enqueueReport(taskId: string, jobId: string): void {
-        if (this.#durable.getTask(taskId) !== null) {
+    async #enqueueReport(jobId: string): Promise<void> {
+        if (this.#shuttingDown || this.#reportJobs.has(jobId)) {
             return;
         }
 
+        const row = this.#findRow(jobId);
+
+        if (row === undefined) {
+            return;
+        }
+
+        if (row.task_id !== null && (await this.#tasks.getTask(row.task_id)) !== undefined) {
+            return;
+        }
+
+        this.#reportJobs.add(jobId);
+
         try {
-            this.#durable.createTask<ReportTaskInput>(REPORT_TASK_KIND, { jobId }, { id: taskId });
+            const taskId = await this.#tasks.createTask(this.#reportDefinition, { jobId });
+
+            this.#db
+                .prepare("UPDATE background_jobs SET task_id = ? WHERE id = ?")
+                .run(String(taskId), jobId);
         } catch {
-            // Replay from the watchdog may race with a just-created report task.
+            // A watchdog replay may race with report task creation.
+        } finally {
+            this.#reportJobs.delete(jobId);
         }
     }
 
-    async #deliverReport(ctx: TaskContext<ReportTaskInput>): Promise<void> {
-        const row = this.#findRow(ctx.input.jobId);
+    async #deliverReport(
+        jobId: string,
+        runtime: TaskRuntime<ReportTaskInput, { phase: "deliver" }, unknown, object>,
+        context: Context,
+    ): Promise<void> {
+        const row = this.#findRow(jobId);
 
         if (!row) {
-            ctx.complete({ status: "missing" });
+            await runtime.commit(
+                () => ({
+                    status: "terminal",
+                    outcome: { status: "completed", result: { status: "missing" } },
+                }),
+                context,
+            );
 
             return;
         }
@@ -468,12 +527,25 @@ export class BackgroundService {
         });
 
         if (result.status === "held") {
-            ctx.sleepUntil(Date.now() + 1000, "deliver");
+            await runtime.commit(
+                () => ({
+                    status: "sleeping",
+                    until: Date.now() + 1000,
+                    checkpoint: { phase: "deliver" },
+                }),
+                context,
+            );
 
             return;
         }
 
-        ctx.complete({ status: result.status });
+        await runtime.commit(
+            () => ({
+                status: "terminal",
+                outcome: { status: "completed", result: { status: result.status } },
+            }),
+            context,
+        );
     }
 
     async #readTail(

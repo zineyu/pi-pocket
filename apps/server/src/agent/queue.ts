@@ -1,4 +1,11 @@
-import type { DatabaseSync } from "node:sqlite";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
+import {
+    InboxDoc,
+    type Conversation,
+    type InboxItem,
+    type SubmissionId,
+} from "@earendil-works/pi-durable";
 import {
     AppError,
     type InterruptPrompt,
@@ -9,166 +16,298 @@ import {
     type StopResult,
     type UpdateQueueItem,
 } from "@pi-pocket/shared";
-import type { IdempotencyStore } from "../services/idempotency.ts";
-import type { SessionsService } from "../services/sessions.ts";
 import type { WsHub } from "../http/ws.ts";
-import type { AgentTurnRunner } from "./runner.ts";
-import { listQueue, rowToQueueItem } from "./messages.ts";
-
-const SUBMIT_TTL_MS = 24 * 60 * 60 * 1000;
-
-interface QueueRow {
-    id: number;
-    session_id: string;
-    request_id: string;
-    text: string;
-    mode: QueueMode;
-    attachments_json: string;
-    created_at: number;
-    position: number;
-}
+import type { SessionsService } from "../services/sessions.ts";
+import type { AttachmentService } from "./attachments.ts";
+import { POCKET_INPUT_ENTRY_KIND, parsePocketInputData } from "./input-entry.ts";
+import type { PiBridge } from "./pi-bridge.ts";
+import type { PiRuntime } from "./pi-runtime.ts";
 
 export interface TurnQueueDeps {
-    readonly db: DatabaseSync;
     readonly ws: WsHub;
-    readonly idempotency: IdempotencyStore;
     readonly sessions: SessionsService;
-    readonly runner: AgentTurnRunner;
+    readonly attachments: AttachmentService;
+    readonly runtime: PiRuntime;
+    readonly bridge: PiBridge;
 }
 
-interface PromptInput {
-    readonly requestId: string;
-    readonly text: string;
-    readonly attachments: readonly string[];
-    readonly mode?: QueueMode;
+function contentText(content: unknown): string {
+    if (typeof content === "string") {
+        return content;
+    }
+
+    if (!Array.isArray(content)) {
+        return "";
+    }
+
+    return content
+        .filter(
+            (block): block is { type: "text"; text: string } =>
+                typeof block === "object" &&
+                block !== null &&
+                (block as { type?: unknown }).type === "text" &&
+                typeof (block as { text?: unknown }).text === "string",
+        )
+        .map((block) => block.text)
+        .join("\n");
 }
 
-/** FIFO per-session turn queue with steer/follow-up submission, stop, and interrupt. */
+function replaceContentText(content: unknown, text: string): unknown {
+    if (typeof content === "string") {
+        return text;
+    }
+
+    if (!Array.isArray(content)) {
+        return [{ type: "text", text }];
+    }
+
+    let replaced = false;
+    const next = content.map((block) => {
+        if (
+            !replaced &&
+            typeof block === "object" &&
+            block !== null &&
+            (block as { type?: unknown }).type === "text"
+        ) {
+            replaced = true;
+
+            return { ...(block as Record<string, unknown>), text };
+        }
+
+        return block;
+    });
+
+    return replaced ? next : [{ type: "text", text }, ...next];
+}
+
+function itemToQueueItem(sessionId: string, item: InboxItem): QueueItem {
+    if (item.mode === "write") {
+        throw new AppError("invalid", "Write submissions are not queue items");
+    }
+
+    const data = parsePocketInputData(item.entry?.data);
+    const fallbackMode: QueueMode = item.mode === "steer" ? "steer" : "followUp";
+
+    return {
+        id: item.id as unknown as number,
+        sessionId,
+        requestId: data?.requestId ?? "",
+        text: contentText(item.content),
+        mode: data?.mode ?? fallbackMode,
+        attachments: data === undefined ? [] : [...data.attachments],
+        createdAt: data?.createdAt ?? Date.now(),
+    };
+}
+
+/** Pi-durable inbox-backed per-session prompt queue with edit, reorder, withdraw, stop, and interrupt. */
 export class TurnQueue {
     readonly #deps: TurnQueueDeps;
-    readonly #active = new Map<string, { runId: string; stop: () => Promise<void> }>();
 
     constructor(deps: TurnQueueDeps) {
         this.#deps = deps;
+        this.#deps.bridge.setQueueListener(async (sessionId) => {
+            const queue = await this.list(sessionId);
+
+            this.#deps.ws.broadcast({
+                seq: this.#deps.ws.latestSeq(),
+                type: "queue.updated",
+                sessionId,
+                queue,
+            });
+        });
     }
 
     async submit(sessionId: string, input: SubmitPrompt): Promise<SubmitPromptResult> {
-        this.#deps.sessions.get(sessionId);
+        const session = this.#deps.sessions.get(sessionId);
+        const conversation = await this.#conversation(sessionId);
 
-        return this.#deps.idempotency.runOnce(
-            "agent.submit",
-            `${sessionId}:${input.requestId}`,
-            SUBMIT_TTL_MS,
-            async () => {
-                const active = this.#active.get(sessionId);
-                const waiting = listQueue(this.#deps.db, sessionId);
+        await this.#deps.runtime.configureSession(conversation, session);
 
-                if (active === undefined && waiting.length === 0) {
-                    this.#start(sessionId, input);
-
-                    return { requestId: input.requestId, queued: false, queueId: null };
-                }
-
-                const item = this.#enqueue(sessionId, input);
-
-                this.#emitQueue(sessionId);
-
-                if (this.#active.get(sessionId) === undefined) {
-                    await this.#drain(sessionId);
-                }
-
-                return { requestId: input.requestId, queued: true, queueId: item.id };
+        const prepared = await this.#deps.attachments.prepareForModel(sessionId, input.attachments);
+        const promptText =
+            prepared.notes.length === 0
+                ? input.text
+                : `${input.text}\n${prepared.notes.join("\n")}`;
+        const content: (TextContent | ImageContent)[] = [
+            { type: "text", text: promptText },
+            ...prepared.images,
+        ];
+        const submission = await conversation.submit(
+            {
+                type: "input",
+                content,
+                requestId: input.requestId,
+                whenBusy: "followUp",
+                onAbort: "keep",
+                entry: {
+                    kind: POCKET_INPUT_ENTRY_KIND,
+                    data: {
+                        requestId: input.requestId,
+                        mode: input.mode ?? "followUp",
+                        attachments: [...input.attachments],
+                        createdAt: Date.now(),
+                    },
+                },
             },
+            BACKGROUND_CONTEXT,
         );
+        const record = await submission.status(BACKGROUND_CONTEXT);
+        const queued = record.status === "queued";
+
+        return {
+            requestId: input.requestId,
+            queued,
+            queueId: queued ? (submission.id as unknown as number) : null,
+        };
     }
 
     async interrupt(sessionId: string, input: InterruptPrompt): Promise<SubmitPromptResult> {
-        this.#deps.sessions.get(sessionId);
+        const conversation = await this.#conversation(sessionId);
+        const session = this.#deps.sessions.get(sessionId);
 
-        return this.#deps.idempotency.runOnce(
-            "agent.submit",
-            `${sessionId}:${input.requestId}`,
-            SUBMIT_TTL_MS,
-            async () => {
-                const current = this.#active.get(sessionId);
+        await this.#deps.runtime.configureSession(conversation, session);
 
-                if (current !== undefined) {
-                    this.#active.delete(sessionId);
-                    await current.stop();
-                }
+        if (!this.#deps.bridge.isRunning(sessionId)) {
+            await this.submit(sessionId, { ...input, mode: "followUp" });
 
-                this.#start(sessionId, input);
+            return { requestId: input.requestId, queued: false, queueId: null };
+        }
 
-                return { requestId: input.requestId, queued: false, queueId: null };
+        const prepared = await this.#deps.attachments.prepareForModel(sessionId, input.attachments);
+        const promptText =
+            prepared.notes.length === 0
+                ? input.text
+                : `${input.text}\n${prepared.notes.join("\n")}`;
+        const content: (TextContent | ImageContent)[] = [
+            { type: "text", text: promptText },
+            ...prepared.images,
+        ];
+        const submission = await conversation.submit(
+            {
+                type: "input",
+                content,
+                requestId: input.requestId,
+                whenBusy: "followUp",
+                onAbort: "keep",
+                entry: {
+                    kind: POCKET_INPUT_ENTRY_KIND,
+                    data: {
+                        requestId: input.requestId,
+                        mode: "interrupt",
+                        attachments: [...input.attachments],
+                        createdAt: Date.now(),
+                    },
+                },
             },
+            BACKGROUND_CONTEXT,
         );
+
+        await conversation.abort(BACKGROUND_CONTEXT);
+        await conversation.commit(async (tx) => {
+            const inbox = await tx.doc(InboxDoc, conversation.id);
+            const index = inbox.items.findIndex((item) => item.id === submission.id);
+
+            if (index < 0) {
+                return;
+            }
+
+            const [item] = inbox.items.splice(index, 1);
+
+            if (item !== undefined) {
+                inbox.items.splice(0, 0, item);
+            }
+        }, BACKGROUND_CONTEXT);
+        await conversation.submit({ type: "continue" }, BACKGROUND_CONTEXT);
+
+        return { requestId: input.requestId, queued: false, queueId: null };
     }
 
     async stop(sessionId: string): Promise<StopResult> {
         this.#deps.sessions.get(sessionId);
-        const current = this.#active.get(sessionId);
+        const conversation = await this.#conversation(sessionId);
+        const wasRunning = this.#deps.bridge.isRunning(sessionId);
 
-        if (current === undefined) {
-            await this.#drain(sessionId);
+        if (!wasRunning) {
+            const inbox = await this.#inbox(sessionId);
+
+            if (this.#hasInput(inbox)) {
+                await conversation.submit({ type: "continue" }, BACKGROUND_CONTEXT);
+
+                return { stopped: false };
+            }
 
             return { stopped: false };
         }
 
-        this.#active.delete(sessionId);
-        await current.stop();
-        await this.#drain(sessionId);
+        await conversation.abort(BACKGROUND_CONTEXT);
+
+        const inbox = await this.#inbox(sessionId);
+
+        if (this.#hasInput(inbox)) {
+            await conversation.submit({ type: "continue" }, BACKGROUND_CONTEXT);
+        }
 
         return { stopped: true };
     }
 
-    withdraw(sessionId: string, queueId: number): void {
+    async withdraw(sessionId: string, queueId: number): Promise<void> {
         this.#deps.sessions.get(sessionId);
+        const conversation = await this.#conversation(sessionId);
+        const inbox = await this.#inbox(sessionId);
 
-        const result = this.#deps.db
-            .prepare("DELETE FROM session_queue WHERE id = ? AND session_id = ?")
-            .run(queueId, sessionId) as { changes: number | bigint };
-
-        if (Number(result.changes) === 0) {
+        if (!inbox.items.some((item) => item.mode !== "write" && item.id === queueId)) {
             throw new AppError("not_found", `Queue item ${queueId} not found`);
         }
 
-        this.#emitQueue(sessionId);
-    }
+        const submission = await this.#deps.runtime.harness.submission(
+            queueId as SubmissionId,
+            BACKGROUND_CONTEXT,
+        );
 
-    update(sessionId: string, queueId: number, input: UpdateQueueItem): QueueItem {
-        this.#deps.sessions.get(sessionId);
-        const existing = this.#deps.db
-            .prepare("SELECT id FROM session_queue WHERE id = ? AND session_id = ?")
-            .get(queueId, sessionId) as { id: number } | undefined;
-
-        if (!existing) {
+        if (submission === undefined) {
             throw new AppError("not_found", `Queue item ${queueId} not found`);
         }
 
-        this.#deps.db
-            .prepare("UPDATE session_queue SET text = ? WHERE id = ?")
-            .run(input.text, queueId);
-        this.#emitQueue(sessionId);
-
-        const row = this.#deps.db
-            .prepare("SELECT * FROM session_queue WHERE id = ?")
-            .get(queueId) as unknown as QueueRow;
-
-        return { ...rowToQueueItem(row) };
+        await submission.abort(BACKGROUND_CONTEXT);
+        void conversation;
     }
 
-    reorder(sessionId: string, ids: readonly number[]): QueueItem[] {
+    async update(sessionId: string, queueId: number, input: UpdateQueueItem): Promise<QueueItem> {
         this.#deps.sessions.get(sessionId);
-        const rows = this.#deps.db
-            .prepare(
-                "SELECT id FROM session_queue WHERE session_id = ? ORDER BY position ASC, id ASC",
-            )
-            .all(sessionId) as Array<{ id: number }>;
-        const existing = new Set(rows.map((row) => row.id));
+        const conversation = await this.#conversation(sessionId);
+        let updated: QueueItem | undefined;
+
+        await conversation.commit(async (tx) => {
+            const inbox = await tx.doc(InboxDoc, conversation.id);
+            const item = inbox.items.find((entry) => entry.id === queueId);
+
+            if (item === undefined || item.mode === "write") {
+                throw new AppError("not_found", `Queue item ${queueId} not found`);
+            }
+
+            const next = replaceContentText(item.content, input.text);
+
+            (item as unknown as { content: unknown }).content = next;
+            updated = itemToQueueItem(sessionId, item as unknown as InboxItem);
+        }, BACKGROUND_CONTEXT);
+
+        if (updated === undefined) {
+            throw new AppError("internal", "Queue item could not be updated");
+        }
+
+        return updated;
+    }
+
+    async reorder(sessionId: string, ids: readonly number[]): Promise<QueueItem[]> {
+        this.#deps.sessions.get(sessionId);
+        const conversation = await this.#conversation(sessionId);
+        const inbox = await this.#inbox(sessionId);
+        const inputs = inbox.items.filter((item) => item.mode !== "write");
+        const existing = new Set(inputs.map((item) => item.id as unknown as number));
         const unique = new Set(ids);
 
         if (
-            ids.length !== rows.length ||
+            ids.length !== inputs.length ||
             unique.size !== ids.length ||
             ids.some((id) => !existing.has(id))
         ) {
@@ -178,136 +317,76 @@ export class TurnQueue {
             );
         }
 
-        const statement = this.#deps.db.prepare(
-            "UPDATE session_queue SET position = ? WHERE id = ? AND session_id = ?",
-        );
+        await conversation.commit(async (tx) => {
+            const doc = await tx.doc(InboxDoc, conversation.id);
+            const byId = new Map<number, InboxItem>();
 
-        this.#deps.db.exec("BEGIN IMMEDIATE;");
+            for (const item of doc.items) {
+                if (item.mode !== "write") {
+                    byId.set(item.id as unknown as number, item as unknown as InboxItem);
+                }
+            }
 
-        try {
-            ids.forEach((id, index) => {
-                statement.run(index, id, sessionId);
-            });
-            this.#deps.db.exec("COMMIT;");
-        } catch (error) {
-            this.#deps.db.exec("ROLLBACK;");
+            let position = 0;
 
-            throw error;
-        }
+            for (let index = 0; index < doc.items.length; index += 1) {
+                const item = doc.items[index];
 
-        this.#emitQueue(sessionId);
+                if (item === undefined || item.mode === "write") {
+                    continue;
+                }
+
+                const replacement = byId.get(ids[position]!);
+
+                position += 1;
+
+                if (replacement !== undefined) {
+                    doc.items[index] = replacement as typeof item;
+                }
+            }
+        }, BACKGROUND_CONTEXT);
 
         return this.list(sessionId);
     }
 
-    list(sessionId: string): QueueItem[] {
+    async list(sessionId: string): Promise<QueueItem[]> {
         this.#deps.sessions.get(sessionId);
+        const inbox = await this.#inbox(sessionId);
 
-        return listQueue(this.#deps.db, sessionId).map((row) => ({ ...row }));
+        return inbox.items
+            .filter((item) => item.mode !== "write")
+            .map((item) => itemToQueueItem(sessionId, item));
     }
 
     isBusy(sessionId: string): boolean {
         this.#deps.sessions.get(sessionId);
 
-        if (this.#active.has(sessionId)) {
-            return true;
+        return this.#deps.bridge.isRunning(sessionId);
+    }
+
+    async #conversation(sessionId: string): Promise<Conversation> {
+        await this.#deps.bridge.ensureAttached(sessionId);
+
+        return this.#deps.runtime.ensureConversation(sessionId);
+    }
+
+    async #inbox(sessionId: string): Promise<{ items: InboxItem[] }> {
+        const conversationId = this.#deps.runtime.conversationIdForSession(sessionId);
+
+        if (conversationId === undefined) {
+            return { items: [] };
         }
 
-        return (
-            this.#deps.db
-                .prepare("SELECT 1 AS present FROM session_queue WHERE session_id = ? LIMIT 1")
-                .get(sessionId) !== undefined
+        const state = await this.#deps.runtime.harness.snapshot(
+            InboxDoc,
+            conversationId as never,
+            BACKGROUND_CONTEXT,
         );
+
+        return { items: state === undefined ? [] : ([...state.items] as unknown as InboxItem[]) };
     }
 
-    #start(sessionId: string, input: PromptInput): void {
-        const handle = this.#deps.runner.startTurn(sessionId, {
-            requestId: input.requestId,
-            text: input.text,
-            attachments: [...input.attachments],
-        });
-
-        this.#active.set(sessionId, { runId: handle.runId, stop: handle.stop });
-        void handle.done.then(() => {
-            const current = this.#active.get(sessionId);
-
-            if (current?.runId !== handle.runId) {
-                return;
-            }
-
-            this.#active.delete(sessionId);
-            void this.#drain(sessionId);
-        });
-    }
-
-    #enqueue(sessionId: string, input: PromptInput): QueueItem {
-        const now = Date.now();
-
-        this.#deps.db
-            .prepare(
-                `INSERT INTO session_queue
-                    (session_id, request_id, text, mode, attachments_json, created_at, position)
-                 VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(position) + 1 FROM session_queue WHERE session_id = ?), 0))
-                 ON CONFLICT(session_id, request_id) DO NOTHING`,
-            )
-            .run(
-                sessionId,
-                input.requestId,
-                input.text,
-                input.mode ?? "followUp",
-                JSON.stringify(input.attachments),
-                now,
-                sessionId,
-            );
-
-        const row = this.#deps.db
-            .prepare("SELECT * FROM session_queue WHERE session_id = ? AND request_id = ?")
-            .get(sessionId, input.requestId) as QueueRow | undefined;
-
-        if (!row) {
-            throw new AppError("internal", "Queue item could not be created");
-        }
-
-        return { ...rowToQueueItem(row) };
-    }
-
-    #shift(sessionId: string): QueueItem | null {
-        const row = this.#deps.db
-            .prepare(
-                "SELECT * FROM session_queue WHERE session_id = ? ORDER BY position ASC, id ASC LIMIT 1",
-            )
-            .get(sessionId) as QueueRow | undefined;
-
-        if (!row) {
-            return null;
-        }
-
-        this.#deps.db.prepare("DELETE FROM session_queue WHERE id = ?").run(row.id);
-
-        return { ...rowToQueueItem(row) };
-    }
-
-    async #drain(sessionId: string): Promise<void> {
-        if (this.#active.has(sessionId)) {
-            return;
-        }
-
-        const next = this.#shift(sessionId);
-
-        if (next === null) {
-            return;
-        }
-
-        this.#emitQueue(sessionId);
-        this.#start(sessionId, next);
-    }
-
-    #emitQueue(sessionId: string): void {
-        this.#deps.ws.broadcast({
-            seq: this.#deps.ws.latestSeq(),
-            type: "queue.updated",
-            sessionId,
-            queue: listQueue(this.#deps.db, sessionId).map((row) => ({ ...row })),
-        });
+    #hasInput(inbox: { items: InboxItem[] }): boolean {
+        return inbox.items.some((item) => item.mode !== "write");
     }
 }

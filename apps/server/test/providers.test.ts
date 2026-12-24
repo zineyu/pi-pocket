@@ -46,7 +46,7 @@ async function waitFor<T>(
 }
 
 async function startServer(options: { now?: () => number } = {}): Promise<PocketServer> {
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: ":memory:",
         now: options.now,
     });

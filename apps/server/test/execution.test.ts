@@ -101,7 +101,7 @@ async function startServer(
 
     tempDirs.push(root);
     const faux = fauxProvider({ models: [{ id: "faux-1" }] });
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: ":memory:",
         nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
@@ -453,13 +453,15 @@ describe("approvals and background execution", () => {
         assert.equal(recovered, 1);
         assert.equal(server.background.get(session.id, orphanId).status, "failed");
 
-        const watchTasks = server.durable
-            .listActive()
-            .filter((task) => task.kind === "execution.background-watch");
+        const watchTasks = (await server.tasks.listActive()).filter(
+            (task) => task.kind === "execution.background-watch",
+        );
 
         assert.equal(watchTasks.length, 1);
         assert.ok(
-            server.durable.listActive().some((task) => task.kind === "execution.background-watch"),
+            (await server.tasks.listActive()).some(
+                (task) => task.kind === "execution.background-watch",
+            ),
         );
     });
 });

@@ -73,8 +73,8 @@ function makeRepo(): string {
     return repo;
 }
 
-function startServer(worktreesDir: string): PocketServer {
-    const server = createPocketServer({
+async function startServer(worktreesDir: string): Promise<PocketServer> {
+    const server = await createPocketServer({
         dbPath: ":memory:",
         worktreesDir,
         worktreeCleanupIntervalMs: 60_000,
@@ -103,7 +103,7 @@ describe("Workspace files, git changes, branches and worktrees", () => {
         writeFileSync(join(repo, "node_modules", "pkg", "index.js"), "ignored\n");
         writeFileSync(join(repo, "image.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]));
         writeFileSync(join(repo, "binary.bin"), Buffer.from([0, 1, 2, 3, 0, 255]));
-        const server = startServer(worktrees);
+        const server = await startServer(worktrees);
         const session = server.sessions.create({ title: "Workspace", cwd: repo });
 
         const treeResponse = await server.app.request(`/api/sessions/${session.id}/files`);
@@ -170,7 +170,7 @@ describe("Workspace files, git changes, branches and worktrees", () => {
         const child = join(pickerRoot, "projects");
 
         mkdirSync(child);
-        const server = startServer(worktrees);
+        const server = await startServer(worktrees);
 
         const browseResponse = await server.app.request(
             `/api/fs?path=${encodeURIComponent(pickerRoot)}&hidden=1`,
@@ -218,7 +218,7 @@ describe("Workspace files, git changes, branches and worktrees", () => {
     test("returns changes/diff, reverts tracked, staged, and untracked files, and switches branches", async () => {
         const repo = makeRepo();
         const worktrees = tempDir("pi-pocket-worktrees-");
-        const server = startServer(worktrees);
+        const server = await startServer(worktrees);
         const session = server.sessions.create({ title: "Git", cwd: repo });
 
         writeFileSync(join(repo, "README.md"), "hello changed\n");
@@ -311,7 +311,7 @@ describe("Workspace files, git changes, branches and worktrees", () => {
     test("rejects worktree destination collisions without deleting data and requires force for dirty removal", async () => {
         const repo = makeRepo();
         const worktrees = tempDir("pi-pocket-worktrees-");
-        const server = startServer(worktrees);
+        const server = await startServer(worktrees);
         const sessionOne = server.sessions.create({ title: "One", cwd: repo });
         const sessionTwo = server.sessions.create({ title: "Two", cwd: repo });
         const preexisting = join(worktrees, "preexisting");
@@ -387,7 +387,7 @@ describe("Workspace files, git changes, branches and worktrees", () => {
     test("creates and removes managed git worktrees and runs durable cleanup", async () => {
         const repo = makeRepo();
         const worktrees = tempDir("pi-pocket-worktrees-");
-        const server = startServer(worktrees);
+        const server = await startServer(worktrees);
         const session = server.sessions.create({ title: "Worktree", cwd: repo });
 
         const createResponse = await server.app.request(`/api/sessions/${session.id}/worktree`, {
@@ -427,9 +427,9 @@ describe("Workspace files, git changes, branches and worktrees", () => {
 
         assert.equal(futureList[0]!.removedAt !== null, true);
 
-        const cleanupTasks = server.durable
-            .listActive()
-            .filter((task) => task.kind === "workspace.worktree-cleanup");
+        const cleanupTasks = (await server.tasks.listActive()).filter(
+            (task) => task.kind === "workspace.worktree-cleanup",
+        );
 
         assert.equal(cleanupTasks.length, 1);
         assert.equal(await server.worktrees.sweep(), 1);

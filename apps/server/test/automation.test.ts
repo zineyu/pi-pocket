@@ -34,10 +34,10 @@ function delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function waitFor(check: () => boolean, timeoutMs = 5000): Promise<void> {
+async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs = 5000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
 
-    while (!check()) {
+    while (!(await check())) {
         if (Date.now() >= deadline) {
             throw new Error("Timed out waiting for condition");
         }
@@ -106,7 +106,7 @@ async function startServer(
         tempDirs.push(root);
     }
 
-    const server = createPocketServer({
+    const server = await createPocketServer({
         dbPath: join(root, "pocket.db"),
         nativeProviders: [faux.provider],
         uploadsDir: join(root, "uploads"),
@@ -162,7 +162,7 @@ describe("schedules", () => {
         const faux = makeFauxProvider();
         const first = await startServer({ root, faux });
         const session = first.server.sessions.create({ title: "Schedule", cwd: "." });
-        const schedule = first.server.schedules.create(session.id, {
+        const schedule = await first.server.schedules.create(session.id, {
             cronOrAt: new Date(Date.now() + 450).toISOString(),
             prompt: "restart-schedule-ping",
         });
@@ -198,20 +198,28 @@ describe("schedules", () => {
     });
 
     test("skips a queued trigger, increments the counter and supports pause/update/cancel routes", async () => {
-        const { server } = await startServer();
+        const faux = fauxProvider({ models: [{ id: "faux-1" }], tokensPerSecond: 200 });
+        faux.setResponses([
+            fauxAssistantMessage([fauxText("slow response ".repeat(1_000))]),
+            ...Array.from({ length: 10 }, () => () => fauxAssistantMessage([fauxText("ok")])),
+        ]);
+        const { server } = await startServer({ faux });
         const session = server.sessions.create({ title: "Queue skip", cwd: "." });
-        const createdAt = Date.now();
 
-        server.db.sqlite
-            .prepare(
-                `INSERT INTO session_queue
-                    (session_id, request_id, text, mode, attachments_json, created_at)
-                 VALUES (?, 'queued-1', 'waiting', 'followUp', '[]', ?)`,
-            )
-            .run(session.id, createdAt);
+        await server.agent.submit(session.id, {
+            requestId: "active-queue-skip",
+            text: "active prompt",
+            attachments: [],
+        });
+        await server.agent.submit(session.id, {
+            requestId: "queued-queue-skip",
+            text: "waiting",
+            attachments: [],
+        });
+        await waitFor(async () => (await server.agent.list(session.id)).length >= 1);
 
-        const skip = server.schedules.create(session.id, {
-            cronOrAt: new Date(Date.now() + 30).toISOString(),
+        const skip = await server.schedules.create(session.id, {
+            cronOrAt: new Date(Date.now() + 100).toISOString(),
             prompt: "should-skip-prompt",
         });
 
@@ -223,8 +231,6 @@ describe("schedules", () => {
             ),
             false,
         );
-
-        server.db.sqlite.prepare("DELETE FROM session_queue WHERE session_id = ?").run(session.id);
 
         const recurring = await server.app.request(`/api/sessions/${session.id}/schedules`, {
             method: "POST",
@@ -506,9 +512,9 @@ describe("unified watches", () => {
             );
         });
 
-        const watchTasks = server.durable
-            .listActive()
-            .filter((task) => task.kind === server.watches.taskKind);
+        const watchTasks = (await server.tasks.listActive()).filter(
+            (task) => task.kind === server.watches.taskKind,
+        );
 
         assert.equal(watchTasks.length, 2);
         assert.equal(
@@ -538,7 +544,7 @@ describe("unified watches", () => {
             watchPollIntervalMs: 60_000,
         });
         const session = server.sessions.create({ title: "Rate limited", cwd: "." });
-        const watch = server.watches.create(session.id, {
+        const watch = await server.watches.create(session.id, {
             kind: "repo",
             repo: "owner/repo",
             target: { events: ["issues"] },
