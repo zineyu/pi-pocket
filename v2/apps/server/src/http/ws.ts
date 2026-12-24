@@ -207,6 +207,13 @@ export class WsHub {
         return event;
     }
 
+    /** Broadcast a non-persisted event to all connected clients. */
+    broadcast(event: ServerEvent): void {
+        for (const state of this.#clients.values()) {
+            this.#sendJson(state, event);
+        }
+    }
+
     /** Broadcast a framed binary message, dropping it for clients that are behind on reads. */
     broadcastBinary(
         channelId: number,

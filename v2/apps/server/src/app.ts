@@ -1,14 +1,22 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import { extname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AppError } from "@pi-pocket/shared";
+import { AttachmentService } from "./agent/attachments.ts";
+import { MessageStore } from "./agent/messages.ts";
+import { TurnQueue } from "./agent/queue.ts";
+import { AgentTurnRunner } from "./agent/runner.ts";
 import { openDatabase, type PocketDatabase } from "./db/index.ts";
+import { DurableRunner } from "./durable/runner.ts";
 import { handleError } from "./http/errors.ts";
 import { csrfProtection } from "./http/middleware.ts";
 import { createApiRoutes } from "./http/routes.ts";
 import { WsHub, type WsHubOptions } from "./http/ws.ts";
+import { IdempotencyStore } from "./services/idempotency.ts";
 import { SessionsService } from "./services/sessions.ts";
 import { SettingsService } from "./services/settings.ts";
 
@@ -27,6 +35,8 @@ export interface PocketServerOptions {
     staticDir?: string;
     version?: string;
     ws?: WsHubOptions;
+    uploadsDir?: string;
+    modelRuntime?: ModelRuntime;
 }
 
 export interface PocketServer {
@@ -35,6 +45,10 @@ export interface PocketServer {
     readonly ws: WsHub;
     readonly settings: SettingsService;
     readonly sessions: SessionsService;
+    readonly messages: MessageStore;
+    readonly attachments: AttachmentService;
+    readonly durable: DurableRunner;
+    readonly agent: TurnQueue;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
     close(): Promise<void>;
 }
@@ -49,12 +63,41 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     const sessions = new SessionsService(db.sqlite, (type, payload) => {
         ws.emit(type, payload);
     });
+    const ownsUploadsDir = options.uploadsDir === undefined && options.dbPath === ":memory:";
+    const uploadsDir = resolve(
+        options.uploadsDir ??
+            (options.dbPath === ":memory:"
+                ? mkdtempSync(join(tmpdir(), "pi-pocket-uploads-"))
+                : join(dirname(resolve(options.dbPath)), "uploads")),
+    );
+    const messages = new MessageStore(db.sqlite, sessions, (type, payload) => {
+        ws.emit(type, payload);
+    });
+    const attachments = new AttachmentService(db.sqlite, uploadsDir);
+    const durable = new DurableRunner(db.sqlite);
+    const idempotency = new IdempotencyStore(db.sqlite);
+    const agentRunner = new AgentTurnRunner({
+        durable,
+        idempotency,
+        ws,
+        settings,
+        sessions,
+        messages,
+        attachments,
+        modelRuntime: options.modelRuntime,
+    });
+    const agent = new TurnQueue({ db: db.sqlite, ws, idempotency, sessions, runner: agentRunner });
+
+    durable.start();
 
     const app = new Hono();
 
     app.onError(handleError);
     app.use("/api/*", csrfProtection);
-    app.route("/api", createApiRoutes({ version, settings, sessions, ws }));
+    app.route(
+        "/api",
+        createApiRoutes({ version, settings, sessions, ws, messages, agent, attachments }),
+    );
     app.all("/api/*", () => {
         throw new AppError("not_found", "API route not found");
     });
@@ -92,6 +135,10 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         ws,
         settings,
         sessions,
+        messages,
+        attachments,
+        durable,
+        agent,
         listen(port, host = "127.0.0.1") {
             return new Promise((resolveListen, rejectListen) => {
                 httpServer = serve({ fetch: app.fetch, port, hostname: host }, (info) => {
@@ -108,6 +155,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             });
         },
         async close() {
+            await durable.stop();
             ws.close();
 
             if (httpServer !== null) {
@@ -120,6 +168,10 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             }
 
             db.close();
+
+            if (ownsUploadsDir) {
+                rmSync(uploadsDir, { recursive: true, force: true });
+            }
         },
     };
 }

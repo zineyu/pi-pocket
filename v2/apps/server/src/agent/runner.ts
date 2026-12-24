@@ -1,0 +1,522 @@
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import {
+    createAgentSession,
+    createExtensionRuntime,
+    ModelRuntime,
+    SessionManager,
+    SettingsManager,
+    type AgentSession,
+    type AgentSessionEvent,
+    type CreateAgentSessionOptions,
+    type ResourceLoader,
+} from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai";
+import {
+    AppError,
+    describeError,
+    ThinkingLevelSchema,
+    UsageSchema,
+    type MessageBlock,
+    type RunDelta,
+    type RunStatus,
+    type ServerEvent,
+    type Usage,
+} from "@pi-pocket/shared";
+import type { DurableRunner, TaskContext } from "../durable/runner.ts";
+import type { SettingsService } from "../services/settings.ts";
+import type { SessionsService } from "../services/sessions.ts";
+import type { IdempotencyStore } from "../services/idempotency.ts";
+import type { WsHub } from "../http/ws.ts";
+import type { AttachmentService } from "./attachments.ts";
+import {
+    assistantToBlocks,
+    historyToPiMessages,
+    toolResultToBlock,
+    type MessageStore,
+} from "./messages.ts";
+
+const USER_MESSAGE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const TURN_RESULT_TTL_MS = 24 * 60 * 60 * 1000;
+const DELTA_FLUSH_MS = 35;
+
+export interface AgentTurnInput {
+    readonly sessionId: string;
+    readonly requestId: string;
+    readonly text: string;
+    readonly attachments: string[];
+}
+
+export interface AgentTurnHandle {
+    readonly runId: string;
+    readonly requestId: string;
+    readonly done: Promise<void>;
+    readonly stop: () => Promise<void>;
+}
+
+export interface AgentTurnRunnerDeps {
+    readonly durable: DurableRunner;
+    readonly idempotency: IdempotencyStore;
+    readonly ws: WsHub;
+    readonly settings: SettingsService;
+    readonly sessions: SessionsService;
+    readonly messages: MessageStore;
+    readonly attachments: AttachmentService;
+    readonly modelRuntime?: ModelRuntime;
+}
+
+type RealtimeEvent =
+    | Omit<Extract<ServerEvent, { type: "run.started" }>, "seq">
+    | Omit<Extract<ServerEvent, { type: "run.delta" }>, "seq">
+    | Omit<Extract<ServerEvent, { type: "run.finished" }>, "seq">;
+
+type ThinkingOption = NonNullable<CreateAgentSessionOptions["thinkingLevel"]>;
+
+function parseModelSpec(spec: string): { provider: string; modelId: string } | null {
+    const slash = spec.indexOf("/");
+
+    if (slash <= 0 || slash >= spec.length - 1) {
+        return null;
+    }
+
+    return { provider: spec.slice(0, slash), modelId: spec.slice(slash + 1) };
+}
+
+function parseUsage(usage: unknown): Usage | null {
+    const parsed = UsageSchema.safeParse(usage);
+
+    return parsed.success ? parsed.data : null;
+}
+
+function createResourceLoader(systemPrompt: string): ResourceLoader {
+    return {
+        getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
+        getSkills: () => ({ skills: [], diagnostics: [] }),
+        getPrompts: () => ({ prompts: [], diagnostics: [] }),
+        getThemes: () => ({ themes: [], diagnostics: [] }),
+        getAgentsFiles: () => ({ agentsFiles: [] }),
+        getSystemPrompt: () => systemPrompt,
+        getSystemPromptSource: () => undefined,
+        getAppendSystemPrompt: () => [],
+        getAppendSystemPromptSources: () => [],
+        extendResources: () => {},
+        reload: async () => {},
+    };
+}
+
+function createDeltaCoalescer(send: (delta: RunDelta) => void) {
+    let text = "";
+    let thinking = "";
+    const toolCalls = new Map<number, string>();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const flush = (): void => {
+        if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+        }
+
+        if (text !== "") {
+            const chunk = text;
+
+            text = "";
+            send({ type: "text", text: chunk });
+        }
+
+        if (thinking !== "") {
+            const chunk = thinking;
+
+            thinking = "";
+            send({ type: "thinking", thinking: chunk });
+        }
+
+        for (const [contentIndex, delta] of toolCalls) {
+            if (delta !== "") {
+                send({ type: "toolCall", contentIndex, delta });
+            }
+        }
+
+        toolCalls.clear();
+    };
+
+    const schedule = (): void => {
+        if (timer !== null) {
+            return;
+        }
+
+        timer = setTimeout(flush, DELTA_FLUSH_MS);
+        timer.unref();
+    };
+
+    return {
+        push(delta: RunDelta): void {
+            if (delta.type === "text") {
+                text += delta.text;
+            } else if (delta.type === "thinking") {
+                thinking += delta.thinking;
+            } else {
+                toolCalls.set(
+                    delta.contentIndex,
+                    (toolCalls.get(delta.contentIndex) ?? "") + delta.delta,
+                );
+            }
+
+            schedule();
+        },
+        flush,
+    };
+}
+
+/** Runs model turns as durable `"agent.turn"` tasks, streaming deltas over WebSocket. */
+export class AgentTurnRunner {
+    readonly #deps: AgentTurnRunnerDeps;
+    readonly #waiters = new Map<string, () => void>();
+    #runtimePromise: Promise<ModelRuntime> | null = null;
+    #runtimeValue: ModelRuntime | null = null;
+
+    constructor(deps: AgentTurnRunnerDeps) {
+        this.#deps = deps;
+        this.#deps.durable.registerTask<AgentTurnInput, unknown>({
+            kind: "agent.turn",
+            phases: {
+                run: async (ctx) => {
+                    await this.#runTurn(ctx);
+                },
+            },
+        });
+    }
+
+    startTurn(
+        sessionId: string,
+        input: { requestId: string; text: string; attachments: string[] },
+    ): AgentTurnHandle {
+        const runId = randomUUID();
+        const done = new Promise<void>((resolveDone) => {
+            this.#waiters.set(runId, resolveDone);
+        });
+
+        this.#deps.durable.createTask<AgentTurnInput>(
+            "agent.turn",
+            {
+                sessionId,
+                requestId: input.requestId,
+                text: input.text,
+                attachments: input.attachments,
+            },
+            { id: runId },
+        );
+
+        const stop = async (): Promise<void> => {
+            const before = this.#deps.durable.getTask(runId);
+
+            await this.#deps.durable.abort(runId);
+
+            if (before?.status === "queued" || before?.status === "sleeping") {
+                this.#resolveWaiter(runId);
+            }
+
+            await done;
+        };
+
+        return { runId, requestId: input.requestId, done, stop };
+    }
+
+    async #runtime(): Promise<ModelRuntime> {
+        if (this.#runtimeValue !== null) {
+            return this.#runtimeValue;
+        }
+
+        if (this.#deps.modelRuntime !== undefined) {
+            this.#runtimeValue = this.#deps.modelRuntime;
+
+            return this.#runtimeValue;
+        }
+
+        this.#runtimePromise ??= ModelRuntime.create({ refreshOnCreate: false }).then((runtime) => {
+            this.#runtimeValue = runtime;
+
+            return runtime;
+        });
+
+        return this.#runtimePromise;
+    }
+
+    async #resolveModel(session: {
+        modelSpec: string | null;
+        thinkingLevel: string | null;
+    }): Promise<{ runtime: ModelRuntime; model: Model<Api>; thinkingLevel: ThinkingOption }> {
+        const runtime = await this.#runtime();
+        const settings = this.#deps.settings.get();
+        let spec = session.modelSpec === null ? null : parseModelSpec(session.modelSpec);
+
+        if (spec === null && settings.defaultModel !== null) {
+            spec = {
+                provider: settings.defaultModel.provider,
+                modelId: settings.defaultModel.modelId,
+            };
+        }
+
+        if (spec === null) {
+            const first = runtime.getModels()[0];
+
+            if (!first) {
+                throw new AppError("invalid", "No model is configured for this session");
+            }
+
+            spec = { provider: first.provider, modelId: first.id };
+        }
+
+        const model = runtime.getModel(spec.provider, spec.modelId);
+
+        if (!model) {
+            throw new AppError("invalid", `Unknown model ${spec.provider}/${spec.modelId}`);
+        }
+
+        const rawThinking =
+            session.thinkingLevel ??
+            (settings.defaultModel?.provider === spec.provider &&
+            settings.defaultModel?.modelId === spec.modelId
+                ? (settings.defaultModel.thinkingLevel ?? "off")
+                : "off");
+        const parsedThinking = ThinkingLevelSchema.safeParse(rawThinking);
+
+        return {
+            runtime,
+            model,
+            thinkingLevel: (parsedThinking.success ? parsedThinking.data : "off") as ThinkingOption,
+        };
+    }
+
+    #broadcast(event: RealtimeEvent): void {
+        this.#deps.ws.broadcast({ seq: this.#deps.ws.latestSeq(), ...event } as ServerEvent);
+    }
+
+    #finished(
+        sessionId: string,
+        runId: string,
+        status: RunStatus,
+        messageIds: readonly number[],
+        error?: string,
+    ): void {
+        const lastId = messageIds.at(-1);
+
+        this.#broadcast({
+            type: "run.finished",
+            sessionId,
+            runId,
+            status,
+            ...(lastId === undefined ? {} : { messageId: lastId }),
+            ...(error === undefined ? {} : { error }),
+        });
+    }
+
+    #resolveWaiter(runId: string): void {
+        const resolveDone = this.#waiters.get(runId);
+
+        if (resolveDone !== undefined) {
+            this.#waiters.delete(runId);
+            resolveDone();
+        }
+    }
+
+    async #runTurn(ctx: TaskContext<AgentTurnInput>): Promise<void> {
+        const input = ctx.input;
+        const { sessionId, requestId } = input;
+        const runId = ctx.taskId;
+        const turnKey = `${sessionId}:${requestId}`;
+        const assistantIds: number[] = [];
+        let started = false;
+        let finished = false;
+        let agent: AgentSession | null = null;
+        let unsubscribe: (() => void) | null = null;
+        let abortHandler: (() => void) | null = null;
+        let coalescer: ReturnType<typeof createDeltaCoalescer> | null = null;
+        const finish = (status: RunStatus, error?: string): void => {
+            if (finished) {
+                return;
+            }
+
+            finished = true;
+            coalescer?.flush();
+            this.#finished(sessionId, runId, status, assistantIds, error);
+        };
+
+        try {
+            const cached = this.#deps.idempotency.lookup<unknown>("agent.turn", turnKey);
+
+            if (cached !== undefined) {
+                ctx.complete(cached);
+
+                return;
+            }
+
+            const session = this.#deps.sessions.get(sessionId);
+            const prepared = await this.#deps.attachments.prepareForModel(
+                sessionId,
+                input.attachments,
+            );
+            const userMessage = await this.#deps.idempotency.runOnce(
+                "agent.user-message",
+                turnKey,
+                USER_MESSAGE_TTL_MS,
+                () => {
+                    const blocks: MessageBlock[] = [
+                        { type: "text", text: input.text },
+                        ...prepared.blocks,
+                    ];
+
+                    return this.#deps.messages.append(sessionId, "user", blocks);
+                },
+            );
+            const resolved = await this.#resolveModel(session);
+            const cwd = resolve(session.cwd);
+            const sessionManager = SessionManager.inMemory(cwd);
+            const history = this.#deps.messages
+                .list(sessionId)
+                .filter((message) => message.id !== userMessage.id);
+
+            for (const message of historyToPiMessages(history, {
+                api: resolved.model.api,
+                provider: resolved.model.provider,
+                modelId: resolved.model.id,
+            })) {
+                sessionManager.appendMessage(message);
+            }
+
+            const { session: created } = await createAgentSession({
+                cwd,
+                model: resolved.model,
+                thinkingLevel: resolved.thinkingLevel,
+                modelRuntime: resolved.runtime,
+                resourceLoader: createResourceLoader(
+                    session.systemInstructions ??
+                        "You are Pi Pocket, a coding agent. Be concise and use tools when helpful.",
+                ),
+                sessionManager,
+                settingsManager: SettingsManager.inMemory({
+                    compaction: { enabled: false },
+                    retry: { enabled: false },
+                }),
+            });
+
+            agent = created;
+            coalescer = createDeltaCoalescer((delta) => {
+                this.#broadcast({ type: "run.delta", sessionId, runId, delta });
+            });
+            unsubscribe = agent.subscribe((event: AgentSessionEvent) => {
+                if (event.type === "message_update") {
+                    const update = event.assistantMessageEvent;
+
+                    if (update.type === "text_delta") {
+                        coalescer?.push({ type: "text", text: update.delta });
+                    } else if (update.type === "thinking_delta") {
+                        coalescer?.push({ type: "thinking", thinking: update.delta });
+                    } else if (update.type === "toolcall_delta") {
+                        coalescer?.push({
+                            type: "toolCall",
+                            contentIndex: update.contentIndex,
+                            delta: update.delta,
+                        });
+                    }
+                } else if (event.type === "message_end") {
+                    if (event.message.role === "assistant") {
+                        coalescer?.flush();
+                        const blocks = assistantToBlocks(event.message.content);
+
+                        if (blocks.length > 0) {
+                            const persisted = this.#deps.messages.append(
+                                sessionId,
+                                "assistant",
+                                blocks,
+                                { usage: parseUsage(event.message.usage) },
+                            );
+
+                            assistantIds.push(persisted.id);
+                        }
+                    } else if (event.message.role === "toolResult") {
+                        coalescer?.flush();
+                        this.#deps.messages.append(
+                            sessionId,
+                            "tool",
+                            [toolResultToBlock(event.message)],
+                            {
+                                usage:
+                                    event.message.usage === undefined
+                                        ? null
+                                        : parseUsage(event.message.usage),
+                            },
+                        );
+                    }
+                }
+            });
+            abortHandler = () => {
+                void agent?.abort().catch(() => {});
+            };
+            ctx.signal.addEventListener("abort", abortHandler, { once: true });
+            this.#broadcast({ type: "run.started", sessionId, runId, requestId });
+            started = true;
+
+            if (ctx.signal.aborted) {
+                abortHandler();
+            }
+
+            const promptText =
+                prepared.notes.length === 0
+                    ? input.text
+                    : `${input.text}\n${prepared.notes.join("\n")}`;
+
+            try {
+                await agent.prompt(promptText, {
+                    images: prepared.images,
+                    expandPromptTemplates: false,
+                });
+            } catch (error) {
+                if (!ctx.signal.aborted) {
+                    throw error;
+                }
+            }
+
+            coalescer.flush();
+
+            if (ctx.signal.aborted) {
+                finish("stopped");
+
+                return;
+            }
+
+            const result = { messageIds: assistantIds };
+
+            await this.#deps.idempotency.runOnce("agent.turn", turnKey, TURN_RESULT_TTL_MS, () => {
+                return result;
+            });
+            finish("completed");
+            ctx.complete(result);
+        } catch (error) {
+            if (ctx.signal.aborted) {
+                if (started) {
+                    finish("stopped");
+                }
+
+                return;
+            }
+
+            const message = describeError(error);
+
+            if (started) {
+                finish("failed", message);
+            }
+
+            ctx.fail(error);
+        } finally {
+            coalescer?.flush();
+
+            if (abortHandler !== null) {
+                ctx.signal.removeEventListener("abort", abortHandler);
+            }
+
+            unsubscribe?.();
+            agent?.dispose();
+            this.#resolveWaiter(runId);
+        }
+    }
+}

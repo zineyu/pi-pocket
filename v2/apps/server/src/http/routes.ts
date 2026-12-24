@@ -4,9 +4,15 @@ import type { z } from "zod";
 import {
     AppError,
     CreateSessionSchema,
+    ForkSessionSchema,
+    InterruptPromptSchema,
     PatchSessionSchema,
     PatchSettingsSchema,
+    SubmitPromptSchema,
 } from "@pi-pocket/shared";
+import type { AttachmentService } from "../agent/attachments.ts";
+import type { MessageStore } from "../agent/messages.ts";
+import type { TurnQueue } from "../agent/queue.ts";
 import { resolveFeatures } from "../features/registry.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SettingsService } from "../services/settings.ts";
@@ -17,6 +23,9 @@ export interface ApiDeps {
     readonly settings: SettingsService;
     readonly sessions: SessionsService;
     readonly ws: WsHub;
+    readonly messages: MessageStore;
+    readonly agent: TurnQueue;
+    readonly attachments: AttachmentService;
 }
 
 function validateJson<T extends z.ZodType>(schema: T) {
@@ -25,6 +34,14 @@ function validateJson<T extends z.ZodType>(schema: T) {
             throw result.error;
         }
     });
+}
+
+function requiredParam(value: string | undefined, name: string): string {
+    if (!value) {
+        throw new AppError("invalid", `${name} is required`);
+    }
+
+    return value;
 }
 
 export function createApiRoutes(deps: ApiDeps) {
@@ -50,24 +67,75 @@ export function createApiRoutes(deps: ApiDeps) {
             return c.json(deps.sessions.create(c.req.valid("json")), 201);
         })
         .patch("/sessions/:id", validateJson(PatchSessionSchema), (c) => {
-            const id = c.req.param("id");
-
-            if (!id) {
-                throw new AppError("invalid", "Session id is required");
-            }
-
-            return c.json(deps.sessions.update(id, c.req.valid("json")));
+            return c.json(
+                deps.sessions.update(
+                    requiredParam(c.req.param("id"), "Session id"),
+                    c.req.valid("json"),
+                ),
+            );
         })
         .delete("/sessions/:id", (c) => {
-            const id = c.req.param("id");
-
-            if (!id) {
-                throw new AppError("invalid", "Session id is required");
-            }
-
-            deps.sessions.remove(id);
+            deps.sessions.remove(requiredParam(c.req.param("id"), "Session id"));
 
             return c.json({ ok: true });
+        })
+        .get("/sessions/:id/messages", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            deps.sessions.get(sessionId);
+
+            return c.json(deps.messages.list(sessionId));
+        })
+        .post("/sessions/:id/submit", validateJson(SubmitPromptSchema), async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(await deps.agent.submit(sessionId, c.req.valid("json")));
+        })
+        .post("/sessions/:id/stop", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(await deps.agent.stop(sessionId));
+        })
+        .post("/sessions/:id/interrupt", validateJson(InterruptPromptSchema), async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(await deps.agent.interrupt(sessionId, c.req.valid("json")));
+        })
+        .delete("/sessions/:id/queue/:queueId", (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+            const queueId = Number(requiredParam(c.req.param("queueId"), "Queue id"));
+
+            if (!Number.isInteger(queueId) || queueId <= 0) {
+                throw new AppError("invalid", "Queue id must be a positive integer");
+            }
+
+            deps.agent.withdraw(sessionId, queueId);
+
+            return c.json({ ok: true });
+        })
+        .post("/sessions/:id/fork", validateJson(ForkSessionSchema), (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            return c.json(deps.messages.forkSession(sessionId, c.req.valid("json")), 201);
+        })
+        .post("/sessions/:id/attachments", async (c) => {
+            const sessionId = requiredParam(c.req.param("id"), "Session id");
+
+            deps.sessions.get(sessionId);
+
+            const rawLength = c.req.header("content-length");
+            const contentLength = rawLength === undefined ? undefined : Number(rawLength);
+            const attachment = await deps.attachments.save(sessionId, {
+                filename: c.req.query("name") ?? c.req.header("x-filename") ?? "attachment",
+                mime: c.req.header("content-type"),
+                stream: c.req.raw.body,
+                contentLength:
+                    contentLength !== undefined && Number.isFinite(contentLength)
+                        ? contentLength
+                        : undefined,
+            });
+
+            return c.json(attachment, 201);
         });
 }
 

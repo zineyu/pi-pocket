@@ -70,4 +70,52 @@ export const MIGRATIONS: readonly Migration[] = [
             ALTER TABLE durable_tasks ADD COLUMN error TEXT;
         `,
     },
+    {
+        version: 3,
+        name: "sessions-agent-tables",
+        sql: `
+            ALTER TABLE sessions ADD COLUMN model_spec TEXT;
+            ALTER TABLE sessions ADD COLUMN thinking_level TEXT;
+            ALTER TABLE sessions ADD COLUMN system_instructions TEXT;
+            ALTER TABLE sessions ADD COLUMN forked_from_session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL;
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                role TEXT NOT NULL,
+                content_json TEXT NOT NULL,
+                parent_id INTEGER,
+                usage_json TEXT,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_messages_session
+                ON messages (session_id, id);
+
+            CREATE TABLE IF NOT EXISTS session_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                request_id TEXT NOT NULL,
+                text TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                attachments_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                UNIQUE(session_id, request_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_session_queue_session
+                ON session_queue (session_id, id);
+
+            CREATE TABLE IF NOT EXISTS attachments (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                mime TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                storage_path TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+        `,
+    },
 ];
