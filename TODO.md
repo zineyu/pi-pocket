@@ -257,3 +257,4 @@
 - v2 Web 初始连接存在小窗口：bootstrap 请求完成到 WebSocket 建立之间 emit 的持久事件可能漏掉（`App.tsx` 创建 sync client 时尚未拿到 `bootstrap.latestSeq`）。后续可把 bootstrap `latestSeq` 作为 `initialSeq` 或延迟建连，并给 `apps/web/src/lib/{ws,sync}.ts` 补单测。
 - v2 `DurableRunner` 当前只有实例内 `#running`/`#inflight` 锁；若同一 `pocket.db` 被多个 runner 实例或进程同时打开，需要增加原子任务领取/租约机制。
 - v2 `TurnQueue` 的 `session_queue` 未在服务启动时恢复 drain（崩溃重启后遗留排队项需要手动再提交才会被处理）；`steer` 目前按 FIFO 与 `followUp` 同序处理，尚未实现抢占语义。后续可在 `createPocketServer` 中调用队列恢复扫描并明确 steer 策略。
+- v2 Ticket 05 后续可补：OAuth 登录流程与 account+model 双层 limit gate 同时关闭的集成测试；`/providers/login/:flowId/*` 历史别名路由可在后续收口到 `/api/auth/flows/:flowId/:action`。

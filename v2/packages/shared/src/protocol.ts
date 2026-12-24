@@ -236,6 +236,126 @@ export type RunDelta = z.infer<typeof RunDeltaSchema>;
 export const RunStatusSchema = z.enum(["completed", "stopped", "failed"]);
 export type RunStatus = z.infer<typeof RunStatusSchema>;
 
+export const ProviderModelSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    reasoning: z.boolean(),
+});
+export type ProviderModel = z.infer<typeof ProviderModelSchema>;
+
+export const ProviderInfoSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    configured: z.boolean(),
+    source: z.string().nullable(),
+    label: z.string().nullable(),
+    apiKey: z.boolean(),
+    oauth: z.string().nullable(),
+    custom: z.boolean(),
+    models: z.array(ProviderModelSchema),
+});
+export type ProviderInfo = z.infer<typeof ProviderInfoSchema>;
+
+export const AuthPromptOptionSchema = z.object({
+    id: z.string(),
+    label: z.string(),
+    description: z.string().optional(),
+});
+export const AuthPromptSchema = z.object({
+    id: z.string(),
+    type: z.enum(["text", "secret", "select", "manual_code"]),
+    message: z.string(),
+    placeholder: z.string().optional(),
+    options: z.array(AuthPromptOptionSchema).optional(),
+});
+export type AuthPrompt = z.infer<typeof AuthPromptSchema>;
+
+export const AuthFlowStateSchema = z.object({
+    flowId: z.string(),
+    providerId: z.string(),
+    type: z.enum(["api_key", "oauth"]),
+    status: z.enum(["pending", "completed", "failed", "cancelled"]),
+    prompt: AuthPromptSchema.nullable(),
+    notice: z.string().nullable(),
+    error: z.string().nullable(),
+});
+export type AuthFlowState = z.infer<typeof AuthFlowStateSchema>;
+
+export const StartLoginSchema = z.object({ type: z.enum(["api_key", "oauth"]) });
+export const AuthFlowActionBodySchema = z.object({
+    promptId: z.string().optional(),
+    value: z.string().optional(),
+});
+
+export const CustomProviderApiSchema = z.enum(["openai-completions", "openai-responses"]);
+export type CustomProviderApi = z.infer<typeof CustomProviderApiSchema>;
+export const CreateCustomProviderSchema = z.object({
+    id: z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9][a-z0-9_-]{0,40}$/i)
+        .optional(),
+    name: z.string().trim().min(1).max(80),
+    baseUrl: z.string().trim().url().max(2000),
+    api: CustomProviderApiSchema.optional(),
+    apiKey: z.string().max(4000).optional(),
+    models: z.array(z.string().trim().min(1).max(200)).max(200).default([]),
+});
+export type CreateCustomProvider = z.infer<typeof CreateCustomProviderSchema>;
+export const UpdateCustomProviderSchema = z.object({
+    name: z.string().trim().min(1).max(80).optional(),
+    baseUrl: z.string().trim().url().max(2000).optional(),
+    api: CustomProviderApiSchema.optional(),
+    apiKey: z.string().max(4000).optional(),
+    models: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+});
+export type UpdateCustomProvider = z.infer<typeof UpdateCustomProviderSchema>;
+export const CustomProviderSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    baseUrl: z.string(),
+    api: CustomProviderApiSchema,
+    hasApiKey: z.boolean(),
+    models: z.array(z.string()),
+});
+export type CustomProvider = z.infer<typeof CustomProviderSchema>;
+
+export const UsageWindowSchema = z.object({
+    id: z.string(),
+    tag: z.string().optional(),
+    label: z.string(),
+    usedPercent: z.number().min(0).max(100),
+    state: z.enum(["ok", "low", "limited"]),
+    detail: z.string().optional(),
+    resetAt: z.number().optional(),
+});
+export type UsageWindow = z.infer<typeof UsageWindowSchema>;
+export const ProviderUsageSchema = z.object({
+    provider: z.string(),
+    name: z.string(),
+    kind: z.enum(["subscription", "key"]),
+    status: z.enum(["reported", "no-data"]),
+    asOf: z.number().nullable(),
+    windows: z.array(UsageWindowSchema),
+    refreshable: z.boolean(),
+});
+export type ProviderUsage = z.infer<typeof ProviderUsageSchema>;
+export const UsageSnapshotSchema = z.object({
+    at: z.number(),
+    providers: z.array(ProviderUsageSchema),
+});
+export type UsageSnapshot = z.infer<typeof UsageSnapshotSchema>;
+export const UsageRefreshResultSchema = UsageSnapshotSchema.extend({
+    refreshed: z.array(z.string()),
+    failed: z.array(z.string()),
+    cooldownMs: z.number(),
+});
+export type UsageRefreshResult = z.infer<typeof UsageRefreshResultSchema>;
+export const RefreshUsageSchema = z.object({
+    providers: z.array(z.string()).optional(),
+});
+export type RefreshUsage = z.infer<typeof RefreshUsageSchema>;
+
 export const BootstrapSchema = z.object({
     version: z.string(),
     features: z.array(FeatureDescriptorSchema),

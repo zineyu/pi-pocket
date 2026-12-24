@@ -3,17 +3,24 @@ import { Hono } from "hono";
 import type { z } from "zod";
 import {
     AppError,
+    AuthFlowActionBodySchema,
+    CreateCustomProviderSchema,
     CreateSessionSchema,
     ForkSessionSchema,
     InterruptPromptSchema,
     PatchSessionSchema,
     PatchSettingsSchema,
+    RefreshUsageSchema,
+    StartLoginSchema,
     SubmitPromptSchema,
+    UpdateCustomProviderSchema,
 } from "@pi-pocket/shared";
 import type { AttachmentService } from "../agent/attachments.ts";
 import type { MessageStore } from "../agent/messages.ts";
 import type { TurnQueue } from "../agent/queue.ts";
 import { resolveFeatures } from "../features/registry.ts";
+import type { LimitGate } from "../models/limit-gate.ts";
+import type { ProvidersService } from "../models/providers.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SettingsService } from "../services/settings.ts";
 import type { WsHub } from "./ws.ts";
@@ -26,6 +33,8 @@ export interface ApiDeps {
     readonly messages: MessageStore;
     readonly agent: TurnQueue;
     readonly attachments: AttachmentService;
+    readonly providers: ProvidersService;
+    readonly limits: LimitGate;
 }
 
 function validateJson<T extends z.ZodType>(schema: T) {
@@ -136,6 +145,75 @@ export function createApiRoutes(deps: ApiDeps) {
             });
 
             return c.json(attachment, 201);
+        })
+        .get("/providers", async (c) => c.json(await deps.providers.list()))
+        .post("/providers/:id/login", validateJson(StartLoginSchema), async (c) => {
+            const providerId = requiredParam(c.req.param("id"), "Provider id");
+
+            return c.json(await deps.providers.startLogin(providerId, c.req.valid("json").type));
+        })
+        .post("/auth/flows/:flowId/:action", validateJson(AuthFlowActionBodySchema), (c) => {
+            const flowId = requiredParam(c.req.param("flowId"), "Flow id");
+            const action = requiredParam(c.req.param("action"), "Flow action");
+            const body = c.req.valid("json");
+
+            if (action === "poll") {
+                return c.json(deps.providers.pollLogin(flowId));
+            }
+
+            if (action === "cancel") {
+                return c.json(deps.providers.cancelLogin(flowId));
+            }
+
+            if (action === "respond") {
+                return c.json(deps.providers.respondLogin(flowId, body));
+            }
+
+            throw new AppError("not_found", `Unknown auth flow action: ${action}`);
+        })
+        .get("/providers/login/:flowId", (c) => {
+            const flowId = requiredParam(c.req.param("flowId"), "Flow id");
+
+            return c.json(deps.providers.pollLogin(flowId));
+        })
+        .post("/providers/login/:flowId/respond", validateJson(AuthFlowActionBodySchema), (c) => {
+            const flowId = requiredParam(c.req.param("flowId"), "Flow id");
+
+            return c.json(deps.providers.respondLogin(flowId, c.req.valid("json")));
+        })
+        .post("/providers/login/:flowId/cancel", (c) => {
+            const flowId = requiredParam(c.req.param("flowId"), "Flow id");
+
+            return c.json(deps.providers.cancelLogin(flowId));
+        })
+        .post("/providers/:id/logout", async (c) => {
+            const providerId = requiredParam(c.req.param("id"), "Provider id");
+
+            await deps.providers.logout(providerId);
+
+            return c.json({ ok: true });
+        })
+        .get("/custom-providers", (c) => c.json(deps.providers.listCustom()))
+        .post("/custom-providers", validateJson(CreateCustomProviderSchema), async (c) => {
+            return c.json(await deps.providers.createCustom(c.req.valid("json")), 201);
+        })
+        .put("/custom-providers/:id", validateJson(UpdateCustomProviderSchema), async (c) => {
+            const id = requiredParam(c.req.param("id"), "Provider id");
+
+            return c.json(await deps.providers.updateCustom(id, c.req.valid("json")));
+        })
+        .delete("/custom-providers/:id", async (c) => {
+            const id = requiredParam(c.req.param("id"), "Provider id");
+
+            await deps.providers.deleteCustom(id);
+
+            return c.json({ ok: true });
+        })
+        .get("/usage", async (c) => c.json(await deps.providers.usage()))
+        .post("/usage/refresh", validateJson(RefreshUsageSchema), async (c) => {
+            void c.req.valid("json");
+
+            return c.json(await deps.providers.refreshUsage());
         });
 }
 

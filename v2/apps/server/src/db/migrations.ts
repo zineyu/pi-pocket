@@ -118,4 +118,30 @@ export const MIGRATIONS: readonly Migration[] = [
             );
         `,
     },
+    {
+        version: 4,
+        name: "provider-state-tables",
+        sql: `
+            CREATE TABLE IF NOT EXISTS provider_limits (
+                gate_key TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                until_ms INTEGER NOT NULL,
+                tries INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS provider_usage (
+                provider TEXT PRIMARY KEY,
+                windows_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS custom_providers (
+                id TEXT PRIMARY KEY,
+                config_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+        `,
+    },
 ];

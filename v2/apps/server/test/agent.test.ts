@@ -91,7 +91,14 @@ function delay(ms: number): Promise<void> {
 }
 
 async function startAgentServer(options: { tokensPerSecond?: number } = {}) {
-    const runtime = await ModelRuntime.create({ refreshOnCreate: false });
+    const authDir = mkdtempSync(join(tmpdir(), "pi-pocket-agent-auth-"));
+
+    tempDirs.push(authDir);
+    const runtime = await ModelRuntime.create({
+        refreshOnCreate: false,
+        modelsPath: null,
+        authPath: join(authDir, "auth.json"),
+    });
     const faux = fauxProvider({
         models: [{ id: "faux-1" }],
         tokensPerSecond: options.tokensPerSecond ?? 4000,

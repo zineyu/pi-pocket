@@ -3,12 +3,12 @@ import { resolve } from "node:path";
 import {
     createAgentSession,
     createExtensionRuntime,
-    ModelRuntime,
     SessionManager,
     SettingsManager,
     type AgentSession,
     type AgentSessionEvent,
     type CreateAgentSessionOptions,
+    type ModelRuntime,
     type ResourceLoader,
 } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -22,8 +22,11 @@ import {
     type RunStatus,
     type ServerEvent,
     type Usage,
+    type UsageWindow,
 } from "@pi-pocket/shared";
 import type { DurableRunner, TaskContext } from "../durable/runner.ts";
+import type { LimitGate } from "../models/limit-gate.ts";
+import { createRequestRuntime } from "../models/runtime-gate.ts";
 import type { SettingsService } from "../services/settings.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { IdempotencyStore } from "../services/idempotency.ts";
@@ -62,7 +65,11 @@ export interface AgentTurnRunnerDeps {
     readonly sessions: SessionsService;
     readonly messages: MessageStore;
     readonly attachments: AttachmentService;
-    readonly modelRuntime?: ModelRuntime;
+    readonly providers: {
+        runtime(): Promise<ModelRuntime>;
+        recordUsage(provider: string, windows: UsageWindow[], at?: number): void;
+    };
+    readonly limits: LimitGate;
 }
 
 type RealtimeEvent =
@@ -171,8 +178,6 @@ function createDeltaCoalescer(send: (delta: RunDelta) => void) {
 export class AgentTurnRunner {
     readonly #deps: AgentTurnRunnerDeps;
     readonly #waiters = new Map<string, () => void>();
-    #runtimePromise: Promise<ModelRuntime> | null = null;
-    #runtimeValue: ModelRuntime | null = null;
 
     constructor(deps: AgentTurnRunnerDeps) {
         this.#deps = deps;
@@ -221,31 +226,11 @@ export class AgentTurnRunner {
         return { runId, requestId: input.requestId, done, stop };
     }
 
-    async #runtime(): Promise<ModelRuntime> {
-        if (this.#runtimeValue !== null) {
-            return this.#runtimeValue;
-        }
-
-        if (this.#deps.modelRuntime !== undefined) {
-            this.#runtimeValue = this.#deps.modelRuntime;
-
-            return this.#runtimeValue;
-        }
-
-        this.#runtimePromise ??= ModelRuntime.create({ refreshOnCreate: false }).then((runtime) => {
-            this.#runtimeValue = runtime;
-
-            return runtime;
-        });
-
-        return this.#runtimePromise;
-    }
-
     async #resolveModel(session: {
         modelSpec: string | null;
         thinkingLevel: string | null;
     }): Promise<{ runtime: ModelRuntime; model: Model<Api>; thinkingLevel: ThinkingOption }> {
-        const runtime = await this.#runtime();
+        const runtime = await this.#deps.providers.runtime();
         const settings = this.#deps.settings.get();
         let spec = session.modelSpec === null ? null : parseModelSpec(session.modelSpec);
 
@@ -281,7 +266,10 @@ export class AgentTurnRunner {
         const parsedThinking = ThinkingLevelSchema.safeParse(rawThinking);
 
         return {
-            runtime,
+            runtime: createRequestRuntime(runtime, {
+                limits: this.#deps.limits,
+                providers: this.#deps.providers,
+            }),
             model,
             thinkingLevel: (parsedThinking.success ? parsedThinking.data : "off") as ThinkingOption,
         };

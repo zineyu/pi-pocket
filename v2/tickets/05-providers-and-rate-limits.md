@@ -2,7 +2,7 @@
 
 - **ID**: `05`
 - **Stage**: Stage 2 · Core Agent
-- **Status**: `todo`
+- **Status**: `done`
 - **Depends on**: `04`
 - **Estimated scope**: `packages/shared`, `apps/server`, `apps/web`
 

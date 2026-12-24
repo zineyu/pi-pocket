@@ -16,6 +16,8 @@ import { handleError } from "./http/errors.ts";
 import { csrfProtection } from "./http/middleware.ts";
 import { createApiRoutes } from "./http/routes.ts";
 import { WsHub, type WsHubOptions } from "./http/ws.ts";
+import { LimitGate } from "./models/limit-gate.ts";
+import { ProvidersService } from "./models/providers.ts";
 import { IdempotencyStore } from "./services/idempotency.ts";
 import { SessionsService } from "./services/sessions.ts";
 import { SettingsService } from "./services/settings.ts";
@@ -37,6 +39,7 @@ export interface PocketServerOptions {
     ws?: WsHubOptions;
     uploadsDir?: string;
     modelRuntime?: ModelRuntime;
+    now?: () => number;
 }
 
 export interface PocketServer {
@@ -49,6 +52,8 @@ export interface PocketServer {
     readonly attachments: AttachmentService;
     readonly durable: DurableRunner;
     readonly agent: TurnQueue;
+    readonly providers: ProvidersService;
+    readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
     close(): Promise<void>;
 }
@@ -57,8 +62,22 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     const version = options.version ?? "0.1.0";
     const db = openDatabase(options.dbPath);
     const ws = new WsHub(db.sqlite, options.ws);
+    const limits = new LimitGate(db.sqlite, {
+        now: options.now,
+        waitHours: () => settings.get().limitWaitHours,
+    });
     const settings = new SettingsService(db.sqlite, (next) => {
+        if (next.limitWaitHours === 0) {
+            limits.releaseAll();
+        }
+
         ws.emit("settings.updated", { settings: next });
+    });
+    const providers = new ProvidersService({
+        db: db.sqlite,
+        modelRuntime: options.modelRuntime,
+        now: options.now,
+        limits,
     });
     const sessions = new SessionsService(db.sqlite, (type, payload) => {
         ws.emit(type, payload);
@@ -84,7 +103,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         sessions,
         messages,
         attachments,
-        modelRuntime: options.modelRuntime,
+        providers,
+        limits,
     });
     const agent = new TurnQueue({ db: db.sqlite, ws, idempotency, sessions, runner: agentRunner });
 
@@ -96,7 +116,17 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
     app.use("/api/*", csrfProtection);
     app.route(
         "/api",
-        createApiRoutes({ version, settings, sessions, ws, messages, agent, attachments }),
+        createApiRoutes({
+            version,
+            settings,
+            sessions,
+            ws,
+            messages,
+            agent,
+            attachments,
+            providers,
+            limits,
+        }),
     );
     app.all("/api/*", () => {
         throw new AppError("not_found", "API route not found");
@@ -139,6 +169,8 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         attachments,
         durable,
         agent,
+        providers,
+        limits,
         listen(port, host = "127.0.0.1") {
             return new Promise((resolveListen, rejectListen) => {
                 httpServer = serve({ fetch: app.fetch, port, hostname: host }, (info) => {
