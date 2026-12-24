@@ -352,4 +352,54 @@ export const MIGRATIONS: readonly Migration[] = [
                 ON watches (session_id, created_at DESC);
         `,
     },
+    {
+        version: 12,
+        name: "artifacts-and-surfaces",
+        sql: `
+            CREATE TABLE IF NOT EXISTS artifacts (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                mime TEXT NOT NULL,
+                current_version INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_artifacts_session
+                ON artifacts (session_id, updated_at DESC);
+
+            CREATE TABLE IF NOT EXISTS artifact_versions (
+                artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+                version INTEGER NOT NULL,
+                content BLOB NOT NULL,
+                sha256 TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (artifact_id, version)
+            );
+
+            CREATE TABLE IF NOT EXISTS artifact_state (
+                artifact_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                schema_key TEXT,
+                value_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (artifact_id, user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS surfaces (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                message_id INTEGER,
+                spec_json TEXT NOT NULL,
+                data_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                pv INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_surfaces_session
+                ON surfaces (session_id, updated_at DESC);
+        `,
+    },
 ];

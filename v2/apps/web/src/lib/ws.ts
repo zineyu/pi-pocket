@@ -10,6 +10,31 @@ import {
 
 export type WsStatus = "connecting" | "open" | "closed";
 
+const globalBinaryListeners = new Map<number, Set<(frame: BinaryFrame) => void>>();
+
+/** Subscribe to binary frames across the active WebSocket sync client. */
+export function subscribeBinary(
+    channelId: number,
+    listener: (frame: BinaryFrame) => void,
+): () => void {
+    const existing = globalBinaryListeners.get(channelId);
+    const set = existing ?? new Set<(frame: BinaryFrame) => void>();
+
+    if (!existing) {
+        globalBinaryListeners.set(channelId, set);
+    }
+
+    set.add(listener);
+
+    return () => {
+        set.delete(listener);
+
+        if (set.size === 0) {
+            globalBinaryListeners.delete(channelId);
+        }
+    };
+}
+
 export interface WsClientOptions {
     initialSeq?: number;
     onEvent: (event: ServerEvent) => void;
@@ -85,13 +110,14 @@ export function createWsClient(options: WsClientOptions) {
             return;
         }
 
-        const listeners = binaryListeners.get(frame.channelId);
+        const local = binaryListeners.get(frame.channelId) ?? new Set();
+        const shared = globalBinaryListeners.get(frame.channelId) ?? new Set();
 
-        if (!listeners) {
-            return;
+        for (const listener of local) {
+            listener(frame);
         }
 
-        for (const listener of listeners) {
+        for (const listener of shared) {
             listener(frame);
         }
     };

@@ -798,6 +798,145 @@ export const UpdateWatchSchema = z.object({
 });
 export type UpdateWatch = z.infer<typeof UpdateWatchSchema>;
 
+export const SurfaceSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    messageId: z.number().int().nullable(),
+    root: z.string(),
+    components: z.record(z.string(), z.unknown()),
+    data: z.record(z.string(), z.unknown()),
+    computed: z.record(z.string(), z.unknown()).optional(),
+    status: z.string(),
+    pv: z.number().int(),
+    updatedAt: z.number().int(),
+});
+export type Surface = z.infer<typeof SurfaceSchema>;
+
+export const CreateSurfaceSchema = z.object({
+    sessionId: z.string().optional(),
+    messageId: z.number().int().nullable().optional(),
+    spec: z.unknown().optional(),
+    root: z.string().optional(),
+    components: z.record(z.string(), z.unknown()).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+    computed: z.record(z.string(), z.unknown()).optional(),
+    status: z.string().optional(),
+});
+export type CreateSurface = z.infer<typeof CreateSurfaceSchema>;
+
+export const UpdateSurfaceSchema = z.object({
+    spec: z.unknown().optional(),
+    root: z.string().optional(),
+    components: z.record(z.string(), z.unknown()).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
+    computed: z.record(z.string(), z.unknown()).optional(),
+    status: z.string().optional(),
+});
+export type UpdateSurface = z.infer<typeof UpdateSurfaceSchema>;
+
+export const SurfaceActSchema = z.object({
+    pv: z.number().int(),
+    set: z.record(z.string(), z.unknown()).optional(),
+    event: z.string().optional(),
+    userId: z.string().trim().min(1).max(200).optional(),
+});
+export type SurfaceAct = z.infer<typeof SurfaceActSchema>;
+
+export const ArtifactSchema = z.object({
+    id: z.string(),
+    sessionId: z.string(),
+    name: z.string(),
+    mime: z.string(),
+    currentVersion: z.number().int().positive(),
+    createdAt: z.number().int(),
+    updatedAt: z.number().int(),
+});
+export type Artifact = z.infer<typeof ArtifactSchema>;
+
+export const ArtifactVersionSchema = z.object({
+    artifactId: z.string(),
+    version: z.number().int().positive(),
+    sha256: z.string(),
+    size: z.number().int().nonnegative(),
+    createdAt: z.number().int(),
+});
+export type ArtifactVersion = z.infer<typeof ArtifactVersionSchema>;
+
+export const CreateArtifactSchema = z.object({
+    sessionId: z.string().optional(),
+    name: z.string().trim().min(1).max(200),
+    mime: z.string().trim().min(1).max(120).optional(),
+    content: z.union([z.string(), z.array(z.number().int().min(0).max(255))]),
+});
+export type CreateArtifact = z.infer<typeof CreateArtifactSchema>;
+
+export const CreateArtifactVersionSchema = z.object({
+    content: z.union([z.string(), z.array(z.number().int().min(0).max(255))]),
+    mime: z.string().trim().min(1).max(120).optional(),
+});
+export type CreateArtifactVersion = z.infer<typeof CreateArtifactVersionSchema>;
+
+export const ArtifactStateSchema = z.object({
+    artifactId: z.string(),
+    userId: z.string(),
+    schemaKey: z.string().nullable(),
+    value: z.unknown(),
+    updatedAt: z.number().int(),
+});
+export type ArtifactState = z.infer<typeof ArtifactStateSchema>;
+
+export const PutArtifactStateSchema = z.object({
+    userId: z.string().trim().min(1).max(200).optional(),
+    schemaKey: z.string().max(200).nullable().optional(),
+    value: z.unknown(),
+});
+export type PutArtifactState = z.infer<typeof PutArtifactStateSchema>;
+
+export const BrowserConsoleEntrySchema = z.object({
+    level: z.string(),
+    text: z.string(),
+    at: z.number().int(),
+});
+export type BrowserConsoleEntry = z.infer<typeof BrowserConsoleEntrySchema>;
+export const BrowserViewportSchema = z.object({
+    width: z.number().int(),
+    height: z.number().int(),
+    scale: z.number(),
+    mobile: z.boolean(),
+});
+export type BrowserViewport = z.infer<typeof BrowserViewportSchema>;
+export const BrowserStateSchema = z.object({
+    sessionId: z.string(),
+    active: z.boolean(),
+    streamId: z.number().int().nullable(),
+    url: z.string(),
+    title: z.string(),
+    viewport: BrowserViewportSchema.nullable(),
+    console: z.array(BrowserConsoleEntrySchema),
+});
+export type BrowserState = z.infer<typeof BrowserStateSchema>;
+export const BrowserOpenSchema = z.object({
+    url: z.string().optional(),
+    viewport: z.unknown().optional(),
+    width: z.number().optional(),
+    height: z.number().optional(),
+});
+export type BrowserOpen = z.infer<typeof BrowserOpenSchema>;
+export const BrowserNavigateSchema = z.object({ url: z.string().trim().min(1).max(4096) });
+export type BrowserNavigate = z.infer<typeof BrowserNavigateSchema>;
+export const BrowserPointerSchema = z.object({
+    x: z.number(),
+    y: z.number(),
+    action: z.enum(["click", "move", "down", "up"]).optional(),
+    button: z.string().optional(),
+});
+export type BrowserPointer = z.infer<typeof BrowserPointerSchema>;
+export const BrowserKeySchema = z.object({
+    key: z.string().max(100).optional(),
+    text: z.string().max(2000).optional(),
+});
+export type BrowserKey = z.infer<typeof BrowserKeySchema>;
+
 export const WorktreePostSchema = z.object({
     action: z.enum(["create", "remove"]).optional(),
     remove: z.boolean().optional(),

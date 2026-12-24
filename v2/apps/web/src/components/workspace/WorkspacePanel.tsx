@@ -25,7 +25,9 @@ import { api, unwrap } from "../../lib/api";
 import { describeError } from "../../lib/errors";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { AllArtifacts } from "../artifacts/ArtifactViewer";
 import { TriggersDialog } from "../automation/TriggersDialog";
+import { BrowserPanel } from "../browser/BrowserPanel";
 import { BackgroundJobs } from "../execution/BackgroundJobs";
 import { BranchPicker } from "./BranchPicker";
 import { FolderPicker } from "./FolderPicker";
@@ -207,6 +209,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                     </h2>
                     <div class="flex items-center gap-1">
                         <TriggersDialog sessionId={props.sessionId} />
+                        <AllArtifacts sessionId={props.sessionId} />
                         <BackgroundJobs sessionId={props.sessionId} />
                         <Button
                             variant="ghost"
@@ -263,7 +266,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                 onChange={(value: string) => setTab(value)}
                 class="flex min-h-0 flex-1 flex-col"
             >
-                <Tabs.List class="grid shrink-0 grid-cols-3 border-b border-border text-xs">
+                <Tabs.List class="grid shrink-0 grid-cols-4 border-b border-border text-xs">
                     <Tabs.Trigger
                         value="files"
                         class="px-2 py-2 font-medium text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
@@ -286,6 +289,12 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                         class="px-2 py-2 font-medium text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
                     >
                         Worktree
+                    </Tabs.Trigger>
+                    <Tabs.Trigger
+                        value="browser"
+                        class="px-2 py-2 font-medium text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                    >
+                        Browser
                     </Tabs.Trigger>
                 </Tabs.List>
 
@@ -592,6 +601,9 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                             )}
                         </For>
                     </Show>
+                </Tabs.Content>
+                <Tabs.Content value="browser" class="flex min-h-0 flex-1 flex-col outline-none">
+                    <BrowserPanel sessionId={props.sessionId} />
                 </Tabs.Content>
             </Tabs>
 

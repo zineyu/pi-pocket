@@ -7,6 +7,8 @@ import { Hono } from "hono";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AppError } from "@pi-pocket/shared";
 import { AttachmentService } from "./agent/attachments.ts";
+import { ArtifactsService } from "./artifacts/index.ts";
+import { BrowserService, type BrowserCdp, type BrowserCdpFactory } from "./browser/index.ts";
 import { SchedulesService } from "./automation/schedules.ts";
 import { WebhooksService } from "./automation/hooks.ts";
 import { WatchService } from "./automation/watches.ts";
@@ -33,6 +35,7 @@ import { InboxService } from "./services/inbox.ts";
 import { SlidingWindowLimiter } from "./services/rate-limit.ts";
 import { SessionsService } from "./services/sessions.ts";
 import { SettingsService } from "./services/settings.ts";
+import { SurfacesService } from "./surfaces/index.ts";
 import { WorkspaceFilesService } from "./workspace/files.ts";
 import { WorkspaceGitService } from "./workspace/git.ts";
 import { WorktreesService } from "./workspace/worktrees.ts";
@@ -84,6 +87,22 @@ export interface PocketServerOptions {
         pollIntervalMs?: number;
         webhookMaxBodyBytes?: number;
     };
+    browser?: {
+        cdp?: BrowserCdp | BrowserCdpFactory;
+        cdpFactory?: BrowserCdpFactory;
+        findExecutable?: () => string | undefined;
+        profileRoot?: string;
+        frameIntervalMs?: number;
+        trustedUrls?: boolean;
+    };
+    artifacts?: {
+        stateRateLimit?: number;
+        stateWindowMs?: number;
+    };
+    surfaces?: {
+        actionRateLimit?: number;
+        actionWindowMs?: number;
+    };
 }
 
 export interface PocketServer {
@@ -109,6 +128,9 @@ export interface PocketServer {
     readonly schedules: SchedulesService;
     readonly webhooks: WebhooksService;
     readonly watches: WatchService;
+    readonly artifacts: ArtifactsService;
+    readonly surfaces: SurfacesService;
+    readonly browser: BrowserService;
     readonly providers: ProvidersService;
     readonly limits: LimitGate;
     listen(port: number, host?: string): Promise<{ port: number; host: string; url: string }>;
@@ -269,6 +291,33 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         pollIntervalMs:
             options.automation?.watchPollIntervalMs ?? options.automation?.pollIntervalMs,
     });
+    const artifacts = new ArtifactsService({
+        db: db.sqlite,
+        sessions,
+        limiter: rateLimiter,
+        now: options.now,
+        stateRateLimit: options.artifacts?.stateRateLimit,
+        stateWindowMs: options.artifacts?.stateWindowMs,
+    });
+    const surfaces = new SurfacesService({
+        db: db.sqlite,
+        sessions,
+        limiter: rateLimiter,
+        now: options.now,
+        actionRateLimit: options.surfaces?.actionRateLimit,
+        actionWindowMs: options.surfaces?.actionWindowMs,
+    });
+    const browser = new BrowserService({
+        sessions,
+        ws,
+        cdp: options.browser?.cdp,
+        cdpFactory: options.browser?.cdpFactory,
+        findExecutable: options.browser?.findExecutable,
+        profileRoot: options.browser?.profileRoot,
+        frameIntervalMs: options.browser?.frameIntervalMs,
+        trustedUrls: options.browser?.trustedUrls,
+        now: options.now,
+    });
 
     durable.start();
 
@@ -296,6 +345,9 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             schedules,
             webhooks,
             watches,
+            artifacts,
+            surfaces,
+            browser,
             providers,
             limits,
         }),
@@ -361,6 +413,9 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
         schedules,
         webhooks,
         watches,
+        artifacts,
+        surfaces,
+        browser,
         providers,
         limits,
         listen(port, host = "127.0.0.1") {
@@ -379,6 +434,7 @@ export function createPocketServer(options: PocketServerOptions): PocketServer {
             });
         },
         async close() {
+            await browser.closeAll();
             await background.shutdown();
             await durable.stop();
             ws.close();

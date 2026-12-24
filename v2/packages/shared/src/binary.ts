@@ -1,5 +1,6 @@
 export const BINARY_FRAME_HEADER_BYTES = 5;
 export const BINARY_CHANNEL_MAX = 0xff;
+export const CHANNEL_BROWSER_FRAME = 1;
 export const BINARY_STREAM_ID_MAX = 0xffffffff;
 
 export interface BinaryFrame {

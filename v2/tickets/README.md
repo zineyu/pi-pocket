@@ -18,7 +18,7 @@ Execute these tickets **in numerical order** from the `v2/` workspace. Each tick
 | 10  | Stage 4 · Workspace & Tools      | [Workspace Files, Git Diff & Worktrees](./10-workspace-files-and-git.md)           | `done` | 04, 06         |
 | 11  | Stage 4 · Workspace & Tools      | [Background Shell, PTY & Approvals](./11-background-shell-and-approvals.md)        | `done` | 03, 06, 07     |
 | 12  | Stage 4 · Workspace & Tools      | [Schedules, Webhooks & Unified Watches](./12-automation-triggers.md)               | `done` | 03, 07         |
-| 13  | Stage 4 · Workspace & Tools      | [Browser CDP, Surfaces & Artifacts](./13-browser-surfaces-artifacts.md)            | `todo` | 02, 06, 11     |
+| 13  | Stage 4 · Workspace & Tools      | [Browser CDP, Surfaces & Artifacts](./13-browser-surfaces-artifacts.md)            | `done` | 02, 06, 11     |
 | 14  | Stage 5 · Optional & Cutover     | [RuntimeManager, Memory & PiP Mode](./14-runtime-manager-and-optional-features.md) | `todo` | 05, 07, 08, 11 |
 | 15  | Stage 5 · Optional & Cutover     | [CLI Launcher, E2E Suite & V1 Cutover](./15-cli-launcher-and-cutover.md)           | `todo` | 01–14          |
 
