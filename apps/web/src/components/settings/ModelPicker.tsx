@@ -132,7 +132,7 @@ export function ModelPicker(props: ModelPickerProps) {
                             fallback={
                                 <div
                                     role="alert"
-                                    class="flex flex-col items-start gap-2 rounded-md border border-danger/40 bg-danger/10 p-2.5 text-xs text-danger"
+                                    class="flex flex-col items-start gap-2 rounded-control border border-danger/30 bg-danger-soft p-2.5 text-xs text-danger"
                                 >
                                     <p>无法加载模型列表。</p>
                                     <Button

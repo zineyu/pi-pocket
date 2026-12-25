@@ -4,6 +4,7 @@ import { AppError, evaluate, evaluateComputed, type Scope, type Surface } from "
 import { Loader2 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { describeError } from "@pi-pocket/shared";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
 
 export interface SurfaceCardProps {
@@ -482,12 +483,7 @@ export function SurfaceCard(props: SurfaceCardProps) {
             </div>
             <div class="mt-2 space-y-2">{renderComponent(props.surface.root, 0)}</div>
             <Show when={error()}>
-                <p
-                    role="alert"
-                    class="mt-2 rounded-md border border-danger/40 bg-danger/10 px-2 py-1 text-[11px] text-danger"
-                >
-                    {error()}
-                </p>
+                <AlertBanner class="mt-2">{error()}</AlertBanner>
             </Show>
         </article>
     );

@@ -27,6 +27,7 @@ import {
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { describeError } from "@pi-pocket/shared";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { AllArtifacts } from "../artifacts/ArtifactViewer";
@@ -259,12 +260,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
             </div>
 
             <Show when={actionError()}>
-                <p
-                    role="alert"
-                    class="mx-3 mt-2 rounded-md border border-danger/40 bg-danger/10 px-2 py-1.5 text-xs text-danger"
-                >
-                    {actionError()}
-                </p>
+                <AlertBanner class="mx-3 mt-2">{actionError()}</AlertBanner>
             </Show>
 
             <Tabs

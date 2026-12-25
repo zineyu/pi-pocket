@@ -1,12 +1,13 @@
-import { Dialog } from "@kobalte/core/dialog";
 import { Tabs } from "@kobalte/core/tabs";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import type { Schedule, Watch, Webhook, WebhookWithToken } from "@pi-pocket/shared";
-import { Clock, Eye, Link2, Loader2, Pause, Play, Plus, RotateCw, Trash2, X } from "lucide-solid";
+import { Clock, Eye, Link2, Loader2, Pause, Play, Plus, RotateCw, Trash2 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { describeError } from "@pi-pocket/shared";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
 
 export interface TriggersDialogProps {
     sessionId: string;
@@ -245,13 +246,13 @@ export function TriggersDialog(props: TriggersDialogProps) {
             <Button
                 variant="ghost"
                 class="gap-1 px-1.5 py-1 text-xs"
-                aria-label="Triggers"
+                aria-label="触发器"
                 onClick={() => setOpen(true)}
             >
                 <Clock class="h-3.5 w-3.5" />
-                Triggers
+                触发器
             </Button>
-            <Dialog
+            <Modal
                 open={open()}
                 onOpenChange={(next) => {
                     setOpen(next);
@@ -260,440 +261,405 @@ export function TriggersDialog(props: TriggersDialogProps) {
                         setError(null);
                     }
                 }}
+                title="触发器"
+                description="管理当前会话的定时任务、Webhook 与 GitHub 监听。"
+                closeLabel="关闭触发器"
+                maxWidthClass="max-w-xl"
+                bodyClass="flex min-h-0 flex-1 flex-col overflow-hidden"
             >
-                <Dialog.Portal>
-                    <Dialog.Overlay class="fixed inset-0 z-40 bg-black/45" />
-                    <Dialog.Content class="fixed inset-x-4 top-16 z-50 flex max-h-[80vh] flex-col rounded-lg border border-border bg-surface shadow-xl md:inset-x-auto md:right-6 md:w-[min(34rem,calc(100vw-3rem))]">
-                        <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-                            <div>
-                                <Dialog.Title class="text-sm font-semibold text-text">
-                                    Triggers
-                                </Dialog.Title>
-                                <Dialog.Description class="mt-0.5 text-xs text-muted">
-                                    Schedules, incoming webhooks and GitHub watches for this
-                                    session.
-                                </Dialog.Description>
+                <Show when={error()}>
+                    <AlertBanner class="mx-4 mt-3">{error()}</AlertBanner>
+                </Show>
+
+                <Tabs defaultValue="schedules" class="flex min-h-0 flex-1 flex-col">
+                    <Tabs.List class="flex gap-1 border-b border-border px-4 pt-2">
+                        <Tabs.Trigger
+                            value="schedules"
+                            class="rounded-t-md px-2.5 py-1.5 text-xs text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                        >
+                            Schedules
+                        </Tabs.Trigger>
+                        <Tabs.Trigger
+                            value="webhooks"
+                            class="rounded-t-md px-2.5 py-1.5 text-xs text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                        >
+                            Webhooks
+                        </Tabs.Trigger>
+                        <Tabs.Trigger
+                            value="watches"
+                            class="rounded-t-md px-2.5 py-1.5 text-xs text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                        >
+                            Watches
+                        </Tabs.Trigger>
+                    </Tabs.List>
+
+                    <div class="min-h-0 flex-1 overflow-y-auto p-4">
+                        <Tabs.Content value="schedules">
+                            <div class="mb-3 space-y-2 rounded-md border border-border bg-bg p-2.5">
+                                <div class="flex items-center gap-1.5 text-xs font-medium text-text">
+                                    <Clock class="h-3.5 w-3.5" />
+                                    New schedule
+                                </div>
+                                <input
+                                    value={scheduleCron()}
+                                    onInput={(event) => setScheduleCron(event.currentTarget.value)}
+                                    placeholder="in 30m, 0 9 * * *, or an ISO time"
+                                    class={INPUT_CLASS}
+                                />
+                                <textarea
+                                    value={schedulePrompt()}
+                                    onInput={(event) =>
+                                        setSchedulePrompt(event.currentTarget.value)
+                                    }
+                                    rows={2}
+                                    placeholder="Prompt to send when the schedule fires"
+                                    class={INPUT_CLASS}
+                                />
+                                <Button
+                                    variant="primary"
+                                    class="gap-1 px-2 py-1 text-xs"
+                                    disabled={
+                                        scheduleCron().trim().length === 0 ||
+                                        schedulePrompt().trim().length === 0 ||
+                                        createSchedule.isPending
+                                    }
+                                    onClick={() => createSchedule.mutate()}
+                                >
+                                    <Plus class="h-3.5 w-3.5" />
+                                    Add schedule
+                                </Button>
                             </div>
-                            <Dialog.CloseButton
-                                class="rounded p-1 text-muted hover:bg-bg hover:text-text"
-                                aria-label="Close triggers"
+
+                            <Show
+                                when={(schedulesQuery.data?.length ?? 0) > 0}
+                                fallback={<p class="text-xs text-muted">No schedules yet.</p>}
                             >
-                                <X class="h-4 w-4" />
-                            </Dialog.CloseButton>
-                        </div>
-
-                        <Show when={error()}>
-                            <p
-                                role="alert"
-                                class="mx-4 mt-3 rounded-md border border-danger/40 bg-danger/10 px-2 py-1.5 text-xs text-danger"
-                            >
-                                {error()}
-                            </p>
-                        </Show>
-
-                        <Tabs defaultValue="schedules" class="flex min-h-0 flex-1 flex-col">
-                            <Tabs.List class="flex gap-1 border-b border-border px-4 pt-2">
-                                <Tabs.Trigger
-                                    value="schedules"
-                                    class="rounded-t-md px-2.5 py-1.5 text-xs text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
-                                >
-                                    Schedules
-                                </Tabs.Trigger>
-                                <Tabs.Trigger
-                                    value="webhooks"
-                                    class="rounded-t-md px-2.5 py-1.5 text-xs text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
-                                >
-                                    Webhooks
-                                </Tabs.Trigger>
-                                <Tabs.Trigger
-                                    value="watches"
-                                    class="rounded-t-md px-2.5 py-1.5 text-xs text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
-                                >
-                                    Watches
-                                </Tabs.Trigger>
-                            </Tabs.List>
-
-                            <div class="min-h-0 flex-1 overflow-y-auto p-4">
-                                <Tabs.Content value="schedules">
-                                    <div class="mb-3 space-y-2 rounded-md border border-border bg-bg p-2.5">
-                                        <div class="flex items-center gap-1.5 text-xs font-medium text-text">
-                                            <Clock class="h-3.5 w-3.5" />
-                                            New schedule
-                                        </div>
-                                        <input
-                                            value={scheduleCron()}
-                                            onInput={(event) =>
-                                                setScheduleCron(event.currentTarget.value)
-                                            }
-                                            placeholder="in 30m, 0 9 * * *, or an ISO time"
-                                            class={INPUT_CLASS}
-                                        />
-                                        <textarea
-                                            value={schedulePrompt()}
-                                            onInput={(event) =>
-                                                setSchedulePrompt(event.currentTarget.value)
-                                            }
-                                            rows={2}
-                                            placeholder="Prompt to send when the schedule fires"
-                                            class={INPUT_CLASS}
-                                        />
-                                        <Button
-                                            variant="primary"
-                                            class="gap-1 px-2 py-1 text-xs"
-                                            disabled={
-                                                scheduleCron().trim().length === 0 ||
-                                                schedulePrompt().trim().length === 0 ||
-                                                createSchedule.isPending
-                                            }
-                                            onClick={() => createSchedule.mutate()}
-                                        >
-                                            <Plus class="h-3.5 w-3.5" />
-                                            Add schedule
-                                        </Button>
-                                    </div>
-
-                                    <Show
-                                        when={(schedulesQuery.data?.length ?? 0) > 0}
-                                        fallback={
-                                            <p class="text-xs text-muted">No schedules yet.</p>
-                                        }
-                                    >
-                                        <For each={schedulesQuery.data ?? []}>
-                                            {(schedule) => (
-                                                <div class="mb-2 rounded-md border border-border bg-bg p-2.5">
-                                                    <div class="flex items-start justify-between gap-2">
-                                                        <div class="min-w-0">
-                                                            <p class="truncate text-xs text-text">
-                                                                {schedule.prompt}
-                                                            </p>
-                                                            <p class="mt-0.5 font-mono text-[11px] text-muted">
-                                                                {schedule.cronOrAt}
-                                                                {schedule.paused ? " · paused" : ""}
-                                                                {schedule.skippedCount > 0
-                                                                    ? ` · skipped ${schedule.skippedCount}`
-                                                                    : ""}
-                                                            </p>
-                                                        </div>
-                                                        <div class="flex shrink-0 gap-1">
-                                                            <Button
-                                                                variant="ghost"
-                                                                class="p-1"
-                                                                aria-label={
-                                                                    schedule.paused
-                                                                        ? "Resume schedule"
-                                                                        : "Pause schedule"
-                                                                }
-                                                                onClick={() =>
-                                                                    scheduleAction.mutate({
-                                                                        id: schedule.id,
-                                                                        action: schedule.paused
-                                                                            ? "resume"
-                                                                            : "pause",
-                                                                    })
-                                                                }
-                                                            >
-                                                                <Show
-                                                                    when={schedule.paused}
-                                                                    fallback={
-                                                                        <Pause class="h-3.5 w-3.5" />
-                                                                    }
-                                                                >
-                                                                    <Play class="h-3.5 w-3.5" />
-                                                                </Show>
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                class="p-1 text-danger"
-                                                                aria-label="Remove schedule"
-                                                                onClick={() =>
-                                                                    scheduleAction.mutate({
-                                                                        id: schedule.id,
-                                                                        action: "delete",
-                                                                    })
-                                                                }
-                                                            >
-                                                                <Trash2 class="h-3.5 w-3.5" />
-                                                            </Button>
-                                                        </div>
-                                                    </div>
+                                <For each={schedulesQuery.data ?? []}>
+                                    {(schedule) => (
+                                        <div class="mb-2 rounded-md border border-border bg-bg p-2.5">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="min-w-0">
+                                                    <p class="truncate text-xs text-text">
+                                                        {schedule.prompt}
+                                                    </p>
+                                                    <p class="mt-0.5 font-mono text-[11px] text-muted">
+                                                        {schedule.cronOrAt}
+                                                        {schedule.paused ? " · paused" : ""}
+                                                        {schedule.skippedCount > 0
+                                                            ? ` · skipped ${schedule.skippedCount}`
+                                                            : ""}
+                                                    </p>
                                                 </div>
-                                            )}
-                                        </For>
-                                    </Show>
-                                </Tabs.Content>
-
-                                <Tabs.Content value="webhooks">
-                                    <Show when={revealedToken()}>
-                                        {(revealed) => (
-                                            <div class="mb-3 rounded-md border border-accent/50 bg-accent/10 p-2.5 text-xs">
-                                                <p class="font-medium text-text">
-                                                    Webhook secret (shown once)
-                                                </p>
-                                                <p class="mt-1 break-all font-mono text-[11px] text-text">
-                                                    /hooks/{revealed().id}/{revealed().token}
-                                                </p>
-                                                <p class="mt-1 text-muted">
-                                                    Store this token now; rotating it invalidates
-                                                    the previous one.
-                                                </p>
+                                                <div class="flex shrink-0 gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        aria-label={
+                                                            schedule.paused
+                                                                ? "恢复定时任务"
+                                                                : "暂停定时任务"
+                                                        }
+                                                        onClick={() =>
+                                                            scheduleAction.mutate({
+                                                                id: schedule.id,
+                                                                action: schedule.paused
+                                                                    ? "resume"
+                                                                    : "pause",
+                                                            })
+                                                        }
+                                                    >
+                                                        <Show
+                                                            when={schedule.paused}
+                                                            fallback={<Pause class="h-3.5 w-3.5" />}
+                                                        >
+                                                            <Play class="h-3.5 w-3.5" />
+                                                        </Show>
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        class="text-danger"
+                                                        aria-label="移除定时任务"
+                                                        onClick={() =>
+                                                            scheduleAction.mutate({
+                                                                id: schedule.id,
+                                                                action: "delete",
+                                                            })
+                                                        }
+                                                    >
+                                                        <Trash2 class="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
                                             </div>
-                                        )}
-                                    </Show>
-                                    <div class="mb-3 space-y-2 rounded-md border border-border bg-bg p-2.5">
-                                        <div class="flex items-center gap-1.5 text-xs font-medium text-text">
-                                            <Link2 class="h-3.5 w-3.5" />
-                                            New webhook
                                         </div>
-                                        <input
-                                            value={hookName()}
-                                            onInput={(event) =>
-                                                setHookName(event.currentTarget.value)
-                                            }
-                                            placeholder="Name"
-                                            class={INPUT_CLASS}
-                                        />
-                                        <textarea
-                                            value={hookInstructions()}
-                                            onInput={(event) =>
-                                                setHookInstructions(event.currentTarget.value)
-                                            }
-                                            rows={2}
-                                            placeholder="Instructions for handling payloads"
-                                            class={INPUT_CLASS}
-                                        />
-                                        <Button
-                                            variant="primary"
-                                            class="gap-1 px-2 py-1 text-xs"
-                                            disabled={
-                                                hookName().trim().length === 0 ||
-                                                createWebhook.isPending
-                                            }
-                                            onClick={() => createWebhook.mutate()}
-                                        >
-                                            <Plus class="h-3.5 w-3.5" />
-                                            Add webhook
-                                        </Button>
+                                    )}
+                                </For>
+                            </Show>
+                        </Tabs.Content>
+
+                        <Tabs.Content value="webhooks">
+                            <Show when={revealedToken()}>
+                                {(revealed) => (
+                                    <div class="mb-3 rounded-md border border-accent/50 bg-accent/10 p-2.5 text-xs">
+                                        <p class="font-medium text-text">
+                                            Webhook secret (shown once)
+                                        </p>
+                                        <p class="mt-1 break-all font-mono text-[11px] text-text">
+                                            /hooks/{revealed().id}/{revealed().token}
+                                        </p>
+                                        <p class="mt-1 text-muted">
+                                            Store this token now; rotating it invalidates the
+                                            previous one.
+                                        </p>
                                     </div>
-
-                                    <Show
-                                        when={(webhooksQuery.data?.length ?? 0) > 0}
-                                        fallback={
-                                            <p class="text-xs text-muted">No webhooks yet.</p>
-                                        }
-                                    >
-                                        <For each={webhooksQuery.data ?? []}>
-                                            {(webhook) => (
-                                                <div class="mb-2 rounded-md border border-border bg-bg p-2.5">
-                                                    <div class="flex items-start justify-between gap-2">
-                                                        <div class="min-w-0">
-                                                            <p class="truncate text-xs text-text">
-                                                                {webhook.name}
-                                                            </p>
-                                                            <p class="mt-0.5 text-[11px] text-muted">
-                                                                {webhook.enabled
-                                                                    ? "enabled"
-                                                                    : "disabled"}
-                                                                {webhook.instructions
-                                                                    ? ` · ${webhook.instructions}`
-                                                                    : ""}
-                                                            </p>
-                                                        </div>
-                                                        <div class="flex shrink-0 gap-1">
-                                                            <Button
-                                                                variant="ghost"
-                                                                class="p-1"
-                                                                aria-label={
-                                                                    webhook.enabled
-                                                                        ? "Disable webhook"
-                                                                        : "Enable webhook"
-                                                                }
-                                                                onClick={() =>
-                                                                    webhookAction.mutate({
-                                                                        id: webhook.id,
-                                                                        action: "toggle",
-                                                                        enabled: !webhook.enabled,
-                                                                    })
-                                                                }
-                                                            >
-                                                                <Eye class="h-3.5 w-3.5" />
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                class="p-1"
-                                                                aria-label="Rotate webhook secret"
-                                                                onClick={() =>
-                                                                    webhookAction.mutate({
-                                                                        id: webhook.id,
-                                                                        action: "rotate",
-                                                                    })
-                                                                }
-                                                            >
-                                                                <RotateCw class="h-3.5 w-3.5" />
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                class="p-1 text-danger"
-                                                                aria-label="Remove webhook"
-                                                                onClick={() =>
-                                                                    webhookAction.mutate({
-                                                                        id: webhook.id,
-                                                                        action: "delete",
-                                                                    })
-                                                                }
-                                                            >
-                                                                <Trash2 class="h-3.5 w-3.5" />
-                                                            </Button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </For>
-                                    </Show>
-                                </Tabs.Content>
-
-                                <Tabs.Content value="watches">
-                                    <div class="mb-3 space-y-2 rounded-md border border-border bg-bg p-2.5">
-                                        <div class="flex items-center gap-1.5 text-xs font-medium text-text">
-                                            <Eye class="h-3.5 w-3.5" />
-                                            New GitHub watch
-                                        </div>
-                                        <div class="flex gap-2">
-                                            <select
-                                                value={watchKind()}
-                                                onChange={(event) =>
-                                                    setWatchKind(
-                                                        event.currentTarget.value === "repo"
-                                                            ? "repo"
-                                                            : "pr",
-                                                    )
-                                                }
-                                                class={INPUT_CLASS}
-                                                aria-label="Watch kind"
-                                            >
-                                                <option value="pr">Pull request</option>
-                                                <option value="repo">Repository</option>
-                                            </select>
-                                            <input
-                                                value={watchRepo()}
-                                                onInput={(event) =>
-                                                    setWatchRepo(event.currentTarget.value)
-                                                }
-                                                placeholder="owner/repo"
-                                                class={INPUT_CLASS}
-                                            />
-                                        </div>
-                                        <Show
-                                            when={watchKind() === "pr"}
-                                            fallback={
-                                                <input
-                                                    value={watchEvents()}
-                                                    onInput={(event) =>
-                                                        setWatchEvents(event.currentTarget.value)
-                                                    }
-                                                    placeholder="events: issues,prs,ci,releases,mentions"
-                                                    class={INPUT_CLASS}
-                                                />
-                                            }
-                                        >
-                                            <input
-                                                value={watchNumber()}
-                                                onInput={(event) =>
-                                                    setWatchNumber(event.currentTarget.value)
-                                                }
-                                                type="number"
-                                                min={1}
-                                                placeholder="PR number"
-                                                class={INPUT_CLASS}
-                                            />
-                                        </Show>
-                                        <textarea
-                                            value={watchInstructions()}
-                                            onInput={(event) =>
-                                                setWatchInstructions(event.currentTarget.value)
-                                            }
-                                            rows={2}
-                                            placeholder="Instructions"
-                                            class={INPUT_CLASS}
-                                        />
-                                        <Button
-                                            variant="primary"
-                                            class="gap-1 px-2 py-1 text-xs"
-                                            disabled={
-                                                watchRepo().trim().length === 0 ||
-                                                (watchKind() === "pr" &&
-                                                    watchNumber().trim().length === 0) ||
-                                                createWatch.isPending
-                                            }
-                                            onClick={() => createWatch.mutate()}
-                                        >
-                                            <Plus class="h-3.5 w-3.5" />
-                                            Add watch
-                                        </Button>
-                                    </div>
-
-                                    <Show
-                                        when={(watchesQuery.data?.length ?? 0) > 0}
-                                        fallback={<p class="text-xs text-muted">No watches yet.</p>}
-                                    >
-                                        <For each={watchesQuery.data ?? []}>
-                                            {(watch) => (
-                                                <div class="mb-2 rounded-md border border-border bg-bg p-2.5">
-                                                    <div class="flex items-start justify-between gap-2">
-                                                        <div class="min-w-0">
-                                                            <p class="truncate text-xs text-text">
-                                                                {watch.kind} · {watch.repo}
-                                                            </p>
-                                                            <p class="mt-0.5 truncate font-mono text-[11px] text-muted">
-                                                                {JSON.stringify(watch.target)}
-                                                            </p>
-                                                        </div>
-                                                        <div class="flex shrink-0 gap-1">
-                                                            <Button
-                                                                variant="ghost"
-                                                                class="p-1"
-                                                                aria-label="Poll watch now"
-                                                                disabled={watchAction.isPending}
-                                                                onClick={() =>
-                                                                    watchAction.mutate({
-                                                                        id: watch.id,
-                                                                        action: "poll",
-                                                                    })
-                                                                }
-                                                            >
-                                                                <Show
-                                                                    when={!watchAction.isPending}
-                                                                    fallback={
-                                                                        <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                                                    }
-                                                                >
-                                                                    <Play class="h-3.5 w-3.5" />
-                                                                </Show>
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                class="p-1 text-danger"
-                                                                aria-label="Remove watch"
-                                                                onClick={() =>
-                                                                    watchAction.mutate({
-                                                                        id: watch.id,
-                                                                        action: "delete",
-                                                                    })
-                                                                }
-                                                            >
-                                                                <Trash2 class="h-3.5 w-3.5" />
-                                                            </Button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </For>
-                                    </Show>
-                                </Tabs.Content>
+                                )}
+                            </Show>
+                            <div class="mb-3 space-y-2 rounded-md border border-border bg-bg p-2.5">
+                                <div class="flex items-center gap-1.5 text-xs font-medium text-text">
+                                    <Link2 class="h-3.5 w-3.5" />
+                                    New webhook
+                                </div>
+                                <input
+                                    value={hookName()}
+                                    onInput={(event) => setHookName(event.currentTarget.value)}
+                                    placeholder="Name"
+                                    class={INPUT_CLASS}
+                                />
+                                <textarea
+                                    value={hookInstructions()}
+                                    onInput={(event) =>
+                                        setHookInstructions(event.currentTarget.value)
+                                    }
+                                    rows={2}
+                                    placeholder="Instructions for handling payloads"
+                                    class={INPUT_CLASS}
+                                />
+                                <Button
+                                    variant="primary"
+                                    class="gap-1 px-2 py-1 text-xs"
+                                    disabled={
+                                        hookName().trim().length === 0 || createWebhook.isPending
+                                    }
+                                    onClick={() => createWebhook.mutate()}
+                                >
+                                    <Plus class="h-3.5 w-3.5" />
+                                    Add webhook
+                                </Button>
                             </div>
-                        </Tabs>
-                    </Dialog.Content>
-                </Dialog.Portal>
-            </Dialog>
+
+                            <Show
+                                when={(webhooksQuery.data?.length ?? 0) > 0}
+                                fallback={<p class="text-xs text-muted">No webhooks yet.</p>}
+                            >
+                                <For each={webhooksQuery.data ?? []}>
+                                    {(webhook) => (
+                                        <div class="mb-2 rounded-md border border-border bg-bg p-2.5">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="min-w-0">
+                                                    <p class="truncate text-xs text-text">
+                                                        {webhook.name}
+                                                    </p>
+                                                    <p class="mt-0.5 text-[11px] text-muted">
+                                                        {webhook.enabled ? "enabled" : "disabled"}
+                                                        {webhook.instructions
+                                                            ? ` · ${webhook.instructions}`
+                                                            : ""}
+                                                    </p>
+                                                </div>
+                                                <div class="flex shrink-0 gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        aria-label={
+                                                            webhook.enabled
+                                                                ? "禁用 Webhook"
+                                                                : "启用 Webhook"
+                                                        }
+                                                        onClick={() =>
+                                                            webhookAction.mutate({
+                                                                id: webhook.id,
+                                                                action: "toggle",
+                                                                enabled: !webhook.enabled,
+                                                            })
+                                                        }
+                                                    >
+                                                        <Eye class="h-3.5 w-3.5" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        aria-label="轮换 Webhook 密钥"
+                                                        onClick={() =>
+                                                            webhookAction.mutate({
+                                                                id: webhook.id,
+                                                                action: "rotate",
+                                                            })
+                                                        }
+                                                    >
+                                                        <RotateCw class="h-3.5 w-3.5" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        class="text-danger"
+                                                        aria-label="移除 Webhook"
+                                                        onClick={() =>
+                                                            webhookAction.mutate({
+                                                                id: webhook.id,
+                                                                action: "delete",
+                                                            })
+                                                        }
+                                                    >
+                                                        <Trash2 class="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </For>
+                            </Show>
+                        </Tabs.Content>
+
+                        <Tabs.Content value="watches">
+                            <div class="mb-3 space-y-2 rounded-md border border-border bg-bg p-2.5">
+                                <div class="flex items-center gap-1.5 text-xs font-medium text-text">
+                                    <Eye class="h-3.5 w-3.5" />
+                                    New GitHub watch
+                                </div>
+                                <div class="flex gap-2">
+                                    <select
+                                        value={watchKind()}
+                                        onChange={(event) =>
+                                            setWatchKind(
+                                                event.currentTarget.value === "repo"
+                                                    ? "repo"
+                                                    : "pr",
+                                            )
+                                        }
+                                        class={INPUT_CLASS}
+                                        aria-label="Watch kind"
+                                    >
+                                        <option value="pr">Pull request</option>
+                                        <option value="repo">Repository</option>
+                                    </select>
+                                    <input
+                                        value={watchRepo()}
+                                        onInput={(event) => setWatchRepo(event.currentTarget.value)}
+                                        placeholder="owner/repo"
+                                        class={INPUT_CLASS}
+                                    />
+                                </div>
+                                <Show
+                                    when={watchKind() === "pr"}
+                                    fallback={
+                                        <input
+                                            value={watchEvents()}
+                                            onInput={(event) =>
+                                                setWatchEvents(event.currentTarget.value)
+                                            }
+                                            placeholder="events: issues,prs,ci,releases,mentions"
+                                            class={INPUT_CLASS}
+                                        />
+                                    }
+                                >
+                                    <input
+                                        value={watchNumber()}
+                                        onInput={(event) =>
+                                            setWatchNumber(event.currentTarget.value)
+                                        }
+                                        type="number"
+                                        min={1}
+                                        placeholder="PR number"
+                                        class={INPUT_CLASS}
+                                    />
+                                </Show>
+                                <textarea
+                                    value={watchInstructions()}
+                                    onInput={(event) =>
+                                        setWatchInstructions(event.currentTarget.value)
+                                    }
+                                    rows={2}
+                                    placeholder="Instructions"
+                                    class={INPUT_CLASS}
+                                />
+                                <Button
+                                    variant="primary"
+                                    class="gap-1 px-2 py-1 text-xs"
+                                    disabled={
+                                        watchRepo().trim().length === 0 ||
+                                        (watchKind() === "pr" &&
+                                            watchNumber().trim().length === 0) ||
+                                        createWatch.isPending
+                                    }
+                                    onClick={() => createWatch.mutate()}
+                                >
+                                    <Plus class="h-3.5 w-3.5" />
+                                    Add watch
+                                </Button>
+                            </div>
+
+                            <Show
+                                when={(watchesQuery.data?.length ?? 0) > 0}
+                                fallback={<p class="text-xs text-muted">No watches yet.</p>}
+                            >
+                                <For each={watchesQuery.data ?? []}>
+                                    {(watch) => (
+                                        <div class="mb-2 rounded-md border border-border bg-bg p-2.5">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="min-w-0">
+                                                    <p class="truncate text-xs text-text">
+                                                        {watch.kind} · {watch.repo}
+                                                    </p>
+                                                    <p class="mt-0.5 truncate font-mono text-[11px] text-muted">
+                                                        {JSON.stringify(watch.target)}
+                                                    </p>
+                                                </div>
+                                                <div class="flex shrink-0 gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        aria-label="立即轮询监听"
+                                                        disabled={watchAction.isPending}
+                                                        onClick={() =>
+                                                            watchAction.mutate({
+                                                                id: watch.id,
+                                                                action: "poll",
+                                                            })
+                                                        }
+                                                    >
+                                                        <Show
+                                                            when={!watchAction.isPending}
+                                                            fallback={
+                                                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
+                                                            }
+                                                        >
+                                                            <Play class="h-3.5 w-3.5" />
+                                                        </Show>
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        class="text-danger"
+                                                        aria-label="移除监听"
+                                                        onClick={() =>
+                                                            watchAction.mutate({
+                                                                id: watch.id,
+                                                                action: "delete",
+                                                            })
+                                                        }
+                                                    >
+                                                        <Trash2 class="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </For>
+                            </Show>
+                        </Tabs.Content>
+                    </div>
+                </Tabs>
+            </Modal>
         </>
     );
 }

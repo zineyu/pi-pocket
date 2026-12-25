@@ -1,10 +1,10 @@
-import { Dialog } from "@kobalte/core/dialog";
 import { createQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { Artifact, ArtifactVersion } from "@pi-pocket/shared";
-import { Download, FileText, Loader2, X } from "lucide-solid";
+import { Download, FileText, Loader2 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
 
 export interface ArtifactViewerProps {
     artifactId: string;
@@ -136,13 +136,13 @@ export function AllArtifacts(props: AllArtifactsProps) {
             <Button
                 variant="ghost"
                 class="gap-1 px-1.5 py-1 text-xs"
-                aria-label="Artifacts"
+                aria-label="产物"
                 onClick={() => setOpen(true)}
             >
                 <FileText class="h-3.5 w-3.5" />
-                Artifacts
+                产物
             </Button>
-            <Dialog
+            <Modal
                 open={open()}
                 onOpenChange={(next) => {
                     setOpen(next);
@@ -151,81 +151,58 @@ export function AllArtifacts(props: AllArtifactsProps) {
                         setSelectedId(null);
                     }
                 }}
+                title="产物"
+                description="工作区内带版本管理的 HTML 与文档输出。"
+                closeLabel="关闭产物"
+                maxWidthClass="max-w-3xl"
+                bodyClass="grid min-h-0 flex-1 grid-cols-[min(12rem,40%)_minmax(0,1fr)] overflow-hidden"
             >
-                <Dialog.Portal>
-                    <Dialog.Overlay class="fixed inset-0 z-40 bg-black/45" />
-                    <Dialog.Content class="fixed inset-x-4 bottom-4 top-16 z-50 flex flex-col rounded-lg border border-border bg-surface shadow-xl md:inset-x-auto md:right-6 md:w-[min(44rem,calc(100vw-3rem))]">
-                        <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-                            <div>
-                                <Dialog.Title class="text-sm font-semibold text-text">
-                                    Artifacts
-                                </Dialog.Title>
-                                <Dialog.Description class="mt-0.5 text-xs text-muted">
-                                    Versioned HTML and document outputs stored in this workspace.
-                                </Dialog.Description>
+                <div class="min-h-0 overflow-y-auto border-r border-border-subtle p-2">
+                    <Show
+                        when={!artifactsQuery.isPending}
+                        fallback={
+                            <div class="flex items-center gap-2 p-2 text-xs text-muted">
+                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
+                                正在加载…
                             </div>
-                            <Dialog.CloseButton
-                                class="rounded p-1 text-muted hover:bg-bg hover:text-text"
-                                aria-label="Close artifacts"
-                            >
-                                <X class="h-4 w-4" />
-                            </Dialog.CloseButton>
-                        </div>
-
-                        <div class="grid min-h-0 flex-1 grid-cols-[12rem_1fr]">
-                            <div class="min-h-0 overflow-y-auto border-r border-border p-2">
-                                <Show
-                                    when={!artifactsQuery.isPending}
-                                    fallback={
-                                        <div class="flex items-center gap-2 p-2 text-xs text-muted">
-                                            <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                            Loading…
-                                        </div>
-                                    }
+                        }
+                    >
+                        <For
+                            each={artifacts()}
+                            fallback={<p class="p-2 text-xs text-muted">暂无产物。</p>}
+                        >
+                            {(artifact) => (
+                                <button
+                                    type="button"
+                                    class={`mb-1 w-full rounded-md border px-2 py-1.5 text-left text-xs ${
+                                        selectedId() === artifact.id
+                                            ? "border-accent bg-bg text-text"
+                                            : "border-transparent text-muted hover:bg-bg hover:text-text"
+                                    }`}
+                                    onClick={() => setSelectedId(artifact.id)}
                                 >
-                                    <For
-                                        each={artifacts()}
-                                        fallback={
-                                            <p class="p-2 text-xs text-muted">No artifacts yet.</p>
-                                        }
-                                    >
-                                        {(artifact) => (
-                                            <button
-                                                type="button"
-                                                class={`mb-1 w-full rounded-md border px-2 py-1.5 text-left text-xs ${
-                                                    selectedId() === artifact.id
-                                                        ? "border-accent bg-bg text-text"
-                                                        : "border-transparent text-muted hover:bg-bg hover:text-text"
-                                                }`}
-                                                onClick={() => setSelectedId(artifact.id)}
-                                            >
-                                                <span class="block truncate font-medium">
-                                                    {artifact.name}
-                                                </span>
-                                                <span class="block text-[10px] text-muted">
-                                                    v{artifact.currentVersion}
-                                                </span>
-                                            </button>
-                                        )}
-                                    </For>
-                                </Show>
-                            </div>
-                            <div class="min-h-0 overflow-y-auto p-3">
-                                <Show
-                                    when={selected()}
-                                    fallback={
-                                        <p class="p-4 text-center text-xs text-muted">
-                                            Select an artifact to preview its sandboxed version.
-                                        </p>
-                                    }
-                                >
-                                    {(artifact) => <ArtifactViewer artifactId={artifact().id} />}
-                                </Show>
-                            </div>
-                        </div>
-                    </Dialog.Content>
-                </Dialog.Portal>
-            </Dialog>
+                                    <span class="block truncate font-medium">{artifact.name}</span>
+                                    <span class="block text-[10px] text-muted">
+                                        v{artifact.currentVersion}
+                                    </span>
+                                </button>
+                            )}
+                        </For>
+                    </Show>
+                </div>
+                <div class="min-h-0 overflow-y-auto p-3">
+                    <Show
+                        when={selected()}
+                        fallback={
+                            <p class="p-4 text-center text-xs text-muted">
+                                选择一个产物以在沙箱中预览。
+                            </p>
+                        }
+                    >
+                        {(artifact) => <ArtifactViewer artifactId={artifact().id} />}
+                    </Show>
+                </div>
+            </Modal>
         </>
     );
 }

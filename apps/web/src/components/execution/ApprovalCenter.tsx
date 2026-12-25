@@ -1,11 +1,12 @@
-import { Dialog } from "@kobalte/core/dialog";
 import { createQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { describeError, type Approval } from "@pi-pocket/shared";
-import { ShieldAlert, X } from "lucide-solid";
+import { ShieldAlert } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { queryKeys } from "../../lib/query-keys";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
 import { ApprovalCard } from "./ApprovalCard";
 
 export interface ApprovalCenterProps {
@@ -49,41 +50,19 @@ export function ApprovalCenter(props: ApprovalCenterProps) {
                         <ApprovalCard approval={approval()} />
                     </div>
 
-                    <Dialog open={dialogOpen()} onOpenChange={setDialogOpen}>
-                        <Dialog.Portal>
-                            <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
-                            <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-                                <Dialog.Content class="flex max-h-[85vh] w-full max-w-lg flex-col rounded-panel border border-border bg-surface-elevated shadow-elevated">
-                                    <div class="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
-                                        <div>
-                                            <Dialog.Title class="text-sm font-semibold text-text">
-                                                待审批请求
-                                            </Dialog.Title>
-                                            <Dialog.Description class="mt-0.5 text-xs text-muted">
-                                                审批决定提交后即刻生效于暂停的工具调用。
-                                            </Dialog.Description>
-                                        </div>
-                                        <Dialog.CloseButton
-                                            class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-muted transition hover:bg-surface-subtle hover:text-text"
-                                            aria-label="关闭审批列表"
-                                        >
-                                            <X class="h-4 w-4" />
-                                        </Dialog.CloseButton>
-                                    </div>
-                                    <div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
-                                        <For each={pending()}>
-                                            {(item) => <ApprovalCard approval={item} />}
-                                        </For>
-                                        <Show when={approvalsQuery.isError}>
-                                            <p role="alert" class="text-xs text-danger">
-                                                {describeError(approvalsQuery.error)}
-                                            </p>
-                                        </Show>
-                                    </div>
-                                </Dialog.Content>
-                            </div>
-                        </Dialog.Portal>
-                    </Dialog>
+                    <Modal
+                        open={dialogOpen()}
+                        onOpenChange={setDialogOpen}
+                        title="待审批请求"
+                        description="审批决定提交后即刻生效于暂停的工具调用。"
+                        closeLabel="关闭审批列表"
+                        bodyClass="min-h-0 flex-1 space-y-2 overflow-y-auto p-4"
+                    >
+                        <For each={pending()}>{(item) => <ApprovalCard approval={item} />}</For>
+                        <Show when={approvalsQuery.isError}>
+                            <AlertBanner>{describeError(approvalsQuery.error)}</AlertBanner>
+                        </Show>
+                    </Modal>
                 </>
             )}
         </Show>

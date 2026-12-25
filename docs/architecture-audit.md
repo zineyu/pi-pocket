@@ -99,11 +99,13 @@
 - [x] 抽离 `automation/schedule-parser.ts`、`context/compaction-format.ts`、`automation/watch-format.ts`，去重 `context/recall.ts` 与 `pi-runtime.ts` 的召回工具定义，合并 `models/limits.ts` 重复的 reset 时间戳解析，移除 `watches.ts` 中 `#checkLog` 死参数与双重 `target_json` 解析。
 - [ ] 待后续决策与迁移：`OwnerAccessService` 长期鉴权策略、`pip` 会话按标题定位、`db/migrations.ts` 的 `artifact_state` 外键与绿地整合、`github.ts`/`git.ts` 对 `run-process.ts` 的复用。
 
-### Wave 5 前端公共原语与同步收敛（待下轮规划）
+### Wave 5 前端公共原语与同步收敛
 
-- [ ] 抽出统一 `Modal`、`Drawer` 与 `AlertBanner` 基础组件，统一 15 个弹窗与 20 处错误条样式和 `z-index`。
-- [ ] 集中管理 query key 常量，把 18 种 WS 事件分发迁移到 `lib/sync.ts`，补齐重连失效列表，消除 `message.appended` 重复刷新与 `ApprovalCard` 双重渲染。
-- [ ] 清理 `ArtifactViewer`、`WorkspacePanel`、`Composer` 中的裸 `fetch()` 与手写异步状态，改为 `api`、`unwrap()` 和 `createMutation`。将 `lib/clock.ts` 改为按需启停，统一剩余英文界面文案为简洁中文。
+- [x] 抽出统一 `Modal` 与 `AlertBanner` 基础组件，迁移 `TriggersDialog`、`BackgroundJobs`、`RuntimesPanel`、`FolderPicker`、`ArtifactViewer`、`MemorySheet`、`PipDrawer`、`RunningBoard`、`ApprovalCenter` 弹窗并删除 `WorkspaceDrawer.tsx`，统一错误条与 `z-index`。
+- [x] 在 `lib/query-keys.ts` 集中管理 query key 与 `LIVE_QUERY_KEYS`，把 18 种 WS 事件分发迁移到 `lib/sync.ts`，补齐重连失效列表，消除 `message.appended` 重复刷新与 `ApprovalCard` 双重渲染。
+- [x] 为 `/sessions/:id/file` 与 `/sessions/:id/changes/diff` 补齐 `validateQuery`，清理 `ArtifactViewer` 与 `WorkspacePanel` 的裸 `fetch()` 与重复 `.refetch()`。将 `lib/clock.ts` 改为引用计数按需启停。
+- [x] 修复 `TriggersDialog` 与 `BrowserPanel` 中的 `p-1` `<Button>` 覆盖为 `size="icon-sm"`，并统一所改弹窗的关键英文标签为简洁中文。
+- [ ] 待收尾（Wave 6）：`Composer.tsx` 的 6 处手写异步变更收敛到 `createMutation`，以及 `BranchPicker`、`TriggersDialog` 表单区、`BackgroundJobs`、`FolderPicker` 剩余英文文案彻底中文化。
 
 ### Wave 6 前端巨型组件拆分与全量验证（待下轮规划）
 

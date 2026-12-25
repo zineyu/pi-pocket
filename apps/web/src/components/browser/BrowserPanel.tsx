@@ -5,6 +5,7 @@ import { Loader2, RefreshCw, Send, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { describeError } from "@pi-pocket/shared";
 import { subscribeBinary } from "../../lib/ws";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
 
 export interface BrowserPanelProps {
@@ -238,13 +239,14 @@ export function BrowserPanel(props: BrowserPanelProps) {
                     class="px-2 py-1 text-xs"
                     disabled={openMutation.isPending || navigateMutation.isPending}
                 >
-                    {state()?.active ? "Go" : "Open"}
+                    {state()?.active ? "前往" : "打开"}
                 </Button>
                 <Show when={state()?.active}>
                     <Button
                         variant="ghost"
-                        class="p-1 text-danger"
-                        aria-label="Close browser"
+                        size="icon-sm"
+                        class="text-danger"
+                        aria-label="关闭浏览器"
                         disabled={closeMutation.isPending}
                         onClick={() => closeMutation.mutate()}
                     >
@@ -254,12 +256,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
             </form>
 
             <Show when={error()}>
-                <p
-                    role="alert"
-                    class="rounded-md border border-danger/40 bg-danger/10 px-2 py-1 text-danger"
-                >
-                    {error()}
-                </p>
+                <AlertBanner>{error()}</AlertBanner>
             </Show>
 
             <Show
@@ -316,8 +313,8 @@ export function BrowserPanel(props: BrowserPanelProps) {
                     </Button>
                     <Button
                         variant="ghost"
-                        class="p-1"
-                        aria-label="Refresh browser state"
+                        size="icon-sm"
+                        aria-label="刷新浏览器状态"
                         onClick={() => void browserQuery.refetch()}
                     >
                         <RefreshCw class="h-3.5 w-3.5" />

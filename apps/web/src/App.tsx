@@ -26,7 +26,7 @@ import { ApprovalCenter } from "./components/execution/ApprovalCenter";
 import { TeamBar } from "./components/board/TeamBar";
 import { SessionView } from "./components/chat/SessionView";
 import { WorkspacePanel } from "./components/workspace/WorkspacePanel";
-import { WorkspaceDrawer } from "./components/workspace/WorkspaceDrawer";
+import { Modal } from "./components/ui/Modal";
 import { MemorySheet } from "./components/memory/MemorySheet";
 import { PipDrawer } from "./components/pip/PipDrawer";
 import { RuntimesPanel } from "./components/runtimes/RuntimesPanel";
@@ -538,12 +538,18 @@ export function App() {
             <RunningBoard open={boardOpen()} sessions={sessions()} onOpenChange={setBoardOpen} />
             <Show when={activeSession()}>
                 {(session) => (
-                    <WorkspaceDrawer
+                    <Modal
+                        variant="drawer"
                         open={workspaceOpen()}
                         onOpenChange={setWorkspaceOpen}
-                        sessionId={session().id}
-                        cwd={session().cwd}
-                    />
+                        title="工作区"
+                        closeLabel="关闭工作区"
+                        bodyClass="flex min-h-0 flex-1 flex-col"
+                    >
+                        <Show when={workspaceOpen()}>
+                            <WorkspacePanel sessionId={session().id} cwd={session().cwd} />
+                        </Show>
+                    </Modal>
                 )}
             </Show>
             <MemorySheet open={memoryOpen()} onOpenChange={setMemoryOpen} />

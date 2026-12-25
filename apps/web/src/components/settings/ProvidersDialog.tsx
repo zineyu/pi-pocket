@@ -855,7 +855,10 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
 
                         <Show when={error()}>
                             {(message) => (
-                                <p class="mt-4 rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm text-danger">
+                                <p
+                                    role="alert"
+                                    class="mt-4 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger"
+                                >
                                     {message()}
                                 </p>
                             )}
@@ -863,7 +866,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
 
                         <div class="mt-5 flex justify-end">
                             <Button variant="primary" onClick={() => changeOpen(false)}>
-                                Done
+                                完成
                             </Button>
                         </div>
                     </Dialog.Content>
