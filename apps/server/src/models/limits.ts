@@ -66,6 +66,16 @@ function epochMs(value: number): number {
     return value < 1e11 ? value * 1000 : value;
 }
 
+function parseResetTimestamp(
+    value: string | undefined,
+    now: number,
+    requireTz = false,
+): number | undefined {
+    const after = /^\d{9,}/.test(value ?? "") ? undefined : durationOf(value);
+
+    return after === undefined ? moment(value, requireTz) : now + after;
+}
+
 /** A moment as epoch seconds or milliseconds, or an ISO date. */
 export function moment(value: string | number | undefined, requireTz = true): number | undefined {
     if (value === undefined || value === "") {
@@ -361,9 +371,7 @@ function plainWindow(headers: Record<string, string>, at: number): UsageWindow[]
         return [];
     }
 
-    const reset = headers["x-ratelimit-reset"];
-    const after = /^\d{9,}/.test(reset ?? "") ? undefined : durationOf(reset);
-    const resetAt = after === undefined ? timeOf(reset) : at + after;
+    const resetAt = parseResetTimestamp(headers["x-ratelimit-reset"], at);
     const rawLeft = (Math.min(remaining, limit) / limit) * 100;
 
     return [
@@ -509,8 +517,7 @@ export function parseLimitHeaders(
             continue;
         }
 
-        const openAfter = /^\d{9,}/.test(value) ? undefined : durationOf(value);
-        const openAt = openAfter === undefined ? moment(value, false) : now + openAfter;
+        const openAt = parseResetTimestamp(value, now);
         const at = open !== null ? openAt : moment(value);
         const remaining =
             headers[`x-ratelimit-remaining-${what}`] ??
@@ -528,8 +535,7 @@ export function parseLimitHeaders(
     const plainReset = headers["x-ratelimit-reset"];
 
     if (plainReset !== undefined) {
-        const after = /^\d{9,}/.test(plainReset) ? undefined : durationOf(plainReset);
-        const at = after !== undefined ? now + after : moment(plainReset, false);
+        const at = parseResetTimestamp(plainReset, now);
         const remaining = numberOf(headers["x-ratelimit-remaining"]);
 
         if (at !== undefined && (remaining === undefined || remaining <= 0)) {

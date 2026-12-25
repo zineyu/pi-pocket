@@ -91,12 +91,13 @@
 - [x] 抽取唯一 `parseModelSpec`，统一 `rejectSymlinksInTree` 为 `AppError("invalid", ...)` 并消除安装时重复遍历目录树。
 - [x] 接入 `idempotency.prune()` 周期清理，修正 `tasks/service.ts` 抛 `AppError`，补齐 `watches`、`background`、`compaction`、`pi-runtime`、`runtime-gate` 的注入时钟漏用处，将硬编码围栏标签替换为 `@pi-pocket/shared` 常量。
 
-### Wave 4 服务端边界解耦与大文件拆分（待下轮规划）
+### Wave 4 服务端边界解耦与大文件拆分
 
-- [ ] 解除 `MessageStore`、`PiBridge`、`PiRuntime` 三向循环与 `attach()` 二阶段初始化。
-- [ ] 将会话删除审批中止逻辑下沉到服务层。按子域拆分 `routes.ts` 与 `app.ts`（静态托管、临时目录生命周期），统一 `cli.ts` 与 `index.ts` 的默认 `DATA_DIR` 与重启退出码常量。
-- [ ] 拆分 `watches.ts`、`schedules.ts`、`compaction.ts`、`providers.ts`，将 `models/limits.ts` 合并为单次响应头解析，去重 `recall.ts` 工具定义，让 `github.ts` 与 `git.ts` 按需复用 `run-process.ts`。
-- [ ] 确认 `OwnerAccessService` 长期策略、修复 `pip` 会话按标题定位、评估 `db/migrations.ts` 绿地整合与 `artifact_state` 外键。
+- [x] 解除 `MessageStore`、`PiBridge`、`PiRuntime` 三向循环与 `attach()` 二阶段初始化（`appendMessage`、`forkSession`、`historyToPiMessages` 迁至 `PiBridge` 并经 `TurnQueue` 暴露，移除 `MessageStore` 对 `SessionsService` 的依赖）。
+- [x] 将会话删除审批中止与内存状态清理下沉到 `SessionsService.onBeforeRemove()`（`approvals.abortSession`、`bridge.detachSession`、`piRuntime.dropSession`）。抽离 `http/static.ts`，收敛 `app.ts` 四处临时目录清理，共享 `cli.ts` 的 `RESTART_EXIT_CODE` 并让 `parseCliArgs` 改为抛错。
+- [x] 将 `http/routes.ts` 按子域拆分为 `routes/{shared,sessions,workspace,providers,automation,outputs,features}.ts`，通过链式 `.route()` 保持 `ApiRoutes` RPC 类型推断。
+- [x] 抽离 `automation/schedule-parser.ts`、`context/compaction-format.ts`、`automation/watch-format.ts`，去重 `context/recall.ts` 与 `pi-runtime.ts` 的召回工具定义，合并 `models/limits.ts` 重复的 reset 时间戳解析，移除 `watches.ts` 中 `#checkLog` 死参数与双重 `target_json` 解析。
+- [ ] 待后续决策与迁移：`OwnerAccessService` 长期鉴权策略、`pip` 会话按标题定位、`db/migrations.ts` 的 `artifact_state` 外键与绿地整合、`github.ts`/`git.ts` 对 `run-process.ts` 的复用。
 
 ### Wave 5 前端公共原语与同步收敛（待下轮规划）
 

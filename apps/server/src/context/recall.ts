@@ -19,6 +19,28 @@ export const RECALL_MAX_READ_MESSAGES = 100;
 export const RECALL_BUDGET_MESSAGE =
     "Per-turn transcript recall character budget reached. Continue with what you already recalled or verify live state directly.";
 
+export const RECALL_SEARCH_TOOL_SPEC = {
+    name: "transcript_search",
+    label: "Transcript search",
+    description:
+        "Search this session's full transcript, including messages before compaction. Returns redacted snippets in archival fences.",
+    parameters: Type.Object({
+        query: Type.String({ minLength: 1, maxLength: 200 }),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: RECALL_MAX_SEARCH_RESULTS })),
+    }),
+} as const;
+
+export const RECALL_READ_TOOL_SPEC = {
+    name: "transcript_read",
+    label: "Transcript read",
+    description:
+        "Read a message-id range from this session's full transcript, including compacted history. Returns redacted text in an archival fence.",
+    parameters: Type.Object({
+        fromMessageId: Type.Integer({ minimum: 1 }),
+        toMessageId: Type.Optional(Type.Integer({ minimum: 1 })),
+    }),
+} as const;
+
 const REDACTION_RULES: readonly [RegExp, string][] = [
     [
         /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
@@ -381,16 +403,7 @@ export class RecallTurn {
     tools(): ToolDefinition[] {
         return [
             defineTool({
-                name: "transcript_search",
-                label: "Transcript search",
-                description:
-                    "Search this session's full transcript, including messages before compaction. Returns redacted snippets in archival fences.",
-                parameters: Type.Object({
-                    query: Type.String({ minLength: 1, maxLength: 200 }),
-                    limit: Type.Optional(
-                        Type.Integer({ minimum: 1, maximum: RECALL_MAX_SEARCH_RESULTS }),
-                    ),
-                }),
+                ...RECALL_SEARCH_TOOL_SPEC,
                 execute: async (_toolCallId, params) => {
                     const text = this.transcriptSearch({
                         query: params.query,
@@ -408,14 +421,7 @@ export class RecallTurn {
                 },
             }),
             defineTool({
-                name: "transcript_read",
-                label: "Transcript read",
-                description:
-                    "Read a message-id range from this session's full transcript, including compacted history. Returns redacted text in an archival fence.",
-                parameters: Type.Object({
-                    fromMessageId: Type.Integer({ minimum: 1 }),
-                    toMessageId: Type.Optional(Type.Integer({ minimum: 1 })),
-                }),
+                ...RECALL_READ_TOOL_SPEC,
                 execute: async (_toolCallId, params) => {
                     const text = this.transcriptRead({
                         fromMessageId: params.fromMessageId,

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Context } from "@earendil-works/chord/context";
 import { defineTask, type Task, type TaskRuntime } from "@earendil-works/pi-durable";
@@ -17,12 +17,25 @@ import type { TaskService } from "../tasks/service.ts";
 import type { InboxService } from "../services/inbox.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import { apiArgs, parsePr, parseRepo, repoArgs, runGh, type Gh } from "./github.ts";
+import {
+    MAX_LOG_CHARS,
+    REPO_EVENTS,
+    authorOf,
+    boundedAdd,
+    checkOf,
+    commentText,
+    ghJson,
+    idOf,
+    isRecord,
+    parseJson,
+    stripAnsi,
+    type GhComment,
+    type GhRollup,
+    type NormalizedCheck,
+} from "./watch-format.ts";
 
 const WATCH_TASK_KIND = "automation.watch";
 const DEFAULT_POLL_INTERVAL_MS = 5_000;
-const MAX_SEEN = 1_000;
-const MAX_LOG_CHARS = 4_000;
-const REPO_EVENTS = ["issues", "prs", "ci", "releases", "mentions"] as const;
 
 interface WatchRow {
     id: string;
@@ -50,51 +63,6 @@ interface WatchState {
     [key: string]: unknown;
 }
 
-interface GhAuthor {
-    login?: string;
-    type?: string;
-}
-
-interface GhComment {
-    id?: string | number;
-    body?: string;
-    author?: GhAuthor;
-    user?: GhAuthor;
-    authorAssociation?: string;
-    author_association?: string;
-    createdAt?: string;
-    created_at?: string;
-    submittedAt?: string;
-    state?: string;
-    path?: string;
-    line?: number;
-    original_line?: number;
-    isMinimized?: boolean;
-}
-
-interface GhRollup {
-    __typename?: string;
-    id?: string | number;
-    name?: string;
-    context?: string;
-    status?: string;
-    conclusion?: string | null;
-    state?: string;
-    detailsUrl?: string;
-    targetUrl?: string;
-    output?: { title?: string; summary?: string; text?: string };
-}
-
-interface NormalizedCheck {
-    key: string;
-    name: string;
-    state: "failed" | "pending" | "passed";
-    url?: string;
-    job?: string;
-    conclusion?: string;
-    detail?: string;
-}
-
 export interface WatchPollResult {
     readonly watch: Watch;
     readonly delivered: number;
@@ -110,18 +78,6 @@ export interface WatchesServiceOptions {
     readonly gh?: Gh;
     readonly now?: () => number;
     readonly pollIntervalMs?: number;
-}
-
-function parseJson(text: string): unknown {
-    try {
-        return JSON.parse(text);
-    } catch {
-        return null;
-    }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function rowToWatch(row: WatchRow): Watch {
@@ -162,88 +118,6 @@ function emptyState(value: unknown): WatchState {
             ? value.seenRemarks.filter((item) => typeof item === "string")
             : [],
     };
-}
-
-function boundedAdd(list: string[], value: string): void {
-    if (!list.includes(value)) {
-        list.push(value);
-    }
-
-    if (list.length > MAX_SEEN) {
-        list.splice(0, list.length - MAX_SEEN);
-    }
-}
-
-function checkOf(item: GhRollup, index: number): NormalizedCheck {
-    const url = item.detailsUrl ?? item.targetUrl;
-    const job = /\/actions\/runs\/\d+\/job(?:s)?\/(\d+)/.exec(url ?? "")?.[1];
-    const name = item.name ?? item.context ?? "check";
-    let state: NormalizedCheck["state"];
-
-    if (item.__typename === "StatusContext") {
-        const value = item.state ?? "";
-
-        state =
-            value === "PENDING"
-                ? "pending"
-                : value === "FAILURE" || value === "ERROR"
-                  ? "failed"
-                  : "passed";
-    } else if (item.status !== undefined && item.status !== "COMPLETED") {
-        state = "pending";
-    } else {
-        const conclusion = item.conclusion ?? item.state ?? "";
-        state = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR", "FAILED"].includes(
-            conclusion.toUpperCase(),
-        )
-            ? "failed"
-            : "passed";
-    }
-
-    const conclusion = item.conclusion ?? item.state ?? undefined;
-    const detail = item.output?.text ?? item.output?.summary ?? item.output?.title;
-    const key = `${name}:${conclusion ?? ""}:${url ?? job ?? index}`;
-
-    return {
-        key,
-        name,
-        state,
-        ...(url === undefined || url === "" ? {} : { url }),
-        ...(job === undefined ? {} : { job }),
-        ...(conclusion === undefined ? {} : { conclusion }),
-        ...(detail === undefined || detail === "" ? {} : { detail }),
-    };
-}
-
-function ghJson(raw: unknown): unknown {
-    if (typeof raw === "string") {
-        return parseJson(raw);
-    }
-
-    return raw;
-}
-
-function authorOf(comment: GhComment): string {
-    return comment.author?.login ?? comment.user?.login ?? "someone";
-}
-
-function commentText(comment: GhComment): string {
-    return (comment.body ?? "").trim();
-}
-
-function idOf(item: unknown, fallback: string): string {
-    if (isRecord(item)) {
-        const id = item.id ?? item.node_id ?? item.number ?? item.name ?? item.tag_name;
-
-        if (typeof id === "string" || typeof id === "number") {
-            return String(id);
-        }
-    }
-
-    return createHash("sha256")
-        .update(JSON.stringify(item) ?? fallback)
-        .digest("hex")
-        .slice(0, 24);
 }
 
 function eventListOf(target: unknown): string[] {
@@ -684,9 +558,10 @@ export class WatchService {
         row: WatchRow,
         state: WatchState,
     ): Promise<{ delivered: number; rateLimited: boolean }> {
-        const { repo, host, path } = repoArgs(row.repo);
-        const target = isRecord(parseJson(row.target_json)) ? parseJson(row.target_json) : {};
-        const number = isRecord(target) ? extractPrNumber(row.repo, target) : undefined;
+        const { repo, path } = repoArgs(row.repo);
+        const rawTarget = parseJson(row.target_json);
+        const target = isRecord(rawTarget) ? rawTarget : {};
+        const number = extractPrNumber(row.repo, target);
 
         if (number === undefined) {
             throw new AppError("invalid", "PR watch is missing its number");
@@ -754,7 +629,7 @@ export class WatchService {
                 continue;
             }
 
-            const log = await this.#checkLog(repo, path, check, host);
+            const log = await this.#checkLog(repo, check);
             const lines = [
                 `Pull request #${number}${title ? ` (${title})` : ""} in ${row.repo}: check "${check.name}" failed${check.conclusion ? ` (${check.conclusion})` : ""}.`,
             ];
@@ -882,12 +757,7 @@ export class WatchService {
         return { delivered, rateLimited };
     }
 
-    async #checkLog(
-        repo: string,
-        path: string,
-        check: NormalizedCheck,
-        host: string | undefined,
-    ): Promise<string> {
+    async #checkLog(repo: string, check: NormalizedCheck): Promise<string> {
         if (check.job !== undefined) {
             try {
                 const raw = await this.gh([
@@ -899,10 +769,7 @@ export class WatchService {
                     "--repo",
                     repo,
                 ]);
-                const cleaned = raw
-                    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
-                    .trim()
-                    .slice(-MAX_LOG_CHARS);
+                const cleaned = stripAnsi(raw).trim().slice(-MAX_LOG_CHARS);
 
                 if (cleaned.length > 0) {
                     return cleaned;
@@ -924,10 +791,10 @@ export class WatchService {
         state: WatchState,
     ): Promise<{ delivered: number; rateLimited: boolean }> {
         const { path } = repoArgs(row.repo);
-        const target = isRecord(parseJson(row.target_json)) ? parseJson(row.target_json) : {};
-        const events = isRecord(target) ? eventListOf(target) : [...REPO_EVENTS];
-        const branch =
-            isRecord(target) && typeof target.branch === "string" ? target.branch : undefined;
+        const rawTarget = parseJson(row.target_json);
+        const target = isRecord(rawTarget) ? rawTarget : {};
+        const events = eventListOf(target);
+        const branch = typeof target.branch === "string" ? target.branch : undefined;
         const items: Array<{
             key: string;
             tag: "ci-log" | "github-event";

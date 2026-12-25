@@ -17,9 +17,13 @@ import {
 } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { Type } from "typebox";
 import { AppError, ThinkingLevelSchema, type Session } from "@pi-pocket/shared";
-import type { RecallService, RecallTurn } from "../context/recall.ts";
+import {
+    RECALL_READ_TOOL_SPEC,
+    RECALL_SEARCH_TOOL_SPEC,
+    type RecallService,
+    type RecallTurn,
+} from "../context/recall.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import { parseModelSpec, type PocketModelRuntime } from "../models/runtime.ts";
 import { createGatedModels, type UsageRecorder } from "../models/runtime-gate.ts";
@@ -76,13 +80,9 @@ function recallTools(
 
     return [
         defineDurableTool({
-            name: "transcript_search",
-            description:
-                "Search this session's full transcript, including messages before compaction. Returns redacted snippets in archival fences.",
-            parameters: Type.Object({
-                query: Type.String({ minLength: 1, maxLength: 200 }),
-                limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
-            }),
+            name: RECALL_SEARCH_TOOL_SPEC.name,
+            description: RECALL_SEARCH_TOOL_SPEC.description,
+            parameters: RECALL_SEARCH_TOOL_SPEC.parameters,
             execute: async (args, api, context) => {
                 const { turn } = await resolveTurn(api.conversationId, api, context);
                 const text = turn.transcriptSearch({
@@ -101,13 +101,9 @@ function recallTools(
             },
         }),
         defineDurableTool({
-            name: "transcript_read",
-            description:
-                "Read a message-id range from this session's full transcript, including compacted history. Returns redacted text in an archival fence.",
-            parameters: Type.Object({
-                fromMessageId: Type.Integer({ minimum: 1 }),
-                toMessageId: Type.Optional(Type.Integer({ minimum: 1 })),
-            }),
+            name: RECALL_READ_TOOL_SPEC.name,
+            description: RECALL_READ_TOOL_SPEC.description,
+            parameters: RECALL_READ_TOOL_SPEC.parameters,
             execute: async (args, api, context) => {
                 const { turn } = await resolveTurn(api.conversationId, api, context);
                 const text = turn.transcriptRead({
