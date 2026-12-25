@@ -32,7 +32,7 @@ export function ApprovalCenter() {
                                 </span>
                                 <Button
                                     variant="ghost"
-                                    class="h-6 min-h-6 px-2 py-0 text-[11px]"
+                                    class="h-6 min-h-6 px-2 text-[11px]"
                                     onClick={() => setDialogOpen(true)}
                                 >
                                     查看全部

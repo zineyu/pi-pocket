@@ -65,6 +65,12 @@ export default [
                     message:
                         "Do not add focus-visible:outline-* directly on input/textarea/select; rely on global input focus tokens in apps/web/src/styles/app.css.",
                 },
+                {
+                    selector:
+                        'JSXOpeningElement[name.name="Button"] JSXAttribute[name.name="class"] Literal[value=/\\b(?:p|px|py)-0\\b/], JSXOpeningElement[name.name="Button"] JSXAttribute[name.name="class"] TemplateElement[value.raw=/\\b(?:p|px|py)-0\\b/]',
+                    message:
+                        'Do not override Button padding with p-0/px-0/py-0 (Tailwind v4 directional utilities beat shorthand); use size="icon" or size="icon-sm" from apps/web/src/components/ui/Button.tsx.',
+                },
             ],
         },
     },
@@ -95,6 +101,12 @@ export default [
                         'JSXOpeningElement[name.name=/^(input|textarea|select)$/] JSXAttribute[name.name="class"] Literal[value=/focus-visible:outline-/], JSXOpeningElement[name.name=/^(input|textarea|select)$/] JSXAttribute[name.name="class"] TemplateElement[value.raw=/focus-visible:outline-/]',
                     message:
                         "Do not add focus-visible:outline-* directly on input/textarea/select; rely on global input focus tokens in apps/web/src/styles/app.css.",
+                },
+                {
+                    selector:
+                        'JSXOpeningElement[name.name="Button"] JSXAttribute[name.name="class"] Literal[value=/\\b(?:p|px|py)-0\\b/], JSXOpeningElement[name.name="Button"] JSXAttribute[name.name="class"] TemplateElement[value.raw=/\\b(?:p|px|py)-0\\b/]',
+                    message:
+                        'Do not override Button padding with p-0/px-0/py-0 (Tailwind v4 directional utilities beat shorthand); use size="icon" or size="icon-sm" from apps/web/src/components/ui/Button.tsx.',
                 },
             ],
         },
