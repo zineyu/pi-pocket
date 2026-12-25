@@ -9,7 +9,7 @@ import {
     type EntryRecord,
     type LiveState,
 } from "@earendil-works/pi-durable";
-import type { RunStatus, ServerEvent } from "@pi-pocket/shared";
+import type { EphemeralEventPayload, RunStatus } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import { POCKET_INPUT_ENTRY_KIND, parsePocketInputData } from "./input-entry.ts";
@@ -44,10 +44,10 @@ interface PartialState {
     toolCalls: Map<number, string>;
 }
 
-type LiveEvent =
-    | Omit<Extract<ServerEvent, { type: "run.started" }>, "seq">
-    | Omit<Extract<ServerEvent, { type: "run.delta" }>, "seq">
-    | Omit<Extract<ServerEvent, { type: "run.finished" }>, "seq">;
+type LiveEvent = Extract<
+    EphemeralEventPayload,
+    { type: "run.started" | "run.delta" | "run.finished" }
+>;
 
 export interface PiBridgeOptions {
     readonly db: DatabaseSync;
@@ -444,9 +444,6 @@ export class PiBridge {
     }
 
     #broadcast(event: LiveEvent): void {
-        this.#ws.broadcast({
-            seq: this.#ws.latestSeq(),
-            ...event,
-        } as ServerEvent);
+        this.#ws.broadcastEvent(event);
     }
 }

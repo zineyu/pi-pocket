@@ -3,7 +3,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { createSignal, For, Show } from "solid-js";
 import type { RuntimeInstall, RuntimeProgress } from "@pi-pocket/shared";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { Button } from "../ui/Button";
 
 export interface RuntimesPanelProps {

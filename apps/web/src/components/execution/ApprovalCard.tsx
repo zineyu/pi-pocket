@@ -3,7 +3,7 @@ import { createSignal, Show } from "solid-js";
 import type { Approval, ApprovalDecision } from "@pi-pocket/shared";
 import { Check, Loader2, ShieldAlert, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { Button } from "../ui/Button";
 
 export interface ApprovalCardProps {

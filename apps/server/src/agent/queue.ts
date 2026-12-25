@@ -108,8 +108,7 @@ export class TurnQueue {
         this.#deps.bridge.setQueueListener(async (sessionId) => {
             const queue = await this.list(sessionId);
 
-            this.#deps.ws.broadcast({
-                seq: this.#deps.ws.latestSeq(),
+            this.#deps.ws.broadcastEvent({
                 type: "queue.updated",
                 sessionId,
                 queue,

@@ -4,7 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { BackgroundJob, BackgroundOutput } from "@pi-pocket/shared";
 import { ArrowLeft, Loader2, Play, Square, Terminal, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { Button } from "../ui/Button";
 
 export interface BackgroundJobsProps {

@@ -3,9 +3,8 @@ import {
     AppError,
     type CompactionResult,
     type InboxDeliveryResult,
-    type Schedule,
+    type PipOverview,
     type Session,
-    type Watch,
 } from "@pi-pocket/shared";
 import type { SchedulesService } from "../automation/schedules.ts";
 import type { WatchService } from "../automation/watches.ts";
@@ -27,14 +26,6 @@ export interface PipAskInput {
     readonly text: string;
     readonly requestId?: string;
     readonly idempotencyKey?: string;
-}
-
-export interface PipOverview {
-    readonly userId: string;
-    readonly session: Session;
-    readonly sessions: Session[];
-    readonly schedules: Schedule[];
-    readonly watches: Watch[];
 }
 
 function assistantTitle(userId: string): string {

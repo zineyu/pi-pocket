@@ -17,7 +17,7 @@ import {
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { removeSession, upsertSession } from "../../lib/cache";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import type { WsStatus } from "../../lib/ws";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";

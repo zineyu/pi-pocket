@@ -1,3 +1,4 @@
+import { AppError } from "@pi-pocket/shared";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -35,7 +36,7 @@ function rejectSymlinksInTree(root: string): void {
         const entry = lstatSync(current);
 
         if (entry.isSymbolicLink()) {
-            throw new Error(`${current} is a symbolic link; refusing to install it`);
+            throw new AppError("invalid", `${current} is a symbolic link; refusing to install it`);
         }
 
         if (entry.isDirectory()) {
@@ -94,7 +95,6 @@ function prepareSwap(target: string, options: SyncSwapDirectoryOptions): SwapSta
 }
 
 function commitSwap(target: string, state: SwapState, options: SyncSwapDirectoryOptions): void {
-    rejectSymlinksInTree(state.staging);
     const existing = lstatSync(target, { throwIfNoEntry: false });
 
     if (existing !== undefined) {

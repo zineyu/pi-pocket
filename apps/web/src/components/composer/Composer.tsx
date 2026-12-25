@@ -26,7 +26,7 @@ import {
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { upsertSession } from "../../lib/cache";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { ModelPicker } from "../settings/ModelPicker";
 import { Button } from "../ui/Button";
 

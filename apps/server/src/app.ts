@@ -5,7 +5,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import type { Provider } from "@earendil-works/pi-ai";
-import { AppError, type ServerEvent } from "@pi-pocket/shared";
+import { AppError } from "@pi-pocket/shared";
 import { AttachmentService } from "./agent/attachments.ts";
 import { OwnerAccessService } from "./auth/owner.ts";
 import { MemoryService } from "./memory/index.ts";
@@ -169,7 +169,13 @@ export interface PocketServer {
 export async function createPocketServer(options: PocketServerOptions): Promise<PocketServer> {
     const version = options.version ?? "0.1.0";
     const db = openDatabase(options.dbPath);
-    const ws = new WsHub(db.sqlite, options.ws);
+    const ws = new WsHub(db.sqlite, {
+        ...options.ws,
+        onPrune: () => {
+            idempotency.prune((options.now ?? Date.now)());
+            options.ws?.onPrune?.();
+        },
+    });
     const limits = new LimitGate(db.sqlite, {
         now: options.now,
         waitHours: () => settings.get().limitWaitHours,
@@ -223,11 +229,10 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
     const tasks = new TaskService({
         runtime: piRuntime,
         onChange(taskList) {
-            ws.broadcast({
-                seq: ws.latestSeq(),
+            ws.broadcastEvent({
                 type: "running.updated",
                 tasks: taskList,
-            } as ServerEvent);
+            });
         },
     });
 

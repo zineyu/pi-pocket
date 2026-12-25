@@ -51,6 +51,7 @@ export function errorAssistantMessage(
     model: Model<Api>,
     signal: AbortSignal | undefined,
     error: unknown,
+    now = Date.now(),
 ): AssistantMessage {
     const aborted = signal?.aborted === true;
 
@@ -70,7 +71,7 @@ export function errorAssistantMessage(
         },
         stopReason: aborted ? "aborted" : "error",
         errorMessage: error instanceof Error ? error.message : String(error),
-        timestamp: Date.now(),
+        timestamp: now,
     };
 }
 
@@ -161,7 +162,12 @@ export function createRequestRuntime(
 
                     out.end(message);
                 } catch (error) {
-                    const message = errorAssistantMessage(model, options?.signal, error);
+                    const message = errorAssistantMessage(
+                        model,
+                        options?.signal,
+                        error,
+                        deps.limits.now(),
+                    );
 
                     out.push({
                         type: "error",
@@ -200,7 +206,7 @@ export function createGatedModels(models: Models, deps: RequestRuntimeDeps): Mod
         try {
             return await waitModelGate(deps.limits, model, operation, options?.signal);
         } catch (error) {
-            return errorAssistantMessage(model, options?.signal, error);
+            return errorAssistantMessage(model, options?.signal, error, deps.limits.now());
         }
     };
 

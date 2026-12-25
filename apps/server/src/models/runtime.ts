@@ -26,6 +26,20 @@ import * as openaiCompletionsApi from "@earendil-works/pi-ai/api/openai-completi
 import * as openaiResponsesApi from "@earendil-works/pi-ai/api/openai-responses";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 
+export function parseModelSpec(spec: string | null): { provider: string; modelId: string } | null {
+    if (spec === null) {
+        return null;
+    }
+
+    const slash = spec.indexOf("/");
+
+    if (slash <= 0 || slash >= spec.length - 1) {
+        return null;
+    }
+
+    return { provider: spec.slice(0, slash), modelId: spec.slice(slash + 1) };
+}
+
 interface CredentialRow {
     provider_id: string;
     credential_json: string;

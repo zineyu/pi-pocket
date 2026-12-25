@@ -1,5 +1,6 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { defineDoc, defineTask, type Task } from "@earendil-works/pi-durable";
+import { LINKED_SESSION_MESSAGE_TAG, SUBAGENT_REPORT_TAG } from "@pi-pocket/shared";
 import type { PiBridge } from "../agent/pi-bridge.ts";
 import type { PiRuntime } from "../agent/pi-runtime.ts";
 import type { InboxService } from "../services/inbox.ts";
@@ -207,7 +208,9 @@ export class StallWatchService {
             }
 
             const tag =
-                worker.roleKind === "team_member" ? "linked-session-message" : "subagent-report";
+                worker.roleKind === "team_member"
+                    ? LINKED_SESSION_MESSAGE_TAG
+                    : SUBAGENT_REPORT_TAG;
             const quietSeconds = Math.max(1, Math.round((now - task.updatedAt) / 1000));
             const content = `Stall alert: ${worker.title} (${worker.id}) has not made progress for ${quietSeconds}s while running task ${task.taskId}.`;
 

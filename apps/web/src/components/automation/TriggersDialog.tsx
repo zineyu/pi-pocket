@@ -5,7 +5,7 @@ import { createSignal, For, Show } from "solid-js";
 import type { Schedule, Watch, Webhook, WebhookWithToken } from "@pi-pocket/shared";
 import { Clock, Eye, Link2, Loader2, Pause, Play, Plus, RotateCw, Trash2, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { Button } from "../ui/Button";
 
 export interface TriggersDialogProps {

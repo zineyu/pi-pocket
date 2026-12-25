@@ -42,7 +42,7 @@ import { Button } from "./components/ui/Button";
 import { WorkbenchHome } from "./components/workbench/WorkbenchHome";
 import { api, unwrap } from "./lib/api";
 import { removeSession, upsertSession } from "./lib/cache";
-import { describeError } from "./lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { createStreamHub } from "./lib/streams";
 import { createSyncClient } from "./lib/sync";
 

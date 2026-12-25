@@ -3,7 +3,7 @@ import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid
 import { CHANNEL_BROWSER_FRAME, type BrowserState } from "@pi-pocket/shared";
 import { Loader2, RefreshCw, Send, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { subscribeBinary } from "../../lib/ws";
 import { Button } from "../ui/Button";
 

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { AppError } from "@pi-pocket/shared";
+import { withSavepoint } from "../db/index.ts";
 
 export interface SlidingWindowLimiterOptions {
     now?: () => number;
@@ -35,9 +36,7 @@ export class SlidingWindowLimiter {
         const now = this.#now();
         const cutoff = now - windowMs;
 
-        this.#db.exec("SAVEPOINT pocket_host_tx;");
-
-        try {
+        return withSavepoint(this.#db, () => {
             this.#db
                 .prepare("DELETE FROM rate_limit_hits WHERE scope_key = ? AND hit_at <= ?")
                 .run(key, cutoff);
@@ -49,21 +48,14 @@ export class SlidingWindowLimiter {
                 .get(key, cutoff) as { count: number };
 
             if (row.count >= limit) {
-                this.#db.exec("RELEASE pocket_host_tx;");
-
                 return false;
             }
 
             this.#db
                 .prepare("INSERT INTO rate_limit_hits (scope_key, hit_at) VALUES (?, ?)")
                 .run(key, now);
-            this.#db.exec("RELEASE pocket_host_tx;");
 
             return true;
-        } catch (error) {
-            this.#db.exec("ROLLBACK TO pocket_host_tx; RELEASE pocket_host_tx;");
-
-            throw error;
-        }
+        });
     }
 }

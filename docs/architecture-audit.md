@@ -85,11 +85,11 @@
 
 ### Wave 3 收敛核心共享原语
 
-- [ ] 在 `apps/server/src/db/index.ts` 新增 `withSavepoint()`（每次调用生成独立 savepoint 名称），替换全部 5 处 `SAVEPOINT pocket_host_tx`。
-- [ ] 收紧 `packages/shared/src/protocol.ts` 与 `apps/server/src/http/ws.ts` 的事件类型，新增 `broadcastEvent()` 内部加盖 `seq`，消除 8 处手动 `latestSeq()` 与 `as ServerEvent` 强转。
-- [ ] 删除重复的 `apps/web/src/lib/errors.ts`，统一使用 `@pi-pocket/shared` 的 `describeError`。将 `PipOverview` 收敛到 `@pi-pocket/shared`。
-- [ ] 抽取唯一 `parseModelSpec`，统一 `rejectSymlinksInTree` 为 `AppError("invalid", ...)` 并消除安装时重复遍历目录树。
-- [ ] 接入 `idempotency.prune()` 周期清理，修正 `tasks/service.ts` 抛 `AppError`，补齐 `watches`、`background`、`compaction`、`pi-runtime`、`runtime-gate` 的注入时钟漏用处，将硬编码围栏标签替换为 `@pi-pocket/shared` 常量。
+- [x] 在 `apps/server/src/db/index.ts` 新增 `withSavepoint()`（每次调用生成独立 savepoint 名称），替换全部 5 处 `SAVEPOINT pocket_host_tx`。
+- [x] 收紧 `packages/shared/src/protocol.ts` 与 `apps/server/src/http/ws.ts` 的事件类型，新增 `broadcastEvent()` 内部加盖 `seq`，消除 8 处手动 `latestSeq()` 与 `as ServerEvent` 强转。
+- [x] 删除重复的 `apps/web/src/lib/errors.ts`，统一使用 `@pi-pocket/shared` 的 `describeError`。将 `PipOverview` 收敛到 `@pi-pocket/shared`。
+- [x] 抽取唯一 `parseModelSpec`，统一 `rejectSymlinksInTree` 为 `AppError("invalid", ...)` 并消除安装时重复遍历目录树。
+- [x] 接入 `idempotency.prune()` 周期清理，修正 `tasks/service.ts` 抛 `AppError`，补齐 `watches`、`background`、`compaction`、`pi-runtime`、`runtime-gate` 的注入时钟漏用处，将硬编码围栏标签替换为 `@pi-pocket/shared` 常量。
 
 ### Wave 4 服务端边界解耦与大文件拆分（待下轮规划）
 

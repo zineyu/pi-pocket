@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import { AppError, evaluate, evaluateComputed, type Scope, type Surface } from "@pi-pocket/shared";
 import { Loader2 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { Button } from "../ui/Button";
 
 export interface SurfaceCardProps {

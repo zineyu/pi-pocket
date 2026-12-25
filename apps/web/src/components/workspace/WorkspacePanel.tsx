@@ -26,7 +26,7 @@ import {
     Trash2,
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { AllArtifacts } from "../artifacts/ArtifactViewer";

@@ -10,7 +10,7 @@ import {
     type TaskInspection,
     type TaskRecord,
 } from "@earendil-works/pi-durable";
-import type { RunningTask, TaskStatusValue } from "@pi-pocket/shared";
+import { AppError, type RunningTask, type TaskStatusValue } from "@pi-pocket/shared";
 import type { PiRuntime } from "../agent/pi-runtime.ts";
 
 export interface TaskPanelDescription {
@@ -126,7 +126,7 @@ export class TaskService {
         const name = definition.definition.name;
 
         if (this.#names.has(name)) {
-            throw new Error(`Task ${name} is already registered`);
+            throw new AppError("conflict", `Task ${name} is already registered`);
         }
 
         this.#names.add(name);
@@ -216,7 +216,7 @@ export class TaskService {
         const id = typeof value === "number" ? value : Number(value);
 
         if (!Number.isInteger(id) || id <= 0) {
-            throw new Error(`Invalid task id: ${String(value)}`);
+            throw new AppError("invalid", `Invalid task id: ${String(value)}`);
         }
 
         return id as TaskId;

@@ -3,6 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { defineTask, type Task } from "@earendil-works/pi-durable";
 import {
     AppError,
+    LINKED_SESSION_MESSAGE_TAG,
+    SUBAGENT_REPORT_TAG,
     SpawnSubagentSchema,
     ThinkingLevelSchema,
     type Session,
@@ -16,6 +18,7 @@ import type { MessageStore } from "../agent/messages.ts";
 import type { TurnQueue } from "../agent/queue.ts";
 import type { PiBridge, TurnFinishedInfo } from "../agent/pi-bridge.ts";
 import { blocksToPlainText } from "../context/transcript-text.ts";
+import { parseModelSpec } from "../models/runtime.ts";
 import type { TaskService } from "../tasks/service.ts";
 import type { InboxService } from "../services/inbox.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -52,16 +55,6 @@ export interface SubagentsServiceOptions {
     readonly agent: Pick<TurnQueue, "submit" | "stop" | "isBusy">;
     readonly bridge: PiBridge;
     readonly settings: SettingsService;
-}
-
-function parseModelSpec(spec: string): { provider: string; modelId: string } | null {
-    const slash = spec.indexOf("/");
-
-    if (slash <= 0 || slash >= spec.length - 1) {
-        return null;
-    }
-
-    return { provider: spec.slice(0, slash), modelId: spec.slice(slash + 1) };
 }
 
 function defaultTitle(prompt: string, roleKind: SessionRoleKind): string {
@@ -158,8 +151,8 @@ export class SubagentsService {
                         const input = task.input;
                         const tag =
                             input.roleKind === "team_member"
-                                ? "linked-session-message"
-                                : "subagent-report";
+                                ? LINKED_SESSION_MESSAGE_TAG
+                                : SUBAGENT_REPORT_TAG;
                         const result = await this.#inbox.deliver(input.parentSessionId, {
                             trust: "internal",
                             idempotencyKey: `subagent-report:${input.runId}`,

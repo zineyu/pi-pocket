@@ -19,6 +19,12 @@ export type KnownFencedTag = (typeof KNOWN_FENCED_TAGS)[number];
 /** Canonical archival envelope tag for transcript recall snippets. */
 export const RECALL_ARCHIVE_TAG: KnownFencedTag = "session-output";
 
+/** Canonical tag for linked team-member messages routed through InboxService. */
+export const LINKED_SESSION_MESSAGE_TAG: KnownFencedTag = "linked-session-message";
+
+/** Canonical tag for subagent run-end reports and stall alerts. */
+export const SUBAGENT_REPORT_TAG: KnownFencedTag = "subagent-report";
+
 export const KNOWN_FENCED_TAGS_PATTERN = KNOWN_FENCED_TAGS.join("|");
 
 export const INVISIBLE_CLASS =

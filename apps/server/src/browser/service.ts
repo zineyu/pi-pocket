@@ -1,9 +1,4 @@
-import type {
-    BrowserConsoleEntry,
-    BrowserOpen,
-    BrowserState,
-    ServerEvent,
-} from "@pi-pocket/shared";
+import type { BrowserConsoleEntry, BrowserOpen, BrowserState } from "@pi-pocket/shared";
 import { AppError, BrowserOpenSchema, CHANNEL_BROWSER_FRAME } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -279,11 +274,10 @@ export class BrowserService {
             return;
         }
 
-        this.#ws.broadcast({
-            seq: this.#ws.latestSeq(),
+        this.#ws.broadcastEvent({
             type: "browser.updated",
             state: this.state(sessionId),
-        } as ServerEvent);
+        });
     }
 
     async open(sessionId: string, input?: BrowserOpen | string): Promise<BrowserState> {

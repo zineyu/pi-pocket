@@ -21,7 +21,7 @@ import { Type } from "typebox";
 import { AppError, ThinkingLevelSchema, type Session } from "@pi-pocket/shared";
 import type { RecallService, RecallTurn } from "../context/recall.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
-import type { PocketModelRuntime } from "../models/runtime.ts";
+import { parseModelSpec, type PocketModelRuntime } from "../models/runtime.ts";
 import { createGatedModels, type UsageRecorder } from "../models/runtime-gate.ts";
 import type { MemoryService } from "../memory/index.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -44,20 +44,6 @@ export interface PiRuntimeOptions {
     readonly limits: LimitGate;
     readonly providers: UsageRecorder;
     readonly now?: () => number;
-}
-
-function parseModelSpec(spec: string | null): { provider: string; modelId: string } | null {
-    if (spec === null) {
-        return null;
-    }
-
-    const slash = spec.indexOf("/");
-
-    if (slash <= 0 || slash >= spec.length - 1) {
-        return null;
-    }
-
-    return { provider: spec.slice(0, slash), modelId: spec.slice(slash + 1) };
 }
 
 function recallTools(
@@ -172,6 +158,7 @@ export class PiRuntime {
     readonly #sessions: SessionsService;
     readonly #settings: SettingsService;
     readonly #memory: Pick<MemoryService, "promptContext"> | undefined;
+    readonly #now: () => number;
     readonly #sessionConversations = new Map<string, ConversationId>();
     readonly #conversationSessions = new Map<ConversationId, string>();
     readonly #pending = new Map<string, Promise<ConversationId>>();
@@ -190,6 +177,7 @@ export class PiRuntime {
         this.#sessions = options.sessions;
         this.#settings = options.settings;
         this.#memory = options.memory;
+        this.#now = options.now ?? Date.now;
         this.#systemConversationId = systemConversationId;
         this.#loadMappings();
     }
@@ -452,7 +440,7 @@ export class PiRuntime {
                  VALUES (?, ?, COALESCE((SELECT last_entry_id FROM session_conversations WHERE session_id = ?), 0), ?)
                  ON CONFLICT(session_id) DO UPDATE SET conversation_id = excluded.conversation_id`,
             )
-            .run(sessionId, conversationId, sessionId, Date.now());
+            .run(sessionId, conversationId, sessionId, this.#now());
     }
 
     async #findOrCreateConversation(sessionId: string): Promise<ConversationId> {

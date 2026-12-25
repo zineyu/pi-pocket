@@ -11,7 +11,6 @@ import {
     type BackgroundJob,
     type BackgroundJobStatus,
     type BackgroundOutput,
-    type ServerEvent,
     type StartBackgroundJob,
 } from "@pi-pocket/shared";
 import type { TaskService } from "../tasks/service.ts";
@@ -530,7 +529,7 @@ export class BackgroundService {
             await runtime.commit(
                 () => ({
                     status: "sleeping",
-                    until: Date.now() + 1000,
+                    until: this.#now() + 1000,
                     checkpoint: { phase: "deliver" },
                 }),
                 context,
@@ -596,9 +595,6 @@ export class BackgroundService {
             return;
         }
 
-        this.#ws.broadcast({
-            seq: this.#ws.latestSeq(),
-            ...event,
-        } as ServerEvent);
+        this.#ws.broadcastEvent(event);
     }
 }

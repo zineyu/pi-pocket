@@ -1206,6 +1206,27 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+export type EphemeralEventType = Exclude<
+    ServerEvent["type"],
+    PersistedEventType | "hello" | "resync_required" | "ping" | "pong"
+>;
+
+export type EphemeralEventPayload = DistributiveOmit<
+    Extract<ServerEvent, { type: EphemeralEventType }>,
+    "seq"
+>;
+
+export const PipOverviewSchema = z.object({
+    userId: z.string(),
+    session: SessionSchema,
+    sessions: z.array(SessionSchema),
+    schedules: z.array(ScheduleSchema),
+    watches: z.array(WatchSchema),
+});
+export type PipOverview = z.infer<typeof PipOverviewSchema>;
+
 export const ClientMessageSchema = z.discriminatedUnion("type", [
     z.object({
         type: z.literal("sync"),

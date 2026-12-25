@@ -25,7 +25,7 @@ import {
 import type { MessageStore } from "../agent/messages.ts";
 import type { PiBridge } from "../agent/pi-bridge.ts";
 import type { PiRuntime } from "../agent/pi-runtime.ts";
-import type { PocketModelRuntime } from "../models/runtime.ts";
+import { parseModelSpec, type PocketModelRuntime } from "../models/runtime.ts";
 import type { SettingsService } from "../services/settings.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { TaskService } from "../tasks/service.ts";
@@ -108,20 +108,6 @@ export interface CompactionServiceOptions {
     readonly maxAttempts?: number;
     readonly retryBaseDelayMs?: number;
     readonly maxOutputTokens?: number;
-}
-
-function parseModelSpec(spec: string | null): { provider: string; modelId: string } | null {
-    if (spec === null) {
-        return null;
-    }
-
-    const slash = spec.indexOf("/");
-
-    if (slash <= 0 || slash >= spec.length - 1) {
-        return null;
-    }
-
-    return { provider: spec.slice(0, slash), modelId: spec.slice(slash + 1) };
 }
 
 function normalizeSummary(raw: string): string {
@@ -618,7 +604,7 @@ export class CompactionService {
                 {
                     role: "user",
                     content: input.userPrompt,
-                    timestamp: Date.now(),
+                    timestamp: this.#now(),
                 },
             ],
         };
@@ -646,7 +632,7 @@ export class CompactionService {
                 },
                 stopReason: "error",
                 errorMessage: describeError(error),
-                timestamp: Date.now(),
+                timestamp: this.#now(),
             };
         }
 
@@ -665,7 +651,7 @@ export class CompactionService {
                 await runtime.commit(
                     () => ({
                         status: "sleeping",
-                        until: Date.now() + delayMs,
+                        until: this.#now() + delayMs,
                         checkpoint: { phase: "request", attempts: next },
                     }),
                     context,

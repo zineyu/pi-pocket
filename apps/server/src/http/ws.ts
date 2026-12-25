@@ -7,9 +7,11 @@ import {
     ClientMessageSchema,
     encodeBinaryFrame,
     subscriptionKey,
+    type EphemeralEventPayload,
     type PersistedEventType,
     type ServerEvent,
 } from "@pi-pocket/shared";
+import { withSavepoint } from "../db/index.ts";
 
 const DEFAULT_EVENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_EVENT_ROWS = 10_000;
@@ -26,6 +28,7 @@ export interface WsHubOptions {
     heartbeatMs?: number;
     maxMissedPongs?: number;
     maxBufferedBytes?: number;
+    onPrune?: () => void;
 }
 
 export interface WsClientInfo {
@@ -75,6 +78,8 @@ export class WsHub {
     readonly #heartbeatMs: number;
     readonly #maxMissedPongs: number;
     readonly #maxBufferedBytes: number;
+    readonly #onPrune: (() => void) | undefined;
+    #latestSeq: number;
     #server: UpgradeServer | null = null;
     #heartbeatTimer: NodeJS.Timeout | null = null;
     #pruneTimer: NodeJS.Timeout | null = null;
@@ -87,6 +92,8 @@ export class WsHub {
         this.#heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
         this.#maxMissedPongs = Math.max(1, options.maxMissedPongs ?? DEFAULT_MAX_MISSED_PONGS);
         this.#maxBufferedBytes = options.maxBufferedBytes ?? DEFAULT_MAX_BUFFERED_BYTES;
+        this.#onPrune = options.onPrune;
+        this.#latestSeq = this.#readLatestSeq();
     }
 
     readonly #onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
@@ -110,11 +117,14 @@ export class WsHub {
         server.on("upgrade", this.#onUpgrade);
         this.#heartbeatTimer = setInterval(() => this.#heartbeat(), this.#heartbeatMs);
         this.#heartbeatTimer.unref();
-        this.#pruneTimer = setInterval(() => this.pruneEvents(), this.#pruneIntervalMs);
+        this.#pruneTimer = setInterval(() => {
+            this.pruneEvents();
+            this.#onPrune?.();
+        }, this.#pruneIntervalMs);
         this.#pruneTimer.unref();
     }
 
-    latestSeq(): number {
+    #readLatestSeq(): number {
         const row = this.#db
             .prepare("SELECT seq FROM sqlite_sequence WHERE name = 'events'")
             .get() as { seq: number } | undefined;
@@ -128,6 +138,10 @@ export class WsHub {
             .get() as { seq: number };
 
         return fallback.seq;
+    }
+
+    latestSeq(): number {
+        return this.#latestSeq;
     }
 
     minRetainedSeq(): number {
@@ -145,11 +159,9 @@ export class WsHub {
     /** Remove event rows older than the retention window or beyond the retained row cap. */
     pruneEvents(now = Date.now()): number {
         const cutoff = now - this.#eventRetentionMs;
-        let removed = 0;
 
-        this.#db.exec("SAVEPOINT pocket_host_tx;");
-
-        try {
+        return withSavepoint(this.#db, () => {
+            let removed = 0;
             const aged = this.#db
                 .prepare("DELETE FROM events WHERE created_at < ?")
                 .run(cutoff) as { changes: number | bigint };
@@ -168,14 +180,8 @@ export class WsHub {
                 removed += Number(overflow.changes);
             }
 
-            this.#db.exec("RELEASE pocket_host_tx;");
-        } catch (error) {
-            this.#db.exec("ROLLBACK TO pocket_host_tx; RELEASE pocket_host_tx;");
-
-            throw error;
-        }
-
-        return removed;
+            return removed;
+        });
     }
 
     eventsSince(sinceSeq: number): ServerEvent[] {
@@ -194,8 +200,11 @@ export class WsHub {
         const result = this.#db
             .prepare("INSERT INTO events (type, payload_json, created_at) VALUES (?, ?, ?)")
             .run(type, JSON.stringify(payload), Date.now());
+        const seq = Number(result.lastInsertRowid);
+
+        this.#latestSeq = seq;
         const event = {
-            seq: Number(result.lastInsertRowid),
+            seq,
             type,
             ...payload,
         } as ServerEvent;
@@ -205,6 +214,14 @@ export class WsHub {
         }
 
         return event;
+    }
+
+    /** Broadcast a typed non-persisted event, stamping the latest persisted `seq` internally. */
+    broadcastEvent(event: EphemeralEventPayload): void {
+        this.broadcast({
+            seq: this.#latestSeq,
+            ...event,
+        } as ServerEvent);
     }
 
     /** Broadcast a non-persisted event to all connected clients. */

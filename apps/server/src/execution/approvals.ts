@@ -8,7 +8,6 @@ import {
     type Approval,
     type ApprovalDecision,
     type DecideApproval,
-    type ServerEvent,
 } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 
@@ -339,10 +338,7 @@ export class ApprovalService {
             return;
         }
 
-        this.#ws.broadcast({
-            seq: this.#ws.latestSeq(),
-            ...event,
-        } as ServerEvent);
+        this.#ws.broadcastEvent(event);
     }
 }
 

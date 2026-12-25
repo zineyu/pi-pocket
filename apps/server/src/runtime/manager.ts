@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -7,7 +7,6 @@ import {
     describeError,
     type RuntimeInstall,
     type RuntimeProgress,
-    type ServerEvent,
 } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 import {
@@ -93,25 +92,6 @@ function assertBuiltinRuntimeId(id: string): BuiltinRuntimeId {
     }
 
     return id;
-}
-
-function rejectSymlinks(root: string): void {
-    const stack = [root];
-
-    while (stack.length > 0) {
-        const current = stack.pop()!;
-        const entry = lstatSync(current);
-
-        if (entry.isSymbolicLink()) {
-            throw new AppError("invalid", `${current} is a symbolic link; refusing to install it`);
-        }
-
-        if (entry.isDirectory()) {
-            for (const name of readdirSync(current)) {
-                stack.push(join(current, name));
-            }
-        }
-    }
 }
 
 function ensureTrailingSlash(url: string): string {
@@ -276,7 +256,6 @@ export class RuntimeManager {
                         });
 
                         this.#verifyStaging?.(staging);
-                        rejectSymlinks(staging);
                         this.#setRecord(id, {
                             version,
                             state: "installing",
@@ -653,20 +632,18 @@ export class RuntimeManager {
             ...(file === undefined ? {} : { file }),
         };
 
-        this.#ws?.broadcast({
-            seq: this.#ws.latestSeq(),
+        this.#ws?.broadcastEvent({
             type: "runtime.updated",
             runtime: record,
             progress,
-        } as ServerEvent);
+        });
     }
 
     #emit(record: RuntimeInstall): void {
-        this.#ws?.broadcast({
-            seq: this.#ws.latestSeq(),
+        this.#ws?.broadcastEvent({
             type: "runtime.updated",
             runtime: record,
-        } as ServerEvent);
+        });
     }
 }
 

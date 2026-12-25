@@ -8,7 +8,6 @@ import {
     evaluate,
     evaluateComputed,
     type CreateSurface,
-    type ServerEvent,
     type Surface,
     type UpdateSurface,
 } from "@pi-pocket/shared";
@@ -193,7 +192,7 @@ export class SurfacesService {
             return;
         }
 
-        this.#ws.broadcast({ seq: this.#ws.latestSeq(), ...event } as ServerEvent);
+        this.#ws.broadcastEvent(event);
     }
 
     create(input: CreateSurface & { sessionId: string }): Surface;

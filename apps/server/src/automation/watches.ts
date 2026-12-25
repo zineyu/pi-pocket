@@ -612,7 +612,7 @@ export class WatchService {
         await runtime.commit(
             () => ({
                 status: "sleeping",
-                until: Date.now() + this.pollIntervalMs,
+                until: this.#now() + this.pollIntervalMs,
                 checkpoint: { phase: "poll" },
             }),
             context,

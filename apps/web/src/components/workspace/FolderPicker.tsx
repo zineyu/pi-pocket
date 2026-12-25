@@ -4,7 +4,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import type { FsBrowse, FsPostResult } from "@pi-pocket/shared";
 import { ArrowUp, Folder, FolderPlus, Star, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
+import { describeError } from "@pi-pocket/shared";
 import { Button } from "../ui/Button";
 
 export interface FolderPickerProps {

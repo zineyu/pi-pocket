@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -7,6 +8,25 @@ export interface PocketDatabase {
     readonly sqlite: DatabaseSync;
     checkpoint(): void;
     close(): void;
+}
+
+/** Execute `fn` inside a uniquely named SQLite savepoint safe for nested calls. */
+export function withSavepoint<T>(db: DatabaseSync, fn: () => T): T {
+    const name = `sp_${randomBytes(6).toString("hex")}`;
+
+    db.exec(`SAVEPOINT ${name};`);
+
+    try {
+        const result = fn();
+
+        db.exec(`RELEASE ${name};`);
+
+        return result;
+    } catch (error) {
+        db.exec(`ROLLBACK TO ${name}; RELEASE ${name};`);
+
+        throw error;
+    }
 }
 
 export function openDatabase(dbPath: string): PocketDatabase {

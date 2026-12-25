@@ -1,18 +1,9 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { PipAsk, Session } from "@pi-pocket/shared";
+import { describeError, type PipAsk, type PipOverview } from "@pi-pocket/shared";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "../../lib/errors";
 import { Button } from "../ui/Button";
-
-export interface PipOverview {
-    userId: string;
-    session: Session;
-    sessions: Session[];
-    schedules: Array<{ id: string; title?: string; name?: string }>;
-    watches: Array<{ id: string; name?: string; title?: string }>;
-}
 
 export interface PipDrawerProps {
     open: boolean;
