@@ -47,7 +47,6 @@ export interface WsClientOptions {
 export function createWsClient(options: WsClientOptions) {
     const [status, setStatus] = createSignal<WsStatus>("connecting");
     const [lastSeq, setLastSeq] = createSignal(options.initialSeq ?? 0);
-    const binaryListeners = new Map<number, Set<(frame: BinaryFrame) => void>>();
 
     let disposed = false;
     let socket: WebSocket | null = null;
@@ -112,12 +111,7 @@ export function createWsClient(options: WsClientOptions) {
             return;
         }
 
-        const local = binaryListeners.get(frame.channelId) ?? new Set();
         const shared = globalBinaryListeners.get(frame.channelId) ?? new Set();
-
-        for (const listener of local) {
-            listener(frame);
-        }
 
         for (const listener of shared) {
             listener(frame);
@@ -224,25 +218,6 @@ export function createWsClient(options: WsClientOptions) {
         connect();
     };
 
-    const addBinaryListener = (channelId: number, listener: (frame: BinaryFrame) => void) => {
-        const existing = binaryListeners.get(channelId);
-        const set = existing ?? new Set<(frame: BinaryFrame) => void>();
-
-        if (!existing) {
-            binaryListeners.set(channelId, set);
-        }
-
-        set.add(listener);
-
-        return () => {
-            set.delete(listener);
-
-            if (set.size === 0) {
-                binaryListeners.delete(channelId);
-            }
-        };
-    };
-
     if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", onVisibilityChange);
     }
@@ -259,8 +234,7 @@ export function createWsClient(options: WsClientOptions) {
 
         socket?.close();
         socket = null;
-        binaryListeners.clear();
     });
 
-    return { status, lastSeq, send, addBinaryListener };
+    return { status, lastSeq, send };
 }

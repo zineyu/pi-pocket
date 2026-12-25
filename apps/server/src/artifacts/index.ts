@@ -170,10 +170,6 @@ export class ArtifactsService {
         return this.get(id);
     }
 
-    add(sessionId: string, input: CreateArtifact): Artifact {
-        return this.create(sessionId, input);
-    }
-
     list(sessionId?: string): Artifact[] {
         if (sessionId !== undefined) {
             this.#sessions.get(sessionId);
@@ -266,10 +262,6 @@ export class ArtifactsService {
         return this.get(id);
     }
 
-    update(id: string, input: CreateArtifactVersion): Artifact {
-        return this.addVersion(id, input);
-    }
-
     download(id: string, version?: number): ArtifactDownload {
         const artifact = this.get(id);
         const found = this.getVersion(id, version);
@@ -297,10 +289,6 @@ export class ArtifactsService {
 
             throw error;
         }
-    }
-
-    delete(id: string): void {
-        this.remove(id);
     }
 
     getState(artifactId: string, userId: string): ArtifactState | null {
@@ -387,10 +375,6 @@ export class ArtifactsService {
             .run(artifact.id, userId, schemaKey, encoded, now);
 
         return this.getState(artifact.id, userId)!;
-    }
-
-    setState(artifactId: string, userId: string, input: PutArtifactState): ArtifactState {
-        return this.putState(artifactId, userId, input);
     }
 
     #findRow(id: string): ArtifactRow | undefined {

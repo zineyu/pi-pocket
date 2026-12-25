@@ -77,10 +77,6 @@ export class PipService {
         });
     }
 
-    ensureSession(userId = "local"): Session {
-        return this.sessionFor(userId);
-    }
-
     ask(input: PipAskInput): Promise<InboxDeliveryResult>;
     ask(userId: string, text: string): Promise<InboxDeliveryResult>;
     async ask(first: PipAskInput | string, second?: string): Promise<InboxDeliveryResult> {
@@ -106,39 +102,11 @@ export class PipService {
         });
     }
 
-    send(userId: string, text: string): Promise<InboxDeliveryResult> {
-        return this.ask(userId, text);
-    }
-
     /** Compact the PiP session with strict mode: every KNOWN_FENCED_TAGS block is stripped. */
     async compact(userId = "local"): Promise<CompactionResult> {
         const session = this.sessionFor(userId);
 
         return this.#compaction.run(session.id, { mode: "strict_external_stripped" });
-    }
-
-    /** Deliver a PiP-orchestrated instruction to another session's inbox. */
-    async sendToSession(
-        targetSessionId: string,
-        text: string,
-        options: { idempotencyKey?: string } = {},
-    ): Promise<InboxDeliveryResult> {
-        const content = text.trim();
-
-        if (content.length === 0) {
-            throw new AppError("invalid", "PiP needs a message to send");
-        }
-
-        this.#sessions.get(targetSessionId);
-
-        return this.#inbox.deliver(targetSessionId, {
-            trust: "internal",
-            idempotencyKey:
-                options.idempotencyKey ??
-                `pip-relay:${targetSessionId}:${this.#now()}:${randomUUID()}`,
-            content,
-            mode: "followUp",
-        });
     }
 
     overview(userId = "local"): PipOverview {

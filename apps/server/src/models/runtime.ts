@@ -273,10 +273,6 @@ export class PocketModelRuntime {
         return this.#models.getModel(provider, id);
     }
 
-    registerProvider(provider: Provider): void {
-        this.#models.setProvider(provider);
-    }
-
     registerProviderConfig(config: {
         readonly id: string;
         readonly name: string;

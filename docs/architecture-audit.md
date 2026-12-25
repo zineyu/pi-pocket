@@ -79,9 +79,9 @@
 
 ### Wave 2 删除零调用方路由、别名、薄壳与死导出
 
-- [ ] 删除 `apps/server/src/http/routes.ts` 中经核验零调用方的重复别名路由。
-- [ ] 删除 6 行透传文件 `apps/server/src/orchestration/running-board.ts`，让 `GET /running` 直接调用 `deps.tasks.listActive()`，更新 `orchestration.test.ts` 的断言。
-- [ ] 删除各服务零调用方同义别名与死导出（`memory`、`pip`、`hooks`、`schedules`、`watches`、`surfaces`、`artifacts`、`runtime/manager`、`browser/service`、`agent/tools`、`models/limits`、`models/runtime`、`runtime/onnx-runtime`、`runtime/staged-swap`、`browser/{identity,urls,viewport}`、`automation/github` 及其模块级 `WeakMap`、`apps/web/src/lib/ws.ts` 的 `addBinaryListener`）。
+- [x] 删除 `apps/server/src/http/routes.ts` 中经核验零调用方的重复别名路由。
+- [x] 删除 6 行透传文件 `apps/server/src/orchestration/running-board.ts`，让 `GET /running` 直接调用 `deps.tasks.listActive()`，更新 `orchestration.test.ts` 的断言。
+- [x] 删除各服务零调用方同义别名与死导出（`memory`、`pip`、`hooks`、`schedules`、`watches`、`surfaces`、`artifacts`、`runtime/manager`、`browser/service`、`agent/tools`、`models/limits`、`models/runtime`、`runtime/onnx-runtime`、`runtime/staged-swap`、`browser/{identity,urls,viewport}`、`automation/github` 及其模块级 `WeakMap`、`apps/web/src/lib/ws.ts` 的 `addBinaryListener`）。
 
 ### Wave 3 收敛核心共享原语
 

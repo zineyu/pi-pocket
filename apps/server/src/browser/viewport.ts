@@ -61,15 +61,3 @@ export function viewportFrom(value: unknown): Viewport | undefined {
         mobile: raw.mobile === true,
     };
 }
-
-export function presetOf(viewport: Viewport): ViewportPreset | undefined {
-    return (Object.keys(VIEWPORTS) as ViewportPreset[]).find((name) => {
-        const preset = VIEWPORTS[name];
-
-        return (
-            preset.width === viewport.width &&
-            preset.height === viewport.height &&
-            preset.mobile === viewport.mobile
-        );
-    });
-}

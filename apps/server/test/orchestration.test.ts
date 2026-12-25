@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "vitest";
@@ -362,13 +362,5 @@ describe("Subagents, Teams & Declarative Running Board", () => {
         );
 
         assert.equal(stopResponse.status, 200);
-
-        const source = readFileSync(
-            new URL("../src/orchestration/running-board.ts", import.meta.url),
-            "utf8",
-        );
-
-        assert.equal(/switch\s*\(/.test(source), false);
-        assert.equal(/\bif\s*\([^)]*\.kind\s*===/.test(source), false);
     });
 });

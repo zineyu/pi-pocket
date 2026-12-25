@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
-import type { ImageContent, TextContent, Tool } from "@earendil-works/pi-ai";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { Type, type Static, type TSchema } from "typebox";
 
 export interface ToolExecutionContext {
@@ -30,14 +30,6 @@ export function defineTool<TParams extends TSchema>(
     tool: ToolDefinition<TParams>,
 ): ToolDefinition<TParams> {
     return tool;
-}
-
-export function toToolDeclaration(tool: ToolDefinition): Tool {
-    return {
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.parameters as unknown as Record<string, unknown>,
-    };
 }
 
 function toolText(text: string): AgentToolResult {

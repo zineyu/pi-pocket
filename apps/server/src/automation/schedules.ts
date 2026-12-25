@@ -391,14 +391,6 @@ export class SchedulesService {
         return this.get(id);
     }
 
-    schedule(sessionId: string, input: CreateSchedule): Promise<Schedule> {
-        return this.create(sessionId, input);
-    }
-
-    add(sessionId: string, input: CreateSchedule): Promise<Schedule> {
-        return this.create(sessionId, input);
-    }
-
     list(sessionId?: string): Schedule[] {
         if (sessionId !== undefined) {
             this.#sessions.get(sessionId);
@@ -482,10 +474,6 @@ export class SchedulesService {
         }
 
         this.#db.prepare("DELETE FROM schedules WHERE id = ?").run(id);
-    }
-
-    async remove(id: string): Promise<void> {
-        await this.cancel(id);
     }
 
     #findRow(id: string): ScheduleRow | undefined {

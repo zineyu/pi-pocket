@@ -215,14 +215,6 @@ export class MemoryService {
         return this.get(id);
     }
 
-    add(sessionId: string, input: CreateMemory): Memory {
-        return this.create(sessionId, input);
-    }
-
-    remember(sessionId: string, input: CreateMemory): Memory {
-        return this.create(sessionId, input);
-    }
-
     list(): Memory[];
     list(filter?: MemoryFilter | string): Memory[];
     list(filter?: MemoryFilter | string): Memory[] {
@@ -324,35 +316,8 @@ export class MemoryService {
         this.#db.prepare("DELETE FROM memories WHERE id = ?").run(id);
     }
 
-    delete(id: string): void {
-        this.remove(id);
-    }
-
     pending(filter: { scope?: MemoryScope; scopeKey?: string | null } = {}): Memory[] {
-        const clauses = ["status = 'pending'"];
-        const values: string[] = [];
-
-        if (filter.scope !== undefined) {
-            clauses.push("scope = ?");
-            values.push(filter.scope);
-        }
-
-        if (filter.scopeKey !== undefined) {
-            if (filter.scopeKey === null) {
-                clauses.push("scope_key IS NULL");
-            } else {
-                clauses.push("scope_key = ?");
-                values.push(filter.scopeKey);
-            }
-        }
-
-        const rows = this.#db
-            .prepare(
-                `SELECT * FROM memories WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`,
-            )
-            .all(...values) as unknown as MemoryRow[];
-
-        return rows.map(rowToMemory);
+        return this.list({ ...filter, status: "pending" });
     }
 
     approve(id: string): Memory {
@@ -394,10 +359,6 @@ export class MemoryService {
         return rows.map(rowToMemory);
     }
 
-    lessonsFor(sessionId: string, cwd?: string): Memory[] {
-        return this.contextFor(sessionId, cwd);
-    }
-
     promptContext(sessionId: string, cwd?: string): string {
         const lessons = this.contextFor(sessionId, cwd);
 
@@ -409,10 +370,6 @@ export class MemoryService {
             "Memory lessons for this workspace (apply where relevant):",
             ...lessons.map((lesson) => `- ${lesson.text}`),
         ].join("\n");
-    }
-
-    forPrompt(sessionId: string, cwd?: string): string {
-        return this.promptContext(sessionId, cwd);
     }
 
     #text(input: string): string {

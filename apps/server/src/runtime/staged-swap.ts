@@ -142,26 +142,6 @@ function cleanupSwap(target: string, state: SwapState): void {
     }
 }
 
-export function swapDirectorySync(
-    target: string,
-    populate: (stagingDir: string) => void,
-    options: SyncSwapDirectoryOptions = {},
-): void {
-    const state = prepareSwap(target, options);
-
-    try {
-        populate(state.staging);
-        rejectSymlinksInTree(state.staging);
-        commitSwap(target, state, options);
-    } catch (error) {
-        rollbackSwap(target, state);
-
-        throw error;
-    } finally {
-        cleanupSwap(target, state);
-    }
-}
-
 export async function swapDirectory(
     target: string,
     populate: (stagingDir: string) => void | Promise<void>,

@@ -2,7 +2,6 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { AppError } from "@pi-pocket/shared";
-import { brandName } from "./identity.ts";
 
 export type Json = any;
 type EventListener = (method: string, params: Json) => void;
@@ -178,7 +177,6 @@ export class Chromium {
     readonly #child: ChildProcess;
     readonly exited: Promise<void>;
     userAgent = "";
-    brand = "Chromium";
     version = "";
 
     private constructor(child: ChildProcess, connection: Connection) {
@@ -253,7 +251,6 @@ export class Chromium {
                 "HeadlessChrome/",
                 "Chrome/",
             );
-            chromium.brand = brandName(String(version.product ?? ""), executable);
             chromium.version = /\/([\d.]+)/.exec(String(version.product ?? ""))?.[1] ?? "";
             await connection.send("Target.setDiscoverTargets", { discover: true });
         } catch (error) {

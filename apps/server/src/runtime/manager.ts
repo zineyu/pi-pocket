@@ -27,7 +27,7 @@ import {
 import { swapDirectory } from "./staged-swap.ts";
 
 export { fetchKeepingHttps, parseBundleManifest, sha256Hex } from "./model-bundle.ts";
-export { swapDirectory, swapDirectorySync } from "./staged-swap.ts";
+export { swapDirectory } from "./staged-swap.ts";
 export { normalizeSpeechText } from "./voice.ts";
 
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -170,18 +170,6 @@ export class RuntimeManager {
         const builtinId = assertBuiltinRuntimeId(id);
 
         return this.#readRecord(builtinId) ?? emptyRecord(builtinId);
-    }
-
-    load(id: string): Promise<void> {
-        return this.acquire(id).then(() => undefined);
-    }
-
-    run<T>(id: string, fn: (value: unknown) => T | Promise<T>): Promise<T> {
-        return this.use(id, fn);
-    }
-
-    status(id: string): RuntimeInstall {
-        return this.get(id);
     }
 
     targetDir(id: string): string {
@@ -337,10 +325,6 @@ export class RuntimeManager {
         return record;
     }
 
-    async uninstall(id: string): Promise<RuntimeInstall> {
-        return this.remove(id);
-    }
-
     async acquire(id: string): Promise<unknown> {
         const builtinId = assertBuiltinRuntimeId(id);
         const existing = this.#loaded.get(builtinId);
@@ -428,10 +412,6 @@ export class RuntimeManager {
         await unload?.(entry.value);
     }
 
-    async unloadIdleRuntimes(at = this.#now()): Promise<string[]> {
-        return this.unloadIdle(at);
-    }
-
     async unloadIdle(at = this.#now()): Promise<string[]> {
         if (this.#idleTimeoutMs <= 0) {
             return [];
@@ -447,10 +427,6 @@ export class RuntimeManager {
         }
 
         return unloaded;
-    }
-
-    loaded(): string[] {
-        return this.loadedIds();
     }
 
     async shutdown(): Promise<void> {

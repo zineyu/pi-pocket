@@ -124,27 +124,6 @@ export function retryAfterMs(headers: Record<string, string>, now: number): numb
     return at === undefined ? undefined : Math.max(0, at - now);
 }
 
-/** Keep only limit-related response headers. */
-const KEPT_HEADER =
-    /^(retry-after(-ms)?|anthropic-ratelimit-.+|x-ratelimit-.+|x-codex-.+|x-should-retry)$/;
-
-export function responseFacts(
-    status: number,
-    headers: { forEach(callback: (value: string, name: string) => void): void },
-): HeaderFacts {
-    const kept: Record<string, string> = {};
-
-    headers.forEach((value, name) => {
-        const lower = name.toLowerCase();
-
-        if (KEPT_HEADER.test(lower)) {
-            kept[lower] = value.slice(0, 200);
-        }
-    });
-
-    return { status, headers: kept };
-}
-
 function numberOf(value: string | undefined): number | undefined {
     if (value === undefined || value.trim() === "") {
         return undefined;

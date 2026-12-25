@@ -138,10 +138,6 @@ export class WebhooksService {
         return { ...this.get(id), token };
     }
 
-    add(sessionId: string, input: CreateWebhook): WebhookWithToken {
-        return this.create(sessionId, input);
-    }
-
     list(sessionId?: string): Webhook[] {
         if (sessionId !== undefined) {
             this.#sessions.get(sessionId);
@@ -197,10 +193,6 @@ export class WebhooksService {
         return { ...this.get(id), token };
     }
 
-    rotate(id: string): WebhookWithToken {
-        return this.rotateSecret(id);
-    }
-
     remove(id: string): void {
         const result = this.#db.prepare("DELETE FROM webhooks WHERE id = ?").run(id) as {
             changes: number | bigint;
@@ -209,10 +201,6 @@ export class WebhooksService {
         if (Number(result.changes) === 0) {
             throw new AppError("not_found", `Webhook ${id} not found`);
         }
-    }
-
-    cancel(id: string): void {
-        this.remove(id);
     }
 
     verify(id: string, token: string): Webhook {
@@ -286,15 +274,6 @@ export class WebhooksService {
             attrs: { "webhook-id": webhook.id, name: webhook.name },
             mode: "followUp",
         });
-    }
-
-    async handle(
-        id: string,
-        token: string,
-        body: string | Uint8Array | Record<string, unknown>,
-        headers: Headers | Record<string, string | string[] | undefined> = {},
-    ): Promise<InboxDeliveryResult> {
-        return this.receive(id, token, body, headers);
     }
 
     async handleRequest(id: string, token: string, request: Request): Promise<InboxDeliveryResult> {

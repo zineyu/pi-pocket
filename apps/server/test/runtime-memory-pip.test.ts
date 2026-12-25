@@ -604,7 +604,7 @@ describe("Memory lessons and PiP mode", () => {
 
         assert.notEqual(alice.id, bob.id);
         assert.equal(server.pip.sessionFor("alice").id, alice.id);
-        assert.equal(server.pip.ensureSession("bob").id, bob.id);
+        assert.equal(server.pip.sessionFor("bob").id, bob.id);
 
         faux.setResponses([fauxAssistantMessage([fauxText("PiP acknowledged")])]);
         const delivery = await server.pip.ask("alice", "Check my sessions");

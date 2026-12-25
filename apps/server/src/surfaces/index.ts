@@ -259,10 +259,6 @@ export class SurfacesService {
         return surface;
     }
 
-    add(sessionId: string, input: CreateSurface): Surface {
-        return this.create(sessionId, input);
-    }
-
     list(sessionId?: string): Surface[] {
         if (sessionId !== undefined) {
             this.#sessions.get(sessionId);
@@ -330,23 +326,11 @@ export class SurfacesService {
         return this.#act(surfaceId, raw, options.userId);
     }
 
-    action(
-        surfaceId: string,
-        raw: unknown,
-        options: { userId?: string } = {},
-    ): SurfaceActionResult {
-        return this.act(surfaceId, raw, options);
-    }
-
     remove(id: string): void {
         const surface = this.get(id);
 
         this.#db.prepare("DELETE FROM surfaces WHERE id = ?").run(id);
         this.#broadcast({ type: "surface.removed", sessionId: surface.sessionId, id });
-    }
-
-    delete(id: string): void {
-        this.remove(id);
     }
 
     #act(surfaceId: string, raw: unknown, explicitUserId?: string): SurfaceActionResult {

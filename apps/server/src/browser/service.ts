@@ -432,15 +432,6 @@ export class BrowserService {
         return this.state(sessionId);
     }
 
-    async click(sessionId: string, x: number, y: number, button?: string): Promise<BrowserState> {
-        return this.pointer(sessionId, {
-            action: "click",
-            x,
-            y,
-            ...(button === undefined ? {} : { button }),
-        });
-    }
-
     async key(sessionId: string, input: BrowserKeyInput): Promise<BrowserState> {
         const active = this.#require(sessionId);
 

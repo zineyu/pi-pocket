@@ -480,10 +480,6 @@ export class WatchService {
         return this.get(id);
     }
 
-    add(sessionId: string, input: CreateWatch): Promise<Watch> {
-        return this.create(sessionId, input);
-    }
-
     list(sessionId?: string): Watch[] {
         if (sessionId !== undefined) {
             this.#sessions.get(sessionId);
@@ -546,10 +542,6 @@ export class WatchService {
         }
 
         this.#db.prepare("DELETE FROM watches WHERE id = ?").run(id);
-    }
-
-    async cancel(id: string): Promise<void> {
-        await this.remove(id);
     }
 
     async poll(id?: string): Promise<WatchPollResult[]> {

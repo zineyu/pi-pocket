@@ -62,7 +62,6 @@ import type { BackgroundService } from "../execution/background.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { ProvidersService } from "../models/providers.ts";
 import type { TaskService } from "../tasks/service.ts";
-import { listRunningBoard } from "../orchestration/running-board.ts";
 import type { SubagentsService } from "../orchestration/subagents.ts";
 import type { SurfacesService } from "../surfaces/index.ts";
 import type { RuntimeManager } from "../runtime/manager.ts";
@@ -258,7 +257,7 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json({ ok: true });
         })
-        .get("/running", async (c) => c.json(await listRunningBoard(deps.tasks)))
+        .get("/running", async (c) => c.json(await deps.tasks.listActive()))
         .get("/approvals", (c) => {
             const sessionId = c.req.query("sessionId");
 
@@ -484,21 +483,6 @@ export function createApiRoutes(deps: ApiDeps) {
 
             throw new AppError("not_found", `Unknown auth flow action: ${action}`);
         })
-        .get("/providers/login/:flowId", (c) => {
-            const flowId = requiredParam(c.req.param("flowId"), "Flow id");
-
-            return c.json(deps.providers.pollLogin(flowId));
-        })
-        .post("/providers/login/:flowId/respond", validateJson(AuthFlowActionBodySchema), (c) => {
-            const flowId = requiredParam(c.req.param("flowId"), "Flow id");
-
-            return c.json(deps.providers.respondLogin(flowId, c.req.valid("json")));
-        })
-        .post("/providers/login/:flowId/cancel", (c) => {
-            const flowId = requiredParam(c.req.param("flowId"), "Flow id");
-
-            return c.json(deps.providers.cancelLogin(flowId));
-        })
         .post("/providers/:id/logout", async (c) => {
             const providerId = requiredParam(c.req.param("id"), "Provider id");
 
@@ -528,9 +512,6 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(await deps.providers.refreshUsage());
         })
-        .get("/schedules", (c) =>
-            c.json(deps.schedules.list(c.req.query("sessionId") || undefined)),
-        )
         .get("/sessions/:id/schedules", (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
@@ -563,7 +544,6 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json({ ok: true });
         })
-        .get("/webhooks", (c) => c.json(deps.webhooks.list(c.req.query("sessionId") || undefined)))
         .get("/sessions/:id/webhooks", (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
@@ -591,12 +571,6 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(deps.webhooks.rotateSecret(id));
         })
-        .post("/webhooks/:id/rotate", (c) => {
-            const id = requiredParam(c.req.param("id"), "Webhook id");
-
-            return c.json(deps.webhooks.rotateSecret(id));
-        })
-        .get("/watches", (c) => c.json(deps.watches.list(c.req.query("sessionId") || undefined)))
         .get("/sessions/:id/watches", (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
@@ -632,19 +606,6 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(deps.artifacts.list(sessionId));
         })
-        .post("/artifacts", validateJson(CreateArtifactSchema), (c) => {
-            const body = c.req.valid("json");
-            const sessionId = requiredParam(body.sessionId, "Session id");
-
-            return c.json(
-                deps.artifacts.create(sessionId, {
-                    name: body.name,
-                    ...(body.mime === undefined ? {} : { mime: body.mime }),
-                    content: body.content,
-                }),
-                201,
-            );
-        })
         .post("/sessions/:id/artifacts", validateJson(CreateArtifactSchema), (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
             const body = c.req.valid("json");
@@ -673,11 +634,6 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(deps.artifacts.addVersion(id, c.req.valid("json")), 201);
         })
-        .put("/artifacts/:id", validateJson(CreateArtifactVersionSchema), (c) => {
-            const id = requiredParam(c.req.param("id"), "Artifact id");
-
-            return c.json(deps.artifacts.addVersion(id, c.req.valid("json")));
-        })
         .get("/artifacts/:id/download", (c) => {
             const id = requiredParam(c.req.param("id"), "Artifact id");
             const rawVersion = c.req.query("version");
@@ -686,12 +642,6 @@ export function createApiRoutes(deps: ApiDeps) {
                 rawVersion === undefined
                     ? undefined
                     : positiveIntParam(rawVersion, "Artifact version");
-
-            return artifactDownloadResponse(deps.artifacts.download(id, version));
-        })
-        .get("/artifacts/:id/versions/:version/download", (c) => {
-            const id = requiredParam(c.req.param("id"), "Artifact id");
-            const version = positiveIntParam(c.req.param("version"), "Artifact version");
 
             return artifactDownloadResponse(deps.artifacts.download(id, version));
         })
@@ -717,21 +667,6 @@ export function createApiRoutes(deps: ApiDeps) {
                 },
             );
         })
-        .get("/artifacts/:id/state/:userId", (c) => {
-            const id = requiredParam(c.req.param("id"), "Artifact id");
-            const userId = requiredParam(c.req.param("userId"), "User id");
-            const state = deps.artifacts.getState(id, userId);
-
-            return c.json(
-                state ?? {
-                    artifactId: id,
-                    userId,
-                    schemaKey: null,
-                    value: null,
-                    updatedAt: 0,
-                },
-            );
-        })
         .put("/artifacts/:id/state", validateJson(PutArtifactStateSchema), (c) => {
             const id = requiredParam(c.req.param("id"), "Artifact id");
             const body = c.req.valid("json");
@@ -739,24 +674,10 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json(deps.artifacts.putState(id, userId, body));
         })
-        .post("/artifacts/:id/state", validateJson(PutArtifactStateSchema), (c) => {
-            const id = requiredParam(c.req.param("id"), "Artifact id");
-            const body = c.req.valid("json");
-            const userId = body.userId ?? c.req.query("userId") ?? "local";
-
-            return c.json(deps.artifacts.putState(id, userId, body));
-        })
-        .get("/surfaces", (c) => c.json(deps.surfaces.list(c.req.query("sessionId") || undefined)))
         .get("/sessions/:id/surfaces", (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
 
             return c.json(deps.surfaces.list(sessionId));
-        })
-        .post("/surfaces", validateJson(CreateSurfaceSchema), (c) => {
-            const body = c.req.valid("json");
-            const sessionId = requiredParam(body.sessionId, "Session id");
-
-            return c.json(deps.surfaces.create(sessionId, body), 201);
         })
         .post("/sessions/:id/surfaces", validateJson(CreateSurfaceSchema), (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
@@ -781,16 +702,6 @@ export function createApiRoutes(deps: ApiDeps) {
             return c.json({ ok: true });
         })
         .post("/surfaces/:id/act", validateJson(SurfaceActSchema), (c) => {
-            const id = requiredParam(c.req.param("id"), "Surface id");
-            const body = c.req.valid("json");
-
-            return c.json(
-                deps.surfaces.act(id, body, {
-                    ...(body.userId === undefined ? {} : { userId: body.userId }),
-                }),
-            );
-        })
-        .post("/surfaces/:id/actions", validateJson(SurfaceActSchema), (c) => {
             const id = requiredParam(c.req.param("id"), "Surface id");
             const body = c.req.valid("json");
 
@@ -855,11 +766,6 @@ export function createApiRoutes(deps: ApiDeps) {
             const body = c.req.valid("json");
 
             return c.json(await deps.runtime.install(id, body));
-        })
-        .post("/runtimes/:id/remove", async (c) => {
-            const id = requiredParam(c.req.param("id"), "Runtime id");
-
-            return c.json(await deps.runtime.remove(id));
         })
         .delete("/runtimes/:id", async (c) => {
             const id = requiredParam(c.req.param("id"), "Runtime id");

@@ -113,13 +113,3 @@ export function normalizeUrl(
         return undefined;
     }
 }
-
-export const REMOTE_FILES = "A remote session's files are not on this machine: open a web address.";
-
-export function displayUrl(url: string): string {
-    if (url === "" || url === "about:blank") {
-        return "";
-    }
-
-    return url.replace(/^https?:\/\//, "").replace(/^([^/?#]+)\/$/, "$1");
-}
