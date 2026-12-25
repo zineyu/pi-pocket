@@ -1,10 +1,11 @@
 import { Popover } from "@kobalte/core/popover";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import type { WorkspaceBranches } from "@pi-pocket/shared";
+import { describeError, type WorkspaceBranches } from "@pi-pocket/shared";
 import { Check, GitBranch, Loader2 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "@pi-pocket/shared";
+import { queryKeys } from "../../lib/query-keys";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
 
 export interface BranchPickerProps {
@@ -31,11 +32,13 @@ export function BranchPicker(props: BranchPickerProps) {
             setError(null);
             setNewBranch("");
             setOpen(false);
-            void queryClient.invalidateQueries({ queryKey: ["branches", props.sessionId] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.branches(props.sessionId) });
             void queryClient.invalidateQueries({
-                queryKey: ["workspace-changes", props.sessionId],
+                queryKey: queryKeys.workspaceChanges(props.sessionId),
             });
-            void queryClient.invalidateQueries({ queryKey: ["workspace-files", props.sessionId] });
+            void queryClient.invalidateQueries({
+                queryKey: queryKeys.workspaceFiles(props.sessionId),
+            });
         },
         onError(mutationError) {
             setError(describeError(mutationError));
@@ -50,7 +53,7 @@ export function BranchPicker(props: BranchPickerProps) {
         });
     };
 
-    const current = () => props.branches?.current ?? (props.branches?.detached ? "detached" : "…");
+    const current = () => props.branches?.current ?? (props.branches?.detached ? "游离 HEAD" : "…");
 
     return (
         <Popover open={open()} onOpenChange={setOpen}>
@@ -59,7 +62,7 @@ export function BranchPicker(props: BranchPickerProps) {
                 type="button"
                 class="flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-2.5 py-1.5 text-left text-xs text-text outline-none hover:border-accent disabled:opacity-50"
                 disabled={props.loading}
-                aria-label="Switch git branch"
+                aria-label="切换 Git 分支"
             >
                 <span class="flex min-w-0 items-center gap-1.5">
                     <GitBranch class="h-3.5 w-3.5 shrink-0 text-accent" />
@@ -72,14 +75,12 @@ export function BranchPicker(props: BranchPickerProps) {
             <Popover.Portal>
                 <Popover.Content class="z-50 mt-1 max-h-96 w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-surface p-2 shadow-xl">
                     <Popover.Title class="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                        Branches
+                        本地分支
                     </Popover.Title>
                     <div class="max-h-52 overflow-y-auto">
                         <For
                             each={props.branches?.local ?? []}
-                            fallback={
-                                <p class="px-2 py-2 text-xs text-muted">No local branches.</p>
-                            }
+                            fallback={<p class="px-2 py-2 text-xs text-muted">暂无本地分支。</p>}
                         >
                             {(branch) => (
                                 <button
@@ -106,7 +107,7 @@ export function BranchPicker(props: BranchPickerProps) {
                     <Show when={(props.branches?.remote.length ?? 0) > 0}>
                         <div class="my-2 border-t border-border" />
                         <p class="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                            Remote branches
+                            远程分支
                         </p>
                         <For each={props.branches?.remote ?? []}>
                             {(remote) => (
@@ -134,7 +135,7 @@ export function BranchPicker(props: BranchPickerProps) {
                                 type="text"
                                 value={newBranch()}
                                 onInput={(event) => setNewBranch(event.currentTarget.value)}
-                                placeholder="New branch"
+                                placeholder="新分支名称"
                                 class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                             />
                             <Button
@@ -145,14 +146,12 @@ export function BranchPicker(props: BranchPickerProps) {
                                 }
                                 onClick={() => checkout(newBranch().trim(), true)}
                             >
-                                Create
+                                创建
                             </Button>
                         </div>
                     </div>
                     <Show when={error()}>
-                        <p role="alert" class="mt-2 text-xs text-danger">
-                            {error()}
-                        </p>
+                        <AlertBanner class="mt-2">{error()}</AlertBanner>
                     </Show>
                 </Popover.Content>
             </Popover.Portal>

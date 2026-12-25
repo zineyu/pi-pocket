@@ -1,9 +1,9 @@
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
-import type { FsBrowse, FsPostResult } from "@pi-pocket/shared";
+import { describeError, type FsBrowse, type FsPostResult } from "@pi-pocket/shared";
 import { ArrowUp, Folder, FolderPlus, Star } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "@pi-pocket/shared";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
@@ -135,7 +135,7 @@ export function FolderPicker(props: FolderPickerProps) {
                     <Button
                         variant="secondary"
                         class="px-2"
-                        aria-label={isFavorite() ? "Remove favorite" : "Add favorite"}
+                        aria-label={isFavorite() ? "取消收藏" : "收藏目录"}
                         disabled={!browseQuery.data || favoriteMutation.isPending}
                         onClick={() => {
                             const path = browseQuery.data?.path;
@@ -159,7 +159,7 @@ export function FolderPicker(props: FolderPickerProps) {
                         type="text"
                         value={newFolderName()}
                         onInput={(event) => setNewFolderName(event.currentTarget.value)}
-                        placeholder="New folder name"
+                        placeholder="新建文件夹名称"
                         class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text"
                     />
                     <Button
@@ -171,7 +171,7 @@ export function FolderPicker(props: FolderPickerProps) {
                         onClick={createFolder}
                     >
                         <FolderPlus class="h-4 w-4" />
-                        Create
+                        新建
                     </Button>
                     <label class="flex items-center gap-1.5 text-xs text-muted">
                         <input
@@ -179,14 +179,12 @@ export function FolderPicker(props: FolderPickerProps) {
                             checked={showHidden()}
                             onChange={(event) => setShowHidden(event.currentTarget.checked)}
                         />
-                        Hidden
+                        显示隐藏文件
                     </label>
                 </div>
 
                 <Show when={actionError()}>
-                    <p role="alert" class="text-xs text-danger">
-                        {actionError()}
-                    </p>
+                    <AlertBanner>{actionError()}</AlertBanner>
                 </Show>
             </div>
 
@@ -194,7 +192,7 @@ export function FolderPicker(props: FolderPickerProps) {
                 <Show when={(browseQuery.data?.favorites.length ?? 0) > 0} fallback={null}>
                     <div class="mb-3">
                         <h3 class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                            Favorites
+                            收藏
                         </h3>
                         <div class="flex flex-wrap gap-1.5">
                             <For each={browseQuery.data?.favorites ?? []}>
@@ -220,15 +218,17 @@ export function FolderPicker(props: FolderPickerProps) {
                     fallback={
                         <div class="py-6 text-center text-sm text-muted">
                             {browseQuery.isError
-                                ? `Could not open folder: ${describeError(browseQuery.error)}`
-                                : "Loading folders…"}
+                                ? `无法打开目录：${describeError(browseQuery.error)}`
+                                : "正在加载目录…"}
                         </div>
                     }
                 >
                     <For
                         each={browseQuery.data?.dirs ?? []}
                         fallback={
-                            <p class="py-6 text-center text-sm text-muted">No subfolders here.</p>
+                            <p class="py-6 text-center text-sm text-muted">
+                                此目录下暂无子文件夹。
+                            </p>
                         }
                     >
                         {(directory) => (
@@ -241,10 +241,11 @@ export function FolderPicker(props: FolderPickerProps) {
                                     <Folder class="h-4 w-4 shrink-0 text-accent" />
                                     <span class="truncate">{directory.name}</span>
                                 </button>
-                                <button
-                                    type="button"
-                                    class="rounded p-1 text-muted hover:text-text"
-                                    aria-label={`Favorite ${directory.name}`}
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    class="text-muted hover:text-text"
+                                    aria-label={`收藏 ${directory.name}`}
                                     onClick={() =>
                                         favoriteMutation.mutate({
                                             path: directory.path,
@@ -253,7 +254,7 @@ export function FolderPicker(props: FolderPickerProps) {
                                     }
                                 >
                                     <Star class="h-3.5 w-3.5" />
-                                </button>
+                                </Button>
                             </div>
                         )}
                     </For>

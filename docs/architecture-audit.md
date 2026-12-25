@@ -97,7 +97,9 @@
 - [x] 将会话删除审批中止与内存状态清理下沉到 `SessionsService.onBeforeRemove()`（`approvals.abortSession`、`bridge.detachSession`、`piRuntime.dropSession`）。抽离 `http/static.ts`，收敛 `app.ts` 四处临时目录清理，共享 `cli.ts` 的 `RESTART_EXIT_CODE` 并让 `parseCliArgs` 改为抛错。
 - [x] 将 `http/routes.ts` 按子域拆分为 `routes/{shared,sessions,workspace,providers,automation,outputs,features}.ts`，通过链式 `.route()` 保持 `ApiRoutes` RPC 类型推断。
 - [x] 抽离 `automation/schedule-parser.ts`、`context/compaction-format.ts`、`automation/watch-format.ts`，去重 `context/recall.ts` 与 `pi-runtime.ts` 的召回工具定义，合并 `models/limits.ts` 重复的 reset 时间戳解析，移除 `watches.ts` 中 `#checkLog` 死参数与双重 `target_json` 解析。
-- [ ] 待后续决策与迁移：`OwnerAccessService` 长期鉴权策略、`pip` 会话按标题定位、`db/migrations.ts` 的 `artifact_state` 外键与绿地整合、`github.ts`/`git.ts` 对 `run-process.ts` 的复用。
+- [x] 已完成结构与决策项：`pip` 会话改用 `sessions.pip_user_id`（附部分唯一索引）替代标题前缀匹配；`db/migrations.ts` 按零向后兼容原则整合为单一 `initial-schema` 并为 `artifact_state` 补齐 `artifact_id` 级联删除外键；删除无生产调用方的 `runProcess` 包装函数。
+- [x] 已确认保持现状：`OwnerAccessService` 维持本机免登录策略（`/api/*` 与 `/ws` 不校验 `pocket_owner=1` cookie）。
+- [ ] 待后续评估：`github.ts` 与 `workspace/git.ts` 是否统一接入 `execution/run-process.ts` 的 `startProcess`。
 
 ### Wave 5 前端公共原语与同步收敛
 
@@ -105,7 +107,7 @@
 - [x] 在 `lib/query-keys.ts` 集中管理 query key 与 `LIVE_QUERY_KEYS`，把 18 种 WS 事件分发迁移到 `lib/sync.ts`，补齐重连失效列表，消除 `message.appended` 重复刷新与 `ApprovalCard` 双重渲染。
 - [x] 为 `/sessions/:id/file` 与 `/sessions/:id/changes/diff` 补齐 `validateQuery`，清理 `ArtifactViewer` 与 `WorkspacePanel` 的裸 `fetch()` 与重复 `.refetch()`。将 `lib/clock.ts` 改为引用计数按需启停。
 - [x] 修复 `TriggersDialog` 与 `BrowserPanel` 中的 `p-1` `<Button>` 覆盖为 `size="icon-sm"`，并统一所改弹窗的关键英文标签为简洁中文。
-- [ ] 待收尾（剩余英文文案）：`BranchPicker`、`BackgroundJobs`、`FolderPicker` 剩余英文文案中文化。
+- [x] 已完成收尾：`BranchPicker`、`BackgroundJobs`、`FolderPicker` 与 `PipDrawer` 兜底标题中文化，并完成 `Composer.tsx` 异步变更收敛到 `createMutation`。
 
 ### Wave 6 前端巨型组件拆分与全量验证
 

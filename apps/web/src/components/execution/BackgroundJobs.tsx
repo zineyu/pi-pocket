@@ -1,12 +1,29 @@
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { BackgroundJob, BackgroundOutput } from "@pi-pocket/shared";
+import {
+    describeError,
+    type BackgroundJob,
+    type BackgroundJobStatus,
+    type BackgroundOutput,
+} from "@pi-pocket/shared";
 import { ArrowLeft, Loader2, Play, Square, Terminal } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "@pi-pocket/shared";
+import { queryKeys } from "../../lib/query-keys";
 import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+
+const JOB_STATUS_LABELS: Record<BackgroundJobStatus, string> = {
+    running: "运行中",
+    completed: "已完成",
+    failed: "失败",
+    stopped: "已停止",
+    timed_out: "已超时",
+};
+
+function jobStatusLabel(status: BackgroundJobStatus): string {
+    return JOB_STATUS_LABELS[status] ?? status;
+}
 
 export interface BackgroundJobsProps {
     sessionId: string;
@@ -20,7 +37,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
     const [actionError, setActionError] = createSignal<string | null>(null);
 
     const jobsQuery = createQuery(() => ({
-        queryKey: ["background", props.sessionId],
+        queryKey: queryKeys.background(props.sessionId),
         queryFn: async () =>
             unwrap<BackgroundJob[]>(
                 await api.sessions[":id"].background.$get({
@@ -36,7 +53,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
     );
 
     const outputQuery = createQuery(() => ({
-        queryKey: ["background-output", props.sessionId, selectedId()],
+        queryKey: queryKeys.backgroundOutput(props.sessionId, selectedId() ?? ""),
         queryFn: async () =>
             unwrap<BackgroundOutput>(
                 await api.sessions[":id"].background[":jobId"].output.$get({
@@ -58,7 +75,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
             setActionError(null);
             setCommand("");
             setSelectedId(job.id);
-            void queryClient.invalidateQueries({ queryKey: ["background", props.sessionId] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.background(props.sessionId) });
         },
         onError(error) {
             setActionError(describeError(error));
@@ -74,9 +91,9 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
             ),
         onSuccess(job) {
             setActionError(null);
-            void queryClient.invalidateQueries({ queryKey: ["background", props.sessionId] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.background(props.sessionId) });
             void queryClient.invalidateQueries({
-                queryKey: ["background-output", props.sessionId, job.id],
+                queryKey: queryKeys.backgroundOutput(props.sessionId, job.id),
             });
         },
         onError(error) {
@@ -149,10 +166,10 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                                 <div class="flex min-h-full flex-col gap-2">
                                     <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
                                         <span class="rounded-full border border-border px-2 py-0.5">
-                                            {job().status}
+                                            {jobStatusLabel(job().status)}
                                         </span>
                                         <Show when={job().exitCode !== null}>
-                                            <span>exit {job().exitCode}</span>
+                                            <span>退出码 {job().exitCode}</span>
                                         </Show>
                                         <Show when={job().status === "running"}>
                                             <Button
@@ -162,7 +179,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                                                 onClick={() => stopMutation.mutate(job().id)}
                                             >
                                                 <Square class="h-3 w-3" />
-                                                Stop
+                                                停止
                                             </Button>
                                         </Show>
                                     </div>
@@ -171,7 +188,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                                     </pre>
                                     <Show when={outputQuery.data?.clipped}>
                                         <p class="text-[11px] text-muted">
-                                            Output tail clipped to the newest bytes.
+                                            输出已截断，仅保留最新尾部内容。
                                         </p>
                                     </Show>
                                 </div>
@@ -184,7 +201,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                             type="text"
                             value={command()}
                             onInput={(event) => setCommand(event.currentTarget.value)}
-                            placeholder="Run a background command…"
+                            placeholder="输入要在后台运行的命令…"
                             class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-text"
                         />
                         <Button
@@ -194,7 +211,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                             onClick={() => startMutation.mutate(command().trim())}
                         >
                             <Play class="h-3.5 w-3.5" />
-                            Run
+                            运行
                         </Button>
                     </div>
 
@@ -203,13 +220,13 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                         fallback={
                             <div class="flex items-center gap-2 p-2 text-xs text-muted">
                                 <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                Loading jobs…
+                                正在加载任务…
                             </div>
                         }
                     >
                         <For
                             each={jobs()}
-                            fallback={<p class="p-2 text-xs text-muted">No background jobs yet.</p>}
+                            fallback={<p class="p-2 text-xs text-muted">暂无后台任务。</p>}
                         >
                             {(job) => (
                                 <button
@@ -223,8 +240,10 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                                             {job.command}
                                         </span>
                                         <span class="mt-0.5 block text-[10px] text-muted">
-                                            {job.status}
-                                            {job.exitCode === null ? "" : ` · exit ${job.exitCode}`}
+                                            {jobStatusLabel(job.status)}
+                                            {job.exitCode === null
+                                                ? ""
+                                                : ` · 退出码 ${job.exitCode}`}
                                         </span>
                                     </span>
                                 </button>

@@ -59,7 +59,7 @@ export function PipDrawer(props: PipDrawerProps) {
         },
     }));
 
-    const sessionTitle = createMemo(() => overview.data?.session.title ?? "PiP Assistant · local");
+    const sessionTitle = createMemo(() => overview.data?.session.title ?? "PiP 助手");
     const recentSessions = createMemo(() =>
         (overview.data?.sessions ?? []).filter(
             (session) => session.id !== overview.data?.session.id,
