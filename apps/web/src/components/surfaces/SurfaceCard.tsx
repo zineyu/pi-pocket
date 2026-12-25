@@ -242,7 +242,7 @@ export function SurfaceCard(props: SurfaceCardProps) {
                                         }))
                                     }
                                     onChange={(event) => sendSet(path, event.currentTarget.value)}
-                                    class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                                    class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                                 />
                             }
                         >
@@ -262,7 +262,7 @@ export function SurfaceCard(props: SurfaceCardProps) {
                                     }))
                                 }
                                 onChange={(event) => sendSet(path, event.currentTarget.value)}
-                                class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                                class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                             />
                         </Show>
                     </label>
@@ -318,7 +318,7 @@ export function SurfaceCard(props: SurfaceCardProps) {
                                     sendSet(path, event.currentTarget.value);
                                 }
                             }}
-                            class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                            class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                         >
                             <For each={options}>
                                 {(option) => {

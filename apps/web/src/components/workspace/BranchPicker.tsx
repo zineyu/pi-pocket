@@ -135,7 +135,7 @@ export function BranchPicker(props: BranchPickerProps) {
                                 value={newBranch()}
                                 onInput={(event) => setNewBranch(event.currentTarget.value)}
                                 placeholder="New branch"
-                                class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                                class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                             />
                             <Button
                                 variant="secondary"

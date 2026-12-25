@@ -53,6 +53,18 @@ export default [
                     message:
                         "Do not poll with static refetchInterval literals; broadcast a WebSocket event in packages/shared/src/protocol.ts and handle it in apps/web/src/lib/sync.ts or App.tsx.",
                 },
+                {
+                    selector:
+                        'Literal[value=/focus:border-accent/], TemplateElement[value.raw=/focus:border-accent/]',
+                    message:
+                        "Do not override input focus with focus:border-accent; rely on global input focus tokens (--input-focus-border / --input-focus-ring) in apps/web/src/styles/app.css (or data-bare-input=\"true\" + .pp-focus-shell for composite cards).",
+                },
+                {
+                    selector:
+                        'JSXOpeningElement[name.name=/^(input|textarea|select)$/] JSXAttribute[name.name="class"] Literal[value=/focus-visible:outline-/], JSXOpeningElement[name.name=/^(input|textarea|select)$/] JSXAttribute[name.name="class"] TemplateElement[value.raw=/focus-visible:outline-/]',
+                    message:
+                        "Do not add focus-visible:outline-* directly on input/textarea/select; rely on global input focus tokens in apps/web/src/styles/app.css.",
+                },
             ],
         },
     },
@@ -71,6 +83,18 @@ export default [
                         'CallExpression[callee.name="setInterval"], CallExpression[callee.property.name="setInterval"]',
                     message:
                         "Do not call setInterval inside components; reuse sharedClock from apps/web/src/lib/clock.ts.",
+                },
+                {
+                    selector:
+                        'Literal[value=/focus:border-accent/], TemplateElement[value.raw=/focus:border-accent/]',
+                    message:
+                        "Do not override input focus with focus:border-accent; rely on global input focus tokens (--input-focus-border / --input-focus-ring) in apps/web/src/styles/app.css (or data-bare-input=\"true\" + .pp-focus-shell for composite cards).",
+                },
+                {
+                    selector:
+                        'JSXOpeningElement[name.name=/^(input|textarea|select)$/] JSXAttribute[name.name="class"] Literal[value=/focus-visible:outline-/], JSXOpeningElement[name.name=/^(input|textarea|select)$/] JSXAttribute[name.name="class"] TemplateElement[value.raw=/focus-visible:outline-/]',
+                    message:
+                        "Do not add focus-visible:outline-* directly on input/textarea/select; rely on global input focus tokens in apps/web/src/styles/app.css.",
                 },
             ],
         },

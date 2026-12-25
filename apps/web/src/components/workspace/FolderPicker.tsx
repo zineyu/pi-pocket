@@ -175,7 +175,7 @@ export function FolderPicker(props: FolderPickerProps) {
                                     value={newFolderName()}
                                     onInput={(event) => setNewFolderName(event.currentTarget.value)}
                                     placeholder="New folder name"
-                                    class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text outline-none focus:border-accent"
+                                    class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text"
                                 />
                                 <Button
                                     variant="secondary"

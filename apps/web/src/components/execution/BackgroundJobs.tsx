@@ -208,7 +208,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
                                         value={command()}
                                         onInput={(event) => setCommand(event.currentTarget.value)}
                                         placeholder="Run a background command…"
-                                        class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent"
+                                        class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-text"
                                     />
                                     <Button
                                         variant="secondary"

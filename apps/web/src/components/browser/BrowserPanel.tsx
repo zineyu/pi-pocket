@@ -230,7 +230,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
                     value={address()}
                     onInput={(event) => setAddress(event.currentTarget.value)}
                     placeholder="http://localhost:3000"
-                    class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                    class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                 />
                 <Button
                     type="submit"
@@ -303,7 +303,7 @@ export function BrowserPanel(props: BrowserPanelProps) {
                         value={keyText()}
                         onInput={(event) => setKeyText(event.currentTarget.value)}
                         placeholder="Type text into page…"
-                        class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                        class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                     />
                     <Button
                         variant="secondary"

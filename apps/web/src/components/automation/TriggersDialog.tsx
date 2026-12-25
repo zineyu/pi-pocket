@@ -13,7 +13,7 @@ export interface TriggersDialogProps {
 }
 
 const INPUT_CLASS =
-    "w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent";
+    "w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-text";
 
 export function TriggersDialog(props: TriggersDialogProps) {
     const queryClient = useQueryClient();

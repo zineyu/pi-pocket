@@ -69,7 +69,7 @@ export function ArtifactViewer(props: ArtifactViewerProps) {
                                     onChange={(event) =>
                                         setVersion(Number(event.currentTarget.value))
                                     }
-                                    class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text outline-none focus:border-accent"
+                                    class="rounded-md border border-border bg-bg px-2 py-1 text-xs text-text"
                                 >
                                     <For each={versions()}>
                                         {(entry) => (
