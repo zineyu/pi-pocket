@@ -163,4 +163,25 @@ describe("theme tokens and layout sanity", () => {
         assert.match(app, /fixed inset-0/);
         assert.match(app, /md:flex/);
     });
+
+    test("uses fluid layout tokens and avoids uncapped wide widths", () => {
+        assert.match(css, /--sidebar-width:\s*clamp\(/);
+        assert.match(css, /--panel-width:\s*clamp\(/);
+        assert.match(css, /max-width:\s*100%/);
+
+        for (const file of sourceFiles(srcRoot)) {
+            const content = readFileSync(file, "utf8");
+
+            assert.equal(
+                /\b(?:md:)?w-(?:80|96)\b/.test(content),
+                false,
+                `${file} uses an uncapped fixed width (w-80/w-96); use w-[min(...,calc(100vw-...))] or fluid Flex/Grid`,
+            );
+            assert.equal(
+                /\b(?:md:)?w-\[\d+(?:\.\d+)?(?:rem|px)\]/.test(content),
+                false,
+                `${file} uses a hardcoded rem/px width; wrap with min(..., calc(100vw - ...)) or clamp(...)`,
+            );
+        }
+    });
 });

@@ -88,9 +88,19 @@ test.afterAll(async () => {
     await stopHarness();
 });
 
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+    const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+    }));
+
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.innerWidth);
+}
+
 async function openSession(page: Page, mobile: boolean, title: string): Promise<void> {
     await page.goto(info.url);
     await expect(page.getByRole("heading", { name: "代码智能体工作台" })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
 
     if (mobile) {
         await page.getByRole("button", { name: "打开会话列表" }).click();
@@ -99,6 +109,7 @@ async function openSession(page: Page, mobile: boolean, title: string): Promise<
     await page.getByLabel("新会话标题").fill(title);
     await page.getByRole("button", { name: "新建", exact: true }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
 }
 
 async function confirmDialogEscape(page: Page, mobile: boolean, title: string): Promise<void> {

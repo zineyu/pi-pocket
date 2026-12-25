@@ -23,7 +23,7 @@ export function ApprovalCenter() {
         <Show when={first()}>
             {(approval) => (
                 <>
-                    <div class="fixed right-4 bottom-4 z-30 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+                    <div class="fixed right-4 bottom-4 z-30 flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-2">
                         <Show when={pending().length > 1}>
                             <div class="flex items-center justify-between rounded-card border border-warning/40 bg-surface-elevated px-3 py-1.5 text-xs text-muted shadow-card">
                                 <span class="flex items-center gap-1.5">
