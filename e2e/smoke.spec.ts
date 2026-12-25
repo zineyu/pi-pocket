@@ -153,6 +153,24 @@ async function checkShell(browser: Browser, mobile: boolean): Promise<void> {
     await expect(page.getByRole("tab", { name: "文件" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "工作树" })).toBeVisible();
 
+    const workspace = mobile
+        ? page.getByRole("dialog", { name: "工作区" })
+        : page.locator('[data-slot="right-panel"]');
+    const appsDir = workspace.locator('button[title="apps"]');
+
+    await expect(appsDir).toBeVisible();
+    await expect(appsDir).toHaveAttribute("aria-expanded", "false");
+    await expect(workspace.locator('button[title="apps/web"]')).toHaveCount(0);
+
+    await appsDir.click();
+    await expect(appsDir).toHaveAttribute("aria-expanded", "true");
+    await expect(workspace.locator('button[title="apps/web"]')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await appsDir.click();
+    await expect(appsDir).toHaveAttribute("aria-expanded", "false");
+    await expect(workspace.locator('button[title="apps/web"]')).toHaveCount(0);
+
     if (mobile) {
         await page.getByRole("button", { name: "关闭工作区" }).click();
     }

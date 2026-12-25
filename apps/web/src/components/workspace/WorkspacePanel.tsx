@@ -1,6 +1,6 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import {
     describeError,
     type GitChange,
@@ -12,6 +12,7 @@ import {
 } from "@pi-pocket/shared";
 import {
     CheckCircle2,
+    ChevronRight,
     FileText,
     Folder,
     FolderOpen,
@@ -24,6 +25,7 @@ import {
     RotateCcw,
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
+import { entryDepth, getVisibleEntries, toggleExpandedDir } from "../../lib/file-tree";
 import { queryKeys } from "../../lib/query-keys";
 import { AllArtifacts } from "../artifacts/ArtifactViewer";
 import { TriggersDialog } from "../automation/TriggersDialog";
@@ -53,8 +55,21 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     const [folderPickerOpen, setFolderPickerOpen] = createSignal(false);
     const [selectedFile, setSelectedFile] = createSignal<string | null>(null);
     const [selectedChange, setSelectedChange] = createSignal<string | null>(null);
+    const [expandedDirs, setExpandedDirs] = createSignal<ReadonlySet<string>>(new Set());
     const [revertTarget, setRevertTarget] = createSignal<string | null>(null);
     const [actionError, setActionError] = createSignal<string | null>(null);
+
+    createEffect(
+        on(
+            () => [props.sessionId, props.cwd] as const,
+            () => {
+                setExpandedDirs(new Set<string>());
+                setSelectedFile(null);
+                setSelectedChange(null);
+            },
+            { defer: true },
+        ),
+    );
 
     const filesQuery = createQuery(() => ({
         queryKey: queryKeys.workspaceFiles(props.sessionId, props.cwd),
@@ -130,6 +145,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
             ),
         onSuccess() {
             setActionError(null);
+            setExpandedDirs(new Set<string>());
             setSelectedFile(null);
             setSelectedChange(null);
             void queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap() });
@@ -159,6 +175,12 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     }));
 
     const changes = createMemo<GitChange[]>(() => changesQuery.data?.files ?? []);
+    const visibleEntries = createMemo(() =>
+        getVisibleEntries(filesQuery.data?.entries ?? [], expandedDirs()),
+    );
+    const toggleDirectory = (path: string) => {
+        setExpandedDirs((current) => toggleExpandedDir(current, path));
+    };
 
     return (
         <div class="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -278,7 +300,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                             }
                         >
                             <For
-                                each={filesQuery.data?.entries ?? []}
+                                each={visibleEntries()}
                                 fallback={
                                     <div class="flex flex-col items-center justify-center gap-1.5 py-8 text-muted">
                                         <Folder class="h-5 w-5 opacity-45" />
@@ -286,37 +308,68 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                     </div>
                                 }
                             >
-                                {(entry) => (
-                                    <button
-                                        type="button"
-                                        class={`flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-surface-subtle ${
-                                            entry.kind === "directory" ? "text-muted" : "text-text"
-                                        }`}
-                                        style={{
-                                            "padding-left": `${Math.min(44, 8 + entry.path.split("/").length * 8)}px`,
-                                        }}
-                                        onClick={() => {
-                                            if (entry.kind === "file") {
-                                                setSelectedFile(entry.path);
-                                            }
-                                        }}
-                                    >
-                                        <Show
-                                            when={entry.kind === "directory"}
-                                            fallback={
-                                                <FileText class="h-3.5 w-3.5 shrink-0 text-muted" />
-                                            }
+                                {(entry) => {
+                                    const depth = entryDepth(entry.path);
+                                    const isDirectory = entry.kind === "directory";
+                                    const isExpanded = () =>
+                                        isDirectory && expandedDirs().has(entry.path);
+                                    const isSelected = () =>
+                                        !isDirectory && selectedFile() === entry.path;
+
+                                    return (
+                                        <button
+                                            type="button"
+                                            class={`flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-left text-xs text-text hover:bg-surface-subtle ${
+                                                isSelected() ? "bg-surface-subtle font-medium" : ""
+                                            }`}
+                                            style={{
+                                                "padding-left": `${Math.min(72, 8 + depth * 12)}px`,
+                                            }}
+                                            title={entry.path}
+                                            aria-expanded={isDirectory ? isExpanded() : undefined}
+                                            aria-current={isSelected() ? "true" : undefined}
+                                            onClick={() => {
+                                                if (isDirectory) {
+                                                    toggleDirectory(entry.path);
+                                                } else {
+                                                    setSelectedFile(entry.path);
+                                                }
+                                            }}
                                         >
-                                            <Folder class="h-3.5 w-3.5 shrink-0 text-accent" />
-                                        </Show>
-                                        <span class="truncate">{entry.name}</span>
-                                        <Show when={entry.size !== null}>
-                                            <span class="ml-auto shrink-0 text-[10px] text-muted">
-                                                {entry.size} B
-                                            </span>
-                                        </Show>
-                                    </button>
-                                )}
+                                            <Show
+                                                when={isDirectory}
+                                                fallback={
+                                                    <span
+                                                        class="h-3.5 w-3.5 shrink-0"
+                                                        aria-hidden="true"
+                                                    />
+                                                }
+                                            >
+                                                <ChevronRight
+                                                    class={`h-3.5 w-3.5 shrink-0 text-muted transition-transform motion-reduce:transition-none ${
+                                                        isExpanded() ? "rotate-90" : ""
+                                                    }`}
+                                                />
+                                            </Show>
+                                            <Show
+                                                when={isDirectory}
+                                                fallback={
+                                                    <FileText class="h-3.5 w-3.5 shrink-0 text-muted" />
+                                                }
+                                            >
+                                                <Show
+                                                    when={isExpanded()}
+                                                    fallback={
+                                                        <Folder class="h-3.5 w-3.5 shrink-0 text-accent" />
+                                                    }
+                                                >
+                                                    <FolderOpen class="h-3.5 w-3.5 shrink-0 text-accent" />
+                                                </Show>
+                                            </Show>
+                                            <span class="truncate">{entry.name}</span>
+                                        </button>
+                                    );
+                                }}
                             </For>
                             <Show when={filesQuery.data?.truncated}>
                                 <p class="p-2 text-[11px] text-muted">目录树已截断。</p>
