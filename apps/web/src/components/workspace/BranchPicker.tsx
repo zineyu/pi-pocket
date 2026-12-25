@@ -70,7 +70,7 @@ export function BranchPicker(props: BranchPickerProps) {
                 </Show>
             </Popover.Trigger>
             <Popover.Portal>
-                <Popover.Content class="z-50 mt-1 max-h-96 w-72 overflow-y-auto rounded-lg border border-border bg-surface p-2 shadow-xl">
+                <Popover.Content class="z-50 mt-1 max-h-96 w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-border bg-surface p-2 shadow-xl">
                     <Popover.Title class="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
                         Branches
                     </Popover.Title>

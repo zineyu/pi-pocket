@@ -16,12 +16,12 @@ export function formatElapsed(milliseconds: number): string {
     const seconds = totalSeconds % 60;
 
     if (hours > 0) {
-        return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+        return `${hours}时${String(minutes).padStart(2, "0")}分`;
     }
 
     if (minutes > 0) {
-        return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+        return `${minutes}分${String(seconds).padStart(2, "0")}秒`;
     }
 
-    return `${seconds}s`;
+    return `${seconds}秒`;
 }

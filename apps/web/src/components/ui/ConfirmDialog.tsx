@@ -15,24 +15,24 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     return (
         <Dialog open={props.open} onOpenChange={(next) => !next && props.onCancel()}>
             <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-50 bg-black/45" />
+                <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
                 <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    <Dialog.Content class="w-full max-w-sm rounded-lg border border-border bg-surface p-5 shadow-xl">
-                        <Dialog.Title class="text-base font-semibold text-text">
+                    <Dialog.Content class="w-full max-w-sm rounded-panel border border-border bg-surface-elevated p-5 shadow-elevated">
+                        <Dialog.Title class="text-base font-semibold tracking-tight text-text">
                             {props.title}
                         </Dialog.Title>
-                        <Dialog.Description class="mt-2 text-sm text-muted">
+                        <Dialog.Description class="mt-2 text-sm leading-relaxed text-muted">
                             {props.description}
                         </Dialog.Description>
                         <div class="mt-5 flex justify-end gap-2">
                             <Button variant="secondary" onClick={props.onCancel}>
-                                Cancel
+                                取消
                             </Button>
                             <Button
                                 variant={props.danger ? "danger" : "primary"}
                                 onClick={props.onConfirm}
                             >
-                                {props.confirmLabel ?? "Confirm"}
+                                {props.confirmLabel ?? "确认"}
                             </Button>
                         </div>
                     </Dialog.Content>

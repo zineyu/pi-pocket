@@ -11,10 +11,14 @@ import type {
     Worktree,
 } from "@pi-pocket/shared";
 import {
+    CheckCircle2,
     FileText,
     Folder,
     FolderOpen,
+    FolderTree,
     GitBranch,
+    GitCommitHorizontal,
+    Globe,
     Loader2,
     Plus,
     RefreshCw,
@@ -199,20 +203,20 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     const changes = createMemo<GitChange[]>(() => changesQuery.data?.files ?? []);
 
     return (
-        <div class="flex min-h-0 flex-1 flex-col">
-            <div class="space-y-2 border-b border-border px-3 py-2">
+        <div class="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <div class="space-y-2 border-b border-border-subtle px-3 py-2">
                 <div class="flex items-center justify-between gap-2">
-                    <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">
-                        Workspace
-                    </h2>
-                    <div class="flex items-center gap-1">
+                    <h2 class="text-xs font-semibold text-text">工作区</h2>
+                    <div class="flex items-center gap-0.5">
                         <TriggersDialog sessionId={props.sessionId} />
                         <AllArtifacts sessionId={props.sessionId} />
                         <BackgroundJobs sessionId={props.sessionId} />
                         <Button
                             variant="ghost"
-                            class="px-1.5 py-1"
-                            aria-label="Refresh workspace"
+                            size="icon-sm"
+                            class="active:scale-95"
+                            aria-label="刷新工作区"
+                            title="刷新工作区"
                             onClick={() => {
                                 invalidateWorkspace();
                                 void filesQuery.refetch();
@@ -221,24 +225,30 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                 void worktreesQuery.refetch();
                             }}
                         >
-                            <RefreshCw class="h-3.5 w-3.5" />
+                            <RefreshCw
+                                class={`h-3.5 w-3.5 shrink-0 ${
+                                    filesQuery.isFetching || changesQuery.isFetching
+                                        ? "animate-spin motion-reduce:animate-none"
+                                        : ""
+                                }`}
+                            />
                         </Button>
                     </div>
                 </div>
                 <button
                     type="button"
-                    class="flex w-full items-center gap-1.5 rounded-md border border-border bg-bg px-2.5 py-1.5 text-left text-xs text-text hover:border-accent"
+                    class="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-control border border-border-subtle bg-surface px-2.5 text-left text-xs text-text shadow-card transition hover:border-border"
                     onClick={() => setFolderPickerOpen(true)}
                     title={props.cwd}
                 >
-                    <FolderOpen class="h-3.5 w-3.5 shrink-0 text-accent" />
-                    <span class="truncate font-mono">{props.cwd}</span>
+                    <FolderOpen class="h-3.5 w-3.5 shrink-0 text-muted" />
+                    <span class="truncate font-mono text-[11px]">{props.cwd}</span>
                 </button>
                 <Show
                     when={changesQuery.data?.repo}
                     fallback={
                         <p class="text-[11px] text-muted">
-                            {changesQuery.isPending ? "Checking git…" : "Not a git repository."}
+                            {changesQuery.isPending ? "正在检测 Git…" : "非 Git 仓库"}
                         </p>
                     }
                 >
@@ -264,35 +274,39 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                 onChange={(value: string) => setTab(value)}
                 class="flex min-h-0 flex-1 flex-col"
             >
-                <Tabs.List class="grid shrink-0 grid-cols-4 border-b border-border text-xs">
+                <Tabs.List class="grid shrink-0 grid-cols-4 border-b border-border-subtle text-xs">
                     <Tabs.Trigger
                         value="files"
-                        class="px-2 py-2 font-medium text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                        class="inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 overflow-hidden px-1 py-2 text-[11px] font-medium text-muted transition hover:text-text data-[selected]:border-b-2 data-[selected]:border-text data-[selected]:text-text"
                     >
-                        Files
+                        <FolderTree class="h-3 w-3 shrink-0" />
+                        <span class="truncate">文件</span>
                     </Tabs.Trigger>
                     <Tabs.Trigger
                         value="changes"
-                        class="px-2 py-2 font-medium text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                        class="inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 overflow-hidden px-1 py-2 text-[11px] font-medium text-muted transition hover:text-text data-[selected]:border-b-2 data-[selected]:border-text data-[selected]:text-text"
                     >
-                        Changes
+                        <GitCommitHorizontal class="h-3 w-3 shrink-0" />
+                        <span class="truncate">变更</span>
                         <Show when={changes().length > 0}>
-                            <span class="ml-1 rounded-full bg-surface-subtle px-1.5 text-[10px]">
+                            <span class="shrink-0 rounded-full bg-surface-subtle px-1 font-mono text-[10px] tabular-nums">
                                 {changes().length}
                             </span>
                         </Show>
                     </Tabs.Trigger>
                     <Tabs.Trigger
                         value="worktree"
-                        class="px-2 py-2 font-medium text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                        class="inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 overflow-hidden px-1 py-2 text-[11px] font-medium text-muted transition hover:text-text data-[selected]:border-b-2 data-[selected]:border-text data-[selected]:text-text"
                     >
-                        Worktree
+                        <GitBranch class="h-3 w-3 shrink-0" />
+                        <span class="truncate">工作树</span>
                     </Tabs.Trigger>
                     <Tabs.Trigger
                         value="browser"
-                        class="px-2 py-2 font-medium text-muted data-[selected]:border-b-2 data-[selected]:border-accent data-[selected]:text-text"
+                        class="inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 overflow-hidden px-1 py-2 text-[11px] font-medium text-muted transition hover:text-text data-[selected]:border-b-2 data-[selected]:border-text data-[selected]:text-text"
                     >
-                        Browser
+                        <Globe class="h-3 w-3 shrink-0" />
+                        <span class="truncate">浏览器</span>
                     </Tabs.Trigger>
                 </Tabs.List>
 
@@ -301,8 +315,8 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                         when={!filesQuery.isPending}
                         fallback={
                             <div class="flex items-center gap-2 p-3 text-xs text-muted">
-                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                Loading files…
+                                <Loader2 class="h-3.5 w-3.5 animate-spin text-accent" />
+                                正在加载文件…
                             </div>
                         }
                     >
@@ -316,16 +330,21 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                         >
                             <For
                                 each={filesQuery.data?.entries ?? []}
-                                fallback={<p class="p-3 text-xs text-muted">No files yet.</p>}
+                                fallback={
+                                    <div class="flex flex-col items-center justify-center gap-1.5 py-8 text-muted">
+                                        <Folder class="h-5 w-5 opacity-45" />
+                                        <span class="text-[11px]">空目录</span>
+                                    </div>
+                                }
                             >
                                 {(entry) => (
                                     <button
                                         type="button"
-                                        class={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-surface-subtle ${
+                                        class={`flex w-full min-w-0 items-center gap-1.5 rounded px-2 py-1 text-left text-xs hover:bg-surface-subtle ${
                                             entry.kind === "directory" ? "text-muted" : "text-text"
                                         }`}
                                         style={{
-                                            "padding-left": `${8 + entry.path.split("/").length * 8}px`,
+                                            "padding-left": `${Math.min(44, 8 + entry.path.split("/").length * 8)}px`,
                                         }}
                                         onClick={() => {
                                             if (entry.kind === "file") {
@@ -358,7 +377,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
 
                             <Show when={selectedFile()}>
                                 {(path) => (
-                                    <div class="mt-3 rounded-md border border-border bg-bg p-2">
+                                    <div class="mt-3 min-w-0 max-w-full overflow-hidden rounded-md border border-border bg-bg p-2">
                                         <div class="mb-1.5 flex items-center justify-between gap-2">
                                             <p class="truncate font-mono text-xs text-text">
                                                 {path()}
@@ -368,12 +387,12 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                                     class="rounded px-1.5 py-0.5 text-[11px] text-accent hover:underline"
                                                     href={fileUrl(props.sessionId, path(), true)}
                                                 >
-                                                    Download
+                                                    下载
                                                 </a>
                                                 <button
                                                     type="button"
                                                     class="rounded px-1 text-xs text-muted hover:text-text"
-                                                    aria-label="Close file preview"
+                                                    aria-label="关闭文件预览"
                                                     onClick={() => setSelectedFile(null)}
                                                 >
                                                     ×
@@ -442,14 +461,14 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                         when={!changesQuery.isPending}
                         fallback={
                             <div class="flex items-center gap-2 p-3 text-xs text-muted">
-                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                Loading changes…
+                                <Loader2 class="h-3.5 w-3.5 animate-spin text-accent" />
+                                正在加载变更…
                             </div>
                         }
                     >
                         <Show
                             when={changesQuery.data?.repo}
-                            fallback={<p class="p-3 text-xs text-muted">Not a git repository.</p>}
+                            fallback={<p class="p-3 text-xs text-muted">当前目录不是 Git 仓库。</p>}
                         >
                             <div class="mb-2 flex items-center justify-between px-1 text-[11px] text-muted">
                                 <span>Branch {changesQuery.data?.repo?.branch ?? "detached"}</span>
@@ -457,7 +476,12 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                             </div>
                             <For
                                 each={changes()}
-                                fallback={<p class="p-3 text-xs text-muted">Working tree clean.</p>}
+                                fallback={
+                                    <div class="flex flex-col items-center justify-center gap-1.5 py-8 text-muted">
+                                        <CheckCircle2 class="h-5 w-5 text-success opacity-70" />
+                                        <span class="text-[11px]">无变更</span>
+                                    </div>
+                                }
                             >
                                 {(change) => (
                                     <div class="flex items-center gap-1">
@@ -487,7 +511,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
 
                             <Show when={selectedChange()}>
                                 {(path) => (
-                                    <div class="mt-3 rounded-md border border-border bg-bg p-2">
+                                    <div class="mt-3 min-w-0 max-w-full overflow-hidden rounded-md border border-border bg-bg p-2">
                                         <div class="mb-1.5 flex items-center justify-between gap-2">
                                             <p class="truncate font-mono text-xs text-text">
                                                 {path()}
@@ -540,7 +564,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                     class="min-h-0 flex-1 overflow-y-auto p-2 outline-none"
                 >
                     <div class="mb-2 flex items-center justify-between gap-2 px-1">
-                        <span class="text-[11px] text-muted">Managed worktrees</span>
+                        <span class="text-[11px] text-muted">受管工作树</span>
                         <Button
                             variant="secondary"
                             class="gap-1 px-2 py-1 text-xs"
@@ -553,7 +577,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                             >
                                 <Plus class="h-3.5 w-3.5" />
                             </Show>
-                            New
+                            新建
                         </Button>
                     </div>
                     <Show
@@ -568,7 +592,10 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                         <For
                             each={worktreesQuery.data ?? []}
                             fallback={
-                                <p class="p-3 text-xs text-muted">No worktrees created yet.</p>
+                                <div class="flex flex-col items-center justify-center gap-1.5 py-8 text-muted">
+                                    <GitBranch class="h-5 w-5 opacity-45" />
+                                    <span class="text-[11px]">暂无工作树</span>
+                                </div>
                             }
                         >
                             {(worktree) => (
@@ -614,9 +641,9 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
 
             <ConfirmDialog
                 open={revertTarget() !== null}
-                title="Revert changed file?"
-                description={`This restores ${revertTarget() ?? "the file"} to HEAD and discards local changes.`}
-                confirmLabel="Revert"
+                title="还原文件变更？"
+                description={`将 ${revertTarget() ?? "该文件"} 还原到 HEAD，本地未提交的修改将会丢失。`}
+                confirmLabel="还原"
                 danger
                 onCancel={() => setRevertTarget(null)}
                 onConfirm={() => {
@@ -630,9 +657,9 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
 
             <ConfirmDialog
                 open={removeTarget() !== null}
-                title="Remove worktree?"
-                description={`Removes the managed worktree ${removeTarget()?.worktreePath ?? ""}.`}
-                confirmLabel="Remove"
+                title="移除工作树？"
+                description={`将移除受管工作树：${removeTarget()?.worktreePath ?? ""}`}
+                confirmLabel="移除"
                 danger
                 onCancel={() => setRemoveTarget(null)}
                 onConfirm={() => {

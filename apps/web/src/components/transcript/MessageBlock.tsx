@@ -1,5 +1,15 @@
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import type { Message, MessageBlock as MessageBlockData } from "@pi-pocket/shared";
+import {
+    AlertCircle,
+    Brain,
+    CheckCircle2,
+    ChevronDown,
+    ChevronRight,
+    ChevronUp,
+    Loader2,
+    Terminal,
+} from "lucide-solid";
 import { MarkdownContent } from "./MarkdownContent";
 
 type TextBlock = Extract<MessageBlockData, { type: "text" }>;
@@ -30,9 +40,11 @@ function formatDuration(ms: number): string {
 
 function ThinkingCard(props: { block: ThinkingBlock }) {
     return (
-        <details class="my-2 rounded-md border border-border bg-surface-subtle/60 px-3 py-2">
-            <summary class="cursor-pointer text-xs font-medium text-muted">
-                {props.block.redacted ? "Thinking (redacted)" : "Thinking"}
+        <details class="group my-2 rounded-control border border-border-subtle bg-surface-subtle/60 px-3 py-1.5">
+            <summary class="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-muted hover:text-text">
+                <ChevronRight class="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+                <Brain class="h-3.5 w-3.5 shrink-0" />
+                <span>{props.block.redacted ? "思考（已隐去）" : "思考"}</span>
             </summary>
             <pre class="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-muted">
                 {props.block.thinking}
@@ -44,9 +56,9 @@ function ThinkingCard(props: { block: ThinkingBlock }) {
 function ImageView(props: { block: ImageBlock }) {
     return (
         <img
-            class="my-2 max-h-72 max-w-full rounded-md border border-border"
+            class="my-2 max-h-72 max-w-full rounded-control border border-border"
             src={`data:${props.block.mimeType};base64,${props.block.data}`}
-            alt="Attached image"
+            alt="附件图片"
             loading="lazy"
         />
     );
@@ -78,32 +90,56 @@ function ToolCallCard(props: { block: ToolCallBlock; pair: () => ToolPair | unde
 
         return JSON.stringify(props.block.arguments, null, 2) ?? "{}";
     });
-    const statusClass = () => {
+    const statusIcon = () => {
         const value = status();
 
         if (value === "error") {
-            return "bg-danger/10 text-danger";
+            return <AlertCircle class="h-3.5 w-3.5 shrink-0 text-danger" aria-label="失败" />;
         }
 
         if (value === "done") {
-            return "bg-success/10 text-success";
+            return <CheckCircle2 class="h-3.5 w-3.5 shrink-0 text-success" aria-label="完成" />;
         }
 
-        return "bg-warning/10 text-warning";
+        return (
+            <Loader2
+                class="h-3.5 w-3.5 shrink-0 animate-spin text-warning motion-reduce:animate-none"
+                aria-label="调用中"
+            />
+        );
+    };
+
+    const statusTitle = () => {
+        const value = status();
+
+        if (value === "error") {
+            return "失败";
+        }
+
+        if (value === "done") {
+            return "完成";
+        }
+
+        return "调用中";
     };
 
     return (
-        <article class="my-2 overflow-hidden rounded-lg border border-border bg-surface">
-            <header class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle px-3 py-2 text-xs">
-                <span class="font-semibold text-text">{props.block.name}</span>
-                <span class={`rounded px-1.5 py-0.5 font-medium ${statusClass()}`}>{status()}</span>
+        <article class="pp-enter my-2 min-w-0 max-w-full overflow-hidden rounded-card border border-border-subtle bg-surface shadow-card">
+            <header
+                class="flex items-center gap-2 border-b border-border-subtle bg-bg px-3 py-1.5 text-xs"
+                title={statusTitle()}
+            >
+                {statusIcon()}
+                <Terminal class="h-3 w-3 shrink-0 text-muted" />
+                <span class="truncate font-mono font-semibold text-text">{props.block.name}</span>
                 <Show when={duration() !== null}>
-                    <span class="ml-auto text-muted">{formatDuration(duration() ?? 0)}</span>
+                    <span class="ml-auto shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                        {formatDuration(duration() ?? 0)}
+                    </span>
                 </Show>
             </header>
-            <div class="px-3 py-2">
-                <p class="mb-1 text-[11px] uppercase tracking-wide text-muted">Arguments</p>
-                <pre class="max-h-36 overflow-auto rounded-md bg-surface-subtle p-2 font-mono text-xs leading-relaxed text-text">
+            <div class="min-w-0 p-2">
+                <pre class="max-h-36 max-w-full overflow-auto rounded-control bg-code-bg p-2.5 font-mono text-xs leading-relaxed text-code-text">
                     {argumentsText()}
                 </pre>
             </div>
@@ -141,29 +177,36 @@ function ToolResultCard(props: { block: ToolResultBlock; pair: () => ToolPair | 
     };
 
     return (
-        <article class="my-2 overflow-hidden rounded-lg border border-border bg-surface">
-            <header class="flex flex-wrap items-center gap-2 border-b border-border bg-surface-subtle px-3 py-2 text-xs">
-                <span class="font-semibold text-text">{props.block.toolName}</span>
-                <span
-                    class={`rounded px-1.5 py-0.5 font-medium ${
-                        props.block.isError
-                            ? "bg-danger/10 text-danger"
-                            : "bg-success/10 text-success"
-                    }`}
+        <article class="pp-enter my-2 min-w-0 max-w-full overflow-hidden rounded-card border border-border-subtle bg-surface shadow-card">
+            <header
+                class="flex items-center gap-2 border-b border-border-subtle bg-bg px-3 py-1.5 text-xs"
+                title={props.block.isError ? "失败" : "完成"}
+            >
+                <Show
+                    when={props.block.isError}
+                    fallback={
+                        <CheckCircle2 class="h-3.5 w-3.5 shrink-0 text-success" aria-label="完成" />
+                    }
                 >
-                    {props.block.isError ? "error" : "done"}
+                    <AlertCircle class="h-3.5 w-3.5 shrink-0 text-danger" aria-label="失败" />
+                </Show>
+                <Terminal class="h-3 w-3 shrink-0 text-muted" />
+                <span class="truncate font-mono font-semibold text-text">
+                    {props.block.toolName}
                 </span>
                 <Show when={duration() !== null}>
-                    <span class="ml-auto text-muted">{formatDuration(duration() ?? 0)}</span>
+                    <span class="ml-auto shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                        {formatDuration(duration() ?? 0)}
+                    </span>
                 </Show>
             </header>
-            <div class="px-3 py-2">
+            <div class="min-w-0 p-2">
                 <Show
                     when={outputText().length > 0}
-                    fallback={<p class="text-xs text-muted">No text output.</p>}
+                    fallback={<p class="px-1 text-xs text-muted">—</p>}
                 >
                     <pre
-                        class={`overflow-auto whitespace-pre-wrap rounded-md bg-surface-subtle p-2 font-mono text-xs leading-relaxed text-text ${
+                        class={`max-w-full overflow-auto whitespace-pre-wrap rounded-control bg-code-bg p-2.5 font-mono text-xs leading-relaxed text-code-text ${
                             expanded() ? "max-h-96" : "max-h-40"
                         }`}
                     >
@@ -172,10 +215,14 @@ function ToolResultCard(props: { block: ToolResultBlock; pair: () => ToolPair | 
                     <Show when={hasMore()}>
                         <button
                             type="button"
-                            class="mt-1.5 text-xs font-medium text-accent hover:underline"
+                            class="mt-1.5 inline-flex cursor-pointer items-center gap-1 px-1 text-[11px] font-medium text-muted hover:text-text"
+                            aria-label={expanded() ? "收起" : "展开全部"}
                             onClick={() => setExpanded((value) => !value)}
                         >
-                            {expanded() ? "Show less" : "Show more"}
+                            <Show when={expanded()} fallback={<ChevronDown class="h-3.5 w-3.5" />}>
+                                <ChevronUp class="h-3.5 w-3.5" />
+                            </Show>
+                            <span>{expanded() ? "收起" : "展开"}</span>
                         </button>
                     </Show>
                 </Show>
@@ -223,15 +270,15 @@ export function MessageBlock(props: MessageBlockProps) {
 
     return (
         <article
-            class={`my-3 flex ${isUser() ? "justify-end" : "justify-start"}`}
+            class={`my-2.5 flex min-w-0 max-w-full ${isUser() ? "justify-end" : "justify-start"}`}
             data-message-id={props.message.id}
             data-role={props.message.role}
         >
             <div
                 class={
                     isUser()
-                        ? "max-w-[85%] rounded-2xl rounded-br-sm bg-surface-subtle px-4 py-2.5 text-text"
-                        : "w-full min-w-0"
+                        ? "max-w-[85%] min-w-0 overflow-hidden rounded-2xl bg-surface-subtle px-3.5 py-2 text-base text-text"
+                        : "w-full min-w-0 max-w-full text-base"
                 }
             >
                 <For each={props.message.content}>

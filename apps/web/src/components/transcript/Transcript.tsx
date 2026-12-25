@@ -16,7 +16,7 @@ import {
     type VirtualItem,
 } from "@tanstack/solid-virtual";
 import type { Message } from "@pi-pocket/shared";
-import { ArrowDown, Loader2 } from "lucide-solid";
+import { ArrowDown, Sparkles } from "lucide-solid";
 import type { StreamState } from "../../lib/streams";
 import { MarkdownContent } from "./MarkdownContent";
 import { MessageBlock, type ToolPair } from "./MessageBlock";
@@ -52,16 +52,16 @@ function StreamingBubble(props: { stream: () => StreamState | undefined; running
     return (
         <Show when={props.running() || hasContent()}>
             <article
-                class="my-3 rounded-xl border border-border bg-surface px-4 py-3"
+                class="my-2.5 rounded-card border border-border-subtle bg-surface px-3.5 py-2.5 shadow-card"
                 data-streaming="true"
             >
                 <Show when={state()?.thinking}>
                     <details
-                        class="mb-2 rounded-md border border-border bg-surface-subtle/60 px-3 py-2"
+                        class="mb-2 rounded-control border border-border-subtle bg-surface-subtle/60 px-3 py-2"
                         open
                     >
                         <summary class="cursor-pointer text-xs font-medium text-muted">
-                            Thinking
+                            思考过程
                         </summary>
                         <pre class="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-muted">
                             {state()?.thinking}
@@ -75,9 +75,9 @@ function StreamingBubble(props: { stream: () => StreamState | undefined; running
                     <div class="mt-2 space-y-1">
                         <For each={toolEntries()}>
                             {([index, partial]) => (
-                                <div class="rounded-md border border-border bg-surface-subtle px-2.5 py-1.5">
-                                    <p class="text-[11px] uppercase tracking-wide text-muted">
-                                        Tool call {index}
+                                <div class="rounded-control border border-border-subtle bg-surface-subtle px-2.5 py-1.5">
+                                    <p class="text-[11px] font-medium text-muted">
+                                        工具调用 {index}
                                     </p>
                                     <pre class="mt-1 max-h-24 overflow-auto whitespace-pre-wrap font-mono text-xs text-text">
                                         {partial}
@@ -88,9 +88,15 @@ function StreamingBubble(props: { stream: () => StreamState | undefined; running
                     </div>
                 </Show>
                 <Show when={props.running() && !hasContent()}>
-                    <span class="inline-flex items-center gap-2 text-xs text-muted">
-                        <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                        Waiting for model…
+                    <span
+                        class="inline-flex items-center gap-1 py-1"
+                        role="status"
+                        aria-label="正在等待模型响应"
+                        title="正在等待模型响应…"
+                    >
+                        <span class="pp-typing-dot motion-reduce:animate-none" />
+                        <span class="pp-typing-dot motion-reduce:animate-none" />
+                        <span class="pp-typing-dot motion-reduce:animate-none" />
                     </span>
                 </Show>
             </article>
@@ -271,22 +277,21 @@ export function Transcript(props: TranscriptProps) {
     };
 
     return (
-        <div class="relative flex min-h-0 flex-1 flex-col">
+        <div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <div
                 ref={(el) => setScrollEl(el)}
-                class="min-h-0 flex-1 overflow-y-auto"
+                class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
                 onScroll={handleScroll}
             >
-                <div class="mx-auto w-full max-w-3xl px-4 py-5">
+                <div class="mx-auto w-full min-w-0 max-w-3xl px-3 py-4 md:px-5">
                     <Show when={hasOlder()}>
                         <div class="mb-3 flex justify-center">
                             <button
                                 type="button"
-                                class="rounded-full border border-border bg-surface px-3 py-1 text-xs text-muted transition hover:text-text"
+                                class="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs text-muted shadow-card transition hover:text-text"
                                 onClick={loadOlder}
                             >
-                                Load older messages ({props.messages.length - visible().length}{" "}
-                                more)
+                                加载更早的消息（剩余 {props.messages.length - visible().length} 条）
                             </button>
                         </div>
                     </Show>
@@ -295,10 +300,11 @@ export function Transcript(props: TranscriptProps) {
                         when={props.messages.length > 0}
                         fallback={
                             <Show when={!props.running()}>
-                                <div class="flex min-h-40 items-center justify-center">
-                                    <p class="max-w-sm text-center text-sm text-muted">
-                                        No messages yet. Send a prompt below to start the agent.
-                                    </p>
+                                <div class="flex min-h-48 flex-col items-center justify-center gap-2.5 text-center">
+                                    <span class="pp-breathe inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-subtle text-muted motion-reduce:animate-none">
+                                        <Sparkles class="h-4 w-4" />
+                                    </span>
+                                    <p class="text-xs text-muted">开始对话</p>
                                 </div>
                             </Show>
                         }
@@ -312,7 +318,7 @@ export function Transcript(props: TranscriptProps) {
                                         <div
                                             ref={(el) => virtualizer()?.measureElement(el)}
                                             data-index={virtualRow.index}
-                                            class="absolute top-0 left-0 w-full"
+                                            class="absolute top-0 left-0 w-full min-w-0"
                                             style={{
                                                 transform: `translateY(${virtualRow.start}px)`,
                                             }}
@@ -337,7 +343,7 @@ export function Transcript(props: TranscriptProps) {
                     <Show when={props.error()}>
                         <div
                             role="alert"
-                            class="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
+                            class="mt-3 rounded-control border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
                         >
                             {props.error()}
                         </div>
@@ -348,11 +354,12 @@ export function Transcript(props: TranscriptProps) {
             <Show when={!pinned()}>
                 <button
                     type="button"
-                    class="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text shadow-lg hover:border-accent"
+                    class="absolute bottom-4 left-1/2 z-10 inline-flex h-8 w-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-surface-elevated text-text shadow-elevated transition hover:scale-105 hover:border-text/40 active:scale-95"
+                    aria-label="回到底部"
+                    title="回到底部"
                     onClick={jumpToLatest}
                 >
-                    <ArrowDown class="h-3.5 w-3.5" />
-                    Jump to latest
+                    <ArrowDown class="h-4 w-4" />
                 </button>
             </Show>
         </div>

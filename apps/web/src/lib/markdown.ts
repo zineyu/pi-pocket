@@ -38,7 +38,7 @@ const marked = new Marked({
                 `<div class="code-block">` +
                 `<div class="code-block-header">` +
                 `<span>${escapeHtml(language || "text")}</span>` +
-                `<button type="button" data-copy-code="true">Copy</button>` +
+                `<button type="button" data-copy-code="true">复制</button>` +
                 `</div>` +
                 `<pre><code class="hljs${languageAttr}">${html}</code></pre>` +
                 `</div>`

@@ -28,12 +28,12 @@ export function MarkdownContent(props: MarkdownContentProps) {
             return;
         }
 
-        const previous = button.textContent ?? "Copy";
+        const previous = button.textContent ?? "复制";
 
         void navigator.clipboard
             .writeText(code)
             .then(() => {
-                button.textContent = "Copied";
+                button.textContent = "已复制";
 
                 window.setTimeout(() => {
                     button.textContent = previous;

@@ -1,88 +1,210 @@
 @import "tailwindcss";
 
+/*
+ * Pi Pocket Design Tokens
+ * ----------------------
+ * 1. Global primitive tokens (typography, type scale, radius, elevation, motion)
+ * 2. Semantic theme tokens ([data-theme="pocket"] / [data-theme="lantern"])
+ * 3. Tailwind v4 @theme inline mappings
+ */
+
+:root {
+    /* Typography */
+    --font-sans:
+        ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-mono:
+        ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, "Liberation Mono",
+        monospace;
+
+    /* Compact Workbench Type Scale */
+    --font-size-2xs: 10.5px;
+    --font-size-xs: 11.5px;
+    --font-size-sm: 12.5px;
+    --font-size-base: 13.5px;
+    --font-size-lg: 15px;
+    --font-size-xl: 18px;
+    --font-size-2xl: 20px;
+    --font-size-3xl: 24px;
+
+    /* Corner Radius */
+    --radius-xs: 5px;
+    --radius-sm: 7px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-xl: 18px;
+    --radius-full: 9999px;
+
+    /* Motion */
+    --duration-fast: 140ms;
+    --duration-normal: 200ms;
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+    /* Layout dimensions (fluid viewport-relative bounds) */
+    --header-height: 48px;
+    --sidebar-width: clamp(210px, 20vw, 268px);
+    --panel-width: clamp(230px, 24vw, 320px);
+}
+
+/* Light theme: Pocket (crisp monochrome Codex / Vercel aesthetic) */
 :root,
 [data-theme="pocket"] {
-    --bg: #f7f6f2;
+    --bg: #f7f7f6;
     --surface: #ffffff;
-    --surface-subtle: #efede6;
-    --border: #d8d2c6;
-    --text: #1c1b18;
-    --muted: #5f5a50;
-    --accent: #1d4ed8;
+    --surface-subtle: #efefec;
+    --surface-elevated: #ffffff;
+    --border: #e2e2df;
+    --border-subtle: #ecece9;
+    --overlay: rgba(24, 24, 27, 0.34);
+
+    --text: #18181b;
+    --muted: #5c5c64;
+
+    --accent: #18181b;
+    --accent-soft: #f0f0ee;
     --accent-text: #ffffff;
-    --focus-ring: #9a3412;
+    --focus-ring: #1d4ed8;
+    --input-focus-border: #52525b;
+    --input-focus-ring: rgba(24, 24, 27, 0.08);
+
     --danger: #b91c1c;
+    --danger-soft: #fef2f2;
     --danger-text: #ffffff;
+
     --success: #166534;
+    --success-soft: #f0fdf4;
+
     --warning: #92400e;
-    --code-bg: #f1efe9;
-    --code-text: #1c1b18;
-    --code-border: #d8d2c6;
+    --warning-soft: #fffbeb;
+
+    --code-bg: #f4f4f5;
+    --code-text: #18181b;
+    --code-border: #e4e4e7;
+
     --syntax-keyword: #6d28d9;
     --syntax-string: #166534;
     --syntax-number: #b45309;
-    --syntax-comment: #5f5a50;
+    --syntax-comment: #5c5c64;
     --syntax-title: #1d4ed8;
     --syntax-attr: #b91c1c;
     --syntax-built-in: #0e7490;
+
+    --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04);
+    --shadow-elevated: 0 12px 32px rgba(24, 24, 27, 0.1), 0 2px 6px rgba(24, 24, 27, 0.04);
 }
 
+/* Dark theme: Lantern (refined Codex / Linear obsidian aesthetic) */
 [data-theme="lantern"] {
-    --bg: #141210;
-    --surface: #1e1a16;
-    --surface-subtle: #28231d;
-    --border: #3a332a;
-    --text: #f3ede2;
-    --muted: #a69c8e;
-    --accent: #f59e0b;
-    --accent-text: #141210;
-    --focus-ring: #38bdf8;
+    --bg: #0e0e11;
+    --surface: #141418;
+    --surface-subtle: #1e1e24;
+    --surface-elevated: #1a1a20;
+    --border: #2a2a33;
+    --border-subtle: #202028;
+    --overlay: rgba(0, 0, 0, 0.6);
+
+    --text: #f0f0f2;
+    --muted: #9898a6;
+
+    --accent: #f4f4f5;
+    --accent-soft: #23232a;
+    --accent-text: #0e0e11;
+    --focus-ring: #60a5fa;
+    --input-focus-border: #71717a;
+    --input-focus-ring: rgba(244, 244, 245, 0.12);
+
     --danger: #f87171;
-    --danger-text: #141210;
+    --danger-soft: #2c1618;
+    --danger-text: #0e0e11;
+
     --success: #4ade80;
+    --success-soft: #12261a;
+
     --warning: #fbbf24;
-    --code-bg: #171411;
-    --code-text: #f1e9dd;
-    --code-border: #3a332a;
+    --warning-soft: #2a2110;
+
+    --code-bg: #111115;
+    --code-text: #ececf0;
+    --code-border: #26262f;
+
     --syntax-keyword: #c4b5fd;
     --syntax-string: #86efac;
     --syntax-number: #fcd34d;
-    --syntax-comment: #a69c8e;
+    --syntax-comment: #9898a6;
     --syntax-title: #93c5fd;
     --syntax-attr: #fca5a5;
     --syntax-built-in: #67e8f9;
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-elevated: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.32);
 }
 
 @theme inline {
     --color-bg: var(--bg);
     --color-surface: var(--surface);
     --color-surface-subtle: var(--surface-subtle);
+    --color-surface-elevated: var(--surface-elevated);
     --color-border: var(--border);
+    --color-border-subtle: var(--border-subtle);
+    --color-overlay: var(--overlay);
     --color-text: var(--text);
     --color-muted: var(--muted);
     --color-accent: var(--accent);
+    --color-accent-soft: var(--accent-soft);
     --color-accent-text: var(--accent-text);
     --color-focus-ring: var(--focus-ring);
     --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
     --color-danger-text: var(--danger-text);
     --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
     --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
     --color-code-bg: var(--code-bg);
     --color-code-text: var(--code-text);
+    --color-code-border: var(--code-border);
+
+    --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
+
+    --text-xs: var(--font-size-xs);
+    --text-xs--line-height: 1.45;
+    --text-sm: var(--font-size-sm);
+    --text-sm--line-height: 1.5;
+    --text-base: var(--font-size-base);
+    --text-base--line-height: 1.55;
+    --text-lg: var(--font-size-lg);
+    --text-lg--line-height: 1.4;
+    --text-xl: var(--font-size-xl);
+    --text-xl--line-height: 1.3;
+    --text-2xl: var(--font-size-2xl);
+    --text-2xl--line-height: 1.25;
+    --text-3xl: var(--font-size-3xl);
+    --text-3xl--line-height: 1.2;
+
+    --radius-control: var(--radius-sm);
+    --radius-card: var(--radius-md);
+    --radius-panel: var(--radius-lg);
+
+    --shadow-card: var(--shadow-card);
+    --shadow-elevated: var(--shadow-elevated);
 }
 
 html,
 body,
 #root {
     height: 100%;
+    width: 100%;
+    max-width: 100%;
     margin: 0;
+    overflow: hidden;
     background: var(--bg);
     color: var(--text);
-    font-family:
-        ui-sans-serif,
-        system-ui,
-        -apple-system,
-        sans-serif;
+    font-family: var(--font-sans);
+    font-size: var(--font-size-base);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
 body {
@@ -100,22 +222,179 @@ select {
     color: var(--muted);
 }
 
-:where(button, a, input, textarea, select, summary, [tabindex]):focus-visible {
+:where(button, a, summary, [tabindex], input[type="checkbox"], input[type="radio"]):focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
 }
 
-@keyframes pocket-marquee {
+/* Unified tokenized focus styling for form inputs */
+:where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(
+            [data-bare-input]
+        ),
+    textarea:not([data-bare-input]),
+    select
+) {
+    transition:
+        border-color var(--duration-fast) var(--ease-standard),
+        box-shadow var(--duration-fast) var(--ease-standard),
+        background-color var(--duration-fast) var(--ease-standard);
+}
+
+:where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(
+            [data-bare-input]
+        ),
+    textarea:not([data-bare-input]),
+    select
+):focus {
+    outline: none;
+    border-color: var(--input-focus-border);
+    box-shadow: 0 0 0 3px var(--input-focus-ring);
+}
+
+:where([data-bare-input]):focus,
+:where([data-bare-input]):focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+.pp-focus-shell {
+    transition:
+        border-color var(--duration-fast) var(--ease-standard),
+        box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.pp-focus-shell:focus-within {
+    border-color: var(--input-focus-border);
+    box-shadow:
+        var(--shadow-card),
+        0 0 0 3px var(--input-focus-ring);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+}
+
+/* Micro-motion keyframes & helpers (pair with motion-reduce:animate-none) */
+@keyframes pp-fade-up {
     from {
-        transform: translateX(0);
+        opacity: 0;
+        transform: translateY(4px);
     }
     to {
-        transform: translateX(-50%);
+        opacity: 1;
+        transform: translateY(0);
     }
 }
 
+@keyframes pp-pulse-ring {
+    0% {
+        transform: scale(1);
+        opacity: 0.55;
+    }
+    100% {
+        transform: scale(2.2);
+        opacity: 0;
+    }
+}
+
+@keyframes pp-typing-dot {
+    0%,
+    60%,
+    100% {
+        transform: translateY(0);
+        opacity: 0.35;
+    }
+    30% {
+        transform: translateY(-3px);
+        opacity: 1;
+    }
+}
+
+@keyframes pp-breathe {
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 0.92;
+    }
+    50% {
+        transform: scale(1.04);
+        opacity: 1;
+    }
+}
+
+.pp-enter {
+    animation: pp-fade-up var(--duration-normal) var(--ease-standard) both;
+}
+
+.pp-breathe {
+    animation: pp-breathe 3.6s ease-in-out infinite;
+}
+
+.pp-live-dot {
+    position: relative;
+    display: inline-flex;
+    height: 7px;
+    width: 7px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.pp-live-dot-core {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    width: 100%;
+    border-radius: var(--radius-full);
+}
+
+.pp-live-dot-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-full);
+    animation: pp-pulse-ring 1.8s var(--ease-standard) infinite;
+}
+
+.pp-typing-dot {
+    display: inline-block;
+    height: 5px;
+    width: 5px;
+    border-radius: var(--radius-full);
+    background: var(--muted);
+    animation: pp-typing-dot 1.2s ease-in-out infinite;
+}
+
+.pp-typing-dot:nth-child(2) {
+    animation-delay: 0.16s;
+}
+
+.pp-typing-dot:nth-child(3) {
+    animation-delay: 0.32s;
+}
+
+/* Compact Markdown Typography */
 .markdown {
-    line-height: 1.55;
+    min-width: 0;
+    max-width: 100%;
+    font-size: var(--font-size-base);
+    line-height: 1.62;
     overflow-wrap: anywhere;
 }
 
@@ -128,39 +407,40 @@ select {
 }
 
 .markdown p {
-    margin: 0.6rem 0;
+    margin: 0.5rem 0;
 }
 
 .markdown h1,
 .markdown h2,
 .markdown h3,
 .markdown h4 {
-    margin: 0.9rem 0 0.45rem;
+    margin: 0.9rem 0 0.4rem;
     font-weight: 600;
-    line-height: 1.25;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
 }
 
 .markdown h1 {
-    font-size: 1.2rem;
+    font-size: 1.18rem;
 }
 
 .markdown h2 {
-    font-size: 1.08rem;
+    font-size: 1.05rem;
 }
 
 .markdown h3,
 .markdown h4 {
-    font-size: 0.95rem;
+    font-size: 0.94rem;
 }
 
 .markdown ul {
-    margin: 0.6rem 0;
+    margin: 0.5rem 0;
     padding-left: 1.25rem;
     list-style: disc;
 }
 
 .markdown ol {
-    margin: 0.6rem 0;
+    margin: 0.5rem 0;
     padding-left: 1.25rem;
     list-style: decimal;
 }
@@ -170,64 +450,72 @@ select {
 }
 
 .markdown a {
-    color: var(--accent);
+    color: var(--text);
     text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration-color: var(--border);
+    text-underline-offset: 3px;
+}
+
+.markdown a:hover {
+    text-decoration-color: var(--text);
 }
 
 .markdown blockquote {
     margin: 0.6rem 0;
-    padding-left: 0.75rem;
-    border-left: 3px solid var(--accent);
+    padding: 0.2rem 0 0.2rem 0.85rem;
+    border-left: 2px solid var(--border);
     color: var(--muted);
 }
 
 .markdown hr {
-    margin: 1rem 0;
+    margin: 0.95rem 0;
     border: 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--border-subtle);
 }
 
 .markdown table {
     display: block;
     width: 100%;
-    margin: 0.75rem 0;
+    margin: 0.65rem 0;
     overflow-x: auto;
     border-collapse: collapse;
-    font-size: 0.85rem;
+    font-size: var(--font-size-sm);
 }
 
 .markdown th,
 .markdown td {
-    padding: 4px 8px;
+    padding: 5px 9px;
     border: 1px solid var(--border);
     text-align: left;
 }
 
 .markdown th {
     background: var(--surface-subtle);
+    font-weight: 600;
 }
 
 .markdown img {
     max-width: 100%;
     height: auto;
+    border-radius: var(--radius-sm);
 }
 
 .markdown code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.85em;
+    font-family: var(--font-mono);
+    font-size: 0.86em;
 }
 
 .markdown :not(pre) > code {
     padding: 1px 4px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xs);
     background: var(--surface-subtle);
 }
 
 .markdown pre {
     margin: 0;
-    padding: 12px;
+    max-width: 100%;
+    padding: 12px 14px;
     overflow-x: auto;
     background: var(--code-bg);
     color: var(--code-text);
@@ -236,10 +524,11 @@ select {
 }
 
 .code-block {
-    margin: 0.75rem 0;
+    margin: 0.7rem 0;
+    max-width: 100%;
     overflow: hidden;
     border: 1px solid var(--code-border);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--code-bg);
 }
 
@@ -252,22 +541,28 @@ select {
     border-bottom: 1px solid var(--code-border);
     background: var(--surface-subtle);
     color: var(--muted);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
 }
 
 .code-block-header button {
-    min-height: 32px;
-    padding: 2px 10px;
+    min-height: 24px;
+    padding: 1px 8px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     background: var(--surface);
     color: var(--muted);
-    font-size: 11px;
+    font-size: 10.5px;
+    cursor: pointer;
+    transition:
+        color var(--duration-fast) var(--ease-standard),
+        border-color var(--duration-fast) var(--ease-standard),
+        background-color var(--duration-fast) var(--ease-standard);
 }
 
 .code-block-header button:hover {
     color: var(--text);
+    border-color: var(--text);
 }
 
 .code-block pre {

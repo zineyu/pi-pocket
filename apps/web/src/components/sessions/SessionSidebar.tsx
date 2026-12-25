@@ -3,7 +3,18 @@ import { Dialog } from "@kobalte/core/dialog";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Session } from "@pi-pocket/shared";
-import { Archive, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from "lucide-solid";
+import {
+    Archive,
+    Inbox,
+    Loader2,
+    MessageSquare,
+    MoreHorizontal,
+    Pencil,
+    Plus,
+    Search,
+    Trash2,
+    X,
+} from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { removeSession, upsertSession } from "../../lib/cache";
 import { describeError } from "../../lib/errors";
@@ -12,7 +23,7 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const BUCKET_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
+const BUCKET_ORDER = ["今天", "昨天", "最近 7 天", "更早"] as const;
 
 type SessionTab = "active" | "archived";
 
@@ -35,18 +46,18 @@ function bucketFor(timestamp: number, now: Date): string {
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
     if (timestamp >= startOfToday) {
-        return "Today";
+        return "今天";
     }
 
     if (timestamp >= startOfToday - DAY_MS) {
-        return "Yesterday";
+        return "昨天";
     }
 
     if (timestamp >= startOfToday - 7 * DAY_MS) {
-        return "Previous 7 days";
+        return "最近 7 天";
     }
 
-    return "Older";
+    return "更早";
 }
 
 export function SessionSidebar(props: SessionSidebarProps) {
@@ -163,14 +174,14 @@ export function SessionSidebar(props: SessionSidebarProps) {
         const status = props.wsStatus();
 
         if (status === "open") {
-            return "Connected";
+            return "已连接";
         }
 
         if (status === "connecting") {
-            return "Connecting";
+            return "连接中";
         }
 
-        return "Disconnected";
+        return "已断开";
     };
     const wsDotClass = () => {
         const status = props.wsStatus();
@@ -215,113 +226,133 @@ export function SessionSidebar(props: SessionSidebarProps) {
     };
 
     return (
-        <div class="flex h-full min-h-0 flex-col">
-            <header class="flex items-center justify-between border-b border-border px-4 py-3">
-                <div>
-                    <h1 class="text-sm font-semibold">Pi Pocket</h1>
-                    <p class="text-xs text-muted">Coding agent workbench</p>
+        <div class="flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden">
+            <header class="flex h-12 shrink-0 items-center justify-between px-3">
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex h-6 w-6 items-center justify-center rounded-xs bg-accent text-xs font-bold text-accent-text shadow-card">
+                        π
+                    </span>
+                    <h1 class="text-sm font-semibold tracking-tight text-text">Pi Pocket</h1>
                 </div>
                 <Show when={props.onClose}>
                     <Button
                         variant="ghost"
-                        class="px-2 py-1 md:hidden"
-                        aria-label="Close sessions"
+                        size="icon-sm"
+                        class="active:scale-95 md:hidden"
+                        aria-label="关闭会话列表"
+                        title="关闭会话列表"
                         onClick={() => props.onClose?.()}
                     >
-                        <X class="h-4 w-4" />
+                        <X class="h-4 w-4 shrink-0" />
                     </Button>
                 </Show>
             </header>
 
-            <form class="border-b border-border p-3" onSubmit={submitNew}>
-                <div class="flex gap-2">
+            <form class="px-3 py-2" onSubmit={submitNew}>
+                <div class="flex items-center gap-1.5">
                     <input
-                        class="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text placeholder:text-muted focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                        placeholder="New session title"
-                        aria-label="New session title"
+                        class="h-8 min-w-0 flex-1 rounded-control border border-border bg-surface px-2.5 text-xs text-text shadow-card placeholder:text-muted"
+                        placeholder="新建会话…"
+                        aria-label="新会话标题"
                         value={newTitle()}
                         onInput={(event) => setNewTitle(event.currentTarget.value)}
                     />
                     <Button
                         type="submit"
                         variant="primary"
-                        class="gap-1 px-2.5"
+                        size="icon"
+                        class="active:scale-95"
+                        aria-label="新建"
+                        title="新建会话"
                         disabled={props.creating || newTitle().trim().length === 0}
                     >
-                        <Plus class="h-4 w-4" />
-                        New
+                        <Show
+                            when={!props.creating}
+                            fallback={
+                                <Loader2 class="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                            }
+                        >
+                            <Plus class="h-4 w-4 shrink-0" />
+                        </Show>
                     </Button>
                 </div>
                 <Show when={props.createError()}>
-                    <p role="alert" class="mt-2 text-xs text-danger">
+                    <p role="alert" class="mt-1.5 text-[11px] text-danger">
                         {props.createError()}
                     </p>
                 </Show>
             </form>
 
-            <div class="border-b border-border px-3 py-2.5">
-                <div class="relative">
-                    <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            <div class="space-y-2 border-b border-border-subtle px-3 pb-2.5">
+                <div class="group relative">
+                    <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted transition-colors group-focus-within:text-text" />
                     <input
                         type="search"
-                        class={`min-h-11 w-full rounded-md border border-border bg-bg py-1.5 pl-8 text-sm text-text placeholder:text-muted focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
-                            search().length > 0 ? "pr-11" : "pr-2.5"
+                        class={`h-8 w-full rounded-control border border-border-subtle bg-surface-subtle/60 pl-8 text-xs text-text placeholder:text-muted focus:bg-surface ${
+                            search().length > 0 ? "pr-7" : "pr-2.5"
                         }`}
-                        placeholder="Search sessions"
-                        aria-label="Search sessions"
+                        placeholder="筛选…"
+                        aria-label="搜索会话"
                         value={search()}
                         onInput={(event) => setSearch(event.currentTarget.value)}
                     />
                     <Show when={search().length > 0}>
                         <button
                             type="button"
-                            class="absolute top-1/2 right-0 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-md text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                            aria-label="Clear search"
+                            class="absolute top-1/2 right-1 inline-flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xs text-muted transition hover:text-text"
+                            aria-label="清除搜索"
+                            title="清除搜索"
                             onClick={() => setSearch("")}
                         >
-                            <X class="h-4 w-4" />
+                            <X class="h-3 w-3" />
                         </button>
                     </Show>
                 </div>
                 <div
                     role="tablist"
-                    aria-label="Session filter"
-                    class="mt-2 grid grid-cols-2 gap-0.5 rounded-md bg-surface-subtle p-0.5"
+                    aria-label="会话筛选"
+                    class="grid grid-cols-2 gap-0.5 rounded-control bg-surface-subtle p-0.5"
                 >
                     <button
                         type="button"
                         role="tab"
                         aria-selected={tab() === "active"}
-                        class={`min-h-11 rounded px-2 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
+                        aria-label="活跃会话"
+                        title="活跃会话"
+                        class={`inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-xs px-2 text-[11.5px] font-medium transition ${
                             tab() === "active"
-                                ? "bg-surface text-text shadow-sm"
+                                ? "bg-surface text-text shadow-card"
                                 : "text-muted hover:text-text"
                         }`}
                         onClick={() => setTab("active")}
                     >
-                        Active ({activeCount()})
+                        <MessageSquare class="h-3.5 w-3.5" />
+                        <span class="font-mono tabular-nums">{activeCount()}</span>
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={tab() === "archived"}
-                        class={`min-h-11 rounded px-2 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
+                        aria-label="已归档会话"
+                        title="已归档会话"
+                        class={`inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-xs px-2 text-[11.5px] font-medium transition ${
                             tab() === "archived"
-                                ? "bg-surface text-text shadow-sm"
+                                ? "bg-surface text-text shadow-card"
                                 : "text-muted hover:text-text"
                         }`}
                         onClick={() => setTab("archived")}
                     >
-                        Archived ({archivedCount()})
+                        <Archive class="h-3.5 w-3.5" />
+                        <span class="font-mono tabular-nums">{archivedCount()}</span>
                     </button>
                 </div>
             </div>
 
-            <nav class="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Sessions">
+            <nav class="min-h-0 flex-1 overflow-y-auto px-2 py-2" aria-label="会话列表">
                 <Show when={error()}>
                     <p
                         role="alert"
-                        class="mb-2 rounded-md border border-danger/40 bg-danger/10 px-2 py-1.5 text-xs text-danger"
+                        class="mb-2 rounded-control border border-danger/30 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
                     >
                         {error()}
                     </p>
@@ -329,19 +360,26 @@ export function SessionSidebar(props: SessionSidebarProps) {
                 <Show
                     when={groups().length > 0}
                     fallback={
-                        <p class="px-2 py-4 text-xs text-muted">
-                            {search().trim()
-                                ? "No sessions match your search."
-                                : tab() === "archived"
-                                  ? "No archived sessions."
-                                  : "No sessions yet."}
-                        </p>
+                        <div class="flex flex-col items-center justify-center px-3 py-10 text-center">
+                            <span class="pp-breathe inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface-subtle text-muted motion-reduce:animate-none">
+                                <Show when={search().trim()} fallback={<Inbox class="h-4 w-4" />}>
+                                    <Search class="h-4 w-4" />
+                                </Show>
+                            </span>
+                            <p class="mt-2.5 text-[11.5px] text-muted">
+                                {search().trim()
+                                    ? "无匹配项"
+                                    : tab() === "archived"
+                                      ? "暂无归档"
+                                      : "暂无会话"}
+                            </p>
+                        </div>
                     }
                 >
                     <For each={groups()}>
                         {(group) => (
                             <section class="mb-3">
-                                <h2 class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                                <h2 class="px-2 py-1 text-[11px] font-medium text-muted/80">
                                     {group.label}
                                 </h2>
                                 <ul class="space-y-0.5">
@@ -354,18 +392,18 @@ export function SessionSidebar(props: SessionSidebarProps) {
 
                                             return (
                                                 <li
-                                                    class={`flex items-center gap-0.5 rounded-md pr-0.5 ${
+                                                    class={`group flex items-center gap-0.5 rounded-control pr-1 transition ${
                                                         selected()
-                                                            ? "bg-surface-subtle"
-                                                            : "hover:bg-surface-subtle"
+                                                            ? "bg-surface shadow-card ring-1 ring-border-subtle"
+                                                            : "hover:bg-surface-subtle/80"
                                                     }`}
                                                 >
                                                     <button
                                                         type="button"
-                                                        class={`min-w-0 flex-1 rounded-md px-2.5 py-2 text-left transition ${
+                                                        class={`min-w-0 flex-1 cursor-pointer rounded-control px-2 py-1.5 text-left transition ${
                                                             selected()
                                                                 ? "font-medium text-text"
-                                                                : "text-muted hover:text-text"
+                                                                : "text-text/85 hover:text-text"
                                                         }`}
                                                         aria-current={
                                                             selected() ? "page" : undefined
@@ -373,23 +411,35 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                                         onClick={() => props.onSelect(session.id)}
                                                     >
                                                         <span class="flex items-center gap-1.5">
-                                                            <Show when={isUnread()}>
-                                                                <span
-                                                                    class="h-2 w-2 shrink-0 rounded-full bg-accent"
-                                                                    aria-label="Unread"
-                                                                />
-                                                            </Show>
-                                                            <Show when={isRunning()}>
+                                                            <Show
+                                                                when={isRunning()}
+                                                                fallback={
+                                                                    <Show
+                                                                        when={isUnread()}
+                                                                        fallback={
+                                                                            <MessageSquare class="h-3 w-3 shrink-0 text-muted/60" />
+                                                                        }
+                                                                    >
+                                                                        <span
+                                                                            class="pp-live-dot"
+                                                                            aria-label="未读"
+                                                                        >
+                                                                            <span class="pp-live-dot-ring bg-focus-ring motion-reduce:animate-none" />
+                                                                            <span class="pp-live-dot-core bg-focus-ring" />
+                                                                        </span>
+                                                                    </Show>
+                                                                }
+                                                            >
                                                                 <Loader2
-                                                                    class="h-3.5 w-3.5 shrink-0 animate-spin text-accent"
-                                                                    aria-label="Running"
+                                                                    class="h-3 w-3 shrink-0 animate-spin text-text motion-reduce:animate-none"
+                                                                    aria-label="运行中"
                                                                 />
                                                             </Show>
                                                             <span class="truncate text-sm">
                                                                 {session.title}
                                                             </span>
                                                         </span>
-                                                        <span class="mt-0.5 block truncate text-xs text-muted">
+                                                        <span class="mt-0.5 block truncate font-mono text-[10.5px] text-muted">
                                                             {session.cwd}
                                                         </span>
                                                     </button>
@@ -397,24 +447,24 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                                         <DropdownMenu.Trigger
                                                             as="button"
                                                             type="button"
-                                                            class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-muted hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring data-[expanded]:bg-bg"
-                                                            aria-label={`Actions for ${session.title}`}
+                                                            class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-xs text-muted transition hover:bg-surface-subtle hover:text-text focus:opacity-100 data-[expanded]:bg-surface-subtle data-[expanded]:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                                                            aria-label={`${session.title} 的操作`}
                                                         >
-                                                            <MoreHorizontal class="h-4 w-4" />
+                                                            <MoreHorizontal class="h-3.5 w-3.5" />
                                                         </DropdownMenu.Trigger>
                                                         <DropdownMenu.Portal>
-                                                            <DropdownMenu.Content class="z-50 min-w-40 rounded-lg border border-border bg-surface p-1 shadow-xl">
+                                                            <DropdownMenu.Content class="z-50 min-w-36 rounded-card border border-border bg-surface-elevated p-1 shadow-elevated">
                                                                 <DropdownMenu.Item
-                                                                    class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-text hover:bg-surface-subtle focus:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+                                                                    class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2.5 py-1 text-xs text-text hover:bg-surface-subtle focus:bg-surface-subtle"
                                                                     onSelect={() =>
                                                                         openRename(session)
                                                                     }
                                                                 >
-                                                                    <Pencil class="h-3.5 w-3.5" />
-                                                                    Rename
+                                                                    <Pencil class="h-3.5 w-3.5 text-muted" />
+                                                                    重命名
                                                                 </DropdownMenu.Item>
                                                                 <DropdownMenu.Item
-                                                                    class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-text hover:bg-surface-subtle focus:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+                                                                    class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2.5 py-1 text-xs text-text hover:bg-surface-subtle focus:bg-surface-subtle"
                                                                     onSelect={() =>
                                                                         archiveSession.mutate({
                                                                             id: session.id,
@@ -423,19 +473,19 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                                                         })
                                                                     }
                                                                 >
-                                                                    <Archive class="h-3.5 w-3.5" />
+                                                                    <Archive class="h-3.5 w-3.5 text-muted" />
                                                                     {session.archived
-                                                                        ? "Unarchive"
-                                                                        : "Archive"}
+                                                                        ? "取消归档"
+                                                                        : "归档"}
                                                                 </DropdownMenu.Item>
                                                                 <DropdownMenu.Item
-                                                                    class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-danger hover:bg-danger/10 focus:bg-danger/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+                                                                    class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2.5 py-1 text-xs text-danger hover:bg-danger-soft focus:bg-danger-soft"
                                                                     onSelect={() =>
                                                                         setDeleting(session)
                                                                     }
                                                                 >
                                                                     <Trash2 class="h-3.5 w-3.5" />
-                                                                    Delete
+                                                                    删除
                                                                 </DropdownMenu.Item>
                                                             </DropdownMenu.Content>
                                                         </DropdownMenu.Portal>
@@ -451,12 +501,19 @@ export function SessionSidebar(props: SessionSidebarProps) {
                 </Show>
             </nav>
 
-            <footer class="flex items-center justify-between border-t border-border px-4 py-2 text-[11px] text-muted">
-                <span class="inline-flex items-center gap-1.5">
-                    <span class={`h-2 w-2 rounded-full ${wsDotClass()}`} />
-                    {wsLabel()}
+            <footer class="flex h-9 shrink-0 items-center justify-between border-t border-border-subtle px-3 text-[11px] text-muted">
+                <span class="inline-flex items-center gap-2">
+                    <span class="pp-live-dot" aria-hidden="true">
+                        <Show when={props.wsStatus() === "open"}>
+                            <span
+                                class={`pp-live-dot-ring motion-reduce:animate-none ${wsDotClass()}`}
+                            />
+                        </Show>
+                        <span class={`pp-live-dot-core ${wsDotClass()}`} />
+                    </span>
+                    <span class="text-[10.5px]">{wsLabel()}</span>
                 </span>
-                <span>seq {props.lastSeq()}</span>
+                <span class="font-mono text-[10.5px] tabular-nums">seq {props.lastSeq()}</span>
             </footer>
 
             <Dialog
@@ -468,31 +525,31 @@ export function SessionSidebar(props: SessionSidebarProps) {
                 }}
             >
                 <Dialog.Portal>
-                    <Dialog.Overlay class="fixed inset-0 z-50 bg-black/45" />
+                    <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
                     <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <Dialog.Content class="w-full max-w-sm rounded-lg border border-border bg-surface p-5 shadow-xl">
+                        <Dialog.Content class="w-full max-w-sm rounded-panel border border-border bg-surface-elevated p-5 shadow-elevated">
                             <form
                                 onSubmit={(event) => {
                                     event.preventDefault();
                                     submitRename();
                                 }}
                             >
-                                <Dialog.Title class="text-base font-semibold text-text">
-                                    Rename session
+                                <Dialog.Title class="text-sm font-semibold text-text">
+                                    重命名会话
                                 </Dialog.Title>
                                 <input
-                                    class="mt-3 min-h-11 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                                    class="mt-3 h-9 w-full rounded-control border border-border bg-bg px-3 text-sm text-text"
                                     value={renameTitle()}
-                                    aria-label="Session title"
+                                    aria-label="会话标题"
                                     onInput={(event) => setRenameTitle(event.currentTarget.value)}
                                 />
-                                <div class="mt-5 flex justify-end gap-2">
+                                <div class="mt-4 flex justify-end gap-2">
                                     <Button
                                         type="button"
                                         variant="secondary"
                                         onClick={() => setRenameTarget(null)}
                                     >
-                                        Cancel
+                                        取消
                                     </Button>
                                     <Button
                                         type="submit"
@@ -502,7 +559,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                             renameTitle().trim().length === 0
                                         }
                                     >
-                                        Save
+                                        保存
                                     </Button>
                                 </div>
                             </form>
@@ -513,9 +570,9 @@ export function SessionSidebar(props: SessionSidebarProps) {
 
             <ConfirmDialog
                 open={deleting() !== null}
-                title="Delete session?"
-                description={`Remove "${deleting()?.title ?? ""}" permanently from pocket.db?`}
-                confirmLabel="Delete"
+                title="删除会话？"
+                description={`将从本地数据库永久删除“${deleting()?.title ?? ""}”，此操作无法撤销。`}
+                confirmLabel="删除"
                 danger
                 onCancel={() => setDeleting(null)}
                 onConfirm={() => {

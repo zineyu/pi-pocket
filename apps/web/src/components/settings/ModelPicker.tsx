@@ -69,7 +69,7 @@ export function ModelPicker(props: ModelPickerProps) {
 
     const label = () => {
         if (props.value === null) {
-            return "Select model";
+            return "选择模型";
         }
 
         const match = current();
@@ -87,21 +87,21 @@ export function ModelPicker(props: ModelPickerProps) {
                 as="button"
                 id={props.id}
                 type="button"
-                class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-1.5 text-left text-sm text-text hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50"
+                class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-border bg-bg px-2.5 text-left text-xs text-text transition hover:border-text/30 disabled:opacity-50"
                 disabled={props.disabled}
             >
                 <span class="truncate">{label()}</span>
                 <span class="text-xs text-muted">▾</span>
             </Popover.Trigger>
             <Popover.Portal>
-                <Popover.Content class="z-50 mt-1 max-h-96 w-80 overflow-y-auto rounded-lg border border-border bg-surface p-2 shadow-xl">
-                    <div class="mb-2 flex items-center justify-between gap-2 border-b border-border pb-2">
+                <Popover.Content class="z-50 mt-1 max-h-96 w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-card border border-border bg-surface-elevated p-2 shadow-elevated">
+                    <div class="mb-2 flex items-center justify-between gap-2 border-b border-border-subtle pb-2">
                         <label class="text-xs text-muted" for="model-picker-thinking">
-                            Thinking level
+                            思考等级
                         </label>
                         <select
                             id="model-picker-thinking"
-                            class="min-h-11 rounded-md border border-border bg-bg px-2 py-1 text-xs text-text focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                            class="min-h-8 rounded-control border border-border bg-bg px-2 py-1 text-xs text-text"
                             value={currentThinking()}
                             onChange={(event) => {
                                 const level = event.currentTarget.value as ThinkingLevel;
@@ -122,8 +122,8 @@ export function ModelPicker(props: ModelPickerProps) {
                         when={!providers.isPending}
                         fallback={
                             <div class="flex items-center gap-2 px-2 py-3 text-xs text-muted">
-                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                Loading models…
+                                <Loader2 class="h-3.5 w-3.5 animate-spin text-accent" />
+                                正在加载模型…
                             </div>
                         }
                     >
@@ -134,13 +134,13 @@ export function ModelPicker(props: ModelPickerProps) {
                                     role="alert"
                                     class="flex flex-col items-start gap-2 rounded-md border border-danger/40 bg-danger/10 p-2.5 text-xs text-danger"
                                 >
-                                    <p>Could not load models.</p>
+                                    <p>无法加载模型列表。</p>
                                     <Button
                                         variant="secondary"
                                         class="text-xs"
                                         onClick={() => void providers.refetch()}
                                     >
-                                        Retry
+                                        重试
                                     </Button>
                                 </div>
                             }
@@ -148,7 +148,7 @@ export function ModelPicker(props: ModelPickerProps) {
                             <Show
                                 when={models().length > 0}
                                 fallback={
-                                    <p class="px-2 py-3 text-xs text-muted">No models available.</p>
+                                    <p class="px-2 py-3 text-xs text-muted">暂无可用模型。</p>
                                 }
                             >
                                 <ul class="space-y-0.5">
@@ -157,7 +157,7 @@ export function ModelPicker(props: ModelPickerProps) {
                                             <li>
                                                 <button
                                                     type="button"
-                                                    class={`flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring ${
+                                                    class={`flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-control px-2 py-1.5 text-left text-xs transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring ${
                                                         current()?.provider === model.provider &&
                                                         current()?.modelId === model.modelId
                                                             ? "bg-surface-subtle font-medium text-text"
@@ -181,8 +181,8 @@ export function ModelPicker(props: ModelPickerProps) {
                                                         </span>
                                                     </span>
                                                     <Show when={model.reasoning}>
-                                                        <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
-                                                            reasoning
+                                                        <span class="shrink-0 rounded-xs border border-border px-1.5 py-0.5 text-[10px] text-muted">
+                                                            推理
                                                         </span>
                                                     </Show>
                                                 </button>

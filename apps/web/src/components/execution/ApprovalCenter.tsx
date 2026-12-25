@@ -23,19 +23,19 @@ export function ApprovalCenter() {
         <Show when={first()}>
             {(approval) => (
                 <>
-                    <div class="fixed bottom-4 right-4 z-30 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+                    <div class="fixed right-4 bottom-4 z-30 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
                         <Show when={pending().length > 1}>
-                            <div class="flex items-center justify-between rounded-lg border border-warning/40 bg-surface px-3 py-1.5 text-xs text-muted shadow">
+                            <div class="flex items-center justify-between rounded-card border border-warning/40 bg-surface-elevated px-3 py-1.5 text-xs text-muted shadow-card">
                                 <span class="flex items-center gap-1.5">
                                     <ShieldAlert class="h-3.5 w-3.5 text-warning" />
-                                    {pending().length} approvals waiting
+                                    {pending().length} 条待审批
                                 </span>
                                 <Button
                                     variant="ghost"
-                                    class="px-1.5 py-0.5 text-xs"
+                                    class="h-6 min-h-6 px-2 py-0 text-[11px]"
                                     onClick={() => setDialogOpen(true)}
                                 >
-                                    Review all
+                                    查看全部
                                 </Button>
                             </div>
                         </Show>
@@ -44,21 +44,21 @@ export function ApprovalCenter() {
 
                     <Dialog open={dialogOpen()} onOpenChange={setDialogOpen}>
                         <Dialog.Portal>
-                            <Dialog.Overlay class="fixed inset-0 z-50 bg-black/45" />
+                            <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
                             <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-                                <Dialog.Content class="flex max-h-[85vh] w-full max-w-lg flex-col rounded-lg border border-border bg-surface shadow-xl">
-                                    <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+                                <Dialog.Content class="flex max-h-[85vh] w-full max-w-lg flex-col rounded-panel border border-border bg-surface-elevated shadow-elevated">
+                                    <div class="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
                                         <div>
                                             <Dialog.Title class="text-sm font-semibold text-text">
-                                                Pending approvals
+                                                待审批请求
                                             </Dialog.Title>
                                             <Dialog.Description class="mt-0.5 text-xs text-muted">
-                                                Decisions are final and apply to paused tool calls.
+                                                审批决定提交后即刻生效于暂停的工具调用。
                                             </Dialog.Description>
                                         </div>
                                         <Dialog.CloseButton
-                                            class="rounded p-1 text-muted hover:bg-bg hover:text-text"
-                                            aria-label="Close approvals"
+                                            class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-muted transition hover:bg-surface-subtle hover:text-text"
+                                            aria-label="关闭审批列表"
                                         >
                                             <X class="h-4 w-4" />
                                         </Dialog.CloseButton>

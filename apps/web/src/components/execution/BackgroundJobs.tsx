@@ -107,7 +107,7 @@ export function BackgroundJobs(props: BackgroundJobsProps) {
             >
                 <Dialog.Portal>
                     <Dialog.Overlay class="fixed inset-0 z-40 bg-black/45" />
-                    <Dialog.Content class="fixed inset-x-4 bottom-4 top-16 z-50 flex flex-col rounded-lg border border-border bg-surface shadow-xl md:inset-x-auto md:right-6 md:w-[32rem]">
+                    <Dialog.Content class="fixed inset-x-4 bottom-4 top-16 z-50 flex flex-col rounded-lg border border-border bg-surface shadow-xl md:inset-x-auto md:right-6 md:w-[min(32rem,calc(100vw-3rem))]">
                         <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
                             <div class="min-w-0">
                                 <Dialog.Title class="flex items-center gap-1.5 text-sm font-semibold text-text">

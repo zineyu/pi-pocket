@@ -21,21 +21,28 @@ export function TeamBar(props: TeamBarProps) {
     return (
         <Show when={children().length > 0}>
             <div
-                class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted"
-                aria-label="Team progress"
+                class="hidden flex-wrap items-center gap-1 text-[11px] text-muted md:flex"
+                aria-label="团队进度"
             >
                 <Users class="h-3 w-3 shrink-0" aria-hidden="true" />
                 <For each={children()}>
                     {(child) => (
-                        <span class="inline-flex max-w-[14rem] items-center gap-1 rounded-full border border-border bg-bg px-2 py-0.5">
+                        <span
+                            class="inline-flex max-w-40 items-center gap-1.5 rounded-full border border-border-subtle bg-bg px-2 py-0.5"
+                            title={`${child.title} · ${child.running ? "运行中" : "空闲"}`}
+                        >
                             <Show
                                 when={child.running}
-                                fallback={<span class="h-1.5 w-1.5 rounded-full bg-muted" />}
+                                fallback={
+                                    <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-muted" />
+                                }
                             >
-                                <Loader2 class="h-3 w-3 animate-spin text-accent" />
+                                <Loader2
+                                    class="h-3 w-3 shrink-0 animate-spin text-text motion-reduce:animate-none"
+                                    aria-label="运行中"
+                                />
                             </Show>
                             <span class="truncate text-text">{child.title}</span>
-                            <span class="shrink-0">{child.running ? "working" : "idle"}</span>
                         </span>
                     )}
                 </For>

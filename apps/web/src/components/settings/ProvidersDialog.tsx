@@ -20,14 +20,14 @@ export interface ProvidersDialogProps {
 }
 
 const INPUT_CLASS =
-    "w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text outline-none focus:border-accent";
+    "w-full rounded-control border border-border bg-bg px-2.5 py-1.5 text-sm text-text";
 
 function stateLabel(state: "ok" | "low" | "limited"): string {
     if (state === "limited") {
-        return "limit reached";
+        return "已达上限";
     }
 
-    return state === "low" ? "running low" : "ok";
+    return state === "low" ? "余量偏低" : "正常";
 }
 
 function parseModelIds(value: string): string[] {
@@ -300,43 +300,40 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
     return (
         <Dialog open={props.open} onOpenChange={changeOpen}>
             <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-40 bg-black/45" />
-                <div class="fixed inset-0 z-40 flex items-center justify-center p-4">
-                    <Dialog.Content class="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl">
+                <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
+                <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    <Dialog.Content class="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-panel border border-border bg-surface-elevated p-5 shadow-elevated">
                         <Dialog.Title class="text-base font-semibold text-text">
-                            Providers & Usage
+                            模型供应商与用量
                         </Dialog.Title>
-                        <Dialog.Description class="mt-1 text-sm text-muted">
-                            Sign in to model providers, add OpenAI-compatible custom providers, and
-                            inspect subscription usage.
+                        <Dialog.Description class="mt-1 text-xs text-muted">
+                            登录模型供应商、添加兼容 OpenAI 的自定义供应商，并查看订阅用量。
                         </Dialog.Description>
 
                         <Tabs defaultValue="providers" class="mt-4">
-                            <Tabs.List class="flex gap-2 border-b border-border">
+                            <Tabs.List class="flex gap-2 border-b border-border-subtle">
                                 <Tabs.Trigger
                                     value="providers"
                                     class="border-b-2 border-transparent px-3 py-2 text-sm text-muted data-[selected]:border-accent data-[selected]:font-medium data-[selected]:text-text"
                                 >
-                                    Providers
+                                    供应商
                                 </Tabs.Trigger>
                                 <Tabs.Trigger
                                     value="usage"
                                     class="border-b-2 border-transparent px-3 py-2 text-sm text-muted data-[selected]:border-accent data-[selected]:font-medium data-[selected]:text-text"
                                 >
-                                    Usage
+                                    用量
                                 </Tabs.Trigger>
                             </Tabs.List>
                             <Tabs.Content value="providers" class="mt-4 space-y-5">
                                 <section>
-                                    <h3 class="text-sm font-medium text-text">Model providers</h3>
+                                    <h3 class="text-sm font-medium text-text">模型供应商</h3>
                                     <Show
                                         when={
                                             providers.isLoading ? undefined : (providers.data ?? [])
                                         }
                                         fallback={
-                                            <p class="mt-2 text-xs text-muted">
-                                                Loading providers…
-                                            </p>
+                                            <p class="mt-2 text-xs text-muted">正在加载供应商…</p>
                                         }
                                     >
                                         {(list) => (
@@ -562,12 +559,12 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                 </Show>
 
                                 <section class="border-t border-border pt-4">
-                                    <h3 class="text-sm font-medium text-text">Custom providers</h3>
+                                    <h3 class="text-sm font-medium text-text">自定义供应商</h3>
                                     <Show
                                         when={customProviders.data?.length}
                                         fallback={
                                             <p class="mt-2 text-xs text-muted">
-                                                No custom providers yet.
+                                                暂未添加自定义供应商。
                                             </p>
                                         }
                                     >
@@ -733,15 +730,13 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
 
                             <Tabs.Content value="usage" class="mt-4 space-y-4">
                                 <div class="flex items-center justify-between gap-2">
-                                    <h3 class="text-sm font-medium text-text">
-                                        Subscription usage
-                                    </h3>
+                                    <h3 class="text-sm font-medium text-text">订阅用量</h3>
                                     <Button
                                         variant="primary"
                                         disabled={refreshUsage.isPending}
                                         onClick={() => refreshUsage.mutate()}
                                     >
-                                        {refreshUsage.isPending ? "Refreshing…" : "Refresh"}
+                                        {refreshUsage.isPending ? "刷新中…" : "刷新"}
                                     </Button>
                                 </div>
                                 <p class="text-xs text-muted">

@@ -90,27 +90,27 @@ test.afterAll(async () => {
 
 async function openSession(page: Page, mobile: boolean, title: string): Promise<void> {
     await page.goto(info.url);
-    await expect(page.getByRole("heading", { name: "Coding agent workbench" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "代码智能体工作台" })).toBeVisible();
 
     if (mobile) {
-        await page.getByRole("button", { name: "Open sessions" }).click();
+        await page.getByRole("button", { name: "打开会话列表" }).click();
     }
 
-    await page.getByLabel("New session title").fill(title);
-    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByLabel("新会话标题").fill(title);
+    await page.getByRole("button", { name: "新建", exact: true }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
 }
 
 async function confirmDialogEscape(page: Page, mobile: boolean, title: string): Promise<void> {
     if (mobile) {
-        await page.getByRole("button", { name: "Open sessions" }).click();
+        await page.getByRole("button", { name: "打开会话列表" }).click();
     }
 
-    await page.getByRole("button", { name: `Actions for ${title}` }).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
-    await expect(page.getByRole("heading", { name: "Delete session?" })).toBeVisible();
+    await page.getByRole("button", { name: `${title} 的操作` }).click();
+    await page.getByRole("menuitem", { name: "删除" }).click();
+    await expect(page.getByRole("heading", { name: "删除会话？" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { name: "Delete session?" })).toBeHidden();
+    await expect(page.getByRole("heading", { name: "删除会话？" })).toBeHidden();
 }
 
 async function checkShell(browser: Browser, mobile: boolean): Promise<void> {
@@ -122,24 +122,24 @@ async function checkShell(browser: Browser, mobile: boolean): Promise<void> {
 
     await openSession(page, mobile, title);
 
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "设置" })).toBeVisible();
+    await page.getByRole("button", { name: "完成" }).click();
 
-    await page.getByRole("button", { name: "Running board" }).click();
-    await expect(page.getByRole("heading", { name: "Running board" })).toBeVisible();
-    await page.getByRole("button", { name: "Close running board" }).click();
-    await expect(page.getByRole("heading", { name: "Running board" })).toBeHidden();
+    await page.getByRole("button", { name: "运行看板" }).click();
+    await expect(page.getByRole("heading", { name: "运行看板" })).toBeVisible();
+    await page.getByRole("button", { name: "关闭运行看板" }).click();
+    await expect(page.getByRole("heading", { name: "运行看板" })).toBeHidden();
 
     if (mobile) {
-        await page.getByRole("button", { name: "Workspace" }).click();
+        await page.getByRole("button", { name: "工作区" }).click();
     }
 
-    await expect(page.getByRole("tab", { name: "Files" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Worktree" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "文件" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "工作树" })).toBeVisible();
 
     if (mobile) {
-        await page.getByRole("button", { name: "Close workspace" }).click();
+        await page.getByRole("button", { name: "关闭工作区" }).click();
     }
 
     await confirmDialogEscape(page, mobile, title);
@@ -154,7 +154,7 @@ test("first-boot owner sign-in link exchanges once", async ({ browser, request }
 
     await page.goto(info.signInLink);
     await expect(page).toHaveURL(`${info.url}/`);
-    await expect(page.getByRole("heading", { name: "Coding agent workbench" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "代码智能体工作台" })).toBeVisible();
 
     const cookies = await context.cookies();
 
@@ -206,8 +206,8 @@ test("streamed prompt persists across reload and theme survives reload", async (
         ),
     )) as { latestSeq: number };
 
-    await page.getByLabel("Prompt").fill("Say hello from the mock provider");
-    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByLabel("提示词").fill("Say hello from the mock provider");
+    await page.getByRole("button", { name: "发送" }).click();
     await expect(
         page.getByText("Hello from mock provider: streamed tokens complete."),
     ).toBeVisible();
@@ -233,7 +233,7 @@ test("streamed prompt persists across reload and theme survives reload", async (
     expect(afterRun.latestSeq).toBeGreaterThan(before.latestSeq);
 
     await page.reload();
-    await expect(page.getByText("Connected")).toBeVisible();
+    await expect(page.getByText("已连接")).toBeVisible();
     await page.getByRole("button", { name: title }).first().click();
     await expect(
         page.getByText("Hello from mock provider: streamed tokens complete."),
@@ -248,17 +248,17 @@ test("streamed prompt persists across reload and theme survives reload", async (
 
     expect(afterReload.latestSeq).toBeGreaterThanOrEqual(afterRun.latestSeq);
 
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "Lantern" }).click();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: /Lantern/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "lantern");
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "完成" }).click();
 
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "lantern");
 
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "Pocket" }).click();
-    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: /Pocket/ }).click();
+    await page.getByRole("button", { name: "完成" }).click();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "pocket");
     await context.close();

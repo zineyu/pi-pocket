@@ -93,38 +93,37 @@ export function MemorySheet(props: MemorySheetProps) {
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>
             <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-50 bg-black/45" />
+                <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
                 <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    <Dialog.Content class="flex max-h-[86vh] w-full max-w-2xl flex-col rounded-lg border border-border bg-surface p-5 shadow-xl">
+                    <Dialog.Content class="flex max-h-[86vh] w-full max-w-2xl flex-col rounded-panel border border-border bg-surface-elevated p-5 shadow-elevated">
                         <div class="flex items-center justify-between gap-3">
                             <div>
                                 <Dialog.Title class="text-base font-semibold text-text">
-                                    Memory
+                                    记忆库
                                 </Dialog.Title>
                                 <Dialog.Description class="mt-1 text-xs text-muted">
-                                    Project, global and session lessons Pi recalls in matching
-                                    sessions.
+                                    项目、全局与会话级别的长期记忆，可在匹配的会话中自动召回。
                                 </Dialog.Description>
                             </div>
                             <Button variant="ghost" onClick={() => props.onOpenChange(false)}>
-                                Close
+                                关闭
                             </Button>
                         </div>
 
-                        <div class="mt-4 flex gap-1 rounded-md border border-border bg-bg p-1">
+                        <div class="mt-4 flex gap-1 rounded-control border border-border-subtle bg-bg p-1">
                             <Button
                                 variant={tab() === "approved" ? "primary" : "ghost"}
-                                class="flex-1"
+                                class="flex-1 text-xs"
                                 onClick={() => setTab("approved")}
                             >
-                                Approved
+                                已启用
                             </Button>
                             <Button
                                 variant={tab() === "pending" ? "primary" : "ghost"}
-                                class="flex-1"
+                                class="flex-1 text-xs"
                                 onClick={() => setTab("pending")}
                             >
-                                Pending
+                                待审批
                             </Button>
                         </div>
 
@@ -147,18 +146,16 @@ export function MemorySheet(props: MemorySheetProps) {
                                         setScope(event.currentTarget.value as MemoryScope)
                                     }
                                 >
-                                    <option value="global">Global</option>
-                                    <option value="project">Project</option>
-                                    <option value="session">Session</option>
+                                    <option value="global">全局</option>
+                                    <option value="project">项目</option>
+                                    <option value="session">会话</option>
                                 </select>
                                 <Show when={scope() !== "global"}>
                                     <input
                                         aria-label="Scope key"
                                         class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-text"
                                         placeholder={
-                                            scope() === "project"
-                                                ? "Folder (optional)"
-                                                : "Session id"
+                                            scope() === "project" ? "目录（可选）" : "会话 ID"
                                         }
                                         value={scopeKey()}
                                         onInput={(event) => setScopeKey(event.currentTarget.value)}
@@ -168,7 +165,7 @@ export function MemorySheet(props: MemorySheetProps) {
                             <textarea
                                 aria-label="New memory text"
                                 class="min-h-16 w-full rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-text"
-                                placeholder="What should Pi remember?"
+                                placeholder="需要记住什么内容？"
                                 value={text()}
                                 onInput={(event) => setText(event.currentTarget.value)}
                             />
@@ -186,7 +183,7 @@ export function MemorySheet(props: MemorySheetProps) {
                                     class="ml-auto"
                                     disabled={createMemory.isPending || text().trim().length === 0}
                                 >
-                                    Add lesson
+                                    添加记忆
                                 </Button>
                             </div>
                         </form>
@@ -197,8 +194,8 @@ export function MemorySheet(props: MemorySheetProps) {
                                 fallback={
                                     <p class="rounded-md border border-dashed border-border p-4 text-sm text-muted">
                                         {tab() === "pending"
-                                            ? "No lessons waiting for approval."
-                                            : "No approved lessons yet."}
+                                            ? "暂无待审批的记忆。"
+                                            : "暂无已启用的记忆。"}
                                     </p>
                                 }
                             >
@@ -224,7 +221,7 @@ export function MemorySheet(props: MemorySheetProps) {
                                                                     approve.mutate(lesson.id)
                                                                 }
                                                             >
-                                                                Approve
+                                                                批准
                                                             </Button>
                                                             <Button
                                                                 variant="ghost"
@@ -234,7 +231,7 @@ export function MemorySheet(props: MemorySheetProps) {
                                                                     reject.mutate(lesson.id)
                                                                 }
                                                             >
-                                                                Reject
+                                                                拒绝
                                                             </Button>
                                                         </Show>
                                                         <Show when={lesson.status === "approved"}>
@@ -246,7 +243,7 @@ export function MemorySheet(props: MemorySheetProps) {
                                                                     remove.mutate(lesson.id)
                                                                 }
                                                             >
-                                                                Remove
+                                                                移除
                                                             </Button>
                                                         </Show>
                                                     </div>

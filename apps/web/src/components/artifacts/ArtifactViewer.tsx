@@ -155,7 +155,7 @@ export function AllArtifacts(props: AllArtifactsProps) {
             >
                 <Dialog.Portal>
                     <Dialog.Overlay class="fixed inset-0 z-40 bg-black/45" />
-                    <Dialog.Content class="fixed inset-x-4 bottom-4 top-16 z-50 flex flex-col rounded-lg border border-border bg-surface shadow-xl md:inset-x-auto md:right-6 md:w-[44rem]">
+                    <Dialog.Content class="fixed inset-x-4 bottom-4 top-16 z-50 flex flex-col rounded-lg border border-border bg-surface shadow-xl md:inset-x-auto md:right-6 md:w-[min(44rem,calc(100vw-3rem))]">
                         <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
                             <div>
                                 <Dialog.Title class="text-sm font-semibold text-text">

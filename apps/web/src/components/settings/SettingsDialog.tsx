@@ -21,9 +21,9 @@ export interface SettingsDialogProps {
     onOpenChange: (open: boolean) => void;
 }
 
-const THEMES: ReadonlyArray<{ id: ThemeId; label: string }> = [
-    { id: "pocket", label: "Pocket" },
-    { id: "lantern", label: "Lantern" },
+const THEMES: ReadonlyArray<{ id: ThemeId; label: string; hint: string }> = [
+    { id: "pocket", label: "素雅浅色", hint: "Pocket" },
+    { id: "lantern", label: "暖灯暗色", hint: "Lantern" },
 ];
 
 export function SettingsDialog(props: SettingsDialogProps) {
@@ -68,20 +68,20 @@ export function SettingsDialog(props: SettingsDialogProps) {
         <>
             <Dialog open={props.open} onOpenChange={changeOpen}>
                 <Dialog.Portal>
-                    <Dialog.Overlay class="fixed inset-0 bg-black/45" />
-                    <div class="fixed inset-0 flex items-center justify-center p-4">
-                        <Dialog.Content class="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl">
-                            <Dialog.Title class="text-base font-semibold text-text">
-                                Settings
+                    <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
+                    <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+                        <Dialog.Content class="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-panel border border-border bg-surface-elevated p-5 shadow-elevated">
+                            <Dialog.Title class="text-base font-semibold tracking-tight text-text">
+                                设置
                             </Dialog.Title>
-                            <Dialog.Description class="mt-1 text-sm text-muted">
-                                Theme and built-in feature toggles for this Pi Pocket instance.
+                            <Dialog.Description class="mt-0.5 text-xs text-muted">
+                                配置当前实例的外观主题、默认模型及内置功能开关。
                             </Dialog.Description>
 
-                            <section class="mt-5">
-                                <h3 class="text-sm font-medium text-text">Default model</h3>
-                                <p class="mt-0.5 text-xs text-muted">
-                                    Used when a session has no model of its own.
+                            <section class="mt-4">
+                                <h3 class="text-xs font-semibold text-text">默认模型</h3>
+                                <p class="mt-0.5 text-[11px] text-muted">
+                                    新建会话或会话未指定模型时使用此配置。
                                 </p>
                                 <div class="mt-2">
                                     <ModelPicker
@@ -94,46 +94,58 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                 </div>
                             </section>
 
-                            <section class="mt-5">
-                                <h3 class="text-sm font-medium text-text">Theme</h3>
-                                <div class="mt-2 flex gap-2">
+                            <section class="mt-4">
+                                <h3 class="text-xs font-semibold text-text">外观主题</h3>
+                                <div class="mt-2 grid grid-cols-2 gap-2">
                                     <For each={THEMES}>
                                         {(theme) => (
                                             <button
                                                 type="button"
-                                                class={`rounded-md border px-3 py-1.5 text-sm transition ${
+                                                class={`flex cursor-pointer flex-col items-start rounded-card border px-3 py-2 text-left transition ${
                                                     props.settings.theme === theme.id
-                                                        ? "border-accent bg-surface-subtle font-medium text-text"
-                                                        : "border-border text-muted hover:text-text"
+                                                        ? "border-text bg-accent-soft text-text shadow-card"
+                                                        : "border-border bg-bg text-muted hover:border-text/30 hover:text-text"
                                                 }`}
                                                 aria-pressed={props.settings.theme === theme.id}
                                                 onClick={() => setTheme(theme.id)}
                                             >
-                                                {theme.label}
+                                                <div class="flex w-full items-center justify-between gap-2">
+                                                    <span class="text-xs font-medium text-text">
+                                                        {theme.label}
+                                                    </span>
+                                                    <Show when={props.settings.theme === theme.id}>
+                                                        <span class="rounded-xs bg-accent px-1.5 py-px text-[10px] font-medium text-accent-text">
+                                                            当前
+                                                        </span>
+                                                    </Show>
+                                                </div>
+                                                <span class="mt-0.5 font-mono text-[10.5px] text-muted">
+                                                    {theme.hint}
+                                                </span>
                                             </button>
                                         )}
                                     </For>
                                 </div>
                             </section>
 
-                            <section class="mt-5">
-                                <h3 class="text-sm font-medium text-text">Features</h3>
-                                <ul class="mt-2 space-y-2">
+                            <section class="mt-4">
+                                <h3 class="text-xs font-semibold text-text">内置功能</h3>
+                                <ul class="mt-2 divide-y divide-border-subtle overflow-hidden rounded-card border border-border-subtle bg-bg">
                                     <For each={props.features}>
                                         {(feature) => (
-                                            <li class="flex items-start justify-between gap-4 rounded-md border border-border p-3">
+                                            <li class="flex items-start justify-between gap-4 px-3 py-2.5">
                                                 <div class="min-w-0">
-                                                    <p class="text-sm font-medium text-text">
+                                                    <p class="text-xs font-medium text-text">
                                                         {feature.title}
                                                     </p>
-                                                    <p class="mt-0.5 text-xs text-muted">
+                                                    <p class="mt-0.5 text-[11px] text-muted">
                                                         {feature.description}
                                                     </p>
                                                 </div>
                                                 <input
                                                     type="checkbox"
-                                                    class="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
-                                                    aria-label={`Enable ${feature.title}`}
+                                                    class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent)]"
+                                                    aria-label={`启用 ${feature.title}`}
                                                     checked={
                                                         props.settings.features[feature.id] ??
                                                         feature.enabled
@@ -153,25 +165,27 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
                             <Show when={error()}>
                                 {(message) => (
-                                    <p class="mt-4 rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm text-danger">
+                                    <p class="mt-3 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
                                         {message()}
                                     </p>
                                 )}
                             </Show>
 
-                            <section class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
+                            <section class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-subtle bg-bg px-3 py-2.5">
                                 <div class="min-w-0">
-                                    <h3 class="text-sm font-medium text-text">Providers & Usage</h3>
-                                    <p class="mt-0.5 text-xs text-muted">
-                                        Sign in, add custom providers, and inspect usage windows.
+                                    <h3 class="text-xs font-semibold text-text">
+                                        模型供应商与用量
+                                    </h3>
+                                    <p class="mt-0.5 text-[11px] text-muted">
+                                        登录账户、添加自定义供应商并查看额度使用情况。
                                     </p>
                                 </div>
-                                <Button onClick={() => setProvidersOpen(true)}>Open</Button>
+                                <Button onClick={() => setProvidersOpen(true)}>管理</Button>
                             </section>
 
-                            <div class="mt-5 flex justify-end">
+                            <div class="mt-4 flex justify-end">
                                 <Button variant="primary" onClick={() => changeOpen(false)}>
-                                    Done
+                                    完成
                                 </Button>
                             </div>
                         </Dialog.Content>

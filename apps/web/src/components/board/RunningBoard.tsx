@@ -42,7 +42,7 @@ export function RunningBoard(props: RunningBoardProps) {
 
             return {
                 sessionId,
-                title: session?.title ?? (sessionId ? sessionId : "System"),
+                title: session?.title ?? (sessionId ? sessionId : "系统"),
                 tasks,
             };
         });
@@ -53,20 +53,20 @@ export function RunningBoard(props: RunningBoardProps) {
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>
             <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-40 bg-black/45" />
-                <Dialog.Content class="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-surface shadow-xl">
-                    <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+                <Dialog.Overlay class="fixed inset-0 z-40 bg-overlay backdrop-blur-[2px]" />
+                <Dialog.Content class="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-border bg-surface-elevated shadow-elevated">
+                    <div class="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
                         <div>
                             <Dialog.Title class="text-sm font-semibold text-text">
-                                Running board
+                                运行看板
                             </Dialog.Title>
                             <Dialog.Description class="mt-0.5 text-xs text-muted">
-                                Live tasks grouped by session.
+                                按会话分组的实时任务状态。
                             </Dialog.Description>
                         </div>
                         <Dialog.CloseButton
-                            class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-muted hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                            aria-label="Close running board"
+                            class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted transition hover:bg-surface-subtle hover:text-text"
+                            aria-label="关闭运行看板"
                         >
                             <X class="h-4 w-4" />
                         </Dialog.CloseButton>
@@ -76,8 +76,8 @@ export function RunningBoard(props: RunningBoardProps) {
                             when={!runningQuery.isPending}
                             fallback={
                                 <div class="flex items-center gap-2 text-sm text-muted">
-                                    <Loader2 class="h-4 w-4 animate-spin" />
-                                    Loading running tasks…
+                                    <Loader2 class="h-4 w-4 animate-spin text-accent" />
+                                    正在加载运行任务…
                                 </div>
                             }
                         >
@@ -86,43 +86,38 @@ export function RunningBoard(props: RunningBoardProps) {
                                 fallback={
                                     <div
                                         role="alert"
-                                        class="flex flex-col items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
+                                        class="flex flex-col items-start gap-3 rounded-card border border-danger/30 bg-danger-soft p-4 text-sm text-danger"
                                     >
-                                        <p>Could not load running tasks.</p>
+                                        <p>无法加载运行任务。</p>
                                         <Button
                                             variant="secondary"
                                             onClick={() => void runningQuery.refetch()}
                                         >
-                                            Retry
+                                            重试
                                         </Button>
                                     </div>
                                 }
                             >
                                 <Show
                                     when={groups().length > 0}
-                                    fallback={
-                                        <p class="text-sm text-muted">No active tasks right now.</p>
-                                    }
+                                    fallback={<p class="text-sm text-muted">当前没有活跃任务。</p>}
                                 >
                                     <div class="space-y-4">
                                         <For each={groups()}>
                                             {(group) => (
-                                                <section aria-label={`Tasks for ${group.title}`}>
+                                                <section aria-label={`${group.title} 的任务`}>
                                                     <div class="mb-2 flex items-baseline justify-between gap-2">
-                                                        <h3 class="truncate text-xs font-semibold uppercase tracking-wide text-muted">
+                                                        <h3 class="truncate text-xs font-semibold text-muted">
                                                             {group.title}
                                                         </h3>
                                                         <span class="text-[11px] text-muted">
-                                                            {group.tasks.length}{" "}
-                                                            {group.tasks.length === 1
-                                                                ? "task"
-                                                                : "tasks"}
+                                                            {group.tasks.length} 项任务
                                                         </span>
                                                     </div>
                                                     <ul class="space-y-2">
                                                         <For each={group.tasks}>
                                                             {(task) => (
-                                                                <li class="rounded-md border border-border bg-bg px-3 py-2">
+                                                                <li class="rounded-card border border-border-subtle bg-bg px-3 py-2">
                                                                     <div class="flex items-start justify-between gap-2">
                                                                         <div class="min-w-0">
                                                                             <p class="truncate text-sm font-medium text-text">

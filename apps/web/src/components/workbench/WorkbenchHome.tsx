@@ -1,23 +1,35 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import type { FeatureDescriptor, ModelSpec, Session, ThemeId } from "@pi-pocket/shared";
 import {
     Activity,
+    ArrowUp,
     ArrowUpRight,
-    Command,
+    Brain,
+    Bug,
+    Clock,
+    Compass,
+    CornerDownLeft,
+    Cpu,
+    FlaskConical,
+    GitPullRequest,
+    Globe,
     Layers,
     Loader2,
     Menu,
-    Plus,
+    MessageSquare,
+    Mic,
+    Moon,
+    PictureInPicture2,
     Search,
     Settings,
     ShieldAlert,
+    ShieldCheck,
     Sparkles,
+    Sun,
     Terminal,
     WifiOff,
-    Zap,
 } from "lucide-solid";
 import type { WsStatus } from "../../lib/ws";
-import { Button } from "../ui/Button";
 
 export interface WorkbenchHomeProps {
     sessions: () => Session[];
@@ -41,9 +53,36 @@ export interface WorkbenchHomeProps {
     onOpenSidebar: () => void;
 }
 
-const SLASH_HINTS = ["/new", "/model", "/stop", "/compact"] as const;
+const QUICK_TEMPLATES = [
+    { label: "审查", title: "代码审查", Icon: GitPullRequest },
+    { label: "修复", title: "定位并修复缺陷", Icon: Bug },
+    { label: "架构", title: "梳理项目架构", Icon: Compass },
+    { label: "测试", title: "补充单元测试", Icon: FlaskConical },
+] as const;
+
+function featureIcon(id: string) {
+    if (id === "memory") {
+        return Brain;
+    }
+
+    if (id === "voice") {
+        return Mic;
+    }
+
+    if (id === "pip") {
+        return PictureInPicture2;
+    }
+
+    if (id === "browser") {
+        return Globe;
+    }
+
+    return Sparkles;
+}
 
 export function WorkbenchHome(props: WorkbenchHomeProps) {
+    const [promptTitle, setPromptTitle] = createSignal("");
+
     const activeSessions = createMemo(() =>
         props.sessions().filter((session) => !session.archived),
     );
@@ -51,7 +90,7 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
         () => props.sessions().filter((session) => session.archived).length,
     );
     const recentSessions = createMemo(() =>
-        [...activeSessions()].sort((left, right) => right.updatedAt - left.updatedAt).slice(0, 4),
+        [...activeSessions()].sort((left, right) => right.updatedAt - left.updatedAt).slice(0, 5),
     );
     const isFeatureEnabled = (feature: FeatureDescriptor) =>
         props.enabledFeatures()[feature.id] ?? feature.enabled;
@@ -63,7 +102,7 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
             return null;
         }
 
-        const base = `${model.provider} / ${model.modelId}`;
+        const base = `${model.provider}/${model.modelId}`;
 
         return model.thinkingLevel && model.thinkingLevel !== "off"
             ? `${base} · ${model.thinkingLevel}`
@@ -74,14 +113,14 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
         const status = props.wsStatus();
 
         if (status === "open") {
-            return "Connected";
+            return "已连接";
         }
 
         if (status === "connecting") {
-            return "Connecting";
+            return "连接中";
         }
 
-        return "Disconnected";
+        return "已断开";
     };
 
     const wsDotClass = () => {
@@ -92,262 +131,317 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
         }
 
         if (status === "connecting") {
-            return "animate-pulse motion-reduce:animate-none bg-warning";
+            return "bg-warning";
         }
 
         return "bg-danger";
     };
 
-    const marqueeItems = createMemo(() => {
-        const items: { label: string; kind: "meta" | "feature" | "cmd" }[] = [
-            { label: `Theme: ${props.theme()}`, kind: "meta" },
-            {
-                label: modelSummary() ? `Model: ${modelSummary()}` : "No default model",
-                kind: "meta",
-            },
-        ];
+    const submitLauncher = (event: SubmitEvent) => {
+        event.preventDefault();
+        const title = promptTitle().trim() || "新建会话";
 
-        for (const feature of props.features()) {
-            if (isFeatureEnabled(feature)) {
-                items.push({ label: feature.title, kind: "feature" });
-            }
-        }
-
-        for (const command of SLASH_HINTS) {
-            items.push({ label: command, kind: "cmd" });
-        }
-
-        return items;
-    });
+        props.onCreateSession(title);
+        setPromptTitle("");
+    };
 
     return (
-        <div class="flex min-h-0 flex-1 overflow-y-auto">
-            <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
-                {/* Shape-First Band 1: stat-led Masthead & Live Telemetry Strip */}
-                <section aria-labelledby="workbench-title" class="flex flex-col gap-5">
-                    <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-                                PI POCKET · LOCAL WORKBENCH
-                            </p>
-                            <h2
-                                id="workbench-title"
-                                class="mt-2 text-2xl font-semibold leading-[1.1] tracking-tight text-text md:text-4xl"
-                            >
-                                Coding agent workbench
-                            </h2>
-                            <p class="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-                                Self-hosted sessions, live streaming runs, and isolated worktrees in
-                                one local workspace.
-                            </p>
-                        </div>
-                        <div class="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-muted md:self-auto">
-                            <span class={`h-2 w-2 rounded-full ${wsDotClass()}`} />
-                            <span class="font-medium text-text">{wsLabel()}</span>
-                        </div>
+        <div class="flex min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-auto bg-surface">
+            <div class="pp-enter mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 px-4 py-6 md:px-6 md:py-10">
+                {/* 极简视觉头部 */}
+                <section
+                    aria-labelledby="workbench-title"
+                    class="flex items-center justify-between gap-3"
+                >
+                    <div class="flex min-w-0 items-center gap-2.5">
+                        <span class="pp-breathe inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent text-sm font-bold text-accent-text shadow-card motion-reduce:animate-none">
+                            π
+                        </span>
+                        <h2
+                            id="workbench-title"
+                            class="truncate text-lg font-semibold tracking-tight text-text"
+                        >
+                            代码智能体工作台
+                        </h2>
+                    </div>
+                    <span
+                        class="inline-flex shrink-0 items-center gap-2 rounded-full border border-border-subtle bg-bg px-2.5 py-1 text-[10.5px] text-muted"
+                        title={wsLabel()}
+                        aria-label={wsLabel()}
+                    >
+                        <span class="pp-live-dot" aria-hidden="true">
+                            <Show when={props.wsStatus() === "open"}>
+                                <span
+                                    class={`pp-live-dot-ring motion-reduce:animate-none ${wsDotClass()}`}
+                                />
+                            </Show>
+                            <span class={`pp-live-dot-core ${wsDotClass()}`} />
+                        </span>
+                        <span class="font-mono tabular-nums">#{props.lastSeq()}</span>
+                    </span>
+                </section>
+
+                <Show when={props.wsStatus() === "closed"}>
+                    <div
+                        role="status"
+                        class="flex items-center gap-2 rounded-card border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning"
+                    >
+                        <WifiOff class="h-3.5 w-3.5 shrink-0" />
+                        <span>已离线</span>
+                    </div>
+                </Show>
+
+                {/* Codex 风格中央启动卡片 */}
+                <form
+                    onSubmit={submitLauncher}
+                    class="pp-focus-shell rounded-panel border border-border bg-surface p-3 shadow-card"
+                >
+                    <input
+                        data-bare-input="true"
+                        class="h-10 w-full bg-transparent px-1 text-sm text-text outline-none placeholder:text-muted"
+                        placeholder="输入任务或会话名称…"
+                        aria-label="新任务或会话名称"
+                        value={promptTitle()}
+                        onInput={(event) => setPromptTitle(event.currentTarget.value)}
+                    />
+
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        <For each={QUICK_TEMPLATES}>
+                            {(template) => (
+                                <button
+                                    type="button"
+                                    disabled={props.creating()}
+                                    title={template.title}
+                                    class="group inline-flex h-6.5 cursor-pointer items-center gap-1.5 rounded-full border border-border-subtle bg-bg px-2.5 text-[11px] text-muted transition hover:-translate-y-px hover:border-border hover:bg-surface-subtle hover:text-text active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
+                                    onClick={() => props.onCreateSession(template.title)}
+                                >
+                                    <template.Icon class="h-3 w-3 shrink-0 opacity-75 transition-transform group-hover:scale-110 motion-reduce:transition-none" />
+                                    <span>{template.label}</span>
+                                </button>
+                            )}
+                        </For>
                     </div>
 
-                    <Show when={props.wsStatus() === "closed"}>
-                        <div
-                            role="status"
-                            class="flex items-start gap-2.5 rounded-xl border border-warning/50 bg-surface px-4 py-3 text-xs text-text"
+                    <Show when={props.createError()}>
+                        <p
+                            role="alert"
+                            class="mt-2.5 rounded-control border border-danger/30 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
                         >
-                            <WifiOff class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                            <p class="leading-relaxed text-muted">
-                                Live sync is offline right now. Local session controls remain
-                                available and updates will catch up once reconnected.
-                            </p>
-                        </div>
+                            {props.createError()}
+                        </p>
                     </Show>
 
-                    <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-                        <button
-                            type="button"
-                            class="group flex min-h-11 flex-col items-start justify-between rounded-xl border border-border bg-surface p-4 text-left transition hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                            onClick={props.onOpenQuickSwitch}
-                        >
-                            <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                                Active sessions
-                            </span>
-                            <span class="mt-2 font-sans text-3xl font-semibold tracking-tight text-text tabular-nums">
-                                {activeSessions().length}
-                            </span>
-                            <span class="mt-1 text-xs text-muted">{archivedCount()} archived</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            class="group flex min-h-11 flex-col items-start justify-between rounded-xl border border-border bg-surface p-4 text-left transition hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                            onClick={props.onOpenRunningBoard}
-                        >
-                            <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                                <Show when={props.runningCount() > 0}>
-                                    <span class="h-2 w-2 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
+                        <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                            <button
+                                type="button"
+                                class="inline-flex h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-control border border-border-subtle bg-bg px-2 text-[11px] text-muted transition hover:border-border hover:text-text"
+                                onClick={props.onOpenSettings}
+                                title={modelSummary() ?? "配置默认模型"}
+                            >
+                                <Cpu class="h-3 w-3 shrink-0" />
+                                <Show
+                                    when={modelSummary()}
+                                    fallback={
+                                        <>
+                                            <span
+                                                class="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                                                aria-hidden="true"
+                                            />
+                                            <span>模型</span>
+                                        </>
+                                    }
+                                >
+                                    {(label) => (
+                                        <span class="truncate font-mono text-text">{label()}</span>
+                                    )}
                                 </Show>
-                                Running now
-                            </span>
-                            <span class="mt-2 font-sans text-3xl font-semibold tracking-tight text-text tabular-nums">
-                                {props.runningCount()}
-                            </span>
-                            <span class="mt-1 text-xs text-muted">
-                                {props.runningCount() > 0 ? "View running board" : "Idle"}
-                            </span>
-                        </button>
+                            </button>
+                            <button
+                                type="button"
+                                class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-control px-2 text-[11px] text-muted transition hover:bg-surface-subtle hover:text-text"
+                                onClick={props.onOpenQuickSwitch}
+                                title="快速切换 (⌘K)"
+                                aria-label="快速切换"
+                            >
+                                <Search class="h-3 w-3" />
+                                <kbd class="rounded-xs border border-border bg-bg px-1 py-px font-mono text-[9.5px] leading-none text-muted">
+                                    ⌘K
+                                </kbd>
+                            </button>
+                        </div>
 
-                        <div
-                            class={`flex min-h-11 flex-col items-start justify-between rounded-xl border p-4 ${
-                                props.pendingApprovalCount() > 0
-                                    ? "border-warning/60 bg-surface"
-                                    : "border-border bg-surface"
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-control text-muted transition hover:bg-surface-subtle hover:text-text active:scale-95 md:hidden"
+                                aria-label="打开会话"
+                                title="打开会话"
+                                onClick={props.onOpenSidebar}
+                            >
+                                <Menu class="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                                type="submit"
+                                class="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-text shadow-card transition hover:scale-105 hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                                aria-label="新建会话"
+                                title="新建会话 (Enter)"
+                                disabled={props.creating()}
+                            >
+                                <Show
+                                    when={!props.creating()}
+                                    fallback={
+                                        <Loader2 class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+                                    }
+                                >
+                                    <ArrowUp class="h-3.5 w-3.5" />
+                                </Show>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                {/* 4 格自适应视觉状态条 */}
+                <section
+                    aria-label="状态概览"
+                    class="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-px overflow-hidden rounded-card border border-border-subtle bg-border-subtle"
+                >
+                    <button
+                        type="button"
+                        class="group flex min-w-0 cursor-pointer items-center gap-2.5 bg-bg px-3 py-2.5 text-left transition hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+                        title={`活跃 ${activeSessions().length} · 归档 ${archivedCount()}`}
+                        onClick={props.onOpenQuickSwitch}
+                    >
+                        <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface text-muted shadow-card transition group-hover:text-text">
+                            <MessageSquare class="h-3.5 w-3.5" />
+                        </span>
+                        <div class="min-w-0">
+                            <p class="font-mono text-sm leading-none font-semibold text-text tabular-nums">
+                                {activeSessions().length}
+                            </p>
+                            <p class="mt-1 truncate text-[10.5px] leading-none text-muted">会话</p>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="group flex min-w-0 cursor-pointer items-center gap-2.5 bg-bg px-3 py-2.5 text-left transition hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+                        title={
+                            props.runningCount() > 0
+                                ? `${props.runningCount()} 个任务运行中，点击查看看板`
+                                : "当前空闲，点击查看看板"
+                        }
+                        onClick={props.onOpenRunningBoard}
+                    >
+                        <span class="relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface text-muted shadow-card transition group-hover:text-text">
+                            <Activity class="h-3.5 w-3.5" />
+                            <Show when={props.runningCount() > 0}>
+                                <span
+                                    class="pp-live-dot absolute -top-0.5 -right-0.5"
+                                    aria-hidden="true"
+                                >
+                                    <span class="pp-live-dot-ring bg-focus-ring motion-reduce:animate-none" />
+                                    <span class="pp-live-dot-core bg-focus-ring" />
+                                </span>
+                            </Show>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="font-mono text-sm leading-none font-semibold text-text tabular-nums">
+                                {props.runningCount()}
+                            </p>
+                            <p class="mt-1 truncate text-[10.5px] leading-none text-muted">运行</p>
+                        </div>
+                    </button>
+
+                    <div
+                        class={`flex min-w-0 items-center gap-2.5 px-3 py-2.5 ${
+                            props.pendingApprovalCount() > 0 ? "bg-warning-soft" : "bg-bg"
+                        }`}
+                        title={
+                            props.pendingApprovalCount() > 0
+                                ? `${props.pendingApprovalCount()} 条待审批`
+                                : "无待审批"
+                        }
+                    >
+                        <span
+                            class={`relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface shadow-card ${
+                                props.pendingApprovalCount() > 0 ? "text-warning" : "text-muted"
                             }`}
                         >
-                            <span
-                                class={`inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide ${
-                                    props.pendingApprovalCount() > 0 ? "text-warning" : "text-muted"
-                                }`}
+                            <Show
+                                when={props.pendingApprovalCount() > 0}
+                                fallback={<ShieldCheck class="h-3.5 w-3.5" />}
                             >
-                                <Show when={props.pendingApprovalCount() > 0}>
-                                    <ShieldAlert class="h-3.5 w-3.5" />
-                                </Show>
-                                Approvals
-                            </span>
-                            <span
-                                class={`mt-2 font-sans text-3xl font-semibold tracking-tight tabular-nums ${
+                                <ShieldAlert class="h-3.5 w-3.5 animate-pulse motion-reduce:animate-none" />
+                            </Show>
+                        </span>
+                        <div class="min-w-0">
+                            <p
+                                class={`font-mono text-sm leading-none font-semibold tabular-nums ${
                                     props.pendingApprovalCount() > 0 ? "text-warning" : "text-text"
                                 }`}
                             >
                                 {props.pendingApprovalCount()}
-                            </span>
-                            <span class="mt-1 text-xs text-muted">
-                                {props.pendingApprovalCount() > 0 ? "Action required" : "All clear"}
-                            </span>
-                        </div>
-
-                        <div class="flex min-h-11 flex-col items-start justify-between rounded-xl border border-border bg-surface p-4">
-                            <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                                Sync stream
-                            </span>
-                            <span class="mt-2 font-mono text-2xl font-semibold tracking-tight text-text tabular-nums md:text-3xl">
-                                seq {props.lastSeq()}
-                            </span>
-                            <span class="mt-1 text-xs text-muted">{wsLabel()}</span>
+                            </p>
+                            <p class="mt-1 truncate text-[10.5px] leading-none text-muted">审批</p>
                         </div>
                     </div>
+
+                    <button
+                        type="button"
+                        class="group flex min-w-0 cursor-pointer items-center gap-2.5 bg-bg px-3 py-2.5 text-left transition hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+                        title="点击切换外观主题"
+                        onClick={props.onOpenSettings}
+                    >
+                        <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface text-muted shadow-card transition group-hover:text-text">
+                            <Show
+                                when={props.theme() === "lantern"}
+                                fallback={
+                                    <Sun class="h-3.5 w-3.5 transition-transform duration-200 group-hover:rotate-45 motion-reduce:transition-none" />
+                                }
+                            >
+                                <Moon class="h-3.5 w-3.5 transition-transform duration-200 group-hover:-rotate-12 motion-reduce:transition-none" />
+                            </Show>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="truncate text-xs leading-none font-semibold text-text">
+                                {props.theme() === "lantern" ? "暗色" : "浅色"}
+                            </p>
+                            <p class="mt-1 truncate font-mono text-[10px] leading-none text-muted">
+                                {props.theme()}
+                            </p>
+                        </div>
+                    </button>
                 </section>
 
-                {/* Shape-First Band 2: bento Asymmetric Command Grid */}
+                {/* 响应式双栏内容区 */}
                 <section
-                    aria-label="Workbench overview"
-                    class="grid grid-cols-1 gap-4 md:grid-cols-12"
+                    aria-label="工作台概览"
+                    class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
                 >
-                    {/* Primary Launch Tile */}
-                    <article class="flex flex-col justify-between rounded-xl border border-border bg-surface p-5 md:col-span-7">
-                        <div>
-                            <div class="flex items-center gap-2 text-xs font-medium text-muted">
-                                <Sparkles class="h-4 w-4 text-accent" />
-                                <span>Start a conversation</span>
+                    {/* 左栏：最近会话 */}
+                    <article class="flex min-w-0 flex-col overflow-hidden rounded-card border border-border-subtle bg-surface">
+                        <div class="flex items-center justify-between border-b border-border-subtle px-3.5 py-2">
+                            <div class="flex items-center gap-1.5 text-muted">
+                                <Clock class="h-3.5 w-3.5" />
+                                <h3 class="text-xs font-semibold text-text">最近会话</h3>
                             </div>
-                            <h3 class="mt-2 text-lg font-semibold tracking-tight text-text">
-                                Launch a focused session
-                            </h3>
-
-                            <div class="mt-3 rounded-lg border border-border bg-bg px-3 py-2.5">
-                                <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                                    Default model
-                                </p>
-                                <Show
-                                    when={modelSummary()}
-                                    fallback={
-                                        <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
-                                            <p class="text-sm text-muted">
-                                                No default model configured yet.
-                                            </p>
-                                            <button
-                                                type="button"
-                                                class="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                                                onClick={props.onOpenSettings}
-                                            >
-                                                Open Settings
-                                                <ArrowUpRight class="h-3.5 w-3.5" />
-                                            </button>
-                                        </div>
-                                    }
-                                >
-                                    {(label) => (
-                                        <p class="mt-1 truncate font-mono text-sm text-text">
-                                            {label()}
-                                        </p>
-                                    )}
-                                </Show>
-                            </div>
-
-                            <Show when={props.createError()}>
-                                <p
-                                    role="alert"
-                                    class="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
-                                >
-                                    {props.createError()}
-                                </p>
-                            </Show>
-                        </div>
-
-                        <div class="mt-5 flex flex-wrap items-center gap-2">
-                            <Button
-                                variant="primary"
-                                class="gap-1.5"
-                                disabled={props.creating()}
-                                onClick={() => props.onCreateSession("New session")}
-                            >
-                                <Show
-                                    when={!props.creating()}
-                                    fallback={<Loader2 class="h-4 w-4 animate-spin" />}
-                                >
-                                    <Plus class="h-4 w-4" />
-                                </Show>
-                                New session
-                            </Button>
-                            <Button
-                                variant="secondary"
-                                class="gap-1.5"
-                                onClick={props.onOpenQuickSwitch}
-                            >
-                                <Search class="h-4 w-4" />
-                                Quick switch
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                class="gap-1.5 md:hidden"
-                                onClick={props.onOpenSidebar}
-                            >
-                                <Menu class="h-4 w-4" />
-                                Sessions
-                            </Button>
-                        </div>
-                    </article>
-
-                    {/* Recent Sessions Tile */}
-                    <article class="flex flex-col rounded-xl border border-border bg-surface p-5 md:col-span-5">
-                        <div class="flex items-center justify-between gap-2">
-                            <h3 class="text-sm font-semibold text-text">Recent sessions</h3>
-                            <span class="text-xs text-muted tabular-nums">
-                                {recentSessions().length} shown
+                            <span class="rounded-full bg-bg px-1.5 py-px font-mono text-[10.5px] text-muted tabular-nums">
+                                {recentSessions().length}
                             </span>
                         </div>
                         <Show
                             when={recentSessions().length > 0}
                             fallback={
-                                <div class="mt-4 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-bg px-4 py-6 text-center">
-                                    <p class="text-sm font-medium text-text">
-                                        No active sessions yet
-                                    </p>
-                                    <p class="mt-1 text-xs text-muted">
-                                        Start a new session to open your first transcript and
-                                        worktree.
-                                    </p>
+                                <div class="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
+                                    <span class="pp-breathe inline-flex h-10 w-10 items-center justify-center rounded-full bg-bg text-muted motion-reduce:animate-none">
+                                        <Terminal class="h-4 w-4" />
+                                    </span>
+                                    <p class="mt-2.5 text-[11.5px] text-muted">暂无会话</p>
                                 </div>
                             }
                         >
-                            <ul class="mt-3 space-y-1.5">
+                            <ul class="divide-y divide-border-subtle">
                                 <For each={recentSessions()}>
                                     {(session) => {
                                         const isRunning = () =>
@@ -358,34 +452,46 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
                                             <li>
                                                 <button
                                                     type="button"
-                                                    class="flex min-h-11 w-full items-center gap-2 rounded-lg border border-transparent px-3 py-2 text-left transition hover:border-border hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                                                    class="group flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-left transition hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
                                                     onClick={() =>
                                                         props.onSelectSession(session.id)
                                                     }
                                                 >
                                                     <span class="min-w-0 flex-1">
                                                         <span class="flex items-center gap-1.5">
-                                                            <Show when={isUnread()}>
-                                                                <span
-                                                                    class="h-2 w-2 shrink-0 rounded-full bg-accent"
-                                                                    aria-label="Unread"
-                                                                />
-                                                            </Show>
-                                                            <Show when={isRunning()}>
+                                                            <Show
+                                                                when={isRunning()}
+                                                                fallback={
+                                                                    <Show
+                                                                        when={isUnread()}
+                                                                        fallback={
+                                                                            <MessageSquare class="h-3 w-3 shrink-0 text-muted/60" />
+                                                                        }
+                                                                    >
+                                                                        <span
+                                                                            class="pp-live-dot"
+                                                                            aria-label="未读"
+                                                                        >
+                                                                            <span class="pp-live-dot-ring bg-focus-ring motion-reduce:animate-none" />
+                                                                            <span class="pp-live-dot-core bg-focus-ring" />
+                                                                        </span>
+                                                                    </Show>
+                                                                }
+                                                            >
                                                                 <Loader2
-                                                                    class="h-3.5 w-3.5 shrink-0 animate-spin text-accent"
-                                                                    aria-label="Running"
+                                                                    class="h-3 w-3 shrink-0 animate-spin text-text motion-reduce:animate-none"
+                                                                    aria-label="运行中"
                                                                 />
                                                             </Show>
                                                             <span class="truncate text-sm font-medium text-text">
                                                                 {session.title}
                                                             </span>
                                                         </span>
-                                                        <span class="mt-0.5 block truncate font-mono text-[11px] text-muted">
+                                                        <span class="mt-0.5 block truncate pl-4.5 font-mono text-[10.5px] text-muted">
                                                             {session.cwd}
                                                         </span>
                                                     </span>
-                                                    <ArrowUpRight class="h-4 w-4 shrink-0 text-muted" />
+                                                    <ArrowUpRight class="h-3.5 w-3.5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-text motion-reduce:transition-none" />
                                                 </button>
                                             </li>
                                         );
@@ -395,192 +501,108 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
                         </Show>
                     </article>
 
-                    {/* Built-in Capabilities Tile */}
-                    <article class="flex flex-col rounded-xl border border-border bg-surface p-5 md:col-span-8">
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-2">
-                                <Layers class="h-4 w-4 text-muted" />
-                                <h3 class="text-sm font-semibold text-text">
-                                    Built-in capabilities
-                                </h3>
+                    {/* 右栏：内置能力图标网格 */}
+                    <article class="flex min-w-0 flex-col overflow-hidden rounded-card border border-border-subtle bg-surface">
+                        <div class="flex items-center justify-between border-b border-border-subtle px-3.5 py-2">
+                            <div class="flex items-center gap-1.5 text-muted">
+                                <Layers class="h-3.5 w-3.5" />
+                                <h3 class="text-xs font-semibold text-text">能力</h3>
                             </div>
-                            <Button
-                                variant="ghost"
-                                class="gap-1.5 text-xs"
-                                onClick={props.onOpenSettings}
-                            >
-                                <Settings class="h-3.5 w-3.5" />
-                                Configure
-                            </Button>
+                            <div class="flex items-center gap-0.5">
+                                <button
+                                    type="button"
+                                    class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-xs text-muted transition hover:bg-surface-subtle hover:text-text"
+                                    onClick={props.onOpenRunningBoard}
+                                    aria-label="看板"
+                                    title="运行看板"
+                                >
+                                    <Activity class="h-3 w-3" />
+                                </button>
+                                <button
+                                    type="button"
+                                    class="group inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-xs text-muted transition hover:bg-surface-subtle hover:text-text"
+                                    onClick={props.onOpenSettings}
+                                    aria-label="配置"
+                                    title="配置"
+                                >
+                                    <Settings class="h-3 w-3 transition-transform duration-200 group-hover:rotate-45 motion-reduce:transition-none" />
+                                </button>
+                            </div>
                         </div>
 
                         <Show
                             when={props.features().length > 0}
                             fallback={
-                                <div class="mt-4 rounded-lg border border-dashed border-border bg-bg px-4 py-6 text-center text-xs text-muted">
-                                    No optional built-in features registered.
+                                <div class="flex flex-1 items-center justify-center py-6 text-muted">
+                                    <Sparkles class="h-4 w-4 opacity-50" />
                                 </div>
                             }
                         >
-                            <div class="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
+                            <div class="grid flex-1 grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5 p-2.5">
                                 <For each={props.features()}>
                                     {(feature) => {
                                         const on = () => isFeatureEnabled(feature);
+                                        const Icon = featureIcon(feature.id);
 
                                         return (
-                                            <div class="rounded-lg border border-border bg-bg px-3 py-2.5">
-                                                <div class="flex items-center justify-between gap-2">
-                                                    <span class="truncate text-sm font-medium text-text">
-                                                        {feature.title}
-                                                    </span>
+                                            <button
+                                                type="button"
+                                                title={`${feature.title} · ${feature.description} (${on() ? "已启用" : "未启用"})`}
+                                                class={`group relative flex min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-control border p-2.5 text-left transition ${
+                                                    on()
+                                                        ? "border-border-subtle bg-bg hover:border-border"
+                                                        : "border-border-subtle/70 bg-bg/40 opacity-75 hover:opacity-100"
+                                                }`}
+                                                onClick={props.onOpenSettings}
+                                            >
+                                                <div class="flex w-full items-center justify-between">
                                                     <span
-                                                        class={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                                        class={`inline-flex h-6 w-6 items-center justify-center rounded-xs transition ${
                                                             on()
-                                                                ? "border-success/40 bg-surface-subtle text-success"
-                                                                : "border-border bg-surface text-muted"
+                                                                ? "bg-surface text-text shadow-card"
+                                                                : "bg-surface-subtle text-muted"
                                                         }`}
                                                     >
-                                                        {on() ? "✓" : "(off)"}
+                                                        <Icon class="h-3.5 w-3.5" />
                                                     </span>
+                                                    <span
+                                                        class={`h-1.5 w-1.5 rounded-full ${
+                                                            on() ? "bg-success" : "bg-border"
+                                                        }`}
+                                                        aria-hidden="true"
+                                                    />
                                                 </div>
-                                                <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
-                                                    {feature.description}
-                                                </p>
-                                            </div>
+                                                <span class="w-full truncate text-[11.5px] font-medium text-text">
+                                                    {feature.title}
+                                                </span>
+                                            </button>
                                         );
                                     }}
                                 </For>
                             </div>
                         </Show>
-                    </article>
 
-                    {/* Command Rhythm Tile */}
-                    <article class="flex flex-col justify-between rounded-xl border border-border bg-surface p-5 md:col-span-4">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <Command class="h-4 w-4 text-muted" />
-                                <h3 class="text-sm font-semibold text-text">Command rhythm</h3>
-                            </div>
-                            <dl class="mt-3 space-y-2.5 text-xs">
-                                <div class="flex items-center justify-between gap-2">
-                                    <dt class="text-muted">Quick switch</dt>
-                                    <dd>
-                                        <kbd class="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-text">
-                                            Ctrl/⌘ K
-                                        </kbd>
-                                    </dd>
-                                </div>
-                                <div class="flex items-center justify-between gap-2">
-                                    <dt class="text-muted">Slash commands</dt>
-                                    <dd>
-                                        <kbd class="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-text">
-                                            /
-                                        </kbd>
-                                    </dd>
-                                </div>
-                                <div class="flex items-center justify-between gap-2">
-                                    <dt class="text-muted">Multiline prompt</dt>
-                                    <dd>
-                                        <kbd class="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-text">
-                                            Shift+Enter
-                                        </kbd>
-                                    </dd>
-                                </div>
-                            </dl>
-                        </div>
-
-                        <div class="mt-4 flex flex-col gap-2">
-                            <Button
-                                variant="secondary"
-                                class="w-full justify-start gap-2 text-xs"
-                                onClick={props.onOpenRunningBoard}
-                            >
-                                <Activity class="h-4 w-4" />
-                                Running board
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                class="w-full justify-start gap-2 text-xs"
-                                onClick={props.onOpenSettings}
-                            >
-                                <Settings class="h-4 w-4" />
-                                Settings
-                            </Button>
+                        <div class="flex items-center justify-center gap-3 border-t border-border-subtle bg-bg/50 px-3 py-2 text-[10.5px] text-muted">
+                            <span class="inline-flex items-center gap-1" title="快速切换">
+                                <Search class="h-3 w-3 opacity-75" />
+                                <kbd class="rounded-xs border border-border bg-surface px-1 py-px font-mono text-[9.5px] leading-none text-text">
+                                    ⌘K
+                                </kbd>
+                            </span>
+                            <span class="inline-flex items-center gap-1" title="斜杠指令">
+                                <Terminal class="h-3 w-3 opacity-75" />
+                                <kbd class="rounded-xs border border-border bg-surface px-1 py-px font-mono text-[9.5px] leading-none text-text">
+                                    /
+                                </kbd>
+                            </span>
+                            <span class="inline-flex items-center gap-1" title="换行">
+                                <CornerDownLeft class="h-3 w-3 opacity-75" />
+                                <kbd class="rounded-xs border border-border bg-surface px-1 py-px font-mono text-[9.5px] leading-none text-text">
+                                    ⇧↵
+                                </kbd>
+                            </span>
                         </div>
                     </article>
-                </section>
-
-                {/* Shape-First Band 3: marquee Live Capability & Command Ribbon */}
-                <section
-                    aria-label="Active capabilities and commands"
-                    class="overflow-hidden rounded-xl border border-border bg-surface-subtle/60 py-2.5"
-                >
-                    <div class="flex w-max animate-[pocket-marquee_32s_linear_infinite] items-center hover:[animation-play-state:paused] focus-within:[animation-play-state:paused] motion-reduce:animate-none">
-                        <div class="flex shrink-0 items-center gap-6 pr-6">
-                            <For each={marqueeItems()}>
-                                {(item) => (
-                                    <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted">
-                                        <Show
-                                            when={item.kind === "cmd"}
-                                            fallback={
-                                                <Show
-                                                    when={item.kind === "feature"}
-                                                    fallback={
-                                                        <Zap class="h-3.5 w-3.5 text-accent" />
-                                                    }
-                                                >
-                                                    <span class="h-1.5 w-1.5 rounded-full bg-success" />
-                                                </Show>
-                                            }
-                                        >
-                                            <Terminal class="h-3.5 w-3.5 text-muted" />
-                                        </Show>
-                                        <span
-                                            class={
-                                                item.kind === "cmd"
-                                                    ? "font-mono text-text"
-                                                    : "font-medium text-text"
-                                            }
-                                        >
-                                            {item.label}
-                                        </span>
-                                    </span>
-                                )}
-                            </For>
-                        </div>
-                        <div class="flex shrink-0 items-center gap-6 pr-6" aria-hidden="true">
-                            <For each={marqueeItems()}>
-                                {(item) => (
-                                    <span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted">
-                                        <Show
-                                            when={item.kind === "cmd"}
-                                            fallback={
-                                                <Show
-                                                    when={item.kind === "feature"}
-                                                    fallback={
-                                                        <Zap class="h-3.5 w-3.5 text-accent" />
-                                                    }
-                                                >
-                                                    <span class="h-1.5 w-1.5 rounded-full bg-success" />
-                                                </Show>
-                                            }
-                                        >
-                                            <Terminal class="h-3.5 w-3.5 text-muted" />
-                                        </Show>
-                                        <span
-                                            class={
-                                                item.kind === "cmd"
-                                                    ? "font-mono text-text"
-                                                    : "font-medium text-text"
-                                            }
-                                        >
-                                            {item.label}
-                                        </span>
-                                    </span>
-                                )}
-                            </For>
-                        </div>
-                    </div>
                 </section>
             </div>
         </div>

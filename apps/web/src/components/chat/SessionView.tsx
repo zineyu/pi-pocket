@@ -49,13 +49,13 @@ export function SessionView(props: SessionViewProps) {
     }));
 
     return (
-        <div class="flex min-h-0 flex-1 flex-col">
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <Show
                 when={!messagesQuery.isPending}
                 fallback={
                     <div class="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted">
-                        <Loader2 class="h-4 w-4 animate-spin" />
-                        Loading transcript…
+                        <Loader2 class="h-4 w-4 animate-spin text-accent" />
+                        正在加载对话记录…
                     </div>
                 }
             >
@@ -64,15 +64,15 @@ export function SessionView(props: SessionViewProps) {
                     fallback={
                         <div
                             role="alert"
-                            class="m-auto max-w-md rounded-lg border border-danger/40 bg-danger/10 p-4 text-center text-sm text-danger"
+                            class="m-auto max-w-md rounded-card border border-danger/30 bg-danger-soft p-4 text-center text-sm text-danger"
                         >
-                            <p>Could not load messages: {messagesQuery.error?.message}</p>
+                            <p>无法加载消息：{messagesQuery.error?.message}</p>
                             <Button
                                 class="mt-3"
                                 variant="secondary"
                                 onClick={() => void messagesQuery.refetch()}
                             >
-                                Retry
+                                重试
                             </Button>
                         </div>
                     }

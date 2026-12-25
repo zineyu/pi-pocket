@@ -17,8 +17,11 @@ import {
     Activity,
     Brain,
     Cpu,
+    Folder,
+    LayoutGrid,
     Loader2,
     Menu,
+    PanelRight,
     PictureInPicture2,
     Search,
     Settings,
@@ -80,6 +83,7 @@ export function App() {
     const [runtimesOpen, setRuntimesOpen] = createSignal(false);
     const [pipOpen, setPipOpen] = createSignal(false);
     const [workspaceOpen, setWorkspaceOpen] = createSignal(false);
+    const [desktopWorkspaceOpen, setDesktopWorkspaceOpen] = createSignal(true);
     const [runtimeProgress, setRuntimeProgress] = createSignal<Record<string, RuntimeProgress>>({});
     const [sidebarOpen, setSidebarOpen] = createSignal(false);
     const [unread, setUnread] = createSignal<ReadonlySet<string>>(new Set());
@@ -234,7 +238,7 @@ export function App() {
                     if (event.status === "failed") {
                         setRunErrors((previous) => ({
                             ...previous,
-                            [event.sessionId]: event.error ?? "Run failed",
+                            [event.sessionId]: event.error ?? "运行失败",
                         }));
 
                         if (event.sessionId !== selectedId()) {
@@ -409,10 +413,10 @@ export function App() {
     };
 
     return (
-        <div class="flex h-full flex-col bg-bg text-text md:flex-row">
+        <div class="flex h-full w-full max-w-full flex-col overflow-hidden bg-surface text-text md:flex-row">
             <Show when={sidebarOpen()}>
                 <div
-                    class="fixed inset-0 z-30 bg-black/45 md:hidden"
+                    class="fixed inset-0 z-30 bg-overlay backdrop-blur-[2px] md:hidden"
                     aria-hidden="true"
                     onClick={() => setSidebarOpen(false)}
                 />
@@ -420,7 +424,7 @@ export function App() {
             <aside
                 class={`${
                     sidebarOpen() ? "flex" : "hidden"
-                } fixed inset-y-0 left-0 z-40 w-72 max-w-[85%] shrink-0 flex-col border-r border-border bg-surface md:static md:z-auto md:flex`}
+                } fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] min-w-0 shrink-0 flex-col overflow-hidden border-r border-border-subtle bg-bg md:static md:z-auto md:flex md:w-[var(--sidebar-width)] md:max-w-[26vw]`}
             >
                 <SessionSidebar
                     sessions={sessions()}
@@ -438,116 +442,160 @@ export function App() {
                 />
             </aside>
 
-            <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-                <header class="flex items-center gap-2 border-b border-border bg-surface px-3 py-2 md:px-4">
+            <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+                <header class="flex h-12 min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-border-subtle bg-surface px-3 md:px-4">
                     <Button
                         variant="ghost"
-                        class="px-2 md:hidden"
-                        aria-label="Open sessions"
+                        size="icon-sm"
+                        class="active:scale-95 md:hidden"
+                        aria-label="打开会话列表"
+                        title="打开会话列表"
                         onClick={() => setSidebarOpen(true)}
                     >
-                        <Menu class="h-5 w-5" />
+                        <Menu class="h-4 w-4 shrink-0" />
                     </Button>
                     <div class="min-w-0 flex-1">
                         <Show
                             when={activeSession()}
                             fallback={
-                                <h2 class="truncate text-sm font-semibold text-muted">Pi Pocket</h2>
+                                <div class="flex items-center gap-1.5 text-xs text-text">
+                                    <LayoutGrid class="h-3.5 w-3.5 text-muted" />
+                                    <span class="font-medium">工作台</span>
+                                </div>
                             }
                         >
                             {(session) => (
-                                <>
-                                    <h2 class="truncate text-sm font-semibold text-text">
+                                <div class="flex min-w-0 items-center gap-2">
+                                    <h2 class="truncate text-sm font-semibold tracking-tight text-text">
                                         {session().title}
                                     </h2>
-                                    <p class="truncate text-xs text-muted">{session().cwd}</p>
+                                    <span
+                                        class="hidden max-w-xs items-center gap-1 truncate rounded-xs border border-border-subtle bg-bg px-1.5 py-0.5 font-mono text-[10.5px] text-muted md:inline-flex"
+                                        title={session().cwd}
+                                    >
+                                        <Folder class="h-3 w-3 shrink-0 opacity-70" />
+                                        <span class="truncate">{session().cwd}</span>
+                                    </span>
                                     <TeamBar sessionId={session().id} />
-                                </>
+                                </div>
                             )}
                         </Show>
                     </div>
                     <Show when={activeRun()}>
-                        <span class="hidden items-center gap-1.5 text-xs text-accent md:inline-flex">
-                            <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                            Running
+                        <span
+                            class="hidden h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-text md:inline-flex"
+                            title="运行中"
+                            aria-label="运行中"
+                        >
+                            <Loader2 class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
                         </span>
                     </Show>
-                    <Show when={activeSession()}>
+                    <div class="flex shrink-0 items-center gap-0.5">
+                        <Show when={activeSession()}>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                class="active:scale-95 md:hidden"
+                                aria-label="工作区"
+                                title="工作区"
+                                onClick={() => setWorkspaceOpen(true)}
+                            >
+                                <PanelRight class="h-4 w-4 shrink-0" />
+                            </Button>
+                        </Show>
                         <Button
                             variant="ghost"
-                            class="px-2 md:hidden"
-                            aria-label="Workspace"
-                            onClick={() => setWorkspaceOpen(true)}
+                            size="icon-sm"
+                            class="relative active:scale-95"
+                            aria-label="运行看板"
+                            title="运行看板"
+                            onClick={() => setBoardOpen(true)}
                         >
-                            <span>Workspace</span>
+                            <Activity class="h-4 w-4 shrink-0" />
+                            <Show when={Object.keys(activeRuns()).length > 0}>
+                                <span class="pp-live-dot absolute top-1 right-1" aria-hidden="true">
+                                    <span class="pp-live-dot-ring bg-focus-ring motion-reduce:animate-none" />
+                                    <span class="pp-live-dot-core bg-focus-ring" />
+                                </span>
+                            </Show>
                         </Button>
-                    </Show>
-                    <Button
-                        variant="ghost"
-                        class="gap-1.5 px-2"
-                        aria-label="Running board"
-                        onClick={() => setBoardOpen(true)}
-                    >
-                        <Activity class="h-4 w-4" />
-                        <span class="hidden md:inline">Running</span>
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        class="gap-1.5 px-2"
-                        aria-label="Quick switch sessions"
-                        onClick={() => setQuickOpen(true)}
-                    >
-                        <Search class="h-4 w-4" />
-                        <span class="hidden md:inline">Quick switch</span>
-                        <kbd class="hidden rounded border border-border bg-bg px-1.5 py-0.5 font-sans text-[10px] text-muted md:inline">
-                            Ctrl/⌘ K
-                        </kbd>
-                    </Button>
-                    <Show when={featureOn("memory")}>
                         <Button
                             variant="ghost"
-                            class="gap-1.5 px-2.5"
-                            aria-label="Memory"
-                            onClick={() => setMemoryOpen(true)}
+                            size="icon-sm"
+                            class="active:scale-95"
+                            aria-label="快速切换"
+                            title="快速切换 (⌘K)"
+                            onClick={() => setQuickOpen(true)}
                         >
-                            <Brain class="h-4 w-4" />
-                            <span class="hidden md:inline">Memory</span>
+                            <Search class="h-4 w-4 shrink-0" />
                         </Button>
-                    </Show>
-                    <Show when={featureOn("voice")}>
+                        <Show when={featureOn("memory")}>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                class="active:scale-95"
+                                aria-label="记忆库"
+                                title="记忆库"
+                                onClick={() => setMemoryOpen(true)}
+                            >
+                                <Brain class="h-4 w-4 shrink-0" />
+                            </Button>
+                        </Show>
+                        <Show when={featureOn("voice")}>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                class="active:scale-95"
+                                aria-label="运行环境"
+                                title="运行环境"
+                                onClick={() => setRuntimesOpen(true)}
+                            >
+                                <Cpu class="h-4 w-4 shrink-0" />
+                            </Button>
+                        </Show>
+                        <Show when={featureOn("pip")}>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                class="active:scale-95"
+                                aria-label="PiP 助手"
+                                title="PiP 助手"
+                                onClick={() => setPipOpen(true)}
+                            >
+                                <PictureInPicture2 class="h-4 w-4 shrink-0" />
+                            </Button>
+                        </Show>
                         <Button
                             variant="ghost"
-                            class="gap-1.5 px-2.5"
-                            aria-label="Runtimes"
-                            onClick={() => setRuntimesOpen(true)}
+                            size="icon-sm"
+                            class="group active:scale-95"
+                            aria-label="设置"
+                            title="设置"
+                            onClick={() => setSettingsOpen(true)}
                         >
-                            <Cpu class="h-4 w-4" />
-                            <span class="hidden md:inline">Runtimes</span>
+                            <Settings class="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:rotate-45 motion-reduce:transition-none" />
                         </Button>
-                    </Show>
-                    <Show when={featureOn("pip")}>
-                        <Button
-                            variant="ghost"
-                            class="gap-1.5 px-2.5"
-                            aria-label="PiP Assistant"
-                            onClick={() => setPipOpen(true)}
-                        >
-                            <PictureInPicture2 class="h-4 w-4" />
-                            <span class="hidden md:inline">PiP</span>
-                        </Button>
-                    </Show>
-                    <Button
-                        variant="ghost"
-                        class="gap-1.5 px-2"
-                        aria-label="Settings"
-                        onClick={() => setSettingsOpen(true)}
-                    >
-                        <Settings class="h-4 w-4" />
-                        <span class="hidden md:inline">Settings</span>
-                    </Button>
+                        <Show when={activeSession()}>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                class={`hidden active:scale-95 md:inline-flex ${
+                                    desktopWorkspaceOpen() ? "bg-surface-subtle text-text" : ""
+                                }`}
+                                aria-label={
+                                    desktopWorkspaceOpen() ? "收起工作区面板" : "展开工作区面板"
+                                }
+                                title={desktopWorkspaceOpen() ? "收起工作区面板" : "展开工作区面板"}
+                                aria-pressed={desktopWorkspaceOpen()}
+                                onClick={() => setDesktopWorkspaceOpen((open) => !open)}
+                            >
+                                <PanelRight class="h-4 w-4 shrink-0" />
+                            </Button>
+                        </Show>
+                    </div>
                 </header>
 
-                <main class="flex min-h-0 flex-1 flex-col">
+                <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                     <Show
                         when={bootstrap.data}
                         fallback={
@@ -556,17 +604,17 @@ export function App() {
                                     when={bootstrap.isError}
                                     fallback={
                                         <>
-                                            <Loader2 class="h-4 w-4 animate-spin" />
-                                            Loading workspace…
+                                            <Loader2 class="h-4 w-4 animate-spin text-accent" />
+                                            正在加载工作台…
                                         </>
                                     }
                                 >
-                                    <span>Could not load workspace.</span>
+                                    <span>无法加载工作台数据。</span>
                                     <Button
                                         variant="secondary"
                                         onClick={() => void bootstrap.refetch()}
                                     >
-                                        Retry
+                                        重试
                                     </Button>
                                 </Show>
                             </div>
@@ -626,11 +674,11 @@ export function App() {
                 </main>
             </div>
 
-            <Show when={activeSession()}>
+            <Show when={activeSession() && desktopWorkspaceOpen() ? activeSession() : undefined}>
                 {(session) => (
                     <aside
                         data-slot="right-panel"
-                        class="hidden min-h-0 shrink-0 border-l border-border bg-surface md:flex md:w-80"
+                        class="hidden min-h-0 min-w-0 shrink-0 overflow-hidden border-l border-border-subtle bg-bg md:flex md:w-[var(--panel-width)] md:max-w-[30vw]"
                     >
                         <WorkspacePanel sessionId={session().id} cwd={session().cwd} />
                     </aside>

@@ -14,12 +14,15 @@ import {
     ArrowDown,
     ArrowUp,
     ChevronDown,
+    CornerDownLeft,
+    CornerDownRight,
+    ListPlus,
     Paperclip,
     Pencil,
-    Send,
     Square,
-    StopCircle,
+    Terminal,
     X,
+    Zap,
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { upsertSession } from "../../lib/cache";
@@ -33,10 +36,10 @@ const SLASH_COMMANDS: {
     name: SlashCommandName;
     description: string;
 }[] = [
-    { name: "compact", description: "Compact conversation history" },
-    { name: "new", description: "Start a new session" },
-    { name: "model", description: "Choose model and thinking level" },
-    { name: "stop", description: "Stop the active run" },
+    { name: "compact", description: "压缩对话历史" },
+    { name: "new", description: "新建会话" },
+    { name: "model", description: "切换模型与思考等级" },
+    { name: "stop", description: "停止当前运行" },
 ];
 
 function createRequestId(): string {
@@ -262,7 +265,7 @@ export function Composer(props: ComposerProps) {
             try {
                 const created = await unwrap<Session>(
                     await api.sessions.$post({
-                        json: { title: "New session", cwd: "." },
+                        json: { title: "新建会话", cwd: "." },
                     }),
                 );
 
@@ -290,7 +293,7 @@ export function Composer(props: ComposerProps) {
             return;
         }
 
-        setNotice("Compaction is not available yet (Ticket 08).");
+        setNotice("暂不支持对话压缩。");
     };
 
     const updateModel = (next: ModelSpec) => {
@@ -458,7 +461,7 @@ export function Composer(props: ComposerProps) {
 
     return (
         <div
-            class="border-t border-border bg-surface px-3 py-3 md:px-4"
+            class="min-w-0 overflow-hidden bg-surface px-3 pt-1 pb-3 md:px-4"
             onDragOver={(event) => {
                 event.preventDefault();
                 setDragOver(true);
@@ -471,51 +474,53 @@ export function Composer(props: ComposerProps) {
             onDrop={handleDrop}
         >
             <div
-                class={`mx-auto max-w-3xl rounded-xl border p-2 transition ${
-                    dragOver() ? "border-accent ring-2 ring-accent/30" : "border-border"
+                class={`mx-auto w-full min-w-0 max-w-3xl rounded-panel border bg-surface p-2 shadow-card ${
+                    dragOver()
+                        ? "border-focus-ring ring-2 ring-focus-ring/25 transition"
+                        : "pp-focus-shell border-border"
                 }`}
             >
                 <Show when={dragOver()}>
-                    <p class="mb-2 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs font-medium text-accent">
-                        Drop files to attach
+                    <p class="mb-2 rounded-control border border-accent/30 bg-accent-soft px-2.5 py-1.5 text-xs font-medium text-accent">
+                        松开鼠标以添加附件
                     </p>
                 </Show>
 
                 <Show when={error()}>
                     <p
                         role="alert"
-                        class="mb-2 rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs text-danger"
+                        class="mb-2 rounded-control border border-danger/30 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
                     >
                         {error()}
                     </p>
                 </Show>
 
                 <Show when={notice()}>
-                    <p class="mb-2 rounded-md border border-border bg-surface-subtle px-2.5 py-1.5 text-xs text-muted">
+                    <p class="mb-2 rounded-control border border-border-subtle bg-surface-subtle px-2.5 py-1.5 text-xs text-muted">
                         {notice()}
                     </p>
                 </Show>
 
                 <Show when={props.running() || props.queue().length > 0}>
-                    <div class="mb-2 overflow-hidden rounded-lg border border-border bg-bg">
+                    <div class="mb-2 overflow-hidden rounded-card border border-border-subtle bg-bg">
                         <button
                             type="button"
-                            class="flex min-h-11 w-full items-center justify-between px-3 py-2 text-xs font-medium text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
+                            class="flex min-h-9 w-full items-center justify-between px-3 py-1.5 text-xs font-medium text-muted transition hover:text-text"
                             aria-expanded={queueOpen()}
                             onClick={() => setQueueOpen((open) => !open)}
                         >
-                            <span>Queue ({props.queue().length})</span>
+                            <span>等待队列 ({props.queue().length})</span>
                             <ChevronDown
                                 class={`h-4 w-4 transition ${queueOpen() ? "rotate-180" : ""}`}
                             />
                         </button>
                         <Show when={queueOpen()}>
-                            <ul class="max-h-48 space-y-1 overflow-y-auto border-t border-border p-2">
+                            <ul class="max-h-48 space-y-1 overflow-y-auto border-t border-border-subtle p-2">
                                 <Show
                                     when={props.queue().length > 0}
                                     fallback={
                                         <li class="px-1 py-1 text-xs text-muted">
-                                            No queued prompts.
+                                            暂无排队中的提示词。
                                         </li>
                                     }
                                 >
@@ -591,10 +596,10 @@ export function Composer(props: ComposerProps) {
                                                     }
                                                 >
                                                     <textarea
-                                                        class="w-full resize-none rounded-md border border-border bg-bg px-2 py-1.5 text-xs text-text focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                                                        class="w-full resize-none rounded-control border border-border bg-bg px-2 py-1.5 text-xs text-text"
                                                         rows={2}
                                                         value={editText()}
-                                                        aria-label="Edit queued prompt"
+                                                        aria-label="编辑排队提示词"
                                                         onInput={(event) =>
                                                             setEditText(event.currentTarget.value)
                                                         }
@@ -605,7 +610,7 @@ export function Composer(props: ComposerProps) {
                                                             class="px-2 py-1 text-xs"
                                                             onClick={() => setEditingId(null)}
                                                         >
-                                                            Cancel
+                                                            取消
                                                         </Button>
                                                         <Button
                                                             variant="primary"
@@ -616,7 +621,7 @@ export function Composer(props: ComposerProps) {
                                                             }
                                                             onClick={() => void saveEdit(item)}
                                                         >
-                                                            Save
+                                                            保存
                                                         </Button>
                                                     </div>
                                                 </Show>
@@ -699,10 +704,11 @@ export function Composer(props: ComposerProps) {
                     </Show>
                     <textarea
                         ref={(el) => setTextareaEl(el)}
-                        class="field-sizing-content max-h-60 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-sm leading-relaxed text-text outline-none placeholder:text-muted"
+                        data-bare-input="true"
+                        class="field-sizing-content max-h-60 min-h-10 w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm leading-relaxed text-text outline-none placeholder:text-muted"
                         rows={1}
-                        placeholder="Message Pi Pocket… (/ for commands)"
-                        aria-label="Prompt"
+                        placeholder="向 Pi Pocket 提问…（输入 / 查看指令）"
+                        aria-label="提示词"
                         value={draft()}
                         onInput={(event) => {
                             setDraft(event.currentTarget.value);
@@ -714,7 +720,7 @@ export function Composer(props: ComposerProps) {
                 </div>
 
                 <div class="mt-1 flex flex-wrap items-center gap-2">
-                    <div class="w-full md:w-64">
+                    <div class="min-w-0 flex-1 basis-44 md:max-w-64">
                         <ModelPicker
                             id="composer-model-picker"
                             value={modelValue()}
@@ -726,8 +732,8 @@ export function Composer(props: ComposerProps) {
                     <div class="ml-auto flex flex-wrap items-center gap-1.5">
                         <Show when={props.running()}>
                             <select
-                                class="min-h-11 rounded-md border border-border bg-bg px-2 py-1.5 text-xs text-text focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                                aria-label="Queue mode"
+                                class="h-8 rounded-control border border-border bg-bg px-2 text-xs text-text"
+                                aria-label="排队模式"
                                 value={mode()}
                                 onChange={(event) =>
                                     setMode(
@@ -737,8 +743,8 @@ export function Composer(props: ComposerProps) {
                                     )
                                 }
                             >
-                                <option value="followUp">Queue</option>
-                                <option value="steer">Steer</option>
+                                <option value="followUp">排队</option>
+                                <option value="steer">插话</option>
                             </select>
                         </Show>
                         <input
@@ -757,47 +763,88 @@ export function Composer(props: ComposerProps) {
                         />
                         <button
                             type="button"
-                            class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border p-1.5 text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50"
-                            aria-label="Attach files"
+                            class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-muted transition hover:bg-surface-subtle hover:text-text active:scale-95 disabled:opacity-50"
+                            aria-label="添加附件"
+                            title="添加附件"
                             disabled={uploading() > 0}
                             onClick={() => fileInput?.click()}
                         >
-                            <Paperclip class="h-4 w-4" />
+                            <Paperclip class="h-3.5 w-3.5" />
                         </button>
                         <Show when={props.running()}>
                             <Button
                                 variant="secondary"
-                                class="gap-1"
+                                size="icon"
+                                class="active:scale-95"
+                                aria-label="停止"
+                                title="停止运行"
                                 disabled={stopping()}
                                 onClick={() => void stopRun()}
                             >
-                                <Square class="h-3.5 w-3.5" />
-                                Stop
+                                <Square class="h-3.5 w-3.5 shrink-0" />
                             </Button>
                             <Button
                                 variant="secondary"
-                                class="gap-1"
+                                size="icon"
+                                class="active:scale-95"
+                                aria-label="中断"
+                                title="中断并立即发送"
                                 disabled={sending() || draft().trim().length === 0}
                                 onClick={() => void submitPrompt(true)}
                             >
-                                <StopCircle class="h-4 w-4" />
-                                Interrupt
+                                <Zap class="h-3.5 w-3.5 shrink-0" />
                             </Button>
                         </Show>
                         <Button
                             variant="primary"
-                            class="gap-1"
+                            size="icon"
+                            class="rounded-full hover:scale-105 active:scale-95"
+                            aria-label="发送"
+                            title={
+                                props.running()
+                                    ? mode() === "steer"
+                                        ? "插话发送 (Enter)"
+                                        : "加入队列 (Enter)"
+                                    : "发送 (Enter)"
+                            }
                             disabled={sending() || uploading() > 0 || draft().trim().length === 0}
                             onClick={() => void submitPrompt(false)}
                         >
-                            <Send class="h-4 w-4" />
-                            {props.running() ? (mode() === "steer" ? "Steer" : "Queue") : "Send"}
+                            <Show
+                                when={props.running()}
+                                fallback={<ArrowUp class="h-4 w-4 shrink-0" />}
+                            >
+                                <Show
+                                    when={mode() === "steer"}
+                                    fallback={<ListPlus class="h-4 w-4 shrink-0" />}
+                                >
+                                    <CornerDownRight class="h-4 w-4 shrink-0" />
+                                </Show>
+                            </Show>
                         </Button>
                     </div>
                 </div>
 
-                <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                    <span>Enter send · Shift+Enter newline · / commands</span>
+                <div class="mt-1.5 flex items-center justify-between gap-2 px-1 text-[10.5px] text-muted/80">
+                    <span class="inline-flex items-center gap-2.5">
+                        <span class="inline-flex items-center gap-1" title="发送">
+                            <kbd class="rounded-xs border border-border bg-bg px-1 py-px font-mono text-[9.5px] leading-none text-text">
+                                ↵
+                            </kbd>
+                        </span>
+                        <span class="inline-flex items-center gap-1" title="换行">
+                            <CornerDownLeft class="h-3 w-3 opacity-70" />
+                            <kbd class="rounded-xs border border-border bg-bg px-1 py-px font-mono text-[9.5px] leading-none text-text">
+                                ⇧↵
+                            </kbd>
+                        </span>
+                        <span class="inline-flex items-center gap-1" title="斜杠指令">
+                            <Terminal class="h-3 w-3 opacity-70" />
+                            <kbd class="rounded-xs border border-border bg-bg px-1 py-px font-mono text-[9.5px] leading-none text-text">
+                                /
+                            </kbd>
+                        </span>
+                    </span>
                     <span>
                         {uploading() > 0 ? `Uploading ${uploading()}…` : `${draft().length} chars`}
                     </span>

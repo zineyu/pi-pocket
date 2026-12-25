@@ -94,22 +94,23 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>
             <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-50 bg-black/45" />
+                <Dialog.Overlay class="fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]" />
                 <div class="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[12vh]">
-                    <Dialog.Content class="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
-                        <Dialog.Title class="sr-only">Quick session switcher</Dialog.Title>
+                    <Dialog.Content class="w-full max-w-lg overflow-hidden rounded-panel border border-border bg-surface-elevated shadow-elevated">
+                        <Dialog.Title class="sr-only">快速切换会话</Dialog.Title>
                         <Dialog.Description class="sr-only">
-                            Search sessions and press Enter to open one.
+                            搜索会话并按 Enter 打开。
                         </Dialog.Description>
-                        <div class="flex items-center gap-2 border-b border-border px-3 py-2.5">
-                            <Search class="h-4 w-4 shrink-0 text-muted" />
+                        <div class="group flex items-center gap-2 border-b border-border-subtle px-3.5 py-2.5 transition-colors focus-within:border-border">
+                            <Search class="h-3.5 w-3.5 shrink-0 text-muted transition-colors group-focus-within:text-text" />
                             <input
                                 ref={(el) => {
                                     input = el;
                                 }}
+                                data-bare-input="true"
                                 class="min-w-0 flex-1 bg-transparent text-sm text-text outline-none placeholder:text-muted"
-                                placeholder="Jump to a session…"
-                                aria-label="Search sessions"
+                                placeholder="搜索或跳转到会话…"
+                                aria-label="搜索会话"
                                 value={query()}
                                 onInput={(event) => setQuery(event.currentTarget.value)}
                                 onKeyDown={handleKeyDown}
@@ -120,11 +121,11 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                                 when={filtered().length > 0}
                                 fallback={
                                     <p class="px-3 py-6 text-center text-sm text-muted">
-                                        No matching sessions.
+                                        未找到匹配的会话。
                                     </p>
                                 }
                             >
-                                <ul role="listbox" aria-label="Sessions">
+                                <ul role="listbox" aria-label="会话列表">
                                     <For each={filtered()}>
                                         {(session, index) => (
                                             <li>
@@ -137,7 +138,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                                                             ? "true"
                                                             : undefined
                                                     }
-                                                    class={`flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring ${
+                                                    class={`flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-xs transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring ${
                                                         activeIndex() === index()
                                                             ? "bg-surface-subtle text-text"
                                                             : "text-muted hover:bg-surface-subtle hover:text-text"
@@ -156,7 +157,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                                                     <Show when={session.archived}>
                                                         <span class="inline-flex shrink-0 items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted">
                                                             <Archive class="h-3 w-3" />
-                                                            Archived
+                                                            已归档
                                                         </span>
                                                     </Show>
                                                     <Show
@@ -174,9 +175,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                                 </ul>
                             </Show>
                         </div>
-                        <div class="flex items-center justify-between border-t border-border bg-surface-subtle/50 px-4 py-2 text-[11px] text-muted">
-                            <span>↑↓ navigate</span>
-                            <span>Enter open · Esc close</span>
+                        <div class="flex items-center justify-between border-t border-border-subtle bg-surface-subtle/50 px-4 py-2 text-[11px] text-muted">
+                            <span>↑↓ 切换</span>
+                            <span>Enter 打开 · Esc 关闭</span>
                         </div>
                     </Dialog.Content>
                 </div>

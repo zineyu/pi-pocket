@@ -50,18 +50,16 @@ export function ApprovalCard(props: ApprovalCardProps) {
     return (
         <div
             role="group"
-            aria-label={`Approval request: ${props.approval.summary}`}
-            class="rounded-lg border border-warning/50 bg-surface p-3 shadow-lg"
+            aria-label={`审批请求：${props.approval.summary}`}
+            class="rounded-card border border-warning/40 bg-warning-soft p-3 shadow-card"
         >
             <div class="flex items-start gap-2">
                 <ShieldAlert class="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <div class="min-w-0 flex-1">
-                    <p class="text-[11px] font-semibold uppercase tracking-wide text-warning">
-                        Approval needed
-                    </p>
+                    <p class="text-[11px] font-semibold text-warning">需要审批</p>
                     <p class="mt-0.5 text-sm text-text">{props.approval.summary}</p>
                     <p class="mt-0.5 font-mono text-[11px] text-muted">
-                        tool: {props.approval.tool}
+                        工具：{props.approval.tool}
                     </p>
                 </div>
             </div>
@@ -88,7 +86,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
                     onClick={() => mutation.mutate("deny")}
                 >
                     <X class="h-3.5 w-3.5" />
-                    Deny
+                    拒绝
                 </Button>
                 <Button
                     variant="primary"
@@ -102,7 +100,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
                     >
                         <Check class="h-3.5 w-3.5" />
                     </Show>
-                    Approve
+                    批准
                 </Button>
             </div>
         </div>
