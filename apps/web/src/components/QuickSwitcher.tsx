@@ -137,7 +137,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                                                             ? "true"
                                                             : undefined
                                                     }
-                                                    class={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition ${
+                                                    class={`flex min-h-11 w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring ${
                                                         activeIndex() === index()
                                                             ? "bg-surface-subtle text-text"
                                                             : "text-muted hover:bg-surface-subtle hover:text-text"

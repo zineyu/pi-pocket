@@ -236,7 +236,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
             <form class="border-b border-border p-3" onSubmit={submitNew}>
                 <div class="flex gap-2">
                     <input
-                        class="min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text outline-none placeholder:text-muted focus:border-accent"
+                        class="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm text-text placeholder:text-muted focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                         placeholder="New session title"
                         aria-label="New session title"
                         value={newTitle()}
@@ -264,12 +264,24 @@ export function SessionSidebar(props: SessionSidebarProps) {
                     <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
                     <input
                         type="search"
-                        class="w-full rounded-md border border-border bg-bg py-1.5 pr-2.5 pl-8 text-sm text-text outline-none placeholder:text-muted focus:border-accent"
+                        class={`min-h-11 w-full rounded-md border border-border bg-bg py-1.5 pl-8 text-sm text-text placeholder:text-muted focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
+                            search().length > 0 ? "pr-11" : "pr-2.5"
+                        }`}
                         placeholder="Search sessions"
                         aria-label="Search sessions"
                         value={search()}
                         onInput={(event) => setSearch(event.currentTarget.value)}
                     />
+                    <Show when={search().length > 0}>
+                        <button
+                            type="button"
+                            class="absolute top-1/2 right-0 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-md text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                            aria-label="Clear search"
+                            onClick={() => setSearch("")}
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </Show>
                 </div>
                 <div
                     role="tablist"
@@ -280,7 +292,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                         type="button"
                         role="tab"
                         aria-selected={tab() === "active"}
-                        class={`rounded px-2 py-1 text-xs font-medium transition ${
+                        class={`min-h-11 rounded px-2 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
                             tab() === "active"
                                 ? "bg-surface text-text shadow-sm"
                                 : "text-muted hover:text-text"
@@ -293,7 +305,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                         type="button"
                         role="tab"
                         aria-selected={tab() === "archived"}
-                        class={`rounded px-2 py-1 text-xs font-medium transition ${
+                        class={`min-h-11 rounded px-2 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
                             tab() === "archived"
                                 ? "bg-surface text-text shadow-sm"
                                 : "text-muted hover:text-text"
@@ -385,7 +397,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                                         <DropdownMenu.Trigger
                                                             as="button"
                                                             type="button"
-                                                            class="rounded p-1 text-muted outline-none hover:bg-bg hover:text-text data-[expanded]:bg-bg"
+                                                            class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-muted hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring data-[expanded]:bg-bg"
                                                             aria-label={`Actions for ${session.title}`}
                                                         >
                                                             <MoreHorizontal class="h-4 w-4" />
@@ -393,7 +405,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                                         <DropdownMenu.Portal>
                                                             <DropdownMenu.Content class="z-50 min-w-40 rounded-lg border border-border bg-surface p-1 shadow-xl">
                                                                 <DropdownMenu.Item
-                                                                    class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-text outline-none hover:bg-surface-subtle focus:bg-surface-subtle"
+                                                                    class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-text hover:bg-surface-subtle focus:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
                                                                     onSelect={() =>
                                                                         openRename(session)
                                                                     }
@@ -402,7 +414,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                                                     Rename
                                                                 </DropdownMenu.Item>
                                                                 <DropdownMenu.Item
-                                                                    class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-text outline-none hover:bg-surface-subtle focus:bg-surface-subtle"
+                                                                    class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-text hover:bg-surface-subtle focus:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
                                                                     onSelect={() =>
                                                                         archiveSession.mutate({
                                                                             id: session.id,
@@ -417,7 +429,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                                                         : "Archive"}
                                                                 </DropdownMenu.Item>
                                                                 <DropdownMenu.Item
-                                                                    class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-danger outline-none hover:bg-danger/10 focus:bg-danger/10"
+                                                                    class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-danger hover:bg-danger/10 focus:bg-danger/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
                                                                     onSelect={() =>
                                                                         setDeleting(session)
                                                                     }
@@ -469,7 +481,7 @@ export function SessionSidebar(props: SessionSidebarProps) {
                                     Rename session
                                 </Dialog.Title>
                                 <input
-                                    class="mt-3 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                                    class="mt-3 min-h-11 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                                     value={renameTitle()}
                                     aria-label="Session title"
                                     onInput={(event) => setRenameTitle(event.currentTarget.value)}

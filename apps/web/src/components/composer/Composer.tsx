@@ -500,7 +500,7 @@ export function Composer(props: ComposerProps) {
                     <div class="mb-2 overflow-hidden rounded-lg border border-border bg-bg">
                         <button
                             type="button"
-                            class="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-muted transition hover:text-text"
+                            class="flex min-h-11 w-full items-center justify-between px-3 py-2 text-xs font-medium text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring"
                             aria-expanded={queueOpen()}
                             onClick={() => setQueueOpen((open) => !open)}
                         >
@@ -540,7 +540,7 @@ export function Composer(props: ComposerProps) {
                                                             <div class="flex shrink-0 items-center gap-0.5">
                                                                 <button
                                                                     type="button"
-                                                                    class="rounded p-1 text-muted hover:bg-surface-subtle hover:text-text disabled:opacity-40"
+                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-40"
                                                                     aria-label="Move queued prompt up"
                                                                     disabled={
                                                                         queueBusy() || index() === 0
@@ -553,7 +553,7 @@ export function Composer(props: ComposerProps) {
                                                                 </button>
                                                                 <button
                                                                     type="button"
-                                                                    class="rounded p-1 text-muted hover:bg-surface-subtle hover:text-text disabled:opacity-40"
+                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-40"
                                                                     aria-label="Move queued prompt down"
                                                                     disabled={
                                                                         queueBusy() ||
@@ -568,7 +568,7 @@ export function Composer(props: ComposerProps) {
                                                                 </button>
                                                                 <button
                                                                     type="button"
-                                                                    class="rounded p-1 text-muted hover:bg-surface-subtle hover:text-text"
+                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                                                                     aria-label="Edit queued prompt"
                                                                     disabled={queueBusy()}
                                                                     onClick={() => startEdit(item)}
@@ -577,7 +577,7 @@ export function Composer(props: ComposerProps) {
                                                                 </button>
                                                                 <button
                                                                     type="button"
-                                                                    class="rounded p-1 text-muted hover:bg-danger/10 hover:text-danger"
+                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-danger/10 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                                                                     aria-label="Withdraw queued prompt"
                                                                     disabled={queueBusy()}
                                                                     onClick={() =>
@@ -591,7 +591,7 @@ export function Composer(props: ComposerProps) {
                                                     }
                                                 >
                                                     <textarea
-                                                        class="w-full resize-none rounded-md border border-border bg-bg px-2 py-1.5 text-xs text-text outline-none focus:border-accent"
+                                                        class="w-full resize-none rounded-md border border-border bg-bg px-2 py-1.5 text-xs text-text focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                                                         rows={2}
                                                         value={editText()}
                                                         aria-label="Edit queued prompt"
@@ -641,7 +641,7 @@ export function Composer(props: ComposerProps) {
                                     </span>
                                     <button
                                         type="button"
-                                        class="shrink-0 rounded-full p-0.5 text-muted hover:text-danger"
+                                        class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-muted hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                                         aria-label={`Remove ${attachment.name}`}
                                         onClick={() =>
                                             setAttachments((current) =>
@@ -726,7 +726,7 @@ export function Composer(props: ComposerProps) {
                     <div class="ml-auto flex flex-wrap items-center gap-1.5">
                         <Show when={props.running()}>
                             <select
-                                class="rounded-md border border-border bg-bg px-2 py-1.5 text-xs text-text outline-none focus:border-accent"
+                                class="min-h-11 rounded-md border border-border bg-bg px-2 py-1.5 text-xs text-text focus:border-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                                 aria-label="Queue mode"
                                 value={mode()}
                                 onChange={(event) =>
@@ -757,7 +757,7 @@ export function Composer(props: ComposerProps) {
                         />
                         <button
                             type="button"
-                            class="rounded-md border border-border p-1.5 text-muted transition hover:text-text disabled:opacity-50"
+                            class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border p-1.5 text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50"
                             aria-label="Attach files"
                             disabled={uploading() > 0}
                             onClick={() => fileInput?.click()}

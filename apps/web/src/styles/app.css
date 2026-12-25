@@ -10,6 +10,7 @@
     --muted: #5f5a50;
     --accent: #1d4ed8;
     --accent-text: #ffffff;
+    --focus-ring: #9a3412;
     --danger: #b91c1c;
     --danger-text: #ffffff;
     --success: #166534;
@@ -35,6 +36,7 @@
     --muted: #a69c8e;
     --accent: #f59e0b;
     --accent-text: #141210;
+    --focus-ring: #38bdf8;
     --danger: #f87171;
     --danger-text: #141210;
     --success: #4ade80;
@@ -60,6 +62,7 @@
     --color-muted: var(--muted);
     --color-accent: var(--accent);
     --color-accent-text: var(--accent-text);
+    --color-focus-ring: var(--focus-ring);
     --color-danger: var(--danger);
     --color-danger-text: var(--danger-text);
     --color-success: var(--success);
@@ -95,6 +98,20 @@ select {
 
 ::placeholder {
     color: var(--muted);
+}
+
+:where(button, a, input, textarea, select, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@keyframes pocket-marquee {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(-50%);
+    }
 }
 
 .markdown {
@@ -240,7 +257,8 @@ select {
 }
 
 .code-block-header button {
-    padding: 1px 7px;
+    min-height: 32px;
+    padding: 2px 10px;
     border: 1px solid var(--border);
     border-radius: 4px;
     background: var(--surface);

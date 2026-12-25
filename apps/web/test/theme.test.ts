@@ -88,6 +88,9 @@ describe("theme tokens and layout sanity", () => {
                 ["--muted", "--bg"],
                 ["--accent-text", "--accent"],
                 ["--accent", "--surface-subtle"],
+                ["--focus-ring", "--bg"],
+                ["--focus-ring", "--surface"],
+                ["--focus-ring", "--surface-subtle"],
                 ["--danger", "--surface"],
                 ["--danger-text", "--danger"],
                 ["--success", "--surface"],
@@ -126,6 +129,16 @@ describe("theme tokens and layout sanity", () => {
             assert.ok(
                 contrast(vars["--accent-text"], accentHover) >= 4.5,
                 `${theme} primary button hover has low contrast`,
+            );
+            assert.notEqual(
+                vars["--focus-ring"],
+                vars["--accent"],
+                `${theme} focus ring must differ from accent color`,
+            );
+            assert.notEqual(
+                vars["--focus-ring"],
+                vars["--surface-subtle"],
+                `${theme} focus ring must differ from hover surface color`,
             );
         });
     }

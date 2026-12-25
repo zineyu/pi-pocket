@@ -19,7 +19,7 @@ export function Button(props: ButtonProps) {
     return (
         <button
             {...props}
-            class={`inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 ${STYLES[variant()]} ${props.class ?? ""}`}
+            class={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50 ${STYLES[variant()]} ${props.class ?? ""}`}
         />
     );
 }

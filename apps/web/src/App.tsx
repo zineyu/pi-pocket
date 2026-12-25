@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import type {
     Approval,
@@ -13,7 +13,16 @@ import type {
     Surface,
     ThemeId,
 } from "@pi-pocket/shared";
-import { Activity, Loader2, Menu, Plus, Search, Settings } from "lucide-solid";
+import {
+    Activity,
+    Brain,
+    Cpu,
+    Loader2,
+    Menu,
+    PictureInPicture2,
+    Search,
+    Settings,
+} from "lucide-solid";
 import { RunningBoard } from "./components/board/RunningBoard";
 import { ApprovalCenter } from "./components/execution/ApprovalCenter";
 import { TeamBar } from "./components/board/TeamBar";
@@ -27,6 +36,7 @@ import { QuickSwitcher } from "./components/QuickSwitcher";
 import { SessionSidebar } from "./components/sessions/SessionSidebar";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
 import { Button } from "./components/ui/Button";
+import { WorkbenchHome } from "./components/workbench/WorkbenchHome";
 import { api, unwrap } from "./lib/api";
 import { removeSession, upsertSession } from "./lib/cache";
 import { describeError } from "./lib/errors";
@@ -496,30 +506,33 @@ export function App() {
                     <Show when={featureOn("memory")}>
                         <Button
                             variant="ghost"
-                            class="px-2"
+                            class="gap-1.5 px-2.5"
                             aria-label="Memory"
                             onClick={() => setMemoryOpen(true)}
                         >
+                            <Brain class="h-4 w-4" />
                             <span class="hidden md:inline">Memory</span>
                         </Button>
                     </Show>
                     <Show when={featureOn("voice")}>
                         <Button
                             variant="ghost"
-                            class="px-2"
+                            class="gap-1.5 px-2.5"
                             aria-label="Runtimes"
                             onClick={() => setRuntimesOpen(true)}
                         >
+                            <Cpu class="h-4 w-4" />
                             <span class="hidden md:inline">Runtimes</span>
                         </Button>
                     </Show>
                     <Show when={featureOn("pip")}>
                         <Button
                             variant="ghost"
-                            class="px-2"
+                            class="gap-1.5 px-2.5"
                             aria-label="PiP Assistant"
                             onClick={() => setPipOpen(true)}
                         >
+                            <PictureInPicture2 class="h-4 w-4" />
                             <span class="hidden md:inline">PiP</span>
                         </Button>
                     </Show>
@@ -564,70 +577,27 @@ export function App() {
                                 when={selectedId()}
                                 keyed
                                 fallback={
-                                    <div class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6">
-                                        <div class="max-w-md text-center">
-                                            <h2 class="text-lg font-semibold text-text">
-                                                Coding agent workbench
-                                            </h2>
-                                            <p class="mt-2 text-sm text-muted">
-                                                Pick a session, search with Ctrl/⌘ K, or start a new
-                                                conversation.
-                                            </p>
-                                            <Show when={createError()}>
-                                                <p
-                                                    role="alert"
-                                                    class="mt-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
-                                                >
-                                                    {createError()}
-                                                </p>
-                                            </Show>
-                                            <div class="mt-5 flex flex-wrap justify-center gap-2">
-                                                <Button
-                                                    variant="primary"
-                                                    class="gap-1.5"
-                                                    disabled={createSession.isPending}
-                                                    onClick={() =>
-                                                        createSession.mutate("New session")
-                                                    }
-                                                >
-                                                    <Plus class="h-4 w-4" />
-                                                    New session
-                                                </Button>
-                                                <Button
-                                                    variant="secondary"
-                                                    class="gap-1.5"
-                                                    onClick={() => setQuickOpen(true)}
-                                                >
-                                                    <Search class="h-4 w-4" />
-                                                    Quick switch
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    class="gap-1.5 md:hidden"
-                                                    onClick={() => setSidebarOpen(true)}
-                                                >
-                                                    <Menu class="h-4 w-4" />
-                                                    Sessions
-                                                </Button>
-                                            </div>
-                                            <Show when={(bootstrap.data?.features.length ?? 0) > 0}>
-                                                <div class="mt-5 flex flex-wrap justify-center gap-2">
-                                                    <For each={data().features}>
-                                                        {(feature) => (
-                                                            <span class="rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-muted">
-                                                                {feature.title}
-                                                                {(data().settings.features[
-                                                                    feature.id
-                                                                ] ?? feature.enabled)
-                                                                    ? " ✓"
-                                                                    : " (off)"}
-                                                            </span>
-                                                        )}
-                                                    </For>
-                                                </div>
-                                            </Show>
-                                        </div>
-                                    </div>
+                                    <WorkbenchHome
+                                        sessions={sessions}
+                                        features={() => data().features}
+                                        enabledFeatures={() => data().settings.features}
+                                        defaultModel={() => data().settings.defaultModel}
+                                        theme={theme}
+                                        runningCount={() => Object.keys(activeRuns()).length}
+                                        runningMap={activeRuns}
+                                        unread={unread}
+                                        pendingApprovalCount={() => pendingApprovals().length}
+                                        wsStatus={ws.status}
+                                        lastSeq={ws.lastSeq}
+                                        creating={() => createSession.isPending}
+                                        createError={createError}
+                                        onCreateSession={(title) => createSession.mutate(title)}
+                                        onSelectSession={selectSession}
+                                        onOpenQuickSwitch={() => setQuickOpen(true)}
+                                        onOpenRunningBoard={() => setBoardOpen(true)}
+                                        onOpenSettings={() => setSettingsOpen(true)}
+                                        onOpenSidebar={() => setSidebarOpen(true)}
+                                    />
                                 }
                             >
                                 {(id) => (

@@ -5,6 +5,7 @@ import type { RunningTask, Session } from "@pi-pocket/shared";
 import { Loader2, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { formatElapsed, sharedClock } from "../../lib/clock";
+import { Button } from "../ui/Button";
 
 export interface RunningBoardProps {
     open: boolean;
@@ -64,7 +65,7 @@ export function RunningBoard(props: RunningBoardProps) {
                             </Dialog.Description>
                         </div>
                         <Dialog.CloseButton
-                            class="rounded p-1 text-muted hover:bg-bg hover:text-text"
+                            class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-muted hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                             aria-label="Close running board"
                         >
                             <X class="h-4 w-4" />
@@ -83,9 +84,18 @@ export function RunningBoard(props: RunningBoardProps) {
                             <Show
                                 when={!runningQuery.isError}
                                 fallback={
-                                    <p role="alert" class="text-sm text-danger">
-                                        Could not load running tasks.
-                                    </p>
+                                    <div
+                                        role="alert"
+                                        class="flex flex-col items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
+                                    >
+                                        <p>Could not load running tasks.</p>
+                                        <Button
+                                            variant="secondary"
+                                            onClick={() => void runningQuery.refetch()}
+                                        >
+                                            Retry
+                                        </Button>
+                                    </div>
                                 }
                             >
                                 <Show
