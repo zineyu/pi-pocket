@@ -57,13 +57,21 @@ function rowToSession(row: SessionRow): Session {
 export class SessionsService {
     readonly #db: DatabaseSync;
     readonly #emit: (type: PersistedEventType, payload: Record<string, unknown>) => void;
+    readonly #now: () => number;
+    readonly #beforeRemove: Array<(sessionId: string) => void> = [];
 
     constructor(
         db: DatabaseSync,
         emit: (type: PersistedEventType, payload: Record<string, unknown>) => void,
+        now: () => number = Date.now,
     ) {
         this.#db = db;
         this.#emit = emit;
+        this.#now = now;
+    }
+
+    onBeforeRemove(listener: (sessionId: string) => void): void {
+        this.#beforeRemove.push(listener);
     }
 
     list(): Session[] {
@@ -86,7 +94,7 @@ export class SessionsService {
     }
 
     create(input: CreateSession, options: CreateSessionOptions = {}): Session {
-        const now = Date.now();
+        const now = this.#now();
         const parentSessionId = options.parentSessionId ?? input.parentSessionId ?? null;
 
         if (parentSessionId !== null) {
@@ -155,7 +163,7 @@ export class SessionsService {
                     : current.systemInstructions,
             reportPolicy: patch.reportPolicy ?? current.reportPolicy,
             teamId: patch.teamId !== undefined ? patch.teamId : current.teamId,
-            updatedAt: Date.now(),
+            updatedAt: this.#now(),
         };
 
         this.#db
@@ -184,6 +192,12 @@ export class SessionsService {
     }
 
     remove(id: string): void {
+        this.get(id);
+
+        for (const listener of this.#beforeRemove) {
+            listener(id);
+        }
+
         const result = this.#db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
 
         if (result.changes === 0) {

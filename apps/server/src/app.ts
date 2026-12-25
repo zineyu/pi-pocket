@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import type { Provider } from "@earendil-works/pi-ai";
@@ -29,6 +29,7 @@ import { BackgroundService } from "./execution/background.ts";
 import { handleError } from "./http/errors.ts";
 import { csrfProtection } from "./http/middleware.ts";
 import { createApiRoutes } from "./http/routes.ts";
+import { mountStaticSpa } from "./http/static.ts";
 import { WsHub, type WsHubOptions } from "./http/ws.ts";
 import { LimitGate } from "./models/limit-gate.ts";
 import { ProvidersService } from "./models/providers.ts";
@@ -44,28 +45,6 @@ import { SurfacesService } from "./surfaces/index.ts";
 import { WorkspaceFilesService } from "./workspace/files.ts";
 import { WorkspaceGitService } from "./workspace/git.ts";
 import { WorktreesService } from "./workspace/worktrees.ts";
-
-const CONTENT_TYPES: Record<string, string> = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".ico": "image/x-icon",
-    ".woff": "font/woff",
-    ".woff2": "font/woff2",
-    ".ttf": "font/ttf",
-    ".map": "application/json; charset=utf-8",
-    ".txt": "text/plain; charset=utf-8",
-    ".xml": "application/xml; charset=utf-8",
-    ".webp": "image/webp",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".wasm": "application/wasm",
-    ".webmanifest": "application/manifest+json",
-};
 
 export interface PocketServerOptions {
     dbPath: string;
@@ -193,17 +172,36 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
         now: options.now,
         limits,
     });
-    const sessions = new SessionsService(db.sqlite, (type, payload) => {
-        ws.emit(type, payload);
-    });
-    const ownsUploadsDir = options.uploadsDir === undefined && options.dbPath === ":memory:";
-    const uploadsDir = resolve(
-        options.uploadsDir ??
-            (options.dbPath === ":memory:"
-                ? mkdtempSync(join(tmpdir(), "pi-pocket-uploads-"))
-                : join(dirname(resolve(options.dbPath)), "uploads")),
+    const ownedTempDirs: string[] = [];
+    const resolveDataDir = (
+        override: string | undefined,
+        tempPrefix: string,
+        subdir: string,
+    ): string => {
+        if (override !== undefined) {
+            return resolve(override);
+        }
+
+        if (options.dbPath === ":memory:") {
+            const dir = mkdtempSync(join(tmpdir(), tempPrefix));
+
+            ownedTempDirs.push(dir);
+
+            return resolve(dir);
+        }
+
+        return resolve(join(dirname(resolve(options.dbPath)), subdir));
+    };
+
+    const sessions = new SessionsService(
+        db.sqlite,
+        (type, payload) => {
+            ws.emit(type, payload);
+        },
+        options.now,
     );
-    const messages = new MessageStore(db.sqlite, sessions, (type, payload) => {
+    const uploadsDir = resolveDataDir(options.uploadsDir, "pi-pocket-uploads-", "uploads");
+    const messages = new MessageStore(db.sqlite, (type, payload) => {
         ws.emit(type, payload);
     });
     const attachments = new AttachmentService(db.sqlite, uploadsDir);
@@ -246,7 +244,6 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
         ws,
     });
 
-    messages.attach(piRuntime, bridge);
     const agent = new TurnQueue({
         ws,
         sessions,
@@ -289,13 +286,7 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
         { tasks, runtime: piRuntime, bridge, sessions, inbox },
         options.stall,
     );
-    const ownsWorktreesDir = options.worktreesDir === undefined && options.dbPath === ":memory:";
-    const worktreesDir = resolve(
-        options.worktreesDir ??
-            (options.dbPath === ":memory:"
-                ? mkdtempSync(join(tmpdir(), "pi-pocket-worktrees-"))
-                : join(dirname(resolve(options.dbPath)), "worktrees")),
-    );
+    const worktreesDir = resolveDataDir(options.worktreesDir, "pi-pocket-worktrees-", "worktrees");
     const workspaceFiles = new WorkspaceFilesService({
         db: db.sqlite,
         sessions,
@@ -311,13 +302,10 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
         now: options.now,
     });
     const approvals = new ApprovalService({ db: db.sqlite, ws, now: options.now });
-    const ownsBackgroundLogs =
-        options.background?.logsDir === undefined && options.dbPath === ":memory:";
-    const backgroundLogsDir = resolve(
-        options.background?.logsDir ??
-            (options.dbPath === ":memory:"
-                ? mkdtempSync(join(tmpdir(), "pi-pocket-background-"))
-                : join(dirname(resolve(options.dbPath)), "background")),
+    const backgroundLogsDir = resolveDataDir(
+        options.background?.logsDir,
+        "pi-pocket-background-",
+        "background",
     );
     const background = new BackgroundService({
         db: db.sqlite,
@@ -386,13 +374,10 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
         trustedUrls: options.browser?.trustedUrls,
         now: options.now,
     });
-    const ownsRuntimeDir =
-        options.runtime?.installDir === undefined && options.dbPath === ":memory:";
-    const runtimeInstallDir = resolve(
-        options.runtime?.installDir ??
-            (options.dbPath === ":memory:"
-                ? mkdtempSync(join(tmpdir(), "pi-pocket-runtimes-"))
-                : join(dirname(resolve(options.dbPath)), "runtimes")),
+    const runtimeInstallDir = resolveDataDir(
+        options.runtime?.installDir,
+        "pi-pocket-runtimes-",
+        "runtimes",
     );
     const runtime = new RuntimeManager({
         db: db.sqlite,
@@ -411,6 +396,12 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
         schedules,
         watches,
         now: options.now,
+    });
+
+    sessions.onBeforeRemove((id) => {
+        approvals.abortSession(id);
+        bridge.detachSession(id);
+        piRuntime.dropSession(id);
     });
 
     await Promise.all([stallWatch.init(), worktrees.init(), background.init()]);
@@ -493,37 +484,7 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
     });
 
     if (options.staticDir !== undefined) {
-        const root = resolve(options.staticDir);
-        const indexFile = join(root, "index.html");
-
-        app.get("*", (c) => {
-            const reqPath = c.req.path === "/" ? "index.html" : c.req.path.replace(/^\/+/, "");
-            const candidate = resolve(root, reqPath);
-            const safe = candidate === root || candidate.startsWith(`${root}/`);
-            const exists = safe && existsSync(candidate) && statSync(candidate).isFile();
-            const file = exists ? candidate : indexFile;
-
-            if (!existsSync(file)) {
-                throw new AppError("not_found", "Static asset not found");
-            }
-
-            const mime = CONTENT_TYPES[extname(file)] ?? "application/octet-stream";
-            const servedIndex = file === indexFile || !exists;
-            const cacheControl = servedIndex
-                ? "no-store"
-                : reqPath.startsWith("assets/")
-                  ? "public, max-age=31536000, immutable"
-                  : "no-cache";
-
-            return new Response(readFileSync(file), {
-                status: 200,
-                headers: {
-                    "content-type": mime,
-                    "cache-control": cacheControl,
-                    "x-content-type-options": "nosniff",
-                },
-            });
-        });
+        mountStaticSpa(app, options.staticDir);
     }
 
     let httpServer: ReturnType<typeof serve> | null = null;
@@ -594,20 +555,8 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
 
             db.close();
 
-            if (ownsUploadsDir) {
-                rmSync(uploadsDir, { recursive: true, force: true });
-            }
-
-            if (ownsWorktreesDir) {
-                rmSync(worktreesDir, { recursive: true, force: true });
-            }
-
-            if (ownsBackgroundLogs) {
-                rmSync(backgroundLogsDir, { recursive: true, force: true });
-            }
-
-            if (ownsRuntimeDir) {
-                rmSync(runtimeInstallDir, { recursive: true, force: true });
+            for (const dir of ownedTempDirs) {
+                rmSync(dir, { recursive: true, force: true });
             }
         },
     };

@@ -621,7 +621,7 @@ describe("Memory lessons and PiP mode", () => {
         );
 
         for (const tag of KNOWN_FENCED_TAGS) {
-            await server.messages.append(alice.id, "user", [
+            await server.agent.appendMessage(alice.id, "user", [
                 {
                     type: "text",
                     text: `before <${tag} source="outside">SECRET-${tag}\n</${tag}> after`,
@@ -629,7 +629,7 @@ describe("Memory lessons and PiP mode", () => {
             ]);
         }
 
-        await server.messages.append(alice.id, "user", [
+        await server.agent.appendMessage(alice.id, "user", [
             { type: "text", text: "normal keep text" },
         ]);
         let prompt = "";

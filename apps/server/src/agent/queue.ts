@@ -8,13 +8,19 @@ import {
 } from "@earendil-works/pi-durable";
 import {
     AppError,
+    type ForkSession,
     type InterruptPrompt,
+    type Message,
+    type MessageBlock,
+    type MessageRole,
     type QueueItem,
     type QueueMode,
+    type Session,
     type SubmitPrompt,
     type SubmitPromptResult,
     type StopResult,
     type UpdateQueueItem,
+    type Usage,
 } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 import type { SessionsService } from "../services/sessions.ts";
@@ -361,6 +367,19 @@ export class TurnQueue {
         this.#deps.sessions.get(sessionId);
 
         return this.#deps.bridge.isRunning(sessionId);
+    }
+
+    appendMessage(
+        sessionId: string,
+        role: MessageRole,
+        content: readonly MessageBlock[],
+        options: { parentId?: number | null; usage?: Usage | null; createdAt?: number } = {},
+    ): Promise<Message> {
+        return this.#deps.bridge.appendMessage(sessionId, role, content, options);
+    }
+
+    forkSession(sourceId: string, input: ForkSession): Promise<Session> {
+        return this.#deps.bridge.forkSession(sourceId, input);
     }
 
     async #conversation(sessionId: string): Promise<Conversation> {

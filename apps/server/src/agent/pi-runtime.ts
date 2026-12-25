@@ -267,6 +267,17 @@ export class PiRuntime {
         return this.#sessionConversations.get(sessionId);
     }
 
+    dropSession(sessionId: string): void {
+        const conversationId = this.#sessionConversations.get(sessionId);
+
+        if (conversationId !== undefined) {
+            this.#conversationSessions.delete(conversationId);
+            this.#sessionConversations.delete(sessionId);
+        }
+
+        this.#pending.delete(sessionId);
+    }
+
     async ensureConversation(sessionId: string): Promise<Conversation> {
         this.#sessions.get(sessionId);
         const existing = this.#sessionConversations.get(sessionId);

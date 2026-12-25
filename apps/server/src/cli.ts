@@ -8,7 +8,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RESTART_CODE = 75;
+export const RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = 3100;
 const DEFAULT_HOST = "127.0.0.1";
 
@@ -20,9 +20,8 @@ export interface CliOptions {
     readonly help: boolean;
 }
 
-function fail(message: string): never {
-    console.error(message);
-    process.exit(1);
+function invalidArg(message: string): never {
+    throw new Error(message);
 }
 
 export function parseCliArgs(
@@ -49,7 +48,7 @@ export function parseCliArgs(
             const next = argv[index + 1];
 
             if (next === undefined) {
-                fail(`${name} needs a value`);
+                invalidArg(`${name} needs a value`);
             }
 
             index += 1;
@@ -69,7 +68,7 @@ export function parseCliArgs(
                 break;
             case "--open":
                 if (inline !== undefined && inline !== "") {
-                    fail("--open takes no value");
+                    invalidArg("--open takes no value");
                 }
                 open = true;
                 break;
@@ -78,18 +77,18 @@ export function parseCliArgs(
                 help = true;
                 break;
             default:
-                fail(`Unknown option: ${arg}`);
+                invalidArg(`Unknown option: ${arg}`);
         }
     }
 
     const port = portRaw === undefined || portRaw === "" ? DEFAULT_PORT : Number(portRaw);
 
     if (!Number.isInteger(port) || port < 0 || port > 65535) {
-        fail("--port must be a port number between 0 and 65535");
+        invalidArg("--port must be a port number between 0 and 65535");
     }
 
     if (host.trim().length === 0) {
-        fail("--host must not be empty");
+        invalidArg("--host must not be empty");
     }
 
     return { port, host: host.trim(), dataDir, open, help };
@@ -163,7 +162,14 @@ function serverEntry(): string {
 }
 
 function main(): void {
-    const options = parseCliArgs(process.argv.slice(2));
+    let options: CliOptions;
+
+    try {
+        options = parseCliArgs(process.argv.slice(2));
+    } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(1);
+    }
 
     if (options.help) {
         console.log(cliUsage());
@@ -198,7 +204,7 @@ function main(): void {
                 process.exit(0);
             }
 
-            if (code === RESTART_CODE) {
+            if (code === RESTART_EXIT_CODE) {
                 launch();
 
                 return;

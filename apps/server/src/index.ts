@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPocketServer } from "./app.ts";
+import { RESTART_EXIT_CODE } from "./cli.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 3100);
@@ -14,7 +15,7 @@ const server = await createPocketServer({
     dbPath: join(dataDir, "pocket.db"),
     staticDir: existsSync(webDist) ? webDist : undefined,
     onRestart: () => {
-        shutdown(75);
+        shutdown(RESTART_EXIT_CODE);
     },
 });
 

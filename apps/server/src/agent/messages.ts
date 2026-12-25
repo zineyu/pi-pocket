@@ -1,6 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
-    AssistantMessage as PiAssistantMessage,
     ThinkingContent,
     ToolCall,
     ToolResultMessage as PiToolResultMessage,
@@ -8,30 +7,18 @@ import type {
     Message as PiMessage,
     TextContent as PiTextContent,
 } from "@earendil-works/pi-ai";
+import { AssistantEntry, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
 import {
     AppError,
     MessageBlockSchema,
-    ThinkingLevelSchema,
     UsageSchema,
-    type ForkSession,
     type Message,
     type MessageBlock,
     type MessageRole,
     type PersistedEventType,
-    type Session,
     type Usage,
 } from "@pi-pocket/shared";
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import {
-    AssistantEntry,
-    ToolResultEntry,
-    UserEntry,
-    type EntryRecord,
-} from "@earendil-works/pi-durable";
-import type { SessionsService } from "../services/sessions.ts";
 import { POCKET_INPUT_ENTRY_KIND } from "./input-entry.ts";
-import type { PiBridge } from "./pi-bridge.ts";
-import type { PiRuntime } from "./pi-runtime.ts";
 
 interface MessageRow {
     id: number;
@@ -88,24 +75,14 @@ function rowToMessage(row: MessageRow): Message {
 
 export class MessageStore {
     readonly #db: DatabaseSync;
-    readonly #sessions: SessionsService;
     readonly #emit: (type: PersistedEventType, payload: Record<string, unknown>) => void;
-    #runtime: PiRuntime | undefined;
-    #bridge: PiBridge | undefined;
 
     constructor(
         db: DatabaseSync,
-        sessions: SessionsService,
         emit: (type: PersistedEventType, payload: Record<string, unknown>) => void,
     ) {
         this.#db = db;
-        this.#sessions = sessions;
         this.#emit = emit;
-    }
-
-    attach(runtime: PiRuntime, bridge: PiBridge): void {
-        this.#runtime = runtime;
-        this.#bridge = bridge;
     }
 
     /** Insert a projected pi-durable entry once; returns the host message or null when the entry is display-only. */
@@ -238,138 +215,6 @@ export class MessageStore {
 
         return rows.map(rowToMessage);
     }
-
-    async append(
-        sessionId: string,
-        role: MessageRole,
-        content: readonly MessageBlock[],
-        options: { parentId?: number | null; usage?: Usage | null; createdAt?: number } = {},
-    ): Promise<Message> {
-        if (this.#runtime === undefined || this.#bridge === undefined) {
-            throw new AppError(
-                "internal",
-                "Message store is not attached to the conversation runtime",
-            );
-        }
-
-        this.#sessions.get(sessionId);
-        const conversation = await this.#runtime.ensureConversation(sessionId);
-
-        await this.#bridge.ensureAttached(sessionId);
-        const modelInfo = await this.#runtime.modelInfoFor(sessionId);
-        const createdAt = options.createdAt ?? Date.now();
-        const converted = historyToPiMessages(
-            [
-                {
-                    id: 0,
-                    sessionId,
-                    role,
-                    content: [...content],
-                    parentId: null,
-                    usage: options.usage ?? null,
-                    createdAt,
-                },
-            ],
-            modelInfo,
-        );
-
-        if (converted.length === 0) {
-            throw new AppError("invalid", `Cannot append a ${role} message`);
-        }
-
-        const entries: EntryRecord[] = [];
-
-        await conversation.commit(async (tx) => {
-            for (const message of converted) {
-                if (message.role === "user") {
-                    entries.push(
-                        await tx.appendEntry(conversation.id, {
-                            kind: UserEntry.kind,
-                            model: [message],
-                        }),
-                    );
-                } else if (message.role === "assistant") {
-                    entries.push(
-                        await tx.appendEntry(conversation.id, {
-                            kind: AssistantEntry.kind,
-                            model: [{ ...message, stopReason: "stop" }],
-                        }),
-                    );
-                } else if (message.role === "toolResult") {
-                    entries.push(
-                        await tx.appendEntry(conversation.id, {
-                            kind: ToolResultEntry.kind,
-                            model: [message],
-                            data: { diagnostics: [] },
-                        }),
-                    );
-                }
-            }
-        }, BACKGROUND_CONTEXT);
-
-        const first = entries[0];
-
-        if (first === undefined) {
-            throw new AppError("internal", "Message entry could not be appended");
-        }
-
-        const existing = this.findByEntryId(sessionId, first.id);
-
-        if (existing !== null) {
-            return existing;
-        }
-
-        const projected = this.projectEntry(sessionId, first);
-
-        if (projected === null) {
-            throw new AppError("internal", "Message projection could not be created");
-        }
-
-        return projected;
-    }
-
-    async forkSession(sourceId: string, input: ForkSession): Promise<Session> {
-        if (this.#runtime === undefined || this.#bridge === undefined) {
-            throw new AppError(
-                "internal",
-                "Message store is not attached to the conversation runtime",
-            );
-        }
-
-        const source = this.#sessions.get(sourceId);
-
-        await this.#bridge.ensureAttached(sourceId);
-
-        if (input.throughMessageId !== undefined) {
-            const found = this.#db
-                .prepare("SELECT entry_id FROM messages WHERE id = ? AND session_id = ?")
-                .get(input.throughMessageId, sourceId) as { entry_id: number | null } | undefined;
-
-            if (found === undefined || found.entry_id === null) {
-                throw new AppError(
-                    "not_found",
-                    `Message ${input.throughMessageId} not found in session ${sourceId}`,
-                );
-            }
-        }
-
-        const parsedThinking = ThinkingLevelSchema.safeParse(source.thinkingLevel);
-        const child = this.#sessions.create(
-            {
-                title: input.title ?? `${source.title} (fork)`,
-                cwd: source.cwd,
-                modelSpec: source.modelSpec,
-                thinkingLevel: parsedThinking.success ? parsedThinking.data : null,
-                systemInstructions: source.systemInstructions,
-            },
-            { forkedFromSessionId: sourceId },
-        );
-
-        await this.#runtime.forkConversation(sourceId, child.id, input.throughMessageId);
-        await this.#bridge.ensureAttached(child.id);
-
-        return child;
-    }
 }
 
 function userContentToBlocks(
@@ -464,113 +309,4 @@ export function toolResultToBlock(message: PiToolResultMessage): MessageBlock {
         content,
         isError: message.isError,
     };
-}
-
-export function historyToPiMessages(
-    messages: readonly Message[],
-    model: { api: string; provider: string; modelId: string },
-): PiMessage[] {
-    const result: PiMessage[] = [];
-    const zeroUsage = {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    };
-
-    for (const message of messages) {
-        if (message.role === "user") {
-            const content: (PiTextContent | PiImageContent)[] = [];
-
-            for (const block of message.content) {
-                if (block.type === "text") {
-                    content.push({ type: "text", text: block.text });
-                } else if (block.type === "image") {
-                    content.push({
-                        type: "image",
-                        mimeType: block.mimeType,
-                        data: block.data,
-                    });
-                }
-            }
-
-            result.push({
-                role: "user",
-                content,
-                timestamp: message.createdAt,
-            });
-        } else if (message.role === "assistant") {
-            const content: (PiTextContent | ThinkingContent | ToolCall)[] = [];
-
-            for (const block of message.content) {
-                if (block.type === "text") {
-                    content.push({
-                        type: "text",
-                        text: block.text,
-                        ...(block.textSignature === undefined
-                            ? {}
-                            : { textSignature: block.textSignature }),
-                    });
-                } else if (block.type === "thinking") {
-                    content.push({
-                        type: "thinking",
-                        thinking: block.thinking,
-                        ...(block.thinkingSignature === undefined
-                            ? {}
-                            : { thinkingSignature: block.thinkingSignature }),
-                        ...(block.redacted === undefined ? {} : { redacted: block.redacted }),
-                    });
-                } else if (block.type === "toolCall") {
-                    content.push({
-                        type: "toolCall",
-                        id: block.id,
-                        name: block.name,
-                        arguments: block.arguments as ToolCall["arguments"],
-                        ...(block.thoughtSignature === undefined
-                            ? {}
-                            : { thoughtSignature: block.thoughtSignature }),
-                        ...(block.argumentsError === undefined
-                            ? {}
-                            : { argumentsError: block.argumentsError }),
-                    });
-                }
-            }
-
-            const assistant: PiAssistantMessage = {
-                role: "assistant",
-                content,
-                api: model.api,
-                provider: model.provider,
-                model: model.modelId,
-                usage: message.usage ?? zeroUsage,
-                stopReason: "stop",
-                timestamp: message.createdAt,
-            };
-
-            result.push(assistant);
-        } else if (message.role === "tool") {
-            for (const block of message.content) {
-                if (block.type !== "toolResult") {
-                    continue;
-                }
-
-                result.push({
-                    role: "toolResult",
-                    toolCallId: block.toolCallId,
-                    toolName: block.toolName,
-                    content: block.content.map((part) =>
-                        part.type === "text"
-                            ? { type: "text" as const, text: part.text }
-                            : { type: "image" as const, mimeType: part.mimeType, data: part.data },
-                    ),
-                    isError: block.isError,
-                    timestamp: message.createdAt,
-                });
-            }
-        }
-    }
-
-    return result;
 }

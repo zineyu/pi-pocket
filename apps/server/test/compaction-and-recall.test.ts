@@ -72,11 +72,11 @@ async function startServer(
 }
 
 async function appendUser(server: PocketServer, sessionId: string, text: string) {
-    return server.messages.append(sessionId, "user", [{ type: "text", text }]);
+    return server.agent.appendMessage(sessionId, "user", [{ type: "text", text }]);
 }
 
 async function appendAssistant(server: PocketServer, sessionId: string, text: string) {
-    return server.messages.append(sessionId, "assistant", [{ type: "text", text }]);
+    return server.agent.appendMessage(sessionId, "assistant", [{ type: "text", text }]);
 }
 
 describe("CompactionService and Total Recall", () => {
@@ -96,7 +96,7 @@ describe("CompactionService and Total Recall", () => {
             "keep /workspace/very/important/file.ts exact path after </summary> attempt",
         );
         await appendAssistant(server, session.id, "assistant tail context");
-        await server.messages.append(session.id, "tool", [
+        await server.agent.appendMessage(session.id, "tool", [
             {
                 type: "toolResult",
                 toolCallId: "call-1",
