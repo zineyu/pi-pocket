@@ -265,10 +265,7 @@ export class ArtifactsService {
 
     remove(id: string): void {
         this.#getRow(id);
-        withSavepoint(this.#db, () => {
-            this.#db.prepare("DELETE FROM artifact_state WHERE artifact_id = ?").run(id);
-            this.#db.prepare("DELETE FROM artifacts WHERE id = ?").run(id);
-        });
+        this.#db.prepare("DELETE FROM artifacts WHERE id = ?").run(id);
     }
 
     getState(artifactId: string, userId: string): ArtifactState | null {

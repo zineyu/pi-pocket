@@ -23,6 +23,7 @@ interface SessionRow {
     role_kind: SessionRoleKind;
     team_id: string | null;
     report_policy: SessionReportPolicy;
+    pip_user_id: string | null;
     created_at: number;
     updated_at: number;
 }
@@ -33,6 +34,7 @@ export interface CreateSessionOptions {
     roleKind?: SessionRoleKind;
     teamId?: string | null;
     reportPolicy?: SessionReportPolicy;
+    pipUserId?: string | null;
 }
 
 function rowToSession(row: SessionRow): Session {
@@ -49,6 +51,7 @@ function rowToSession(row: SessionRow): Session {
         roleKind: row.role_kind,
         teamId: row.team_id,
         reportPolicy: row.report_policy,
+        pipUserId: row.pip_user_id,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
     };
@@ -93,6 +96,14 @@ export class SessionsService {
         return rowToSession(row);
     }
 
+    findByPipUserId(userId: string): Session | undefined {
+        const row = this.#db
+            .prepare("SELECT * FROM sessions WHERE pip_user_id = ?")
+            .get(userId) as unknown as SessionRow | undefined;
+
+        return row === undefined ? undefined : rowToSession(row);
+    }
+
     create(input: CreateSession, options: CreateSessionOptions = {}): Session {
         const now = this.#now();
         const parentSessionId = options.parentSessionId ?? input.parentSessionId ?? null;
@@ -114,6 +125,7 @@ export class SessionsService {
             roleKind: options.roleKind ?? input.roleKind ?? "primary",
             teamId: options.teamId ?? input.teamId ?? null,
             reportPolicy: options.reportPolicy ?? input.reportPolicy ?? "always",
+            pipUserId: options.pipUserId ?? null,
             createdAt: now,
             updatedAt: now,
         };
@@ -123,8 +135,8 @@ export class SessionsService {
                 `INSERT INTO sessions
                     (id, title, cwd, archived, model_spec, thinking_level, system_instructions,
                      forked_from_session_id, parent_session_id, role_kind, team_id, report_policy,
-                     created_at, updated_at)
-                 VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                     pip_user_id, created_at, updated_at)
+                 VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             )
             .run(
                 session.id,
@@ -138,6 +150,7 @@ export class SessionsService {
                 session.roleKind,
                 session.teamId,
                 session.reportPolicy,
+                session.pipUserId,
                 session.createdAt,
                 session.updatedAt,
             );

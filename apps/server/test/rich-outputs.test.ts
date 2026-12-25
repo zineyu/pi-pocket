@@ -172,6 +172,13 @@ describe("artifacts", () => {
         });
 
         assert.equal(fourth.status, 429);
+
+        server.artifacts.remove(created.id);
+        const stateCount = server.db.sqlite
+            .prepare("SELECT COUNT(*) AS count FROM artifact_state WHERE artifact_id = ?")
+            .get(created.id) as { count: number };
+
+        assert.equal(stateCount.count, 0);
     });
 });
 

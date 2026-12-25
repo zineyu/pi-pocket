@@ -55,17 +55,19 @@ export class PipService {
     /** Find or create the dedicated PiP session for `userId` (persisted as a normal session). */
     sessionFor(userId = "local"): Session {
         const key = userId.trim() || "local";
-        const title = assistantTitle(key);
-        const existing = this.#sessions.list().find((session) => session.title === title);
+        const existing = this.#sessions.findByPipUserId(key);
 
         if (existing !== undefined) {
             return existing;
         }
 
-        return this.#sessions.create({
-            title,
-            cwd: ".",
-        });
+        return this.#sessions.create(
+            {
+                title: assistantTitle(key),
+                cwd: ".",
+            },
+            { pipUserId: key },
+        );
     }
 
     ask(input: PipAskInput): Promise<InboxDeliveryResult>;

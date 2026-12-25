@@ -72,6 +72,7 @@ export const SessionSchema = z.object({
     roleKind: SessionRoleKindSchema,
     teamId: z.string().nullable(),
     reportPolicy: SessionReportPolicySchema,
+    pipUserId: z.string().nullable(),
     createdAt: z.number(),
     updatedAt: z.number(),
 });

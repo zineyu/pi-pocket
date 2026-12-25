@@ -603,8 +603,13 @@ describe("Memory lessons and PiP mode", () => {
         const bob = server.pip.sessionFor("bob");
 
         assert.notEqual(alice.id, bob.id);
+        assert.equal(alice.pipUserId, "alice");
+        assert.equal(bob.pipUserId, "bob");
         assert.equal(server.pip.sessionFor("alice").id, alice.id);
         assert.equal(server.pip.sessionFor("bob").id, bob.id);
+
+        server.sessions.update(alice.id, { title: "Renamed PiP" });
+        assert.equal(server.pip.sessionFor("alice").id, alice.id);
 
         faux.setResponses([fauxAssistantMessage([fauxText("PiP acknowledged")])]);
         const delivery = await server.pip.ask("alice", "Check my sessions");
