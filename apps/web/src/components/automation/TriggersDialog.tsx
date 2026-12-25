@@ -12,8 +12,7 @@ export interface TriggersDialogProps {
     sessionId: string;
 }
 
-const INPUT_CLASS =
-    "w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-text";
+const INPUT_CLASS = "w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-text";
 
 export function TriggersDialog(props: TriggersDialogProps) {
     const queryClient = useQueryClient();

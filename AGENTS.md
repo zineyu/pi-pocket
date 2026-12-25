@@ -58,13 +58,44 @@ Run `pnpm format`, `pnpm build`, `pnpm check`, `pnpm lint`, and `pnpm test` afte
 
 ## SolidJS & UI Conventions
 
-- **Strict TSX + Tailwind v4**: Never use `htm` templates or add monolithic global CSS files. Define theme colors purely via CSS custom properties for `[data-theme="pocket"]` and `[data-theme="lantern"]` in `apps/web/src/styles/app.css`.
-- **Two-tier responsive layout**: Use only the `md` (`768px`) breakpoint split (mobile drawer `< md`, desktop split pane `>= md`). Do not scatter custom pixel breakpoints.
+- **Strict TSX + Tailwind v4**: Never use `htm` templates or add monolithic global CSS files. Define theme colors, type scale, radii, elevation, and motion tokens purely via CSS custom properties for `[data-theme="pocket"]` and `[data-theme="lantern"]` in `apps/web/src/styles/app.css`.
+- **Chinese UI & icon-first communication**: Keep user-facing UI labels in concise Chinese (`lang="zh-CN"`). Prefer semantic `lucide-solid` icons, subtle status dots/animations (`.pp-live-dot`, `.pp-typing-dot`, `.pp-breathe` paired with `motion-reduce:animate-none`), and `title` + `aria-label` tooltips over redundant text labels.
+- **Two-tier fluid responsive layout**: Use only the `md` (`768px`) breakpoint split (mobile drawer `< md`, desktop split pane `>= md`) with zero `@media` queries in `app.css`. Use fluid `clamp(...)` / `min(..., calc(100vw - ...))` / `minmax(0, ...)` Flex & Grid layouts with `min-w-0` and `overflow-hidden` so no page or popover exceeds the viewport.
+- **Button sizing**: For square icon buttons, use `<Button size="icon">` or `<Button size="icon-sm">` (`apps/web/src/components/ui/Button.tsx`). Never pass `p-0`/`px-0`/`py-0` on `<Button>` (Tailwind v4 directional padding beats shorthand).
+- **Unified input focus**: Rely on global input focus tokens (`--input-focus-border`, `--input-focus-ring`) in `apps/web/src/styles/app.css`. For borderless inputs inside composite cards, mark the input with `data-bare-input="true"` and apply `.pp-focus-shell` on the outer card. Never scatter `focus:border-accent` or `focus-visible:outline-*` on form controls.
+- **WebSocket push over polling**: Never add static `refetchInterval` literals to queries or `setInterval` calls inside UI components. Broadcast WS events from `packages/shared/src/protocol.ts` and handle them in `apps/web/src/lib/sync.ts` / `App.tsx`; reuse `sharedClock` from `apps/web/src/lib/clock.ts` for elapsed timers.
 - **Accessible primitives**: Use `@kobalte/core` for dialogs, popovers, dropdown menus, and tabs. Do not use `window.confirm()`, hand-rolled focus traps, or per-component `Escape` listeners.
 - **SolidJS reactivity**: Never destructure component `props`. Use `createSignal` / `createMemo`, `<For>` / `<Show>`, and `@tanstack/solid-query` for server state (no hand-rolled `useEffect` + `let live = true` fetchers).
 
 ## Ticket & VCS Discipline
 
-- Keep **one commit per ticket** (`jj --no-pager describe -m "..." && jj --no-pager new`), updating ticket status in both the ticket file and `tickets/README.md`.
+- Keep **one atomic commit per ticket or mistake class** using Jujutsu (`jj --no-pager describe -m "<type>(<scope>): <summary>" && jj --no-pager new`), keeping `jj log` clean and linear. When closing a ticket, update status in both the ticket file and `tickets/README.md`.
 - Avoid speculative abstractions with zero callers. Prefer small, proven libraries and direct implementations that delete duplication immediately.
 - Code style is Prettier (`.prettierrc.json`: 4 spaces, 100 columns) plus `curly: ["error", "all"]` in `eslint.config.js`.
+
+## Enforcement Table
+
+`nix/package.nix` (`checkPhase`) runs `pnpm check`, `pnpm lint`, and `pnpm test` in sandboxed builds — run the same commands locally.
+
+| Rule                                                                  | Enforced By                                                                        |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `packages/shared` must not import from `apps/*`                       | `eslint.config.js` (`no-restricted-imports`)                                       |
+| `apps/web` must not import `node:*` or `apps/server` runtime code     | `eslint.config.js` (`no-restricted-imports`)                                       |
+| Do not re-introduce `@mariozechner/pi-coding-agent` / `@hono/node-ws` | `eslint.config.js` (`no-restricted-imports` `BANNED_PACKAGES`)                     |
+| One error model (no `HttpError` / `BrowserError` classes)             | `eslint.config.js` (`no-restricted-syntax` on `apps/server/src/**/*.ts`)           |
+| Tests must not touch live `data/pocket.db`                            | `eslint.config.js` (`no-restricted-syntax` on `**/test/**/*.ts`, `e2e/**/*.ts`)    |
+| No `window.confirm` / `alert` / `prompt` in web UI                    | `eslint.config.js` (`no-restricted-globals`, `no-restricted-properties`)           |
+| No static `refetchInterval` polling or component `setInterval`        | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
+| No ad-hoc input focus overrides (`focus:border-accent` / outlines)    | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
+| No `p-0`/`px-0`/`py-0` padding overrides on `<Button>`                | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
+| Curly braces on all control blocks                                    | `eslint.config.js` (`curly: ["error", "all"]`)                                     |
+| Formatting (4 spaces, 100 columns)                                    | `pnpm format` (`.prettierrc.json`)                                                 |
+| Strict TypeScript across workspaces & Hono RPC inference              | `pnpm check` (`tsc --noEmit`)                                                      |
+| Dual theme WCAG AA contrast (`pocket` & `lantern`)                    | `apps/web/test/theme.test.ts`                                                      |
+| `md`-only breakpoint & zero `@media` queries in `app.css`             | `apps/web/test/theme.test.ts`                                                      |
+| Fluid `clamp()` layout tokens & no uncapped `w-80`/`w-96`/rem/px      | `apps/web/test/theme.test.ts`                                                      |
+| Zero horizontal overflow on mobile (390px) & desktop (1280px)         | `e2e/smoke.spec.ts` (`expectNoHorizontalOverflow`)                                 |
+| Markdown XSS sanitization & syntax highlighting                       | `apps/web/test/markdown.test.ts`                                                   |
+| Ask before changing behavior; concise Chinese UI & icon-first craft   | Judgment only (code review)                                                        |
+| Zero module-level mutable server singletons; fence untrusted input    | Judgment only (code review + dual-instance / fencing tests in `apps/server/test/`) |
+| One atomic `jj` commit per ticket/class                               | Judgment only (`jj log` review)                                                    |
