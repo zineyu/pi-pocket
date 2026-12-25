@@ -4,7 +4,6 @@ import { createSignal, For, Show } from "solid-js";
 import {
     describeError,
     type Bootstrap,
-    type FeatureDescriptor,
     type PatchSettings,
     type Settings,
     type ThemeId,
@@ -17,7 +16,6 @@ import { ProvidersDialog } from "./ProvidersDialog";
 export interface SettingsDialogProps {
     open: boolean;
     settings: Settings;
-    features: FeatureDescriptor[];
     onOpenChange: (open: boolean) => void;
 }
 
@@ -50,11 +48,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
         patchSettings.mutate({ theme });
     };
 
-    const toggleFeature = (id: string, enabled: boolean) => {
-        setError(null);
-        patchSettings.mutate({ features: { [id]: enabled } });
-    };
-
     const changeOpen = (open: boolean) => {
         if (!open) {
             setError(null);
@@ -75,7 +68,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                 设置
                             </Dialog.Title>
                             <Dialog.Description class="mt-0.5 text-xs text-muted">
-                                配置当前实例的外观主题、默认模型及内置功能开关。
+                                配置当前实例的外观主题与默认模型。
                             </Dialog.Description>
 
                             <section class="mt-4">
@@ -126,41 +119,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
                                         )}
                                     </For>
                                 </div>
-                            </section>
-
-                            <section class="mt-4">
-                                <h3 class="text-xs font-semibold text-text">内置功能</h3>
-                                <ul class="mt-2 divide-y divide-border-subtle overflow-hidden rounded-card border border-border-subtle bg-bg">
-                                    <For each={props.features}>
-                                        {(feature) => (
-                                            <li class="flex items-start justify-between gap-4 px-3 py-2.5">
-                                                <div class="min-w-0">
-                                                    <p class="text-xs font-medium text-text">
-                                                        {feature.title}
-                                                    </p>
-                                                    <p class="mt-0.5 text-[11px] text-muted">
-                                                        {feature.description}
-                                                    </p>
-                                                </div>
-                                                <input
-                                                    type="checkbox"
-                                                    class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent)]"
-                                                    aria-label={`启用 ${feature.title}`}
-                                                    checked={
-                                                        props.settings.features[feature.id] ??
-                                                        feature.enabled
-                                                    }
-                                                    onChange={(e) =>
-                                                        toggleFeature(
-                                                            feature.id,
-                                                            e.currentTarget.checked,
-                                                        )
-                                                    }
-                                                />
-                                            </li>
-                                        )}
-                                    </For>
-                                </ul>
                             </section>
 
                             <Show when={error()}>

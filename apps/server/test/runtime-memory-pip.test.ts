@@ -20,11 +20,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { AppError, KNOWN_FENCED_TAGS } from "@pi-pocket/shared";
 import { createPocketServer, type PocketServer } from "../src/app.ts";
-import {
-    RuntimeManager,
-    createDefaultRuntimeAdapters,
-    swapDirectory,
-} from "../src/runtime/index.ts";
+import { RuntimeManager, swapDirectory } from "../src/runtime/index.ts";
 import { normalizeSpeechText } from "../src/runtime/voice.ts";
 
 const servers: PocketServer[] = [];
@@ -238,7 +234,7 @@ describe("normalizeSpeechText", () => {
 });
 
 describe("RuntimeManager", () => {
-    test("pins manifest, verifies file hashes, installs atomically, and registers optional adapters", async () => {
+    test("pins manifest, verifies file hashes, installs atomically, and exposes built-in runtimes", async () => {
         const root = tempDir();
         const file = Buffer.from("model bytes");
         const manifest = manifestFor({ "model.bin": file });
@@ -248,14 +244,26 @@ describe("RuntimeManager", () => {
         const manager = new RuntimeManager({
             installDir: join(root, "runtimes"),
             fetchImpl,
-            adapters: createDefaultRuntimeAdapters(),
         });
 
         assert.deepEqual(
-            manager.adapters().map((adapter) => adapter.id),
+            manager.builtins().map((entry) => entry.id),
             ["voice", "local-classifier", "guard", "sandbox"],
         );
         assert.equal(manager.get("voice").state, "not_installed");
+
+        await assert.rejects(
+            manager.install("custom-plugin", {
+                version: "1.0.0",
+                manifestUrl,
+                manifestSha256: manifest.sha256,
+            }),
+            (error: unknown) => error instanceof AppError && error.code === "not_found",
+        );
+        await assert.rejects(
+            manager.acquire("custom-plugin"),
+            (error: unknown) => error instanceof AppError && error.code === "not_found",
+        );
 
         const record = await manager.install("voice", {
             version: "1.0.0",
@@ -440,16 +448,15 @@ describe("RuntimeManager", () => {
         assert.equal(existsSync(manager.targetDir("voice")), false);
     });
 
-    test("unloads idle optional runtimes on timeout and keeps active ones", async () => {
+    test("unloads idle built-in runtimes on timeout and keeps active ones", async () => {
         const root = tempDir();
         let loaded = 0;
         let unloaded = 0;
         const manager = new RuntimeManager({
             installDir: join(root, "runtimes"),
             idleTimeoutMs: 25,
-            adapters: [
-                {
-                    id: "example",
+            runtimeHooks: {
+                voice: {
                     load: () => {
                         loaded += 1;
 
@@ -459,19 +466,19 @@ describe("RuntimeManager", () => {
                         unloaded += 1;
                     },
                 },
-            ],
+            },
         });
 
-        const value = await manager.use("example", (runtime) => runtime);
+        const value = await manager.use("voice", (runtime) => runtime);
 
         assert.deepEqual(value, { token: "live" });
         assert.equal(loaded, 1);
-        assert.equal(manager.isLoaded("example"), true);
+        assert.equal(manager.isLoaded("voice"), true);
         await delay(15);
-        manager.touch("example");
+        manager.touch("voice");
         await delay(15);
-        assert.equal(manager.isLoaded("example"), true);
-        await waitFor(() => !manager.isLoaded("example"));
+        assert.equal(manager.isLoaded("voice"), true);
+        await waitFor(() => !manager.isLoaded("voice"));
         assert.equal(unloaded, 1);
     });
 });

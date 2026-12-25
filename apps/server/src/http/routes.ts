@@ -55,11 +55,10 @@ import type { WebhooksService } from "../automation/hooks.ts";
 import type { WatchService } from "../automation/watches.ts";
 import type { BrowserService } from "../browser/index.ts";
 import type { OwnerAccessService } from "../auth/owner.ts";
-import type { MemoryService } from "../features/memory.ts";
-import type { PipService } from "../features/pip.ts";
+import type { MemoryService } from "../memory/index.ts";
+import type { PipService } from "../pip/index.ts";
 import type { ApprovalService } from "../execution/approvals.ts";
 import type { BackgroundService } from "../execution/background.ts";
-import { resolveFeatures } from "../features/registry.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { ProvidersService } from "../models/providers.ts";
 import type { TaskService } from "../tasks/service.ts";
@@ -184,7 +183,6 @@ export function createApiRoutes(deps: ApiDeps) {
 
             return c.json({
                 version: deps.version,
-                features: resolveFeatures(settings.features),
                 settings,
                 sessions: deps.sessions.list(),
                 latestSeq: deps.ws.latestSeq(),

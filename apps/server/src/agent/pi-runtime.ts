@@ -8,6 +8,7 @@ import {
     defineTool as defineDurableTool,
     createRegistry,
     Harness,
+    type AnyTask,
     type Conversation,
     type ConversationId,
     type Registry,
@@ -22,7 +23,7 @@ import type { RecallService, RecallTurn } from "../context/recall.ts";
 import type { LimitGate } from "../models/limit-gate.ts";
 import type { PocketModelRuntime } from "../models/runtime.ts";
 import { createGatedModels, type UsageRecorder } from "../models/runtime-gate.ts";
-import type { MemoryService } from "../features/memory.ts";
+import type { MemoryService } from "../memory/index.ts";
 import type { SessionsService } from "../services/sessions.ts";
 import type { SettingsService } from "../services/settings.ts";
 import { builtinTools, type ToolDefinition } from "./tools.ts";
@@ -42,7 +43,6 @@ export interface PiRuntimeOptions {
     readonly recall: RecallService;
     readonly limits: LimitGate;
     readonly providers: UsageRecorder;
-    readonly tools?: readonly ToolDefinition[];
     readonly now?: () => number;
 }
 
@@ -205,7 +205,7 @@ export class PiRuntime {
         let runtime: PiRuntime | undefined;
         const recallTurns = new Map<string, { runKey: string; turn: RecallTurn }>();
         const tools = [
-            ...durableTools(options.tools ?? builtinTools()),
+            ...durableTools(builtinTools()),
             ...recallTools(
                 (conversationId) => runtime?.sessionIdForConversation(conversationId),
                 recallTurns,
@@ -258,8 +258,13 @@ export class PiRuntime {
         return this.#harness;
     }
 
-    get registry(): Registry {
-        return this.#registry;
+    registerTask(task: AnyTask): void {
+        this.#registry.install(
+            defineExtension({
+                name: `pocket-task:${task.definition.name}`,
+                tasks: [task],
+            }),
+        );
     }
 
     get systemConversationId(): ConversationId {
@@ -351,10 +356,7 @@ export class PiRuntime {
             session.systemInstructions ??
             "You are Pi Pocket, a coding agent. Be concise and use tools when helpful.";
         const cwd = resolve(session.cwd);
-        const memoryPrompt =
-            settings.features.memory === false
-                ? ""
-                : (this.#memory?.promptContext(session.id, cwd) ?? "");
+        const memoryPrompt = this.#memory?.promptContext(session.id, cwd) ?? "";
         const instructions =
             memoryPrompt.length > 0 ? `${basePrompt}\n\n${memoryPrompt}` : basePrompt;
 

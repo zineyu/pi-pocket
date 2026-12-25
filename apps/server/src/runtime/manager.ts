@@ -11,6 +11,14 @@ import {
 } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 import {
+    BUILTIN_RUNTIMES,
+    findBuiltinRuntime,
+    isBuiltinRuntimeId,
+    type BuiltinRuntimeHooks,
+    type BuiltinRuntimeId,
+    type BuiltinRuntimeInfo,
+} from "./builtins.ts";
+import {
     fetchKeepingHttps,
     parseBundleManifest,
     sha256Hex,
@@ -49,22 +57,6 @@ export interface RuntimePackageSpec {
     readonly signal?: AbortSignal;
 }
 
-export interface RuntimeAdapter {
-    readonly id: string;
-    readonly title?: string;
-    readonly description?: string;
-    readonly optional?: boolean;
-    load?(): unknown | Promise<unknown>;
-    unload?(instance: unknown): void | Promise<void>;
-}
-
-export interface RuntimeAdapterInfo {
-    readonly id: string;
-    readonly title: string;
-    readonly description: string;
-    readonly optional: boolean;
-}
-
 export interface RuntimeManagerOptions {
     readonly installDir: string;
     readonly db?: DatabaseSync;
@@ -74,7 +66,7 @@ export interface RuntimeManagerOptions {
     readonly idleTimeoutMs?: number;
     readonly afterSwap?: (target: string) => void;
     readonly verifyStaging?: (staging: string) => void;
-    readonly adapters?: readonly RuntimeAdapter[];
+    readonly runtimeHooks?: Partial<Record<BuiltinRuntimeId, BuiltinRuntimeHooks>>;
 }
 
 interface InstallRow {
@@ -91,10 +83,16 @@ interface LoadedRuntime {
     timer: NodeJS.Timeout | null;
 }
 
-function assertRuntimeId(id: string): void {
+function assertBuiltinRuntimeId(id: string): BuiltinRuntimeId {
     if (!ID_PATTERN.test(id) || id === "." || id === "..") {
         throw new AppError("invalid", `Invalid runtime id: ${id}`);
     }
+
+    if (!isBuiltinRuntimeId(id)) {
+        throw new AppError("not_found", `Unknown runtime: ${id}`);
+    }
+
+    return id;
 }
 
 function rejectSymlinks(root: string): void {
@@ -120,7 +118,7 @@ function ensureTrailingSlash(url: string): string {
     return url.endsWith("/") ? url : `${url}/`;
 }
 
-/** One optional-runtime manager: pinned downloads, locked atomic swaps, progress, and idle unload. */
+/** Native built-in runtime manager: pinned downloads, locked atomic swaps, progress, and idle unload. */
 export class RuntimeManager {
     readonly #db?: DatabaseSync;
     readonly #installDir: string;
@@ -130,7 +128,7 @@ export class RuntimeManager {
     readonly #idleTimeoutMs: number;
     readonly #afterSwap?: (target: string) => void;
     readonly #verifyStaging?: (staging: string) => void;
-    readonly #adapters = new Map<string, RuntimeAdapter>();
+    readonly #runtimeHooks: Partial<Record<BuiltinRuntimeId, BuiltinRuntimeHooks>>;
     readonly #fallbackRecords = new Map<string, RuntimeInstall>();
     readonly #loaded = new Map<string, LoadedRuntime>();
     readonly #loading = new Map<string, Promise<unknown>>();
@@ -145,10 +143,7 @@ export class RuntimeManager {
         this.#idleTimeoutMs = Math.max(0, options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
         this.#afterSwap = options.afterSwap;
         this.#verifyStaging = options.verifyStaging;
-
-        for (const adapter of options.adapters ?? []) {
-            this.registerAdapter(adapter);
-        }
+        this.#runtimeHooks = options.runtimeHooks ?? {};
     }
 
     get installDir(): string {
@@ -159,41 +154,22 @@ export class RuntimeManager {
         return this.#idleTimeoutMs;
     }
 
-    registerAdapter(adapter: RuntimeAdapter): this {
-        assertRuntimeId(adapter.id);
-
-        if (this.#adapters.has(adapter.id)) {
-            throw new AppError("conflict", `Runtime adapter ${adapter.id} is already registered`);
-        }
-
-        this.#adapters.set(adapter.id, adapter);
-
-        return this;
-    }
-
-    adapters(): RuntimeAdapterInfo[] {
-        return [...this.#adapters.values()].map((adapter) => ({
-            id: adapter.id,
-            title: adapter.title ?? adapter.id,
-            description: adapter.description ?? "",
-            optional: adapter.optional ?? true,
+    builtins(): BuiltinRuntimeInfo[] {
+        return BUILTIN_RUNTIMES.map((runtime) => ({
+            id: runtime.id,
+            title: runtime.title,
+            description: runtime.description,
         }));
     }
 
     list(): RuntimeInstall[] {
-        const ids: string[] = [...this.#adapters.keys()];
-
-        for (const id of this.#storedIds()) {
-            if (!ids.includes(id)) {
-                ids.push(id);
-            }
-        }
-
-        return ids.map((id) => this.get(id));
+        return BUILTIN_RUNTIMES.map((runtime) => this.get(runtime.id));
     }
 
     get(id: string): RuntimeInstall {
-        return this.#readRecord(id) ?? emptyRecord(id);
+        const builtinId = assertBuiltinRuntimeId(id);
+
+        return this.#readRecord(builtinId) ?? emptyRecord(builtinId);
     }
 
     load(id: string): Promise<void> {
@@ -209,9 +185,9 @@ export class RuntimeManager {
     }
 
     targetDir(id: string): string {
-        assertRuntimeId(id);
+        const builtinId = assertBuiltinRuntimeId(id);
 
-        return join(this.#installDir, id);
+        return join(this.#installDir, builtinId);
     }
 
     async install(spec: RuntimePackageSpec & { id: string }): Promise<RuntimeInstall>;
@@ -222,9 +198,7 @@ export class RuntimeManager {
     ): Promise<RuntimeInstall> {
         const spec: RuntimePackageSpec & { id: string } =
             typeof first === "string" ? { ...(second as RuntimePackageSpec), id: first } : first;
-        const id = spec.id;
-
-        assertRuntimeId(id);
+        const id = assertBuiltinRuntimeId(spec.id);
 
         const signal = spec.signal ?? new AbortController().signal;
         const shaRaw =
@@ -351,10 +325,10 @@ export class RuntimeManager {
     }
 
     async remove(id: string): Promise<RuntimeInstall> {
-        assertRuntimeId(id);
-        await this.unload(id);
-        rmSync(this.targetDir(id), { recursive: true, force: true });
-        const record = this.#setRecord(id, {
+        const builtinId = assertBuiltinRuntimeId(id);
+        await this.unload(builtinId);
+        rmSync(this.targetDir(builtinId), { recursive: true, force: true });
+        const record = this.#setRecord(builtinId, {
             version: null,
             state: "removed",
             detail: "Removed",
@@ -368,41 +342,39 @@ export class RuntimeManager {
     }
 
     async acquire(id: string): Promise<unknown> {
-        const existing = this.#loaded.get(id);
+        const builtinId = assertBuiltinRuntimeId(id);
+        const existing = this.#loaded.get(builtinId);
 
         if (existing !== undefined) {
-            this.touch(id);
+            this.touch(builtinId);
 
             return existing.value;
         }
 
-        const pending = this.#loading.get(id);
+        const pending = this.#loading.get(builtinId);
 
         if (pending !== undefined) {
             return pending;
         }
 
-        const adapter = this.#adapters.get(id);
-
-        if (adapter === undefined) {
-            throw new AppError("not_found", `Runtime adapter ${id} is not registered`);
-        }
+        const spec = findBuiltinRuntime(builtinId);
+        const load = this.#runtimeHooks[builtinId]?.load ?? spec.load;
 
         const promise = (async () => {
-            const value = await adapter.load?.();
+            const value = await load();
 
-            this.#loaded.set(id, { value, lastUsed: this.#now(), timer: null });
-            this.#scheduleIdle(id);
+            this.#loaded.set(builtinId, { value, lastUsed: this.#now(), timer: null });
+            this.#scheduleIdle(builtinId);
 
             return value;
         })();
 
-        this.#loading.set(id, promise);
+        this.#loading.set(builtinId, promise);
 
         try {
             return await promise;
         } finally {
-            this.#loading.delete(id);
+            this.#loading.delete(builtinId);
         }
     }
 
@@ -436,7 +408,8 @@ export class RuntimeManager {
     }
 
     async unload(id: string): Promise<void> {
-        const entry = this.#loaded.get(id);
+        const builtinId = assertBuiltinRuntimeId(id);
+        const entry = this.#loaded.get(builtinId);
 
         if (entry === undefined) {
             return;
@@ -447,9 +420,12 @@ export class RuntimeManager {
             entry.timer = null;
         }
 
-        this.#loaded.delete(id);
+        this.#loaded.delete(builtinId);
 
-        await this.#adapters.get(id)?.unload?.(entry.value);
+        const spec = findBuiltinRuntime(builtinId);
+        const unload = this.#runtimeHooks[builtinId]?.unload ?? spec.unload;
+
+        await unload?.(entry.value);
     }
 
     async unloadIdleRuntimes(at = this.#now()): Promise<string[]> {
@@ -629,17 +605,6 @@ export class RuntimeManager {
         } finally {
             release();
         }
-    }
-
-    #storedIds(): string[] {
-        if (this.#db === undefined) {
-            return [...this.#fallbackRecords.keys()];
-        }
-
-        const rows = this.#db.prepare("SELECT id FROM runtime_installs ORDER BY id ASC").all() as
-            Array<{ id: string }> | [];
-
-        return rows.map((row) => row.id);
     }
 
     #readRecord(id: string): RuntimeInstall | undefined {

@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { FeatureDescriptor, ModelSpec, Session, ThemeId } from "@pi-pocket/shared";
+import type { ModelSpec, Session, ThemeId } from "@pi-pocket/shared";
 import {
     Activity,
     ArrowUp,
@@ -17,7 +17,6 @@ import {
     Loader2,
     Menu,
     MessageSquare,
-    Mic,
     Moon,
     PictureInPicture2,
     Search,
@@ -33,8 +32,6 @@ import type { WsStatus } from "../../lib/ws";
 
 export interface WorkbenchHomeProps {
     sessions: () => Session[];
-    features: () => FeatureDescriptor[];
-    enabledFeatures: () => Record<string, boolean>;
     defaultModel: () => ModelSpec | null;
     theme: () => ThemeId;
     runningCount: () => number;
@@ -49,6 +46,9 @@ export interface WorkbenchHomeProps {
     onSelectSession: (id: string) => void;
     onOpenQuickSwitch: () => void;
     onOpenRunningBoard: () => void;
+    onOpenMemory: () => void;
+    onOpenRuntimes: () => void;
+    onOpenPip: () => void;
     onOpenSettings: () => void;
     onOpenSidebar: () => void;
 }
@@ -60,25 +60,12 @@ const QUICK_TEMPLATES = [
     { label: "测试", title: "补充单元测试", Icon: FlaskConical },
 ] as const;
 
-function featureIcon(id: string) {
-    if (id === "memory") {
-        return Brain;
-    }
-
-    if (id === "voice") {
-        return Mic;
-    }
-
-    if (id === "pip") {
-        return PictureInPicture2;
-    }
-
-    if (id === "browser") {
-        return Globe;
-    }
-
-    return Sparkles;
-}
+const SESSION_CAPABILITIES = [
+    { title: "浏览器", hint: "内置无头 Chromium 与实时画面流", Icon: Globe },
+    { title: "交互卡片", hint: "对话内嵌 A2UI 交互卡片", Icon: Layers },
+    { title: "产物版本", hint: "SQLite 持久化多版本产物输出", Icon: Sparkles },
+    { title: "触发器", hint: "定时任务、Webhook 与仓库监听", Icon: Clock },
+] as const;
 
 export function WorkbenchHome(props: WorkbenchHomeProps) {
     const [promptTitle, setPromptTitle] = createSignal("");
@@ -92,8 +79,6 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
     const recentSessions = createMemo(() =>
         [...activeSessions()].sort((left, right) => right.updatedAt - left.updatedAt).slice(0, 5),
     );
-    const isFeatureEnabled = (feature: FeatureDescriptor) =>
-        props.enabledFeatures()[feature.id] ?? feature.enabled;
 
     const modelSummary = createMemo(() => {
         const model = props.defaultModel();
@@ -530,57 +515,67 @@ export function WorkbenchHome(props: WorkbenchHomeProps) {
                             </div>
                         </div>
 
-                        <Show
-                            when={props.features().length > 0}
-                            fallback={
-                                <div class="flex flex-1 items-center justify-center py-6 text-muted">
-                                    <Sparkles class="h-4 w-4 opacity-50" />
-                                </div>
-                            }
-                        >
-                            <div class="grid flex-1 grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5 p-2.5">
-                                <For each={props.features()}>
-                                    {(feature) => {
-                                        const on = () => isFeatureEnabled(feature);
-                                        const Icon = featureIcon(feature.id);
-
-                                        return (
-                                            <button
-                                                type="button"
-                                                title={`${feature.title} · ${feature.description} (${on() ? "已启用" : "未启用"})`}
-                                                class={`group relative flex min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-control border p-2.5 text-left transition ${
-                                                    on()
-                                                        ? "border-border-subtle bg-bg hover:border-border"
-                                                        : "border-border-subtle/70 bg-bg/40 opacity-75 hover:opacity-100"
-                                                }`}
-                                                onClick={props.onOpenSettings}
-                                            >
-                                                <div class="flex w-full items-center justify-between">
-                                                    <span
-                                                        class={`inline-flex h-6 w-6 items-center justify-center rounded-xs transition ${
-                                                            on()
-                                                                ? "bg-surface text-text shadow-card"
-                                                                : "bg-surface-subtle text-muted"
-                                                        }`}
-                                                    >
-                                                        <Icon class="h-3.5 w-3.5" />
-                                                    </span>
-                                                    <span
-                                                        class={`h-1.5 w-1.5 rounded-full ${
-                                                            on() ? "bg-success" : "bg-border"
-                                                        }`}
-                                                        aria-hidden="true"
-                                                    />
-                                                </div>
-                                                <span class="w-full truncate text-[11.5px] font-medium text-text">
-                                                    {feature.title}
-                                                </span>
-                                            </button>
-                                        );
-                                    }}
-                                </For>
-                            </div>
-                        </Show>
+                        <div class="grid flex-1 grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-1.5 p-2.5">
+                            <For
+                                each={[
+                                    {
+                                        title: "记忆库",
+                                        hint: "跨会话持久化的项目与全局经验",
+                                        Icon: Brain,
+                                        onOpen: props.onOpenMemory,
+                                    },
+                                    {
+                                        title: "运行看板",
+                                        hint: "查看子智能体与后台任务状态",
+                                        Icon: Activity,
+                                        onOpen: props.onOpenRunningBoard,
+                                    },
+                                    {
+                                        title: "PiP 助手",
+                                        hint: "协同管理会话、监听与定时任务",
+                                        Icon: PictureInPicture2,
+                                        onOpen: props.onOpenPip,
+                                    },
+                                    {
+                                        title: "运行环境",
+                                        hint: "管理按需下载的本地原生运行环境",
+                                        Icon: Cpu,
+                                        onOpen: props.onOpenRuntimes,
+                                    },
+                                ]}
+                            >
+                                {(item) => (
+                                    <button
+                                        type="button"
+                                        title={`${item.title} · ${item.hint}`}
+                                        class="group flex min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-control border border-border-subtle bg-bg p-2.5 text-left transition hover:border-border hover:bg-surface-subtle"
+                                        onClick={item.onOpen}
+                                    >
+                                        <span class="inline-flex h-6 w-6 items-center justify-center rounded-xs bg-surface text-text shadow-card">
+                                            <item.Icon class="h-3.5 w-3.5" />
+                                        </span>
+                                        <span class="w-full truncate text-[11.5px] font-medium text-text">
+                                            {item.title}
+                                        </span>
+                                    </button>
+                                )}
+                            </For>
+                            <For each={SESSION_CAPABILITIES}>
+                                {(item) => (
+                                    <div
+                                        title={`${item.title} · ${item.hint}`}
+                                        class="flex min-w-0 flex-col items-start justify-between gap-2 rounded-control border border-border-subtle bg-bg p-2.5 text-left"
+                                    >
+                                        <span class="inline-flex h-6 w-6 items-center justify-center rounded-xs bg-surface text-muted shadow-card">
+                                            <item.Icon class="h-3.5 w-3.5" />
+                                        </span>
+                                        <span class="w-full truncate text-[11.5px] font-medium text-text">
+                                            {item.title}
+                                        </span>
+                                    </div>
+                                )}
+                            </For>
+                        </div>
 
                         <div class="flex items-center justify-center gap-3 border-t border-border-subtle bg-bg/50 px-3 py-2 text-[10.5px] text-muted">
                             <span class="inline-flex items-center gap-1" title="快速切换">

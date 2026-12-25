@@ -349,19 +349,6 @@ export function App() {
     }));
 
     const theme = createMemo<ThemeId>(() => bootstrap.data?.settings.theme ?? "pocket");
-    const featureOn = (id: string): boolean => {
-        const data = bootstrap.data;
-
-        if (data === undefined) {
-            return false;
-        }
-
-        return (
-            data.settings.features[id] ??
-            data.features.find((feature) => feature.id === id)?.enabled ??
-            false
-        );
-    };
     const sessions = createMemo<Session[]>(() => bootstrap.data?.sessions ?? []);
     const activeSession = createMemo<Session | undefined>(() =>
         sessions().find((session) => session.id === selectedId()),
@@ -529,42 +516,36 @@ export function App() {
                         >
                             <Search class="h-4 w-4 shrink-0" />
                         </Button>
-                        <Show when={featureOn("memory")}>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class="active:scale-95"
-                                aria-label="记忆库"
-                                title="记忆库"
-                                onClick={() => setMemoryOpen(true)}
-                            >
-                                <Brain class="h-4 w-4 shrink-0" />
-                            </Button>
-                        </Show>
-                        <Show when={featureOn("voice")}>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class="active:scale-95"
-                                aria-label="运行环境"
-                                title="运行环境"
-                                onClick={() => setRuntimesOpen(true)}
-                            >
-                                <Cpu class="h-4 w-4 shrink-0" />
-                            </Button>
-                        </Show>
-                        <Show when={featureOn("pip")}>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class="active:scale-95"
-                                aria-label="PiP 助手"
-                                title="PiP 助手"
-                                onClick={() => setPipOpen(true)}
-                            >
-                                <PictureInPicture2 class="h-4 w-4 shrink-0" />
-                            </Button>
-                        </Show>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="active:scale-95"
+                            aria-label="记忆库"
+                            title="记忆库"
+                            onClick={() => setMemoryOpen(true)}
+                        >
+                            <Brain class="h-4 w-4 shrink-0" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="active:scale-95"
+                            aria-label="运行环境"
+                            title="运行环境"
+                            onClick={() => setRuntimesOpen(true)}
+                        >
+                            <Cpu class="h-4 w-4 shrink-0" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="active:scale-95"
+                            aria-label="PiP 助手"
+                            title="PiP 助手"
+                            onClick={() => setPipOpen(true)}
+                        >
+                            <PictureInPicture2 class="h-4 w-4 shrink-0" />
+                        </Button>
                         <Button
                             variant="ghost"
                             size="icon-sm"
@@ -576,21 +557,25 @@ export function App() {
                             <Settings class="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:rotate-45 motion-reduce:transition-none" />
                         </Button>
                         <Show when={activeSession()}>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class={`hidden active:scale-95 md:inline-flex ${
-                                    desktopWorkspaceOpen() ? "bg-surface-subtle text-text" : ""
-                                }`}
-                                aria-label={
-                                    desktopWorkspaceOpen() ? "收起工作区面板" : "展开工作区面板"
-                                }
-                                title={desktopWorkspaceOpen() ? "收起工作区面板" : "展开工作区面板"}
-                                aria-pressed={desktopWorkspaceOpen()}
-                                onClick={() => setDesktopWorkspaceOpen((open) => !open)}
-                            >
-                                <PanelRight class="h-4 w-4 shrink-0" />
-                            </Button>
+                            <span class="hidden md:inline-flex">
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    class={`active:scale-95 ${
+                                        desktopWorkspaceOpen() ? "bg-surface-subtle text-text" : ""
+                                    }`}
+                                    aria-label={
+                                        desktopWorkspaceOpen() ? "收起工作区面板" : "展开工作区面板"
+                                    }
+                                    title={
+                                        desktopWorkspaceOpen() ? "收起工作区面板" : "展开工作区面板"
+                                    }
+                                    aria-pressed={desktopWorkspaceOpen()}
+                                    onClick={() => setDesktopWorkspaceOpen((open) => !open)}
+                                >
+                                    <PanelRight class="h-4 w-4 shrink-0" />
+                                </Button>
+                            </span>
                         </Show>
                     </div>
                 </header>
@@ -627,8 +612,6 @@ export function App() {
                                 fallback={
                                     <WorkbenchHome
                                         sessions={sessions}
-                                        features={() => data().features}
-                                        enabledFeatures={() => data().settings.features}
                                         defaultModel={() => data().settings.defaultModel}
                                         theme={theme}
                                         runningCount={() => Object.keys(activeRuns()).length}
@@ -643,6 +626,9 @@ export function App() {
                                         onSelectSession={selectSession}
                                         onOpenQuickSwitch={() => setQuickOpen(true)}
                                         onOpenRunningBoard={() => setBoardOpen(true)}
+                                        onOpenMemory={() => setMemoryOpen(true)}
+                                        onOpenRuntimes={() => setRuntimesOpen(true)}
+                                        onOpenPip={() => setPipOpen(true)}
                                         onOpenSettings={() => setSettingsOpen(true)}
                                         onOpenSidebar={() => setSidebarOpen(true)}
                                     />
@@ -690,7 +676,6 @@ export function App() {
                     <SettingsDialog
                         open={settingsOpen()}
                         settings={data().settings}
-                        features={data().features}
                         onOpenChange={setSettingsOpen}
                     />
                 )}
@@ -723,11 +708,7 @@ export function App() {
                 onOpenChange={setRuntimesOpen}
                 progress={runtimeProgress}
             />
-            <PipDrawer
-                open={pipOpen()}
-                onOpenChange={setPipOpen}
-                voiceEnabled={featureOn("voice")}
-            />
+            <PipDrawer open={pipOpen()} onOpenChange={setPipOpen} />
         </div>
     );
 }

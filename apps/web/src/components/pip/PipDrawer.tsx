@@ -17,7 +17,6 @@ export interface PipOverview {
 export interface PipDrawerProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    voiceEnabled?: boolean;
 }
 
 export function PipDrawer(props: PipDrawerProps) {
@@ -208,24 +207,22 @@ export function PipDrawer(props: PipDrawerProps) {
                                 >
                                     压缩
                                 </Button>
-                                <Show when={props.voiceEnabled === true}>
-                                    <Button
-                                        type="button"
-                                        variant={records() ? "primary" : "ghost"}
-                                        aria-label="语音输入"
-                                        onClick={toggleRecording}
-                                    >
-                                        {records() ? "停止" : "语音"}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        aria-label="朗读回复"
-                                        onClick={speakLatest}
-                                    >
-                                        朗读
-                                    </Button>
-                                </Show>
+                                <Button
+                                    type="button"
+                                    variant={records() ? "primary" : "ghost"}
+                                    aria-label="语音输入"
+                                    onClick={toggleRecording}
+                                >
+                                    {records() ? "停止" : "语音"}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    aria-label="朗读回复"
+                                    onClick={speakLatest}
+                                >
+                                    朗读
+                                </Button>
                             </div>
                         </form>
                     </Dialog.Content>

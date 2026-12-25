@@ -1,7 +1,13 @@
 import { AppError } from "@pi-pocket/shared";
 import { onnxPlatformUnsupportedReason } from "./onnx-runtime.ts";
-import type { RuntimeAdapter } from "./manager.ts";
 import { normalizeSpeechText } from "./voice.ts";
+
+export const BUILTIN_RUNTIME_IDS = ["voice", "local-classifier", "guard", "sandbox"] as const;
+export type BuiltinRuntimeId = (typeof BUILTIN_RUNTIME_IDS)[number];
+
+export function isBuiltinRuntimeId(id: string): id is BuiltinRuntimeId {
+    return (BUILTIN_RUNTIME_IDS as readonly string[]).includes(id);
+}
 
 export interface ToolSafetyResult {
     readonly allowed: boolean;
@@ -13,33 +19,43 @@ export interface ClassifierResult {
     readonly score: number;
 }
 
-export interface VoiceAdapterValue {
+export interface VoiceRuntimeValue {
     readonly normalizeSpeechText: typeof normalizeSpeechText;
     readonly unsupportedReason?: string;
 }
 
-export function createVoiceAdapter(): RuntimeAdapter {
-    return {
+export interface BuiltinRuntimeInfo {
+    readonly id: BuiltinRuntimeId;
+    readonly title: string;
+    readonly description: string;
+}
+
+export interface BuiltinRuntimeHooks {
+    load?(): unknown | Promise<unknown>;
+    unload?(instance: unknown): void | Promise<void>;
+}
+
+export interface BuiltinRuntimeSpec extends BuiltinRuntimeInfo {
+    load(): unknown | Promise<unknown>;
+    unload?(instance: unknown): void | Promise<void>;
+}
+
+export const BUILTIN_RUNTIMES: readonly BuiltinRuntimeSpec[] = [
+    {
         id: "voice",
         title: "Voice",
-        description:
-            "Optional on-demand Hush speech recognition and Pippen speech synthesis runtimes.",
-        optional: true,
-        async load(): Promise<VoiceAdapterValue> {
+        description: "Native on-demand Hush speech recognition and Pippen speech synthesis.",
+        async load(): Promise<VoiceRuntimeValue> {
             return {
                 normalizeSpeechText,
                 unsupportedReason: onnxPlatformUnsupportedReason("Pippen voice"),
             };
         },
-    };
-}
-
-export function createLocalClassifierAdapter(): RuntimeAdapter {
-    return {
+    },
+    {
         id: "local-classifier",
         title: "Local classifier",
-        description: "Optional on-demand Pulse Nano ONNX classifier runtime.",
-        optional: true,
+        description: "Native on-demand Pulse Nano ONNX classifier runtime.",
         async load(): Promise<{ classify(text: string): ClassifierResult }> {
             return {
                 classify(text: string): ClassifierResult {
@@ -47,15 +63,11 @@ export function createLocalClassifierAdapter(): RuntimeAdapter {
                 },
             };
         },
-    };
-}
-
-export function createGuardAdapter(): RuntimeAdapter {
-    return {
+    },
+    {
         id: "guard",
         title: "Guard",
-        description: "Optional on-demand Lancet Guard tool-safety check hook.",
-        optional: true,
+        description: "Native on-demand Lancet Guard tool-safety check.",
         async load(): Promise<{ check(tool: string, input: unknown): ToolSafetyResult }> {
             return {
                 check(tool: string): ToolSafetyResult {
@@ -67,33 +79,30 @@ export function createGuardAdapter(): RuntimeAdapter {
                 },
             };
         },
-    };
-}
-
-export function createSandboxAdapter(): RuntimeAdapter {
-    return {
+    },
+    {
         id: "sandbox",
         title: "Sandbox",
-        description: "Optional Gondolin isolated code runner.",
-        optional: true,
+        description: "Native Gondolin isolated code runner.",
         async load(): Promise<{ run(command: string): Promise<never> }> {
             return {
                 async run(): Promise<never> {
                     throw new AppError(
                         "unavailable",
-                        "The optional Gondolin sandbox runtime is not configured",
+                        "The native Gondolin sandbox runtime is not configured",
                     );
                 },
             };
         },
-    };
-}
+    },
+];
 
-export function createDefaultRuntimeAdapters(): RuntimeAdapter[] {
-    return [
-        createVoiceAdapter(),
-        createLocalClassifierAdapter(),
-        createGuardAdapter(),
-        createSandboxAdapter(),
-    ];
+export function findBuiltinRuntime(id: BuiltinRuntimeId): BuiltinRuntimeSpec {
+    const spec = BUILTIN_RUNTIMES.find((entry) => entry.id === id);
+
+    if (spec === undefined) {
+        throw new AppError("not_found", `Unknown runtime: ${id}`);
+    }
+
+    return spec;
 }

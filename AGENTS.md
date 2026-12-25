@@ -52,7 +52,7 @@ Run `pnpm format`, `pnpm build`, `pnpm check`, `pnpm lint`, and `pnpm test` afte
 3. **One SQLite database (`pocket.db`)**: Persist all server state via numbered, transactional SQL migrations in `apps/server/src/db/migrations.ts` (`PRAGMA journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`). Do not add standalone JSON state files.
 4. **Zero module-level mutable singletons on the server**: Construct and own all runtime state inside `createPocketServer()` service instances so dual-instance in-process tests stay completely isolated.
 5. **One error model**: Throw `AppError(code, message)` from `@pi-pocket/shared` and let `apps/server/src/http/errors.ts` (`onError`) map errors to `{ error: { code, message } }`. Do not introduce `HttpError`, `BrowserError`, or ad-hoc error shapes.
-6. **Static built-in features**: Register optional features in `apps/server/src/features/registry.ts` and gate them with SQLite settings flags. Do not re-introduce dynamic `extension-host` / `jiti` hot-reload.
+6. **Native capabilities only (no plugin/extension system)**: Implement all capabilities directly as native server modules and web views. Do not introduce dynamic `extension-host` / `jiti` loaders, plugin registries, or feature-flag registries; encapsulate `pi-durable`'s internal `defineExtension` call inside `apps/server/src/agent/pi-runtime.ts`.
 7. **Fence all untrusted external input**: Any external or cross-agent payload must pass through `wrapFencedBlock` / `defang` using `KNOWN_FENCED_TAGS` (never hand-coded tag strings).
 8. **Chained Hono routes**: Keep route handlers chained in `apps/server/src/http/routes.ts` (or composed sub-routers) so `ReturnType<typeof createApiRoutes>` preserves full Hono RPC inference.
 
@@ -77,25 +77,27 @@ Run `pnpm format`, `pnpm build`, `pnpm check`, `pnpm lint`, and `pnpm test` afte
 
 `nix/package.nix` (`checkPhase`) runs `pnpm check`, `pnpm lint`, and `pnpm test` in sandboxed builds — run the same commands locally.
 
-| Rule                                                                  | Enforced By                                                                        |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `packages/shared` must not import from `apps/*`                       | `eslint.config.js` (`no-restricted-imports`)                                       |
-| `apps/web` must not import `node:*` or `apps/server` runtime code     | `eslint.config.js` (`no-restricted-imports`)                                       |
-| Do not re-introduce `@mariozechner/pi-coding-agent` / `@hono/node-ws` | `eslint.config.js` (`no-restricted-imports` `BANNED_PACKAGES`)                     |
-| One error model (no `HttpError` / `BrowserError` classes)             | `eslint.config.js` (`no-restricted-syntax` on `apps/server/src/**/*.ts`)           |
-| Tests must not touch live `data/pocket.db`                            | `eslint.config.js` (`no-restricted-syntax` on `**/test/**/*.ts`, `e2e/**/*.ts`)    |
-| No `window.confirm` / `alert` / `prompt` in web UI                    | `eslint.config.js` (`no-restricted-globals`, `no-restricted-properties`)           |
-| No static `refetchInterval` polling or component `setInterval`        | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
-| No ad-hoc input focus overrides (`focus:border-accent` / outlines)    | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
-| No `p-0`/`px-0`/`py-0` padding overrides on `<Button>`                | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
-| Curly braces on all control blocks                                    | `eslint.config.js` (`curly: ["error", "all"]`)                                     |
-| Formatting (4 spaces, 100 columns)                                    | `pnpm format` (`.prettierrc.json`)                                                 |
-| Strict TypeScript across workspaces & Hono RPC inference              | `pnpm check` (`tsc --noEmit`)                                                      |
-| Dual theme WCAG AA contrast (`pocket` & `lantern`)                    | `apps/web/test/theme.test.ts`                                                      |
-| `md`-only breakpoint & zero `@media` queries in `app.css`             | `apps/web/test/theme.test.ts`                                                      |
-| Fluid `clamp()` layout tokens & no uncapped `w-80`/`w-96`/rem/px      | `apps/web/test/theme.test.ts`                                                      |
-| Zero horizontal overflow on mobile (390px) & desktop (1280px)         | `e2e/smoke.spec.ts` (`expectNoHorizontalOverflow`)                                 |
-| Markdown XSS sanitization & syntax highlighting                       | `apps/web/test/markdown.test.ts`                                                   |
-| Ask before changing behavior; concise Chinese UI & icon-first craft   | Judgment only (code review)                                                        |
-| Zero module-level mutable server singletons; fence untrusted input    | Judgment only (code review + dual-instance / fencing tests in `apps/server/test/`) |
-| One atomic `jj` commit per ticket/class                               | Judgment only (`jj log` review)                                                    |
+| Rule                                                                           | Enforced By                                                                        |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `packages/shared` must not import from `apps/*`                                | `eslint.config.js` (`no-restricted-imports`)                                       |
+| `apps/web` must not import `node:*` or `apps/server` runtime code              | `eslint.config.js` (`no-restricted-imports`)                                       |
+| Do not re-introduce `@mariozechner/pi-coding-agent` / `@hono/node-ws` / `jiti` | `eslint.config.js` (`no-restricted-imports` `BANNED_PACKAGES`)                     |
+| Do not re-introduce `extension-host` / `features/registry`                     | `eslint.config.js` (`no-restricted-imports` `BANNED_IMPORT_PATTERNS`)              |
+| Do not call `defineExtension` outside `pi-runtime.ts`                          | `eslint.config.js` (`no-restricted-imports` on `apps/server/src/**/*.ts`)          |
+| One error model (no `HttpError` / `BrowserError` classes)                      | `eslint.config.js` (`no-restricted-syntax` on `apps/server/src/**/*.ts`)           |
+| Tests must not touch live `data/pocket.db`                                     | `eslint.config.js` (`no-restricted-syntax` on `**/test/**/*.ts`, `e2e/**/*.ts`)    |
+| No `window.confirm` / `alert` / `prompt` in web UI                             | `eslint.config.js` (`no-restricted-globals`, `no-restricted-properties`)           |
+| No static `refetchInterval` polling or component `setInterval`                 | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
+| No ad-hoc input focus overrides (`focus:border-accent` / outlines)             | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
+| No `p-0`/`px-0`/`py-0` padding overrides on `<Button>`                         | `eslint.config.js` (`no-restricted-syntax` on `apps/web/src/**`)                   |
+| Curly braces on all control blocks                                             | `eslint.config.js` (`curly: ["error", "all"]`)                                     |
+| Formatting (4 spaces, 100 columns)                                             | `pnpm format` (`.prettierrc.json`)                                                 |
+| Strict TypeScript across workspaces & Hono RPC inference                       | `pnpm check` (`tsc --noEmit`)                                                      |
+| Dual theme WCAG AA contrast (`pocket` & `lantern`)                             | `apps/web/test/theme.test.ts`                                                      |
+| `md`-only breakpoint & zero `@media` queries in `app.css`                      | `apps/web/test/theme.test.ts`                                                      |
+| Fluid `clamp()` layout tokens & no uncapped `w-80`/`w-96`/rem/px               | `apps/web/test/theme.test.ts`                                                      |
+| Zero horizontal overflow on mobile (390px) & desktop (1280px)                  | `e2e/smoke.spec.ts` (`expectNoHorizontalOverflow`)                                 |
+| Markdown XSS sanitization & syntax highlighting                                | `apps/web/test/markdown.test.ts`                                                   |
+| Ask before changing behavior; concise Chinese UI & icon-first craft            | Judgment only (code review)                                                        |
+| Zero module-level mutable server singletons; fence untrusted input             | Judgment only (code review + dual-instance / fencing tests in `apps/server/test/`) |
+| One atomic `jj` commit per ticket/class                                        | Judgment only (`jj log` review)                                                    |

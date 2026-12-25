@@ -12,6 +12,19 @@ const BANNED_PACKAGES = [
         message:
             "Do not add @hono/node-ws (targets Hono 4); attach ws directly to the HTTP Server.",
     },
+    {
+        name: "jiti",
+        message:
+            "Do not re-introduce jiti or dynamic plugin loading; all capabilities must be native.",
+    },
+];
+
+const BANNED_IMPORT_PATTERNS = [
+    {
+        group: ["**/extension-host*", "**/features/registry*"],
+        message:
+            "Do not re-introduce extension-host or features/registry; all capabilities must be native.",
+    },
 ];
 
 const WEB_SYNTAX_RULES = [
@@ -55,6 +68,7 @@ export default [
                 "error",
                 {
                     paths: BANNED_PACKAGES,
+                    patterns: BANNED_IMPORT_PATTERNS,
                 },
             ],
         },
@@ -68,6 +82,7 @@ export default [
                 {
                     paths: BANNED_PACKAGES,
                     patterns: [
+                        ...BANNED_IMPORT_PATTERNS,
                         {
                             group: ["@pi-pocket/server", "@pi-pocket/web", "**/apps/**"],
                             message: "packages/shared must not import from apps/.",
@@ -91,6 +106,27 @@ export default [
         },
     },
     {
+        files: ["apps/server/src/**/*.ts"],
+        ignores: ["apps/server/src/agent/pi-runtime.ts"],
+        rules: {
+            "no-restricted-imports": [
+                "error",
+                {
+                    paths: [
+                        ...BANNED_PACKAGES,
+                        {
+                            name: "@earendil-works/pi-durable",
+                            importNames: ["defineExtension"],
+                            message:
+                                "Do not call defineExtension outside apps/server/src/agent/pi-runtime.ts; use PiRuntime.registerTask.",
+                        },
+                    ],
+                    patterns: BANNED_IMPORT_PATTERNS,
+                },
+            ],
+        },
+    },
+    {
         files: ["apps/web/src/**/*.{ts,tsx}"],
         rules: {
             "no-restricted-imports": [
@@ -98,6 +134,7 @@ export default [
                 {
                     paths: BANNED_PACKAGES,
                     patterns: [
+                        ...BANNED_IMPORT_PATTERNS,
                         {
                             group: ["node:*", "**/apps/server/**"],
                             message:

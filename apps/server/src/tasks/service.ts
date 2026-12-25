@@ -1,6 +1,5 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
-    defineExtension,
     type AnyTask,
     type Conversation,
     type ConversationId,
@@ -136,12 +135,7 @@ export class TaskService {
             this.#descriptions.set(name, describe as TaskPanelDescribe);
         }
 
-        this.#runtime.registry.install(
-            defineExtension({
-                name: `pocket-task:${name}`,
-                tasks: [definition as unknown as AnyTask],
-            }),
-        );
+        this.#runtime.registerTask(definition as unknown as AnyTask);
     }
 
     start(): void {

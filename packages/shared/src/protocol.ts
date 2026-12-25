@@ -24,17 +24,8 @@ export const DEFAULT_AUTO_COMPACT_DEFAULTS: AutoCompactDefaults = {
 };
 export const DEFAULT_LIMIT_WAIT_HOURS = 6;
 
-export const FeatureDescriptorSchema = z.object({
-    id: z.string(),
-    title: z.string(),
-    description: z.string(),
-    enabled: z.boolean(),
-});
-export type FeatureDescriptor = z.infer<typeof FeatureDescriptorSchema>;
-
 export const SettingsSchema = z.object({
     theme: ThemeIdSchema,
-    features: z.record(z.string(), z.boolean()),
     defaultModel: ModelSpecSchema.nullable(),
     limitWaitHours: z.number().int().min(0).max(168),
     autoCompactDefaults: AutoCompactDefaultsSchema,
@@ -44,7 +35,6 @@ export type Settings = z.infer<typeof SettingsSchema>;
 
 export const PatchSettingsSchema = z.object({
     theme: ThemeIdSchema.optional(),
-    features: z.record(z.string(), z.boolean()).optional(),
     defaultModel: ModelSpecSchema.nullable().optional(),
     limitWaitHours: z.number().int().min(0).max(168).optional(),
     autoCompactDefaults: AutoCompactDefaultsSchema.partial().optional(),
@@ -1059,7 +1049,6 @@ export type RunningTask = z.infer<typeof RunningTaskSchema>;
 
 export const BootstrapSchema = z.object({
     version: z.string(),
-    features: z.array(FeatureDescriptorSchema),
     settings: SettingsSchema,
     sessions: z.array(SessionSchema),
     latestSeq: z.number().int().nonnegative(),

@@ -103,11 +103,10 @@ export function RuntimesPanel(props: RuntimesPanelProps) {
                         <div class="flex items-center justify-between gap-3">
                             <div>
                                 <Dialog.Title class="text-base font-semibold text-text">
-                                    Optional runtimes
+                                    本地运行环境
                                 </Dialog.Title>
                                 <Dialog.Description class="mt-1 text-xs text-muted">
-                                    On-demand local model runtimes install into private folders with
-                                    pinned checksums.
+                                    按需下载并管理带 SHA-256 校验的本地原生运行环境。
                                 </Dialog.Description>
                             </div>
                             <Button variant="ghost" onClick={() => props.onOpenChange(false)}>

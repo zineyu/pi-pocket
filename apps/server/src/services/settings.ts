@@ -7,7 +7,6 @@ import {
     type Settings,
     SettingsSchema,
 } from "@pi-pocket/shared";
-import { FEATURES } from "../features/registry.ts";
 
 const SETTINGS_KEY = "app.settings";
 
@@ -18,9 +17,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function defaultSettings(): Settings {
     return {
         theme: DEFAULT_THEME,
-        features: Object.fromEntries(
-            FEATURES.map((feature) => [feature.id, feature.defaultEnabled]),
-        ),
         defaultModel: null,
         limitWaitHours: DEFAULT_LIMIT_WAIT_HOURS,
         autoCompactDefaults: { ...DEFAULT_AUTO_COMPACT_DEFAULTS },
@@ -69,19 +65,13 @@ export class SettingsService {
             return defaults;
         }
 
-        return {
-            ...parsed.data,
-            features: { ...defaults.features, ...parsed.data.features },
-        };
+        return parsed.data;
     }
 
     patch(input: PatchSettings): Settings {
         const current = this.get();
         const next: Settings = SettingsSchema.parse({
             theme: input.theme ?? current.theme,
-            features: input.features
-                ? { ...current.features, ...input.features }
-                : current.features,
             defaultModel:
                 input.defaultModel !== undefined ? input.defaultModel : current.defaultModel,
             limitWaitHours: input.limitWaitHours ?? current.limitWaitHours,

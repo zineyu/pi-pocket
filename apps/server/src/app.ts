@@ -8,8 +8,8 @@ import type { Provider } from "@earendil-works/pi-ai";
 import { AppError, type ServerEvent } from "@pi-pocket/shared";
 import { AttachmentService } from "./agent/attachments.ts";
 import { OwnerAccessService } from "./auth/owner.ts";
-import { MemoryService } from "./features/memory.ts";
-import { PipService } from "./features/pip.ts";
+import { MemoryService } from "./memory/index.ts";
+import { PipService } from "./pip/index.ts";
 import { ArtifactsService } from "./artifacts/index.ts";
 import { BrowserService, type BrowserCdp, type BrowserCdpFactory } from "./browser/index.ts";
 import { SchedulesService } from "./automation/schedules.ts";
@@ -38,11 +38,7 @@ import { IdempotencyStore } from "./services/idempotency.ts";
 import { InboxService } from "./services/inbox.ts";
 import { SlidingWindowLimiter } from "./services/rate-limit.ts";
 import { SessionsService } from "./services/sessions.ts";
-import {
-    RuntimeManager,
-    createDefaultRuntimeAdapters,
-    type RuntimeAdapter,
-} from "./runtime/index.ts";
+import { RuntimeManager } from "./runtime/index.ts";
 import { SettingsService } from "./services/settings.ts";
 import { SurfacesService } from "./surfaces/index.ts";
 import { WorkspaceFilesService } from "./workspace/files.ts";
@@ -129,7 +125,6 @@ export interface PocketServerOptions {
         installDir?: string;
         idleTimeoutMs?: number;
         fetchImpl?: typeof fetch;
-        adapters?: readonly RuntimeAdapter[];
         afterSwap?: (target: string) => void;
         verifyStaging?: (staging: string) => void;
     };
@@ -401,7 +396,6 @@ export async function createPocketServer(options: PocketServerOptions): Promise<
         now: options.now,
         fetchImpl: options.runtime?.fetchImpl,
         idleTimeoutMs: options.runtime?.idleTimeoutMs,
-        adapters: options.runtime?.adapters ?? createDefaultRuntimeAdapters(),
         afterSwap: options.runtime?.afterSwap,
         verifyStaging: options.runtime?.verifyStaging,
     });

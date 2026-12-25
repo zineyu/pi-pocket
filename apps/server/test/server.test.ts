@@ -85,14 +85,14 @@ describe("pi-pocket v2 server scaffold", () => {
         const patch = await server.app.request("/api/settings", {
             method: "PATCH",
             headers: WRITE_HEADERS,
-            body: JSON.stringify({ theme: "lantern", features: { voice: true } }),
+            body: JSON.stringify({ theme: "lantern" }),
         });
 
         assert.equal(patch.status, 200);
         const patched = (await patch.json()) as Settings;
 
         assert.equal(patched.theme, "lantern");
-        assert.equal(patched.features.voice, true);
+        assert.equal("features" in patched, false);
 
         const bootstrap = await server.app.request("/api/bootstrap");
         const body = (await bootstrap.json()) as {
@@ -101,6 +101,8 @@ describe("pi-pocket v2 server scaffold", () => {
         };
 
         assert.equal(body.settings.theme, "lantern");
+        assert.equal("features" in body, false);
+        assert.equal("features" in body.settings, false);
         assert.equal(body.latestSeq, 1);
     });
 
@@ -195,7 +197,7 @@ describe("pi-pocket v2 server scaffold", () => {
             enabled: true,
             thresholdTokens: 80_000,
         });
-        assert.equal(defaults.features.voice, false);
+        assert.equal("features" in defaults, false);
 
         const patch = await server.app.request("/api/settings", {
             method: "PATCH",
@@ -247,7 +249,6 @@ describe("pi-pocket v2 server scaffold", () => {
                 defaultModel: { provider: "anthropic", modelId: "claude-sonnet-4" },
                 limitWaitHours: 24,
                 autoCompactDefaults: { enabled: false, thresholdTokens: 120_000 },
-                features: { voice: true },
             }),
         });
 
@@ -267,7 +268,39 @@ describe("pi-pocket v2 server scaffold", () => {
             enabled: false,
             thresholdTokens: 120_000,
         });
-        assert.equal(reopened.features.voice, true);
+        assert.equal("features" in reopened, false);
+    });
+
+    test("legacy features field in stored settings is stripped on read", async () => {
+        const server = await startServer();
+
+        server.db.sqlite
+            .prepare(
+                `INSERT INTO settings (key, value_json, updated_at)
+                 VALUES (?, ?, ?)
+                 ON CONFLICT(key) DO UPDATE SET
+                     value_json = excluded.value_json,
+                     updated_at = excluded.updated_at`,
+            )
+            .run(
+                "app.settings",
+                JSON.stringify({
+                    theme: "lantern",
+                    defaultModel: null,
+                    limitWaitHours: 6,
+                    autoCompactDefaults: { enabled: true, thresholdTokens: 80_000 },
+                    subagentModels: [],
+                    features: { voice: true, memory: false },
+                }),
+                Date.now(),
+            );
+
+        const response = await server.app.request("/api/settings");
+        const loaded = (await response.json()) as Settings;
+
+        assert.equal(response.status, 200);
+        assert.equal(loaded.theme, "lantern");
+        assert.equal("features" in loaded, false);
     });
 
     test("WebSocket broadcasts monotonic seq and replays missed events on reconnect", async () => {
