@@ -88,14 +88,18 @@ export function TriggersDialog(props: TriggersDialogProps) {
     const scheduleAction = createMutation(() => ({
         mutationFn: async (input: { id: string; action: "pause" | "resume" | "delete" }) => {
             if (input.action === "delete") {
-                return api.schedules[":id"].$delete({
-                    param: { id: input.id },
-                });
+                return unwrap(
+                    await api.schedules[":id"].$delete({
+                        param: { id: input.id },
+                    }),
+                );
             }
 
-            return api.schedules[":id"][input.action].$post({
-                param: { id: input.id },
-            });
+            return unwrap(
+                await api.schedules[":id"][input.action].$post({
+                    param: { id: input.id },
+                }),
+            );
         },
         onSuccess() {
             setError(null);
@@ -144,26 +148,27 @@ export function TriggersDialog(props: TriggersDialogProps) {
             }
 
             if (input.action === "delete") {
-                return api.webhooks[":id"].$delete({
-                    param: { id: input.id },
-                });
+                return unwrap(
+                    await api.webhooks[":id"].$delete({
+                        param: { id: input.id },
+                    }),
+                );
             }
 
-            return api.webhooks[":id"].$patch({
-                param: { id: input.id },
-                json: { enabled: input.enabled },
-            });
+            return unwrap(
+                await api.webhooks[":id"].$patch({
+                    param: { id: input.id },
+                    json: { enabled: input.enabled },
+                }),
+            );
         },
         onSuccess(result) {
             setError(null);
 
-            if (result instanceof Response) {
-                invalidate("webhooks");
-                return;
-            }
+            if (result && typeof result === "object" && "token" in result) {
+                const rotated = result as WebhookWithToken;
 
-            if ("token" in result) {
-                setRevealedToken({ id: result.id, token: result.token });
+                setRevealedToken({ id: rotated.id, token: rotated.token });
             }
 
             invalidate("webhooks");
@@ -213,14 +218,18 @@ export function TriggersDialog(props: TriggersDialogProps) {
     const watchAction = createMutation(() => ({
         mutationFn: async (input: { id: string; action: "poll" | "delete" }) => {
             if (input.action === "poll") {
-                return api.watches[":id"].poll.$post({
-                    param: { id: input.id },
-                });
+                return unwrap(
+                    await api.watches[":id"].poll.$post({
+                        param: { id: input.id },
+                    }),
+                );
             }
 
-            return api.watches[":id"].$delete({
-                param: { id: input.id },
-            });
+            return unwrap(
+                await api.watches[":id"].$delete({
+                    param: { id: input.id },
+                }),
+            );
         },
         onSuccess() {
             setError(null);

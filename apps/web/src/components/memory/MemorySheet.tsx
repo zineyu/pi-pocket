@@ -22,7 +22,7 @@ export function MemorySheet(props: MemorySheetProps) {
     const memories = createQuery(() => ({
         queryKey: ["memory"],
         queryFn: async () => unwrap<Memory[]>(await api.memory.$get()),
-        enabled: () => props.open,
+        enabled: props.open,
     }));
     const shown = createMemo(() =>
         (memories.data ?? []).filter((lesson) => lesson.status === tab()),

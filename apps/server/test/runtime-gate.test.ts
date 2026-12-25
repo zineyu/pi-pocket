@@ -210,4 +210,39 @@ describe("request runtime", () => {
         assert.match(second.result.errorMessage ?? "", /account usage limit/);
         assert.ok(second.events.some((event) => event.type === "error"));
     });
+
+    test("propagates AbortSignal into the inner model-scoped limit gate", async () => {
+        const db = openDatabase(":memory:");
+        const calls: Model<Api>[] = [];
+
+        dbs.push(db);
+        const gate = new LimitGate(db.sqlite, {
+            now: () => NOW,
+            waitHours: () => 1,
+        });
+
+        gate.close(`${MODEL.provider}/${MODEL.id}`, {
+            until: NOW + 60_000,
+            kind: "limit",
+            reason: "model usage limit",
+        });
+
+        const controller = new AbortController();
+        const runtime = createRequestRuntime(
+            fakeRuntime(async () => ({ status: 200, headers: {} }), calls),
+            {
+                limits: gate,
+                providers: { recordUsage() {} },
+            },
+        );
+        const stream = runtime.streamSimple(MODEL, {} as Context, {
+            signal: controller.signal,
+        });
+
+        setTimeout(() => controller.abort(), 15);
+        const { result } = await consume(stream);
+
+        assert.equal(calls.length, 0);
+        assert.equal(result.stopReason, "aborted");
+    });
 });

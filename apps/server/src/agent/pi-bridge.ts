@@ -12,6 +12,7 @@ import {
 import type { RunStatus, ServerEvent } from "@pi-pocket/shared";
 import type { WsHub } from "../http/ws.ts";
 import type { SessionsService } from "../services/sessions.ts";
+import { POCKET_INPUT_ENTRY_KIND, parsePocketInputData } from "./input-entry.ts";
 import type { MessageStore } from "./messages.ts";
 import type { PiRuntime } from "./pi-runtime.ts";
 
@@ -32,6 +33,7 @@ interface ActiveRun {
     readonly requestId: string;
     taskId: number;
     readonly inputKey: string;
+    readonly startedAt: number;
     readonly assistantMessageIds: number[];
     lastAssistantMessageId?: number;
 }
@@ -64,7 +66,6 @@ export class PiBridge {
     readonly #ws: WsHub;
     readonly #attached = new Map<string, Promise<void>>();
     readonly #lastProjected = new Map<string, number>();
-    readonly #livePrev = new Map<string, LiveState | undefined>();
     readonly #partial = new Map<string, PartialState>();
     readonly #active = new Map<string, ActiveRun>();
     readonly #activity = new Map<string, number>();
@@ -110,10 +111,10 @@ export class PiBridge {
             result.push({
                 sessionId,
                 taskId: active.taskId,
-                updatedAt: this.#activity.get(sessionId) ?? Date.now(),
+                updatedAt: this.#activity.get(sessionId) ?? active.startedAt,
                 runId: active.runId,
                 requestId: active.requestId,
-                startedAt: this.#activity.get(sessionId) ?? Date.now(),
+                startedAt: active.startedAt,
             });
         }
 
@@ -230,14 +231,12 @@ export class PiBridge {
             const messageId = this.#projectEntry(sessionId, entry);
             last = entry.id;
 
-            if (
-                entry.kind === "pocket.input" &&
-                typeof entry.data === "object" &&
-                entry.data !== null &&
-                "requestId" in entry.data &&
-                typeof (entry.data as { requestId?: unknown }).requestId === "string"
-            ) {
-                this.#lastRequestId.set(sessionId, (entry.data as { requestId: string }).requestId);
+            if (entry.kind === POCKET_INPUT_ENTRY_KIND) {
+                const parsed = parsePocketInputData(entry.data);
+
+                if (parsed !== undefined) {
+                    this.#lastRequestId.set(sessionId, parsed.requestId);
+                }
             }
 
             if (entry.kind === AssistantEntry.kind) {
@@ -325,17 +324,19 @@ export class PiBridge {
 
         if (nextRun !== undefined && active === undefined) {
             const requestId = this.#lastRequestId.get(sessionId) ?? "";
+            const startedAt = Date.now();
 
             active = {
                 runId: String(nextRun.taskId),
                 requestId,
                 taskId: nextRun.taskId,
                 inputKey: nextInputKey ?? "[]",
+                startedAt,
                 assistantMessageIds: [],
             };
             this.#active.set(sessionId, active);
             this.#partial.delete(sessionId);
-            this.#activity.set(sessionId, Date.now());
+            this.#activity.set(sessionId, startedAt);
             this.#broadcast({
                 type: "run.started",
                 sessionId,
@@ -352,8 +353,6 @@ export class PiBridge {
                 this.#emitPartial(sessionId, active, partial as unknown as AssistantMessage);
             }
         }
-
-        this.#livePrev.set(sessionId, live);
     }
 
     #emitPartial(sessionId: string, active: ActiveRun, message: AssistantMessage): void {

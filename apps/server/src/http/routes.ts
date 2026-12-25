@@ -119,14 +119,14 @@ function requiredParam(value: string | undefined, name: string): string {
     return value;
 }
 
-function requiredQueueId(value: string | undefined): number {
-    const queueId = Number(requiredParam(value, "Queue id"));
+function positiveIntParam(value: string | undefined, label: string): number {
+    const parsed = Number(requiredParam(value, label));
 
-    if (!Number.isInteger(queueId) || queueId <= 0) {
-        throw new AppError("invalid", "Queue id must be a positive integer");
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new AppError("invalid", `${label} must be a positive integer`);
     }
 
-    return queueId;
+    return parsed;
 }
 
 function artifactDownloadResponse(file: {
@@ -246,13 +246,13 @@ export function createApiRoutes(deps: ApiDeps) {
         })
         .patch("/sessions/:id/queue/:queueId", validateJson(UpdateQueueItemSchema), async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
-            const queueId = requiredQueueId(c.req.param("queueId"));
+            const queueId = positiveIntParam(c.req.param("queueId"), "Queue id");
 
             return c.json(await deps.agent.update(sessionId, queueId, c.req.valid("json")));
         })
         .delete("/sessions/:id/queue/:queueId", async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
-            const queueId = requiredQueueId(c.req.param("queueId"));
+            const queueId = positiveIntParam(c.req.param("queueId"), "Queue id");
 
             await deps.agent.withdraw(sessionId, queueId);
 
@@ -682,17 +682,16 @@ export function createApiRoutes(deps: ApiDeps) {
             const id = requiredParam(c.req.param("id"), "Artifact id");
             const rawVersion = c.req.query("version");
 
-            if (rawVersion !== undefined && !/^[1-9][0-9]*$/.test(rawVersion)) {
-                throw new AppError("invalid", "Artifact version must be a positive integer");
-            }
-
-            const version = rawVersion === undefined ? undefined : Number(rawVersion);
+            const version =
+                rawVersion === undefined
+                    ? undefined
+                    : positiveIntParam(rawVersion, "Artifact version");
 
             return artifactDownloadResponse(deps.artifacts.download(id, version));
         })
         .get("/artifacts/:id/versions/:version/download", (c) => {
             const id = requiredParam(c.req.param("id"), "Artifact id");
-            const version = requiredQueueId(c.req.param("version"));
+            const version = positiveIntParam(c.req.param("version"), "Artifact version");
 
             return artifactDownloadResponse(deps.artifacts.download(id, version));
         })

@@ -30,7 +30,7 @@ export function PipDrawer(props: PipDrawerProps) {
         queryKey: ["pip", "local"],
         queryFn: async () =>
             unwrap<PipOverview>(await api.pip.overview.$get({ query: { userId: "local" } })),
-        enabled: () => props.open,
+        enabled: props.open,
     }));
     const ask = createMutation(() => ({
         mutationFn: async (input: PipAsk) =>

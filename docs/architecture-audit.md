@@ -71,11 +71,11 @@
 
 ### Wave 1 修复审计暴露的正确性缺陷
 
-- [ ] 修复 `MemorySheet.tsx`、`PipDrawer.tsx`、`RuntimesPanel.tsx` 的 `enabled: () => props.open` 为 `enabled: props.open`。
-- [ ] 修复 `TriggersDialog.tsx` 中 `scheduleAction`、`webhookAction`、`watchAction` 遗漏 `unwrap()` 的问题并移除 `instanceof Response` 补丁。
-- [ ] 修复 `apps/server/src/models/runtime-gate.ts` 内层模型级 `limits.wait` 丢失 `AbortSignal` 的问题，并补充行为测试。
-- [ ] 修复 `apps/server/src/agent/pi-bridge.ts` 中 `ActiveRun.startedAt` 语义错误，删除只写不读的 `#livePrev`，复用 `agent/input-entry.ts` 的常量与解析函数。
-- [ ] 将 `apps/server/src/http/routes.ts` 的 `requiredQueueId` 重构为通用 `positiveIntParam`，修复版本参数报错文案错误。
+- [x] 修复 `MemorySheet.tsx`、`PipDrawer.tsx`、`RuntimesPanel.tsx` 的 `enabled: () => props.open` 为 `enabled: props.open`。
+- [x] 修复 `TriggersDialog.tsx` 中 `scheduleAction`、`webhookAction`、`watchAction` 遗漏 `unwrap()` 的问题并移除 `instanceof Response` 补丁。
+- [x] 修复 `apps/server/src/models/runtime-gate.ts` 内层模型级 `limits.wait` 丢失 `AbortSignal` 的问题，并补充行为测试。
+- [x] 修复 `apps/server/src/agent/pi-bridge.ts` 中 `ActiveRun.startedAt` 语义错误，删除只写不读的 `#livePrev`，复用 `agent/input-entry.ts` 的常量与解析函数。
+- [x] 将 `apps/server/src/http/routes.ts` 的 `requiredQueueId` 重构为通用 `positiveIntParam`，修复版本参数报错文案错误。
 
 ### Wave 2 删除零调用方路由、别名、薄壳与死导出
 

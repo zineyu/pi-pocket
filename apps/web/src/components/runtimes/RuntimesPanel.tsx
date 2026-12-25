@@ -23,7 +23,7 @@ export function RuntimesPanel(props: RuntimesPanelProps) {
     const runtimes = createQuery(() => ({
         queryKey: ["runtimes"],
         queryFn: async () => unwrap<RuntimeInstall[]>(await api.runtimes.$get()),
-        enabled: () => props.open,
+        enabled: props.open,
     }));
     const invalidate = () => queryClient.invalidateQueries({ queryKey: ["runtimes"] });
     const install = createMutation(() => ({

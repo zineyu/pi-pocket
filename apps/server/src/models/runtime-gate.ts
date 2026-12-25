@@ -32,6 +32,21 @@ export interface RequestRuntimeDeps {
 
 const RATE_LIMIT_BACKOFF_MS = 60_000;
 
+function waitModelGate<T>(
+    limits: LimitGate,
+    model: Model<Api>,
+    operation: () => Promise<T>,
+    signal?: AbortSignal,
+): Promise<T> {
+    const waitOptions = signal === undefined ? undefined : { signal };
+
+    return limits.wait(
+        model.provider,
+        () => limits.wait(`${model.provider}/${model.id}`, operation, waitOptions),
+        waitOptions,
+    );
+}
+
 export function errorAssistantMessage(
     model: Model<Api>,
     signal: AbortSignal | undefined,
@@ -137,10 +152,11 @@ export function createRequestRuntime(
                 };
 
                 try {
-                    const message = await deps.limits.wait(
-                        model.provider,
-                        () => deps.limits.wait(`${model.provider}/${model.id}`, operation),
-                        { signal: options?.signal },
+                    const message = await waitModelGate(
+                        deps.limits,
+                        model,
+                        operation,
+                        options?.signal,
                     );
 
                     out.end(message);
@@ -182,11 +198,7 @@ export function createGatedModels(models: Models, deps: RequestRuntimeDeps): Mod
             });
 
         try {
-            return await deps.limits.wait(
-                model.provider,
-                () => deps.limits.wait(`${model.provider}/${model.id}`, operation),
-                { signal: options?.signal },
-            );
+            return await waitModelGate(deps.limits, model, operation, options?.signal);
         } catch (error) {
             return errorAssistantMessage(model, options?.signal, error);
         }
