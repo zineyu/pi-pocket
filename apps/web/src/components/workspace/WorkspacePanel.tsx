@@ -101,9 +101,10 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
         queryKey: ["workspace-file", props.sessionId, selectedFile()],
         queryFn: async () =>
             unwrap<WorkspaceFilePreview>(
-                await fetch(
-                    `/api/sessions/${encodeURIComponent(props.sessionId)}/file?path=${encodeURIComponent(selectedFile() ?? "")}`,
-                ),
+                await api.sessions[":id"].file.$get({
+                    param: { id: props.sessionId },
+                    query: { path: selectedFile() ?? "" },
+                }),
             ),
         enabled: selectedFile() !== null,
     }));
@@ -112,9 +113,10 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
         queryKey: ["workspace-diff", props.sessionId, selectedChange()],
         queryFn: async () =>
             unwrap<WorkspaceDiff>(
-                await fetch(
-                    `/api/sessions/${encodeURIComponent(props.sessionId)}/changes/diff?path=${encodeURIComponent(selectedChange() ?? "")}`,
-                ),
+                await api.sessions[":id"].changes.diff.$get({
+                    param: { id: props.sessionId },
+                    query: { path: selectedChange() ?? "" },
+                }),
             ),
         enabled: selectedChange() !== null,
     }));
@@ -219,10 +221,6 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                             title="刷新工作区"
                             onClick={() => {
                                 invalidateWorkspace();
-                                void filesQuery.refetch();
-                                void changesQuery.refetch();
-                                void branchesQuery.refetch();
-                                void worktreesQuery.refetch();
                             }}
                         >
                             <RefreshCw

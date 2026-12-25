@@ -117,13 +117,12 @@ export function AllArtifacts(props: AllArtifactsProps) {
 
     const artifactsQuery = createQuery(() => ({
         queryKey: ["artifacts", props.sessionId ?? "all"],
-        queryFn: async () => {
-            const query = props.sessionId
-                ? `?sessionId=${encodeURIComponent(props.sessionId)}`
-                : "";
-
-            return unwrap<Artifact[]>(await fetch(`/api/artifacts${query}`));
-        },
+        queryFn: async () =>
+            unwrap<Artifact[]>(
+                await api.artifacts.$get({
+                    query: props.sessionId ? { sessionId: props.sessionId } : {},
+                }),
+            ),
         enabled: open(),
     }));
 

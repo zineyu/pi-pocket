@@ -65,6 +65,14 @@ export function validateJson<T extends z.ZodType>(schema: T) {
     });
 }
 
+export function validateQuery<T extends z.ZodType>(schema: T) {
+    return zValidator("query", schema, (result) => {
+        if (!result.success) {
+            throw result.error;
+        }
+    });
+}
+
 export function requiredParam(value: string | undefined, name: string): string {
     if (!value) {
         throw new AppError("invalid", `${name} is required`);

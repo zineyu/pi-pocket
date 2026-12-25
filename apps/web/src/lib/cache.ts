@@ -1,8 +1,9 @@
 import type { QueryClient } from "@tanstack/solid-query";
 import type { Bootstrap, Session } from "@pi-pocket/shared";
+import { queryKeys } from "./query-keys";
 
 export function upsertSession(queryClient: QueryClient, session: Session, seq?: number): void {
-    queryClient.setQueryData<Bootstrap>(["bootstrap"], (previous) => {
+    queryClient.setQueryData<Bootstrap>(queryKeys.bootstrap(), (previous) => {
         if (!previous) {
             return previous;
         }
@@ -22,7 +23,7 @@ export function upsertSession(queryClient: QueryClient, session: Session, seq?: 
 }
 
 export function removeSession(queryClient: QueryClient, sessionId: string, seq?: number): void {
-    queryClient.setQueryData<Bootstrap>(["bootstrap"], (previous) => {
+    queryClient.setQueryData<Bootstrap>(queryKeys.bootstrap(), (previous) => {
         if (!previous) {
             return previous;
         }

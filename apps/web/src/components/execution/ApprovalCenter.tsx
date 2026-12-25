@@ -1,34 +1,41 @@
 import { Dialog } from "@kobalte/core/dialog";
 import { createQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type { Approval } from "@pi-pocket/shared";
+import { describeError, type Approval } from "@pi-pocket/shared";
 import { ShieldAlert, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "@pi-pocket/shared";
+import { queryKeys } from "../../lib/query-keys";
 import { Button } from "../ui/Button";
 import { ApprovalCard } from "./ApprovalCard";
 
-export function ApprovalCenter() {
+export interface ApprovalCenterProps {
+    activeSessionId?: string | null;
+}
+
+export function ApprovalCenter(props: ApprovalCenterProps) {
     const [dialogOpen, setDialogOpen] = createSignal(false);
     const approvalsQuery = createQuery(() => ({
-        queryKey: ["approvals"],
+        queryKey: queryKeys.approvals(),
         queryFn: async () => unwrap<Approval[]>(await api.approvals.$get()),
     }));
     const pending = createMemo<Approval[]>(() =>
         (approvalsQuery.data ?? []).filter((approval) => approval.status === "pending"),
     );
-    const first = createMemo<Approval | undefined>(() => pending()[0]);
+    const floatingPending = createMemo<Approval[]>(() =>
+        pending().filter((approval) => approval.sessionId !== props.activeSessionId),
+    );
+    const first = createMemo<Approval | undefined>(() => floatingPending()[0]);
 
     return (
         <Show when={first()}>
             {(approval) => (
                 <>
                     <div class="fixed right-4 bottom-4 z-30 flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-2">
-                        <Show when={pending().length > 1}>
+                        <Show when={floatingPending().length > 1}>
                             <div class="flex items-center justify-between rounded-card border border-warning/40 bg-surface-elevated px-3 py-1.5 text-xs text-muted shadow-card">
                                 <span class="flex items-center gap-1.5">
                                     <ShieldAlert class="h-3.5 w-3.5 text-warning" />
-                                    {pending().length} 条待审批
+                                    {floatingPending().length} 条待审批
                                 </span>
                                 <Button
                                     variant="ghost"

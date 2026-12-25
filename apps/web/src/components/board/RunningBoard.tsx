@@ -4,7 +4,7 @@ import { createMemo, For, Show } from "solid-js";
 import type { RunningTask, Session } from "@pi-pocket/shared";
 import { Loader2, X } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { formatElapsed, sharedClock } from "../../lib/clock";
+import { formatElapsed, useSharedClock } from "../../lib/clock";
 import { Button } from "../ui/Button";
 
 export interface RunningBoardProps {
@@ -48,7 +48,7 @@ export function RunningBoard(props: RunningBoardProps) {
         });
     });
 
-    const clock = sharedClock;
+    const clock = useSharedClock(() => props.open);
 
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>

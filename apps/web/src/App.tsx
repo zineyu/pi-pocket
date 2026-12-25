@@ -3,14 +3,9 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import type {
     Approval,
     Bootstrap,
-    BrowserState,
-    Message,
     QueueItem,
-    RunningTask,
-    RuntimeInstall,
     RuntimeProgress,
     Session,
-    Surface,
     ThemeId,
 } from "@pi-pocket/shared";
 import {
@@ -42,11 +37,10 @@ import { Button } from "./components/ui/Button";
 import { WorkbenchHome } from "./components/workbench/WorkbenchHome";
 import { api, unwrap } from "./lib/api";
 import { removeSession, upsertSession } from "./lib/cache";
+import { queryKeys } from "./lib/query-keys";
 import { describeError } from "@pi-pocket/shared";
 import { createStreamHub } from "./lib/streams";
 import { createSyncClient } from "./lib/sync";
-
-const BACKGROUND_OUTPUT_REFRESH_MS = 1_000;
 
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
     if (!(key in record)) {
@@ -109,229 +103,91 @@ export function App() {
         setQuickOpen(false);
     };
 
+    const clearSessionRuntime = (sessionId: string) => {
+        if (selectedId() === sessionId) {
+            setSelectedId(null);
+        }
+
+        setUnread((previous) => withoutValue(previous, sessionId));
+        setActiveRuns((previous) => withoutKey(previous, sessionId));
+        setQueues((previous) => withoutKey(previous, sessionId));
+        setRunErrors((previous) => withoutKey(previous, sessionId));
+    };
+
     const bootstrap = createQuery(() => ({
-        queryKey: ["bootstrap"],
+        queryKey: queryKeys.bootstrap(),
         queryFn: async () => unwrap<Bootstrap>(await api.bootstrap.$get()),
     }));
 
     const approvalsQuery = createQuery(() => ({
-        queryKey: ["approvals"],
+        queryKey: queryKeys.approvals(),
         queryFn: async () => unwrap<Approval[]>(await api.approvals.$get()),
     }));
     const pendingApprovals = createMemo<Approval[]>(() =>
         (approvalsQuery.data ?? []).filter((approval) => approval.status === "pending"),
     );
 
-    const pendingOutputRefreshes = new Map<string, number>();
-    const refreshBackgroundOutput = (sessionId: string, jobId: string) => {
-        const key = `${sessionId}:${jobId}`;
-
-        if (pendingOutputRefreshes.has(key)) {
-            return;
-        }
-
-        const timer = window.setTimeout(() => {
-            pendingOutputRefreshes.delete(key);
-            void queryClient.invalidateQueries({
-                queryKey: ["background-output", sessionId, jobId],
-            });
-        }, BACKGROUND_OUTPUT_REFRESH_MS);
-
-        pendingOutputRefreshes.set(key, timer);
-    };
-
     const ws = createSyncClient({
         queryClient,
-        onEvent(event) {
-            switch (event.type) {
-                case "settings.updated":
-                    queryClient.setQueryData<Bootstrap>(["bootstrap"], (previous) =>
-                        previous
-                            ? {
-                                  ...previous,
-                                  settings: event.settings,
-                                  latestSeq: event.seq,
-                              }
-                            : previous,
-                    );
-                    break;
-                case "session.created":
-                case "session.updated":
-                    upsertSession(queryClient, event.session, event.seq);
+        handlers: {
+            onSessionDeleted: clearSessionRuntime,
+            onMessageAppended(sessionId) {
+                if (sessionId === selectedId()) {
+                    clearUnread(sessionId);
+                } else {
+                    markUnread(sessionId);
+                }
+            },
+            onRunStarted(sessionId, runId, requestId) {
+                streams.reset(sessionId);
+                setActiveRuns((previous) => ({
+                    ...previous,
+                    [sessionId]: { runId, requestId },
+                }));
+                setRunErrors((previous) => withoutKey(previous, sessionId));
+            },
+            onRunDelta(sessionId, delta) {
+                streams.append(sessionId, delta);
+            },
+            onRunFinished(sessionId, status, error) {
+                setActiveRuns((previous) => withoutKey(previous, sessionId));
+                streams.clear(sessionId);
 
-                    if (
-                        event.session.roleKind === "subagent" ||
-                        event.session.roleKind === "team_member"
-                    ) {
-                        void queryClient.invalidateQueries({ queryKey: ["subagents"] });
-                    }
-                    break;
-                case "session.deleted":
-                    removeSession(queryClient, event.id, event.seq);
-                    queryClient.removeQueries({ queryKey: ["messages", event.id] });
-                    void queryClient.invalidateQueries({ queryKey: ["subagents"] });
+                if (status === "failed") {
+                    setRunErrors((previous) => ({
+                        ...previous,
+                        [sessionId]: error ?? "运行失败",
+                    }));
 
-                    if (selectedId() === event.id) {
-                        setSelectedId(null);
-                    }
-
-                    setUnread((previous) => withoutValue(previous, event.id));
-                    setActiveRuns((previous) => withoutKey(previous, event.id));
-                    setQueues((previous) => withoutKey(previous, event.id));
-                    setRunErrors((previous) => withoutKey(previous, event.id));
-                    break;
-                case "message.appended": {
-                    const sessionId = event.message.sessionId;
-
-                    queryClient.setQueryData<Message[]>(["messages", sessionId], (previous) => {
-                        if (!previous) {
-                            return [event.message];
-                        }
-
-                        if (previous.some((message) => message.id === event.message.id)) {
-                            return previous;
-                        }
-
-                        return [...previous, event.message];
-                    });
-                    void queryClient.invalidateQueries({ queryKey: ["messages", sessionId] });
-                    void queryClient.invalidateQueries({
-                        queryKey: ["workspace-files", sessionId],
-                    });
-                    void queryClient.invalidateQueries({
-                        queryKey: ["workspace-changes", sessionId],
-                    });
-
-                    if (sessionId === selectedId()) {
-                        clearUnread(sessionId);
-                    } else {
+                    if (sessionId !== selectedId()) {
                         markUnread(sessionId);
                     }
-                    break;
+                } else {
+                    setRunErrors((previous) => withoutKey(previous, sessionId));
                 }
-                case "run.started":
-                    streams.reset(event.sessionId);
-                    setActiveRuns((previous) => ({
-                        ...previous,
-                        [event.sessionId]: {
-                            runId: event.runId,
-                            requestId: event.requestId,
-                        },
-                    }));
-                    setRunErrors((previous) => withoutKey(previous, event.sessionId));
-                    void queryClient.invalidateQueries({ queryKey: ["subagents"] });
-                    break;
-                case "run.delta":
-                    streams.append(event.sessionId, event.delta);
-                    break;
-                case "run.finished":
-                    setActiveRuns((previous) => withoutKey(previous, event.sessionId));
-                    streams.clear(event.sessionId);
-                    void queryClient.invalidateQueries({ queryKey: ["subagents"] });
-                    void queryClient.invalidateQueries({
-                        queryKey: ["workspace-files", event.sessionId],
-                    });
-                    void queryClient.invalidateQueries({
-                        queryKey: ["workspace-changes", event.sessionId],
-                    });
-
-                    if (event.status === "failed") {
-                        setRunErrors((previous) => ({
+            },
+            onQueueUpdated(sessionId, queue) {
+                setQueues((previous) => ({
+                    ...previous,
+                    [sessionId]: queue,
+                }));
+            },
+            onRuntimeProgress(runtime, progress) {
+                setRuntimeProgress((previous) => {
+                    if (progress !== undefined) {
+                        return {
                             ...previous,
-                            [event.sessionId]: event.error ?? "运行失败",
-                        }));
-
-                        if (event.sessionId !== selectedId()) {
-                            markUnread(event.sessionId);
-                        }
-                    } else {
-                        setRunErrors((previous) => withoutKey(previous, event.sessionId));
+                            [runtime.id]: progress,
+                        };
                     }
-                    break;
-                case "queue.updated":
-                    setQueues((previous) => ({
-                        ...previous,
-                        [event.sessionId]: event.queue,
-                    }));
-                    break;
-                case "running.updated":
-                    queryClient.setQueryData<RunningTask[]>(["running"], event.tasks);
-                    break;
-                case "surface.updated":
-                    queryClient.setQueryData<Surface[]>(
-                        ["surfaces", event.surface.sessionId],
-                        (previous) => {
-                            if (!previous) {
-                                return previous;
-                            }
 
-                            return previous.some((surface) => surface.id === event.surface.id)
-                                ? previous.map((surface) =>
-                                      surface.id === event.surface.id ? event.surface : surface,
-                                  )
-                                : [event.surface, ...previous];
-                        },
-                    );
-                    break;
-                case "surface.removed":
-                    queryClient.setQueryData<Surface[]>(["surfaces", event.sessionId], (previous) =>
-                        previous?.filter((surface) => surface.id !== event.id),
-                    );
-                    break;
-                case "browser.updated":
-                    queryClient.setQueryData<BrowserState>(
-                        ["browser", event.state.sessionId],
-                        event.state,
-                    );
-                    break;
-                case "approval.created":
-                case "approval.resolved":
-                    void queryClient.invalidateQueries({ queryKey: ["approvals"] });
-                    break;
-                case "background.updated":
-                    void queryClient.invalidateQueries({
-                        queryKey: ["background", event.job.sessionId],
-                    });
-                    void queryClient.invalidateQueries({
-                        queryKey: ["background-output", event.job.sessionId, event.job.id],
-                    });
-                    break;
-                case "background.output":
-                    refreshBackgroundOutput(event.sessionId, event.jobId);
-                    break;
-                case "runtime.updated": {
-                    queryClient.setQueryData<RuntimeInstall[]>(["runtimes"], (previous) => {
-                        const list = previous ?? [];
-                        const exists = list.some((runtime) => runtime.id === event.runtime.id);
+                    if (runtime.state !== "installing" && runtime.state !== "updating") {
+                        return withoutKey(previous, runtime.id);
+                    }
 
-                        return exists
-                            ? list.map((runtime) =>
-                                  runtime.id === event.runtime.id ? event.runtime : runtime,
-                              )
-                            : [...list, event.runtime];
-                    });
-                    setRuntimeProgress((previous) => {
-                        if (event.progress !== undefined) {
-                            return {
-                                ...previous,
-                                [event.runtime.id]: event.progress,
-                            };
-                        }
-
-                        if (
-                            event.runtime.state !== "installing" &&
-                            event.runtime.state !== "updating"
-                        ) {
-                            return withoutKey(previous, event.runtime.id);
-                        }
-
-                        return previous;
-                    });
-                    break;
-                }
-                default:
-                    break;
-            }
+                    return previous;
+                });
+            },
         },
     });
 
@@ -371,12 +227,6 @@ export function App() {
     });
     onCleanup(() => {
         window.removeEventListener("keydown", handleGlobalShortcut);
-
-        for (const timer of pendingOutputRefreshes.values()) {
-            window.clearTimeout(timer);
-        }
-
-        pendingOutputRefreshes.clear();
     });
 
     createEffect(() => {
@@ -388,15 +238,9 @@ export function App() {
     };
 
     const handleDeleted = (sessionId: string) => {
-        if (selectedId() === sessionId) {
-            setSelectedId(null);
-        }
-
-        setActiveRuns((previous) => withoutKey(previous, sessionId));
-        setQueues((previous) => withoutKey(previous, sessionId));
-        setRunErrors((previous) => withoutKey(previous, sessionId));
-        setUnread((previous) => withoutValue(previous, sessionId));
-        queryClient.removeQueries({ queryKey: ["messages", sessionId] });
+        clearSessionRuntime(sessionId);
+        removeSession(queryClient, sessionId);
+        queryClient.removeQueries({ queryKey: queryKeys.messages(sessionId) });
     };
 
     return (
@@ -681,7 +525,7 @@ export function App() {
                 )}
             </Show>
 
-            <ApprovalCenter />
+            <ApprovalCenter activeSessionId={selectedId()} />
 
             <QuickSwitcher
                 open={quickOpen()}

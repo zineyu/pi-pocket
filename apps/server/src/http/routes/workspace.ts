@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
 import { Hono } from "hono";
+import { z } from "zod";
 import {
     AppError,
     FsPostSchema,
@@ -7,7 +8,7 @@ import {
     SwitchBranchSchema,
     WorktreePostSchema,
 } from "@pi-pocket/shared";
-import { requiredParam, validateJson, type ApiDeps } from "./shared.ts";
+import { requiredParam, validateJson, validateQuery, type ApiDeps } from "./shared.ts";
 
 export function createWorkspaceRoutes(deps: ApiDeps) {
     return new Hono()
@@ -47,49 +48,68 @@ export function createWorkspaceRoutes(deps: ApiDeps) {
                 }),
             );
         })
-        .get("/sessions/:id/file", async (c) => {
-            const sessionId = requiredParam(c.req.param("id"), "Session id");
-            const path = c.req.query("path") ?? "";
+        .get(
+            "/sessions/:id/file",
+            validateQuery(
+                z.object({
+                    path: z.string().optional(),
+                    download: z.string().optional(),
+                    raw: z.string().optional(),
+                }),
+            ),
+            async (c) => {
+                const sessionId = requiredParam(c.req.param("id"), "Session id");
+                const { path = "", download, raw } = c.req.valid("query");
 
-            if (path.trim() === "") {
-                throw new AppError("invalid", "path is required");
-            }
+                if (path.trim() === "") {
+                    throw new AppError("invalid", "path is required");
+                }
 
-            if (c.req.query("download") === "1" || c.req.query("raw") === "1") {
-                const opened = await deps.workspaceFiles.openDownload(sessionId, path);
-                const asciiName = opened.filename.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");
-                const stream = opened.handle.createReadStream({ autoClose: true });
-                const headers: Record<string, string> = {
-                    "content-type": opened.mime,
-                    "content-disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(opened.filename)}`,
-                    "cache-control": "no-store",
-                    "x-content-type-options": "nosniff",
-                };
+                if (download === "1" || raw === "1") {
+                    const opened = await deps.workspaceFiles.openDownload(sessionId, path);
+                    const asciiName = opened.filename
+                        .replace(/[^\x20-\x7e]/g, "_")
+                        .replace(/"/g, "'");
+                    const stream = opened.handle.createReadStream({ autoClose: true });
+                    const headers: Record<string, string> = {
+                        "content-type": opened.mime,
+                        "content-disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(opened.filename)}`,
+                        "cache-control": "no-store",
+                        "x-content-type-options": "nosniff",
+                    };
 
-                return c.body(Readable.toWeb(stream) as ReadableStream, 200, headers);
-            }
+                    return c.body(Readable.toWeb(stream) as ReadableStream, 200, headers);
+                }
 
-            return c.json(await deps.workspaceFiles.previewFile(sessionId, path));
-        })
+                return c.json(await deps.workspaceFiles.previewFile(sessionId, path));
+            },
+        )
         .get("/sessions/:id/changes", async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
             const session = deps.sessions.get(sessionId);
 
             return c.json(await deps.workspaceGit.changes(session.cwd));
         })
-        .get("/sessions/:id/changes/diff", async (c) => {
-            const sessionId = requiredParam(c.req.param("id"), "Session id");
-            const session = deps.sessions.get(sessionId);
-            const path = c.req.query("path") ?? "";
+        .get(
+            "/sessions/:id/changes/diff",
+            validateQuery(
+                z.object({
+                    path: z.string().optional(),
+                    staged: z.string().optional(),
+                }),
+            ),
+            async (c) => {
+                const sessionId = requiredParam(c.req.param("id"), "Session id");
+                const session = deps.sessions.get(sessionId);
+                const { path = "", staged } = c.req.valid("query");
 
-            if (path.trim() === "") {
-                throw new AppError("invalid", "path is required");
-            }
+                if (path.trim() === "") {
+                    throw new AppError("invalid", "path is required");
+                }
 
-            return c.json(
-                await deps.workspaceGit.diff(session.cwd, path, c.req.query("staged") === "1"),
-            );
-        })
+                return c.json(await deps.workspaceGit.diff(session.cwd, path, staged === "1"));
+            },
+        )
         .post("/sessions/:id/changes/revert", validateJson(RevertChangeSchema), async (c) => {
             const sessionId = requiredParam(c.req.param("id"), "Session id");
             const session = deps.sessions.get(sessionId);
