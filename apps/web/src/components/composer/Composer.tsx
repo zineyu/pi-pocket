@@ -1,6 +1,7 @@
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import {
+    describeError,
     ThinkingLevelSchema,
     type Attachment,
     type ModelSpec,
@@ -11,14 +12,11 @@ import {
     type SubmitPromptResult,
 } from "@pi-pocket/shared";
 import {
-    ArrowDown,
     ArrowUp,
-    ChevronDown,
     CornerDownLeft,
     CornerDownRight,
     ListPlus,
     Paperclip,
-    Pencil,
     Square,
     Terminal,
     X,
@@ -26,9 +24,10 @@ import {
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
 import { upsertSession } from "../../lib/cache";
-import { describeError } from "@pi-pocket/shared";
 import { ModelPicker } from "../settings/ModelPicker";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
+import { QueueDrawer } from "./QueueDrawer";
 
 type SlashCommandName = "compact" | "new" | "model" | "stop";
 
@@ -78,15 +77,9 @@ export function Composer(props: ComposerProps) {
     const [mode, setMode] = createSignal<"followUp" | "steer">("followUp");
     const [attachments, setAttachments] = createSignal<Attachment[]>([]);
     const [uploading, setUploading] = createSignal(0);
-    const [sending, setSending] = createSignal(false);
-    const [stopping, setStopping] = createSignal(false);
     const [error, setError] = createSignal<string | null>(null);
     const [notice, setNotice] = createSignal<string | null>(null);
     const [dragOver, setDragOver] = createSignal(false);
-    const [queueOpen, setQueueOpen] = createSignal(false);
-    const [queueBusy, setQueueBusy] = createSignal(false);
-    const [editingId, setEditingId] = createSignal<number | null>(null);
-    const [editText, setEditText] = createSignal("");
     const [slashIndex, setSlashIndex] = createSignal(0);
     const [textareaEl, setTextareaEl] = createSignal<HTMLTextAreaElement | null>(null);
     let fileInput: HTMLInputElement | undefined;
@@ -124,6 +117,83 @@ export function Composer(props: ComposerProps) {
         onSuccess(updated) {
             upsertSession(queryClient, updated);
             setError(null);
+        },
+        onError(err) {
+            setError(describeError(err));
+        },
+    }));
+
+    const stopMutation = createMutation(() => ({
+        mutationFn: async () =>
+            unwrap<StopResult>(
+                await api.sessions[":id"].stop.$post({
+                    param: { id: props.sessionId },
+                }),
+            ),
+        onMutate() {
+            setError(null);
+        },
+        onError(err) {
+            setError(describeError(err));
+        },
+    }));
+
+    const submitMutation = createMutation(() => ({
+        mutationFn: async (input: {
+            interrupt: boolean;
+            text: string;
+            requestId: string;
+            attachmentIds: string[];
+            mode: "followUp" | "steer";
+        }) => {
+            if (input.interrupt) {
+                return unwrap<SubmitPromptResult>(
+                    await api.sessions[":id"].interrupt.$post({
+                        param: { id: props.sessionId },
+                        json: {
+                            requestId: input.requestId,
+                            text: input.text,
+                            attachments: input.attachmentIds,
+                        },
+                    }),
+                );
+            }
+
+            return unwrap<SubmitPromptResult>(
+                await api.sessions[":id"].submit.$post({
+                    param: { id: props.sessionId },
+                    json: {
+                        requestId: input.requestId,
+                        text: input.text,
+                        mode: input.mode,
+                        attachments: input.attachmentIds,
+                    },
+                }),
+            );
+        },
+        onMutate() {
+            setError(null);
+            setNotice(null);
+        },
+        onSuccess() {
+            setDraft("");
+            setAttachments([]);
+        },
+        onError(err) {
+            setError(describeError(err));
+        },
+    }));
+
+    const newSessionMutation = createMutation(() => ({
+        mutationFn: async () =>
+            unwrap<Session>(
+                await api.sessions.$post({
+                    json: { title: "新建会话", cwd: "." },
+                }),
+            ),
+        onSuccess(created) {
+            upsertSession(queryClient, created);
+            props.onSelectSession(created.id);
         },
         onError(err) {
             setError(describeError(err));
@@ -194,92 +264,35 @@ export function Composer(props: ComposerProps) {
         );
     };
 
-    const stopRun = async () => {
-        setError(null);
-        setStopping(true);
-
-        try {
-            await unwrap<StopResult>(
-                await api.sessions[":id"].stop.$post({
-                    param: { id: props.sessionId },
-                }),
-            );
-        } catch (err) {
-            setError(describeError(err));
-        } finally {
-            setStopping(false);
-        }
-    };
-
-    const submitPrompt = async (interrupt: boolean) => {
+    const submitPrompt = (interrupt: boolean) => {
         const text = draft().trim();
 
-        if (!text || sending()) {
+        if (!text || submitMutation.isPending) {
             return;
         }
 
-        const requestId = createRequestId();
-        const attachmentIds = attachments().map((attachment) => attachment.id);
-
-        setSending(true);
-        setError(null);
-        setNotice(null);
-
-        try {
-            if (interrupt) {
-                await unwrap<SubmitPromptResult>(
-                    await api.sessions[":id"].interrupt.$post({
-                        param: { id: props.sessionId },
-                        json: { requestId, text, attachments: attachmentIds },
-                    }),
-                );
-            } else {
-                await unwrap<SubmitPromptResult>(
-                    await api.sessions[":id"].submit.$post({
-                        param: { id: props.sessionId },
-                        json: {
-                            requestId,
-                            text,
-                            mode: mode(),
-                            attachments: attachmentIds,
-                        },
-                    }),
-                );
-            }
-
-            setDraft("");
-            setAttachments([]);
-        } catch (err) {
-            setError(describeError(err));
-        } finally {
-            setSending(false);
-        }
+        submitMutation.mutate({
+            interrupt,
+            text,
+            requestId: createRequestId(),
+            attachmentIds: attachments().map((attachment) => attachment.id),
+            mode: mode(),
+        });
     };
 
-    const applyCommand = async (command: SlashCommandName) => {
+    const applyCommand = (command: SlashCommandName) => {
         setDraft("");
         setNotice(null);
         setError(null);
 
         if (command === "new") {
-            try {
-                const created = await unwrap<Session>(
-                    await api.sessions.$post({
-                        json: { title: "新建会话", cwd: "." },
-                    }),
-                );
-
-                upsertSession(queryClient, created);
-                props.onSelectSession(created.id);
-            } catch (err) {
-                setError(describeError(err));
-            }
+            newSessionMutation.mutate();
 
             return;
         }
 
         if (command === "stop") {
-            await stopRun();
+            stopMutation.mutate();
 
             return;
         }
@@ -328,7 +341,7 @@ export function Composer(props: ComposerProps) {
                 const command = matches[Math.min(slashIndex(), matches.length - 1)];
 
                 if (command) {
-                    void applyCommand(command.name);
+                    applyCommand(command.name);
                 }
 
                 return;
@@ -337,7 +350,7 @@ export function Composer(props: ComposerProps) {
 
         if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            void submitPrompt(false);
+            submitPrompt(false);
         }
     };
 
@@ -360,102 +373,6 @@ export function Composer(props: ComposerProps) {
 
         if (files.length > 0) {
             void uploadFiles(files);
-        }
-    };
-
-    const withdrawItem = async (item: QueueItem) => {
-        setQueueBusy(true);
-        setError(null);
-
-        try {
-            await unwrap<{ ok: true }>(
-                await api.sessions[":id"].queue[":queueId"].$delete({
-                    param: {
-                        id: props.sessionId,
-                        queueId: String(item.id),
-                    },
-                }),
-            );
-            props.onQueueUpdated(props.queue().filter((entry) => entry.id !== item.id));
-        } catch (err) {
-            setError(describeError(err));
-        } finally {
-            setQueueBusy(false);
-        }
-    };
-
-    const startEdit = (item: QueueItem) => {
-        setEditingId(item.id);
-        setEditText(item.text);
-        setQueueOpen(true);
-    };
-
-    const saveEdit = async (item: QueueItem) => {
-        const text = editText().trim();
-
-        if (!text) {
-            return;
-        }
-
-        setQueueBusy(true);
-        setError(null);
-
-        try {
-            const updated = await unwrap<QueueItem>(
-                await api.sessions[":id"].queue[":queueId"].$patch({
-                    param: {
-                        id: props.sessionId,
-                        queueId: String(item.id),
-                    },
-                    json: { text },
-                }),
-            );
-
-            props.onQueueUpdated(
-                props.queue().map((entry) => (entry.id === item.id ? updated : entry)),
-            );
-            setEditingId(null);
-        } catch (err) {
-            setError(describeError(err));
-        } finally {
-            setQueueBusy(false);
-        }
-    };
-
-    const moveItem = async (index: number, direction: -1 | 1) => {
-        const list = props.queue();
-        const target = index + direction;
-
-        if (target < 0 || target >= list.length) {
-            return;
-        }
-
-        const next = [...list];
-        const selected = next[index];
-        const swapped = next[target];
-
-        if (!selected || !swapped) {
-            return;
-        }
-
-        next[index] = swapped;
-        next[target] = selected;
-        setQueueBusy(true);
-        setError(null);
-
-        try {
-            const updated = await unwrap<QueueItem[]>(
-                await api.sessions[":id"].queue.reorder.$post({
-                    param: { id: props.sessionId },
-                    json: { ids: next.map((item) => item.id) },
-                }),
-            );
-
-            props.onQueueUpdated(updated);
-        } catch (err) {
-            setError(describeError(err));
-        } finally {
-            setQueueBusy(false);
         }
     };
 
@@ -487,12 +404,7 @@ export function Composer(props: ComposerProps) {
                 </Show>
 
                 <Show when={error()}>
-                    <p
-                        role="alert"
-                        class="mb-2 rounded-control border border-danger/30 bg-danger-soft px-2.5 py-1.5 text-xs text-danger"
-                    >
-                        {error()}
-                    </p>
+                    <AlertBanner class="mb-2">{error()}</AlertBanner>
                 </Show>
 
                 <Show when={notice()}>
@@ -501,138 +413,13 @@ export function Composer(props: ComposerProps) {
                     </p>
                 </Show>
 
-                <Show when={props.running() || props.queue().length > 0}>
-                    <div class="mb-2 overflow-hidden rounded-card border border-border-subtle bg-bg">
-                        <button
-                            type="button"
-                            class="flex min-h-9 w-full items-center justify-between px-3 py-1.5 text-xs font-medium text-muted transition hover:text-text"
-                            aria-expanded={queueOpen()}
-                            onClick={() => setQueueOpen((open) => !open)}
-                        >
-                            <span>等待队列 ({props.queue().length})</span>
-                            <ChevronDown
-                                class={`h-4 w-4 transition ${queueOpen() ? "rotate-180" : ""}`}
-                            />
-                        </button>
-                        <Show when={queueOpen()}>
-                            <ul class="max-h-48 space-y-1 overflow-y-auto border-t border-border-subtle p-2">
-                                <Show
-                                    when={props.queue().length > 0}
-                                    fallback={
-                                        <li class="px-1 py-1 text-xs text-muted">
-                                            暂无排队中的提示词。
-                                        </li>
-                                    }
-                                >
-                                    <For each={props.queue()}>
-                                        {(item, index) => (
-                                            <li class="rounded-md border border-border bg-surface p-2">
-                                                <Show
-                                                    when={editingId() === item.id}
-                                                    fallback={
-                                                        <div class="flex items-start gap-2">
-                                                            <div class="min-w-0 flex-1">
-                                                                <p class="line-clamp-2 whitespace-pre-wrap text-xs text-text">
-                                                                    {item.text}
-                                                                </p>
-                                                                <p class="mt-1 text-[11px] text-muted">
-                                                                    {item.mode}
-                                                                    {item.attachments.length > 0
-                                                                        ? ` · ${item.attachments.length} attachment${item.attachments.length === 1 ? "" : "s"}`
-                                                                        : ""}
-                                                                </p>
-                                                            </div>
-                                                            <div class="flex shrink-0 items-center gap-0.5">
-                                                                <button
-                                                                    type="button"
-                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-40"
-                                                                    aria-label="Move queued prompt up"
-                                                                    disabled={
-                                                                        queueBusy() || index() === 0
-                                                                    }
-                                                                    onClick={() =>
-                                                                        void moveItem(index(), -1)
-                                                                    }
-                                                                >
-                                                                    <ArrowUp class="h-3.5 w-3.5" />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-40"
-                                                                    aria-label="Move queued prompt down"
-                                                                    disabled={
-                                                                        queueBusy() ||
-                                                                        index() ===
-                                                                            props.queue().length - 1
-                                                                    }
-                                                                    onClick={() =>
-                                                                        void moveItem(index(), 1)
-                                                                    }
-                                                                >
-                                                                    <ArrowDown class="h-3.5 w-3.5" />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                                                                    aria-label="Edit queued prompt"
-                                                                    disabled={queueBusy()}
-                                                                    onClick={() => startEdit(item)}
-                                                                >
-                                                                    <Pencil class="h-3.5 w-3.5" />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted hover:bg-danger/10 hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                                                                    aria-label="Withdraw queued prompt"
-                                                                    disabled={queueBusy()}
-                                                                    onClick={() =>
-                                                                        void withdrawItem(item)
-                                                                    }
-                                                                >
-                                                                    <X class="h-3.5 w-3.5" />
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    }
-                                                >
-                                                    <textarea
-                                                        class="w-full resize-none rounded-control border border-border bg-bg px-2 py-1.5 text-xs text-text"
-                                                        rows={2}
-                                                        value={editText()}
-                                                        aria-label="编辑排队提示词"
-                                                        onInput={(event) =>
-                                                            setEditText(event.currentTarget.value)
-                                                        }
-                                                    />
-                                                    <div class="mt-1.5 flex justify-end gap-1.5">
-                                                        <Button
-                                                            variant="ghost"
-                                                            class="px-2 py-1 text-xs"
-                                                            onClick={() => setEditingId(null)}
-                                                        >
-                                                            取消
-                                                        </Button>
-                                                        <Button
-                                                            variant="primary"
-                                                            class="px-2 py-1 text-xs"
-                                                            disabled={
-                                                                queueBusy() ||
-                                                                editText().trim().length === 0
-                                                            }
-                                                            onClick={() => void saveEdit(item)}
-                                                        >
-                                                            保存
-                                                        </Button>
-                                                    </div>
-                                                </Show>
-                                            </li>
-                                        )}
-                                    </For>
-                                </Show>
-                            </ul>
-                        </Show>
-                    </div>
-                </Show>
+                <QueueDrawer
+                    sessionId={props.sessionId}
+                    running={props.running}
+                    queue={props.queue}
+                    onQueueUpdated={props.onQueueUpdated}
+                    onError={setError}
+                />
 
                 <Show when={attachments().length > 0}>
                     <div class="mb-2 flex flex-wrap gap-1.5">
@@ -647,7 +434,7 @@ export function Composer(props: ComposerProps) {
                                     <button
                                         type="button"
                                         class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-muted hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                                        aria-label={`Remove ${attachment.name}`}
+                                        aria-label={`移除附件 ${attachment.name}`}
                                         onClick={() =>
                                             setAttachments((current) =>
                                                 current.filter((item) => item.id !== attachment.id),
@@ -665,7 +452,7 @@ export function Composer(props: ComposerProps) {
                 <div class="relative">
                     <Show when={slashMatches().length > 0}>
                         <div class="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm overflow-hidden rounded-lg border border-border bg-surface shadow-xl">
-                            <ul role="listbox" aria-label="Slash commands">
+                            <ul role="listbox" aria-label="斜杠指令">
                                 <For each={slashMatches()}>
                                     {(command, index) => (
                                         <li>
@@ -687,7 +474,7 @@ export function Composer(props: ComposerProps) {
                                                         : "hover:bg-surface-subtle"
                                                 }`}
                                                 onMouseDown={(event) => event.preventDefault()}
-                                                onClick={() => void applyCommand(command.name)}
+                                                onClick={() => applyCommand(command.name)}
                                             >
                                                 <span class="font-mono text-xs font-medium text-text">
                                                     /{command.name}
@@ -778,8 +565,8 @@ export function Composer(props: ComposerProps) {
                                 class="active:scale-95"
                                 aria-label="停止"
                                 title="停止运行"
-                                disabled={stopping()}
-                                onClick={() => void stopRun()}
+                                disabled={stopMutation.isPending}
+                                onClick={() => stopMutation.mutate()}
                             >
                                 <Square class="h-3.5 w-3.5 shrink-0" />
                             </Button>
@@ -789,8 +576,8 @@ export function Composer(props: ComposerProps) {
                                 class="active:scale-95"
                                 aria-label="中断"
                                 title="中断并立即发送"
-                                disabled={sending() || draft().trim().length === 0}
-                                onClick={() => void submitPrompt(true)}
+                                disabled={submitMutation.isPending || draft().trim().length === 0}
+                                onClick={() => submitPrompt(true)}
                             >
                                 <Zap class="h-3.5 w-3.5 shrink-0" />
                             </Button>
@@ -807,8 +594,12 @@ export function Composer(props: ComposerProps) {
                                         : "加入队列 (Enter)"
                                     : "发送 (Enter)"
                             }
-                            disabled={sending() || uploading() > 0 || draft().trim().length === 0}
-                            onClick={() => void submitPrompt(false)}
+                            disabled={
+                                submitMutation.isPending ||
+                                uploading() > 0 ||
+                                draft().trim().length === 0
+                            }
+                            onClick={() => submitPrompt(false)}
                         >
                             <Show
                                 when={props.running()}
@@ -846,7 +637,9 @@ export function Composer(props: ComposerProps) {
                         </span>
                     </span>
                     <span>
-                        {uploading() > 0 ? `Uploading ${uploading()}…` : `${draft().length} chars`}
+                        {uploading() > 0
+                            ? `正在上传 ${uploading()} 个附件…`
+                            : `${draft().length} 字符`}
                     </span>
                 </div>
             </div>

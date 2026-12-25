@@ -105,10 +105,10 @@
 - [x] 在 `lib/query-keys.ts` 集中管理 query key 与 `LIVE_QUERY_KEYS`，把 18 种 WS 事件分发迁移到 `lib/sync.ts`，补齐重连失效列表，消除 `message.appended` 重复刷新与 `ApprovalCard` 双重渲染。
 - [x] 为 `/sessions/:id/file` 与 `/sessions/:id/changes/diff` 补齐 `validateQuery`，清理 `ArtifactViewer` 与 `WorkspacePanel` 的裸 `fetch()` 与重复 `.refetch()`。将 `lib/clock.ts` 改为引用计数按需启停。
 - [x] 修复 `TriggersDialog` 与 `BrowserPanel` 中的 `p-1` `<Button>` 覆盖为 `size="icon-sm"`，并统一所改弹窗的关键英文标签为简洁中文。
-- [ ] 待收尾（Wave 6）：`Composer.tsx` 的 6 处手写异步变更收敛到 `createMutation`，以及 `BranchPicker`、`TriggersDialog` 表单区、`BackgroundJobs`、`FolderPicker` 剩余英文文案彻底中文化。
+- [ ] 待收尾（剩余英文文案）：`BranchPicker`、`BackgroundJobs`、`FolderPicker` 剩余英文文案中文化。
 
-### Wave 6 前端巨型组件拆分与全量验证（待下轮规划）
+### Wave 6 前端巨型组件拆分与全量验证
 
-- [ ] 拆分 `ProvidersDialog.tsx`、`Composer.tsx`、`TriggersDialog.tsx`、`WorkspacePanel.tsx`。
-- [ ] 拆分 `SurfaceCard.tsx` 递归渲染节点，修复并发编辑时 `setLocal({})` 覆盖输入的问题。
-- [ ] 运行完整 `pnpm e2e` 与 `nix build path:.` 完成回归验证。
+- [x] 拆分 `ProvidersDialog.tsx`（877 -> 443 行，抽出 `ProviderUsageTab.tsx`、`CustomProvidersSection.tsx`）、`Composer.tsx`（855 -> 648 行，抽出 `QueueDrawer.tsx` 并将 `stop`/`submit`/`new`/`withdraw`/`saveEdit`/`reorder` 统一收敛到 `createMutation`）、`TriggersDialog.tsx`（665 -> 100 行，抽出 `SchedulesTab.tsx`、`WebhooksTab.tsx`、`WatchesTab.tsx` 并完成中文化）、`WorkspacePanel.tsx`（669 -> 549 行，抽出 `WorktreesTab.tsx`）。
+- [x] 拆分 `SurfaceCard.tsx`（490 -> 145 行，抽出 `SurfaceNode.tsx` 递归节点组件），修复并发编辑时 `setLocal({})` 覆盖输入的问题（仅清理已提交且值未变更的键）。
+- [x] 运行完整 `pnpm format && pnpm build && pnpm check && pnpm lint && pnpm test`（22 个测试文件、110 条用例）与 `pnpm e2e`（4/4 通过）。提交后执行 `nix build path:.` 完成沙盒回归验证。

@@ -2,17 +2,13 @@ import { Dialog } from "@kobalte/core/dialog";
 import { Tabs } from "@kobalte/core/tabs";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import {
-    describeError,
-    type AuthFlowState,
-    type CustomProvider,
-    type CustomProviderApi,
-    type ProviderInfo,
-    type UsageRefreshResult,
-    type UsageSnapshot,
-} from "@pi-pocket/shared";
+import { describeError, type AuthFlowState, type ProviderInfo } from "@pi-pocket/shared";
 import { api, unwrap } from "../../lib/api";
+import { queryKeys } from "../../lib/query-keys";
+import { AlertBanner } from "../ui/AlertBanner";
 import { Button } from "../ui/Button";
+import { CustomProvidersSection } from "./CustomProvidersSection";
+import { ProviderUsageTab } from "./ProviderUsageTab";
 
 export interface ProvidersDialogProps {
     open: boolean;
@@ -22,51 +18,19 @@ export interface ProvidersDialogProps {
 const INPUT_CLASS =
     "w-full rounded-control border border-border bg-bg px-2.5 py-1.5 text-sm text-text";
 
-function stateLabel(state: "ok" | "low" | "limited"): string {
-    if (state === "limited") {
-        return "已达上限";
-    }
-
-    return state === "low" ? "余量偏低" : "正常";
-}
-
-function parseModelIds(value: string): string[] {
-    return value
-        .split(",")
-        .map((model) => model.trim())
-        .filter((model) => model !== "");
-}
-
 export function ProvidersDialog(props: ProvidersDialogProps) {
     const queryClient = useQueryClient();
     const [error, setError] = createSignal<string | null>(null);
     const [flowId, setFlowId] = createSignal<string | null>(null);
     const [seedFlow, setSeedFlow] = createSignal<AuthFlowState | null>(null);
     const [promptValue, setPromptValue] = createSignal("");
-    const [refreshResult, setRefreshResult] = createSignal<UsageRefreshResult | null>(null);
-    const [customName, setCustomName] = createSignal("");
-    const [customBaseUrl, setCustomBaseUrl] = createSignal("");
-    const [customApi, setCustomApi] = createSignal<CustomProviderApi>("openai-completions");
-    const [customApiKey, setCustomApiKey] = createSignal("");
-    const [customModels, setCustomModels] = createSignal("");
-    const [editingId, setEditingId] = createSignal<string | null>(null);
-    const [customClearApiKey, setCustomClearApiKey] = createSignal(false);
 
     const providers = createQuery(() => ({
-        queryKey: ["providers"],
+        queryKey: queryKeys.providers(),
         queryFn: async () => unwrap<ProviderInfo[]>(await api.providers.$get()),
         enabled: props.open,
     }));
-    const customProviders = createQuery(() => ({
-        queryKey: ["custom-providers"],
-        queryFn: async () => unwrap<CustomProvider[]>(await api["custom-providers"].$get()),
-        enabled: props.open,
-    }));
-    const usage = createQuery(() => ({
-        queryKey: ["usage"],
-        queryFn: async () => unwrap<UsageSnapshot>(await api.usage.$get()),
-        enabled: props.open,
-    }));
+
     const flowQuery = createQuery(() => {
         const id = flowId();
 
@@ -95,8 +59,8 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
         const flow = flowQuery.data;
 
         if (flow !== undefined && flow.status !== "pending") {
-            void queryClient.invalidateQueries({ queryKey: ["providers"] });
-            void queryClient.invalidateQueries({ queryKey: ["usage"] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.providers() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.usage() });
         }
     });
 
@@ -160,110 +124,8 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
             unwrap<{ ok: true }>(await api.providers[":id"].logout.$post({ param: { id } })),
         onSuccess() {
             setError(null);
-            void queryClient.invalidateQueries({ queryKey: ["providers"] });
-            void queryClient.invalidateQueries({ queryKey: ["usage"] });
-        },
-        onError(err) {
-            setError(describeError(err));
-        },
-    }));
-
-    const resetCustomForm = () => {
-        setEditingId(null);
-        setCustomName("");
-        setCustomBaseUrl("");
-        setCustomApi("openai-completions");
-        setCustomApiKey("");
-        setCustomModels("");
-        setCustomClearApiKey(false);
-    };
-
-    const editingProvider = () =>
-        customProviders.data?.find((provider) => provider.id === editingId()) ?? null;
-
-    const startEdit = (provider: CustomProvider) => {
-        setError(null);
-        setEditingId(provider.id);
-        setCustomName(provider.name);
-        setCustomBaseUrl(provider.baseUrl);
-        setCustomApi(provider.api);
-        setCustomApiKey("");
-        setCustomModels(provider.models.join(", "));
-        setCustomClearApiKey(false);
-    };
-
-    const saveCustom = createMutation(() => ({
-        mutationFn: async () => {
-            const payload: {
-                name: string;
-                baseUrl: string;
-                api: CustomProviderApi;
-                models: string[];
-                apiKey?: string;
-            } = {
-                name: customName().trim(),
-                baseUrl: customBaseUrl().trim(),
-                api: customApi(),
-                models: parseModelIds(customModels()),
-            };
-
-            if (customApiKey().trim() !== "") {
-                payload.apiKey = customApiKey().trim();
-            } else if (customClearApiKey()) {
-                payload.apiKey = "";
-            }
-
-            const id = editingId();
-
-            if (id !== null) {
-                return unwrap<CustomProvider>(
-                    await api["custom-providers"][":id"].$put({ param: { id }, json: payload }),
-                );
-            }
-
-            return unwrap<CustomProvider>(await api["custom-providers"].$post({ json: payload }));
-        },
-        onSuccess() {
-            setError(null);
-            resetCustomForm();
-            void queryClient.invalidateQueries({ queryKey: ["custom-providers"] });
-            void queryClient.invalidateQueries({ queryKey: ["providers"] });
-            void queryClient.invalidateQueries({ queryKey: ["usage"] });
-        },
-        onError(err) {
-            setError(describeError(err));
-        },
-    }));
-
-    const deleteCustom = createMutation(() => ({
-        mutationFn: async (id: string) =>
-            unwrap<{ ok: true }>(await api["custom-providers"][":id"].$delete({ param: { id } })),
-        onSuccess(_result, id) {
-            setError(null);
-
-            if (editingId() === id) {
-                resetCustomForm();
-            }
-
-            void queryClient.invalidateQueries({ queryKey: ["custom-providers"] });
-            void queryClient.invalidateQueries({ queryKey: ["providers"] });
-            void queryClient.invalidateQueries({ queryKey: ["usage"] });
-        },
-        onError(err) {
-            setError(describeError(err));
-        },
-    }));
-
-    const refreshUsage = createMutation(() => ({
-        mutationFn: async () =>
-            unwrap<UsageRefreshResult>(await api.usage.refresh.$post({ json: {} })),
-        onSuccess(result) {
-            setError(null);
-            setRefreshResult(result);
-            queryClient.setQueryData<UsageSnapshot>(["usage"], {
-                at: result.at,
-                providers: result.providers,
-            });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.providers() });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.usage() });
         },
         onError(err) {
             setError(describeError(err));
@@ -289,8 +151,6 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
     const changeOpen = (open: boolean) => {
         if (!open) {
             setError(null);
-            setRefreshResult(null);
-            resetCustomForm();
             dismissFlow();
         }
 
@@ -349,10 +209,10 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                                     <p class="text-xs text-muted">
                                                                         {provider.id} ·{" "}
                                                                         {provider.models.length}{" "}
-                                                                        models ·{" "}
+                                                                        个模型 ·{" "}
                                                                         {provider.configured
-                                                                            ? `configured${provider.source ? ` (${provider.source})` : ""}`
-                                                                            : "not configured"}
+                                                                            ? `已配置${provider.source ? ` (${provider.source})` : ""}`
+                                                                            : "未配置"}
                                                                     </p>
                                                                 </div>
                                                                 <div class="flex flex-wrap gap-2">
@@ -374,7 +234,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                                                 })
                                                                             }
                                                                         >
-                                                                            API key
+                                                                            API Key
                                                                         </Button>
                                                                     </Show>
                                                                     <Show
@@ -395,7 +255,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                                                 })
                                                                             }
                                                                         >
-                                                                            Sign in
+                                                                            登录
                                                                         </Button>
                                                                     </Show>
                                                                     <Show
@@ -415,7 +275,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                                                 )
                                                                             }
                                                                         >
-                                                                            Log out
+                                                                            退出
                                                                         </Button>
                                                                     </Show>
                                                                 </div>
@@ -433,7 +293,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                         <section class="rounded-md border border-border bg-bg p-3">
                                             <div class="flex items-center justify-between gap-2">
                                                 <h3 class="text-sm font-medium text-text">
-                                                    Sign in to {flow().providerId}
+                                                    登录 {flow().providerId}
                                                 </h3>
                                                 <span class="text-xs text-muted">
                                                     {flow().status}
@@ -506,7 +366,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                                             )
                                                                         }
                                                                     >
-                                                                        Send
+                                                                        提交
                                                                     </Button>
                                                                 </div>
                                                             }
@@ -539,7 +399,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                             variant="ghost"
                                                             onClick={dismissFlow}
                                                         >
-                                                            Dismiss
+                                                            关闭
                                                         </Button>
                                                     }
                                                 >
@@ -550,7 +410,7 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                                             cancelLogin.mutate(flow().flowId)
                                                         }
                                                     >
-                                                        Cancel
+                                                        取消
                                                     </Button>
                                                 </Show>
                                             </div>
@@ -558,310 +418,16 @@ export function ProvidersDialog(props: ProvidersDialogProps) {
                                     )}
                                 </Show>
 
-                                <section class="border-t border-border pt-4">
-                                    <h3 class="text-sm font-medium text-text">自定义供应商</h3>
-                                    <Show
-                                        when={customProviders.data?.length}
-                                        fallback={
-                                            <p class="mt-2 text-xs text-muted">
-                                                暂未添加自定义供应商。
-                                            </p>
-                                        }
-                                    >
-                                        <ul class="mt-2 space-y-1">
-                                            <For each={customProviders.data}>
-                                                {(provider) => (
-                                                    <li class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                                                        <div class="min-w-0">
-                                                            <p class="truncate text-sm text-text">
-                                                                {provider.name}
-                                                            </p>
-                                                            <p class="truncate text-xs text-muted">
-                                                                {provider.id} · {provider.api} ·{" "}
-                                                                {provider.baseUrl} ·{" "}
-                                                                {provider.models.join(", ") ||
-                                                                    "no models"}
-                                                            </p>
-                                                        </div>
-                                                        <div class="flex shrink-0 gap-1">
-                                                            <Button
-                                                                variant="ghost"
-                                                                disabled={saveCustom.isPending}
-                                                                onClick={() => startEdit(provider)}
-                                                            >
-                                                                Edit
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                disabled={deleteCustom.isPending}
-                                                                onClick={() =>
-                                                                    deleteCustom.mutate(provider.id)
-                                                                }
-                                                            >
-                                                                Remove
-                                                            </Button>
-                                                        </div>
-                                                    </li>
-                                                )}
-                                            </For>
-                                        </ul>
-                                    </Show>
-                                    <div class="mt-3 space-y-2">
-                                        <Show when={editingId()}>
-                                            {(id) => (
-                                                <p class="text-xs text-muted">
-                                                    Editing custom provider {id()}
-                                                </p>
-                                            )}
-                                        </Show>
-                                        <div class="grid gap-2 md:grid-cols-2">
-                                            <input
-                                                class={INPUT_CLASS}
-                                                placeholder="Name"
-                                                value={customName()}
-                                                onInput={(event) =>
-                                                    setCustomName(event.currentTarget.value)
-                                                }
-                                            />
-                                            <input
-                                                class={INPUT_CLASS}
-                                                placeholder="Base URL (https://…/v1)"
-                                                value={customBaseUrl()}
-                                                onInput={(event) =>
-                                                    setCustomBaseUrl(event.currentTarget.value)
-                                                }
-                                            />
-                                            <select
-                                                class={INPUT_CLASS}
-                                                aria-label="Custom provider API"
-                                                value={customApi()}
-                                                onChange={(event) =>
-                                                    setCustomApi(
-                                                        event.currentTarget
-                                                            .value as CustomProviderApi,
-                                                    )
-                                                }
-                                            >
-                                                <option value="openai-completions">
-                                                    OpenAI Completions
-                                                </option>
-                                                <option value="openai-responses">
-                                                    OpenAI Responses
-                                                </option>
-                                            </select>
-                                            <input
-                                                class={INPUT_CLASS}
-                                                type="password"
-                                                placeholder={
-                                                    editingId() !== null &&
-                                                    editingProvider()?.hasApiKey
-                                                        ? "API key (blank keeps current)"
-                                                        : "API key (optional)"
-                                                }
-                                                disabled={customClearApiKey()}
-                                                value={customApiKey()}
-                                                onInput={(event) =>
-                                                    setCustomApiKey(event.currentTarget.value)
-                                                }
-                                            />
-                                            <input
-                                                class={INPUT_CLASS}
-                                                placeholder="Models (comma separated)"
-                                                value={customModels()}
-                                                onInput={(event) =>
-                                                    setCustomModels(event.currentTarget.value)
-                                                }
-                                            />
-                                        </div>
-                                        <p class="text-xs text-muted">
-                                            Add at least one model so this provider appears in the
-                                            model picker.
-                                        </p>
-                                        <Show
-                                            when={
-                                                editingId() !== null && editingProvider()?.hasApiKey
-                                            }
-                                        >
-                                            <label class="flex items-center gap-2 text-xs text-muted">
-                                                <input
-                                                    type="checkbox"
-                                                    class="h-4 w-4 accent-[var(--accent)]"
-                                                    checked={customClearApiKey()}
-                                                    onChange={(event) => {
-                                                        setCustomClearApiKey(
-                                                            event.currentTarget.checked,
-                                                        );
-
-                                                        if (event.currentTarget.checked) {
-                                                            setCustomApiKey("");
-                                                        }
-                                                    }}
-                                                />
-                                                Remove saved API key
-                                            </label>
-                                        </Show>
-                                        <div class="flex flex-wrap items-center gap-2">
-                                            <Button
-                                                disabled={
-                                                    saveCustom.isPending ||
-                                                    customName().trim() === "" ||
-                                                    customBaseUrl().trim() === "" ||
-                                                    parseModelIds(customModels()).length === 0
-                                                }
-                                                onClick={() => saveCustom.mutate()}
-                                            >
-                                                {editingId() === null
-                                                    ? "Add provider"
-                                                    : "Save changes"}
-                                            </Button>
-                                            <Show when={editingId() !== null}>
-                                                <Button
-                                                    variant="ghost"
-                                                    disabled={saveCustom.isPending}
-                                                    onClick={resetCustomForm}
-                                                >
-                                                    Cancel
-                                                </Button>
-                                            </Show>
-                                        </div>
-                                    </div>
-                                </section>
+                                <CustomProvidersSection open={props.open} onError={setError} />
                             </Tabs.Content>
 
-                            <Tabs.Content value="usage" class="mt-4 space-y-4">
-                                <div class="flex items-center justify-between gap-2">
-                                    <h3 class="text-sm font-medium text-text">订阅用量</h3>
-                                    <Button
-                                        variant="primary"
-                                        disabled={refreshUsage.isPending}
-                                        onClick={() => refreshUsage.mutate()}
-                                    >
-                                        {refreshUsage.isPending ? "刷新中…" : "刷新"}
-                                    </Button>
-                                </div>
-                                <p class="text-xs text-muted">
-                                    Usage is collected from pi-ai model responses and recorded
-                                    rate-limit headers.
-                                </p>
-                                <Show when={refreshResult()}>
-                                    {(result) => (
-                                        <p class="text-xs text-muted">
-                                            {result().refreshed.length > 0 ||
-                                            result().failed.length > 0
-                                                ? `Refreshed: ${result().refreshed.join(", ") || "none"} · Failed: ${result().failed.join(", ") || "none"}`
-                                                : `Snapshot updated at ${new Date(result().at).toLocaleTimeString()}`}
-                                        </p>
-                                    )}
-                                </Show>
-                                <Show
-                                    when={usage.data}
-                                    fallback={<p class="text-xs text-muted">Loading usage…</p>}
-                                >
-                                    {(snapshot) => (
-                                        <ul class="space-y-2">
-                                            <For each={snapshot().providers}>
-                                                {(provider) => (
-                                                    <li class="rounded-md border border-border p-3">
-                                                        <div class="flex flex-wrap items-center justify-between gap-2">
-                                                            <div>
-                                                                <p class="text-sm font-medium text-text">
-                                                                    {provider.name}
-                                                                </p>
-                                                                <p class="text-xs text-muted">
-                                                                    {provider.kind ===
-                                                                    "subscription"
-                                                                        ? "subscription"
-                                                                        : "API key"}
-                                                                    {provider.asOf === null
-                                                                        ? ""
-                                                                        : ` · updated ${new Date(provider.asOf).toLocaleString()}`}
-                                                                </p>
-                                                            </div>
-                                                            <span class="text-xs text-muted">
-                                                                {provider.status === "no-data"
-                                                                    ? "No data"
-                                                                    : `${provider.windows.length} windows`}
-                                                            </span>
-                                                        </div>
-                                                        <Show
-                                                            when={provider.windows.length > 0}
-                                                            fallback={
-                                                                <p class="mt-2 text-xs text-muted">
-                                                                    No usage reported yet.
-                                                                </p>
-                                                            }
-                                                        >
-                                                            <ul class="mt-2 space-y-2">
-                                                                <For each={provider.windows}>
-                                                                    {(window) => (
-                                                                        <li>
-                                                                            <div class="flex items-center justify-between gap-2 text-xs">
-                                                                                <span class="text-text">
-                                                                                    {window.label}
-                                                                                    {window.tag
-                                                                                        ? ` (${window.tag})`
-                                                                                        : ""}
-                                                                                </span>
-                                                                                <span
-                                                                                    class={
-                                                                                        window.state ===
-                                                                                        "limited"
-                                                                                            ? "text-danger"
-                                                                                            : "text-muted"
-                                                                                    }
-                                                                                >
-                                                                                    {
-                                                                                        window.usedPercent
-                                                                                    }
-                                                                                    % used ·{" "}
-                                                                                    {stateLabel(
-                                                                                        window.state,
-                                                                                    )}
-                                                                                </span>
-                                                                            </div>
-                                                                            <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-subtle">
-                                                                                <div
-                                                                                    class={`h-full rounded-full ${
-                                                                                        window.state ===
-                                                                                        "limited"
-                                                                                            ? "bg-danger"
-                                                                                            : "bg-accent"
-                                                                                    }`}
-                                                                                    style={{
-                                                                                        width: `${window.usedPercent}%`,
-                                                                                    }}
-                                                                                />
-                                                                            </div>
-                                                                            <p class="mt-1 text-[11px] text-muted">
-                                                                                {window.detail ??
-                                                                                    `${window.usedPercent}% used`}
-                                                                                {window.resetAt
-                                                                                    ? ` · resets ${new Date(window.resetAt).toLocaleString()}`
-                                                                                    : ""}
-                                                                            </p>
-                                                                        </li>
-                                                                    )}
-                                                                </For>
-                                                            </ul>
-                                                        </Show>
-                                                    </li>
-                                                )}
-                                            </For>
-                                        </ul>
-                                    )}
-                                </Show>
+                            <Tabs.Content value="usage" class="mt-4">
+                                <ProviderUsageTab open={props.open} onError={setError} />
                             </Tabs.Content>
                         </Tabs>
 
                         <Show when={error()}>
-                            {(message) => (
-                                <p
-                                    role="alert"
-                                    class="mt-4 rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger"
-                                >
-                                    {message()}
-                                </p>
-                            )}
+                            {(message) => <AlertBanner class="mt-4">{message()}</AlertBanner>}
                         </Show>
 
                         <div class="mt-5 flex justify-end">

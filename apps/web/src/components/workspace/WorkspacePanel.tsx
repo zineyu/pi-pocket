@@ -1,14 +1,14 @@
 import { Tabs } from "@kobalte/core/tabs";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import type {
-    GitChange,
-    WorkspaceBranches,
-    WorkspaceChanges,
-    WorkspaceDiff,
-    WorkspaceFiles,
-    WorkspaceFilePreview,
-    Worktree,
+import {
+    describeError,
+    type GitChange,
+    type WorkspaceBranches,
+    type WorkspaceChanges,
+    type WorkspaceDiff,
+    type WorkspaceFiles,
+    type WorkspaceFilePreview,
 } from "@pi-pocket/shared";
 import {
     CheckCircle2,
@@ -20,22 +20,21 @@ import {
     GitCommitHorizontal,
     Globe,
     Loader2,
-    Plus,
     RefreshCw,
     RotateCcw,
-    Trash2,
 } from "lucide-solid";
 import { api, unwrap } from "../../lib/api";
-import { describeError } from "@pi-pocket/shared";
-import { AlertBanner } from "../ui/AlertBanner";
-import { Button } from "../ui/Button";
-import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { queryKeys } from "../../lib/query-keys";
 import { AllArtifacts } from "../artifacts/ArtifactViewer";
 import { TriggersDialog } from "../automation/TriggersDialog";
 import { BrowserPanel } from "../browser/BrowserPanel";
 import { BackgroundJobs } from "../execution/BackgroundJobs";
+import { AlertBanner } from "../ui/AlertBanner";
+import { Button } from "../ui/Button";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { BranchPicker } from "./BranchPicker";
 import { FolderPicker } from "./FolderPicker";
+import { WorktreesTab } from "./WorktreesTab";
 
 export interface WorkspacePanelProps {
     sessionId: string;
@@ -55,11 +54,10 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     const [selectedFile, setSelectedFile] = createSignal<string | null>(null);
     const [selectedChange, setSelectedChange] = createSignal<string | null>(null);
     const [revertTarget, setRevertTarget] = createSignal<string | null>(null);
-    const [removeTarget, setRemoveTarget] = createSignal<Worktree | null>(null);
     const [actionError, setActionError] = createSignal<string | null>(null);
 
     const filesQuery = createQuery(() => ({
-        queryKey: ["workspace-files", props.sessionId, props.cwd],
+        queryKey: queryKeys.workspaceFiles(props.sessionId, props.cwd),
         queryFn: async () =>
             unwrap<WorkspaceFiles>(
                 await api.sessions[":id"].files.$get({
@@ -69,7 +67,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     }));
 
     const changesQuery = createQuery(() => ({
-        queryKey: ["workspace-changes", props.sessionId, props.cwd],
+        queryKey: queryKeys.workspaceChanges(props.sessionId, props.cwd),
         queryFn: async () =>
             unwrap<WorkspaceChanges>(
                 await api.sessions[":id"].changes.$get({
@@ -79,7 +77,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     }));
 
     const branchesQuery = createQuery(() => ({
-        queryKey: ["branches", props.sessionId, props.cwd],
+        queryKey: queryKeys.branches(props.sessionId, props.cwd),
         queryFn: async () =>
             unwrap<WorkspaceBranches>(
                 await api.sessions[":id"].branches.$get({
@@ -88,18 +86,8 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
             ),
     }));
 
-    const worktreesQuery = createQuery(() => ({
-        queryKey: ["worktrees", props.sessionId],
-        queryFn: async () =>
-            unwrap<Worktree[]>(
-                await api.sessions[":id"].worktrees.$get({
-                    param: { id: props.sessionId },
-                }),
-            ),
-    }));
-
     const previewQuery = createQuery(() => ({
-        queryKey: ["workspace-file", props.sessionId, selectedFile()],
+        queryKey: queryKeys.workspaceFile(props.sessionId, selectedFile()),
         queryFn: async () =>
             unwrap<WorkspaceFilePreview>(
                 await api.sessions[":id"].file.$get({
@@ -111,7 +99,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     }));
 
     const diffQuery = createQuery(() => ({
-        queryKey: ["workspace-diff", props.sessionId, selectedChange()],
+        queryKey: queryKeys.workspaceDiff(props.sessionId, selectedChange()),
         queryFn: async () =>
             unwrap<WorkspaceDiff>(
                 await api.sessions[":id"].changes.diff.$get({
@@ -123,10 +111,12 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     }));
 
     const invalidateWorkspace = () => {
-        void queryClient.invalidateQueries({ queryKey: ["workspace-files", props.sessionId] });
-        void queryClient.invalidateQueries({ queryKey: ["workspace-changes", props.sessionId] });
-        void queryClient.invalidateQueries({ queryKey: ["branches", props.sessionId] });
-        void queryClient.invalidateQueries({ queryKey: ["worktrees", props.sessionId] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.workspaceFiles(props.sessionId) });
+        void queryClient.invalidateQueries({
+            queryKey: queryKeys.workspaceChanges(props.sessionId),
+        });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.branches(props.sessionId) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.worktrees(props.sessionId) });
         void queryClient.invalidateQueries({ queryKey: ["workspace-diff", props.sessionId] });
     };
 
@@ -142,7 +132,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
             setActionError(null);
             setSelectedFile(null);
             setSelectedChange(null);
-            void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.bootstrap() });
             invalidateWorkspace();
         },
         onError(error) {
@@ -161,41 +151,6 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
         onSuccess() {
             setActionError(null);
             setRevertTarget(null);
-            invalidateWorkspace();
-        },
-        onError(error) {
-            setActionError(describeError(error));
-        },
-    }));
-
-    const createWorktreeMutation = createMutation(() => ({
-        mutationFn: async () =>
-            unwrap<Worktree>(
-                await api.sessions[":id"].worktree.$post({
-                    param: { id: props.sessionId },
-                    json: {},
-                }),
-            ),
-        onSuccess() {
-            setActionError(null);
-            invalidateWorkspace();
-        },
-        onError(error) {
-            setActionError(describeError(error));
-        },
-    }));
-
-    const removeWorktreeMutation = createMutation(() => ({
-        mutationFn: async (id: string) =>
-            unwrap(
-                await api.sessions[":id"].worktree.$post({
-                    param: { id: props.sessionId },
-                    json: { remove: true, id },
-                }),
-            ),
-        onSuccess() {
-            setActionError(null);
-            setRemoveTarget(null);
             invalidateWorkspace();
         },
         onError(error) {
@@ -364,9 +319,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                 )}
                             </For>
                             <Show when={filesQuery.data?.truncated}>
-                                <p class="p-2 text-[11px] text-muted">
-                                    File tree truncated for safety.
-                                </p>
+                                <p class="p-2 text-[11px] text-muted">目录树已截断。</p>
                             </Show>
 
                             <Show when={selectedFile()}>
@@ -398,7 +351,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                             fallback={
                                                 <div class="flex items-center gap-2 text-xs text-muted">
                                                     <Loader2 class="h-3 w-3 animate-spin" />
-                                                    Loading preview…
+                                                    正在加载预览…
                                                 </div>
                                             }
                                         >
@@ -411,7 +364,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                                             <p class="text-xs text-muted">
                                                                 {previewQuery.data?.kind ===
                                                                 "binary"
-                                                                    ? "Binary file preview unavailable."
+                                                                    ? "暂不支持二进制文件预览。"
                                                                     : describeError(
                                                                           previewQuery.error,
                                                                       )}
@@ -435,7 +388,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                                 </pre>
                                                 <Show when={previewQuery.data?.truncated}>
                                                     <p class="mt-1 text-[11px] text-muted">
-                                                        Preview truncated.
+                                                        预览内容已截断。
                                                     </p>
                                                 </Show>
                                             </Show>
@@ -465,8 +418,8 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                             fallback={<p class="p-3 text-xs text-muted">当前目录不是 Git 仓库。</p>}
                         >
                             <div class="mb-2 flex items-center justify-between px-1 text-[11px] text-muted">
-                                <span>Branch {changesQuery.data?.repo?.branch ?? "detached"}</span>
-                                <span>{changes().length} changed</span>
+                                <span>分支 {changesQuery.data?.repo?.branch ?? "游离 HEAD"}</span>
+                                <span>{changes().length} 处变更</span>
                             </div>
                             <For
                                 each={changes()}
@@ -491,14 +444,15 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                                 {change.path}
                                             </span>
                                         </button>
-                                        <button
-                                            type="button"
-                                            class="rounded p-1 text-muted hover:text-text"
-                                            aria-label={`Revert ${change.path}`}
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            class="text-muted hover:text-text"
+                                            aria-label={`还原 ${change.path}`}
                                             onClick={() => setRevertTarget(change.path)}
                                         >
                                             <RotateCcw class="h-3.5 w-3.5" />
-                                        </button>
+                                        </Button>
                                     </div>
                                 )}
                             </For>
@@ -513,7 +467,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                             <button
                                                 type="button"
                                                 class="rounded px-1 text-xs text-muted hover:text-text"
-                                                aria-label="Close diff"
+                                                aria-label="关闭差异"
                                                 onClick={() => setSelectedChange(null)}
                                             >
                                                 ×
@@ -524,7 +478,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                             fallback={
                                                 <div class="flex items-center gap-2 text-xs text-muted">
                                                     <Loader2 class="h-3 w-3 animate-spin" />
-                                                    Loading diff…
+                                                    正在加载差异…
                                                 </div>
                                             }
                                         >
@@ -541,7 +495,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                                                 </pre>
                                                 <Show when={diffQuery.data?.truncated}>
                                                     <p class="mt-1 text-[11px] text-muted">
-                                                        Diff truncated.
+                                                        差异内容已截断。
                                                     </p>
                                                 </Show>
                                             </Show>
@@ -557,69 +511,11 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                     value="worktree"
                     class="min-h-0 flex-1 overflow-y-auto p-2 outline-none"
                 >
-                    <div class="mb-2 flex items-center justify-between gap-2 px-1">
-                        <span class="text-[11px] text-muted">受管工作树</span>
-                        <Button
-                            variant="secondary"
-                            class="gap-1 px-2 py-1 text-xs"
-                            disabled={createWorktreeMutation.isPending}
-                            onClick={() => createWorktreeMutation.mutate()}
-                        >
-                            <Show
-                                when={!createWorktreeMutation.isPending}
-                                fallback={<Loader2 class="h-3.5 w-3.5 animate-spin" />}
-                            >
-                                <Plus class="h-3.5 w-3.5" />
-                            </Show>
-                            新建
-                        </Button>
-                    </div>
-                    <Show
-                        when={!worktreesQuery.isPending}
-                        fallback={
-                            <div class="flex items-center gap-2 p-3 text-xs text-muted">
-                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                Loading worktrees…
-                            </div>
-                        }
-                    >
-                        <For
-                            each={worktreesQuery.data ?? []}
-                            fallback={
-                                <div class="flex flex-col items-center justify-center gap-1.5 py-8 text-muted">
-                                    <GitBranch class="h-5 w-5 opacity-45" />
-                                    <span class="text-[11px]">暂无工作树</span>
-                                </div>
-                            }
-                        >
-                            {(worktree) => (
-                                <div class="mb-1.5 rounded-md border border-border bg-bg px-2.5 py-2">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="flex min-w-0 items-center gap-1.5 font-mono text-xs text-text">
-                                            <GitBranch class="h-3.5 w-3.5 shrink-0 text-accent" />
-                                            <span class="truncate">{worktree.branch}</span>
-                                        </span>
-                                        <Show when={worktree.removedAt === null}>
-                                            <button
-                                                type="button"
-                                                class="rounded p-1 text-muted hover:text-danger"
-                                                aria-label={`Remove worktree ${worktree.branch}`}
-                                                onClick={() => setRemoveTarget(worktree)}
-                                            >
-                                                <Trash2 class="h-3.5 w-3.5" />
-                                            </button>
-                                        </Show>
-                                    </div>
-                                    <p class="mt-1 truncate font-mono text-[10px] text-muted">
-                                        {worktree.worktreePath}
-                                    </p>
-                                    <p class="mt-0.5 text-[10px] text-muted">
-                                        {worktree.removedAt === null ? "active" : "removed"}
-                                    </p>
-                                </div>
-                            )}
-                        </For>
-                    </Show>
+                    <WorktreesTab
+                        sessionId={props.sessionId}
+                        onError={setActionError}
+                        onMutated={invalidateWorkspace}
+                    />
                 </Tabs.Content>
                 <Tabs.Content value="browser" class="flex min-h-0 flex-1 flex-col outline-none">
                     <BrowserPanel sessionId={props.sessionId} />
@@ -645,22 +541,6 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
 
                     if (path !== null) {
                         revertMutation.mutate(path);
-                    }
-                }}
-            />
-
-            <ConfirmDialog
-                open={removeTarget() !== null}
-                title="移除工作树？"
-                description={`将移除受管工作树：${removeTarget()?.worktreePath ?? ""}`}
-                confirmLabel="移除"
-                danger
-                onCancel={() => setRemoveTarget(null)}
-                onConfirm={() => {
-                    const worktree = removeTarget();
-
-                    if (worktree !== null) {
-                        removeWorktreeMutation.mutate(worktree.id);
                     }
                 }}
             />
