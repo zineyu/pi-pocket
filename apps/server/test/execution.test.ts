@@ -13,7 +13,7 @@ import {
     type BackgroundOutput,
 } from "@pi-pocket/shared";
 import { createPocketServer, type PocketServer } from "../src/app.ts";
-import { runProcess, startProcess } from "../src/execution/run-process.ts";
+import { startProcess } from "../src/execution/run-process.ts";
 
 const servers: PocketServer[] = [];
 const sockets: WebSocket[] = [];
@@ -154,11 +154,11 @@ describe("run-process bounded subprocess runner", () => {
         assert.ok(Date.now() - started < 2_000);
 
         const timedOut = await withTimeout(
-            runProcess(
+            startProcess(
                 process.execPath,
                 ["-e", `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`],
                 { timeoutMs: 250, killGraceMs: 60 },
-            ),
+            ).done,
             2_000,
             "timeout escalation",
         );
@@ -168,31 +168,31 @@ describe("run-process bounded subprocess runner", () => {
     });
 
     test("clips output over maxBytes in head/tail/kill-on-limit modes and flags clipped", async () => {
-        const head = await runProcess(
+        const head = await startProcess(
             process.execPath,
             ["-e", `process.stdout.write("A".repeat(5000));`],
             { maxBytes: 120, captureMode: "head" },
-        );
+        ).done;
 
         assert.equal(head.clipped, true);
         assert.equal(head.stdout.length, 120);
         assert.ok(head.stdout.startsWith("AAAA"));
 
-        const tail = await runProcess(
+        const tail = await startProcess(
             process.execPath,
             ["-e", `process.stdout.write("A".repeat(4000) + "TAIL-MARK");`],
             { maxBytes: 100, captureMode: "tail" },
-        );
+        ).done;
 
         assert.equal(tail.clipped, true);
         assert.equal(tail.stdout.length, 100);
         assert.ok(tail.stdout.endsWith("TAIL-MARK"));
 
         const killed = await withTimeout(
-            runProcess(process.execPath, ["-e", `process.stdout.write("B".repeat(100000));`], {
+            startProcess(process.execPath, ["-e", `process.stdout.write("B".repeat(100000));`], {
                 maxBytes: 80,
                 captureMode: "kill-on-limit",
-            }),
+            }).done,
             2_000,
             "kill on limit",
         );
@@ -200,22 +200,22 @@ describe("run-process bounded subprocess runner", () => {
         assert.equal(killed.clipped, true);
         assert.ok(killed.stdout.length <= 80);
 
-        const utf8Head = await runProcess(
+        const utf8Head = await startProcess(
             process.execPath,
             ["-e", `process.stdout.write("é".repeat(20));`],
             {
                 maxBytes: 9,
                 captureMode: "head",
             },
-        );
-        const utf8Tail = await runProcess(
+        ).done;
+        const utf8Tail = await startProcess(
             process.execPath,
             ["-e", `process.stdout.write("é".repeat(20));`],
             {
                 maxBytes: 9,
                 captureMode: "tail",
             },
-        );
+        ).done;
 
         assert.equal(utf8Head.clipped, true);
         assert.equal(utf8Head.stdout, "é".repeat(4));
@@ -238,17 +238,17 @@ describe("run-process bounded subprocess runner", () => {
             }, 5);
         `;
         const lines: string[] = [];
-        const result = await runProcess(process.execPath, ["-e", script], {
+        const result = await startProcess(process.execPath, ["-e", script], {
             onLine: (line) => lines.push(line),
             maxBytes: 10_000,
-        });
+        }).done;
 
         assert.equal(result.code, 0);
         assert.deepEqual(lines, ["héllo", "こんにちは", "last"]);
 
-        const epipe = await runProcess(process.execPath, ["-e", "process.exit(0);"], {
+        const epipe = await startProcess(process.execPath, ["-e", "process.exit(0);"], {
             stdin: "x".repeat(500_000),
-        });
+        }).done;
 
         assert.equal(epipe.code, 0);
     });

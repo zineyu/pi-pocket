@@ -428,11 +428,3 @@ export function startProcess(
         stop: (immediate = false) => stopControl(immediate),
     };
 }
-
-export async function runProcess(
-    command: string,
-    args: readonly string[],
-    options: RunProcessOptions = {},
-): Promise<RunProcessResult> {
-    return startProcess(command, args, options).done;
-}
